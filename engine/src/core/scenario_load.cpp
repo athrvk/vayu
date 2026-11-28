@@ -858,6 +858,7 @@ const nlohmann::json* data_row) {
         .step_position    = step_index,
         .element_spans    = &state.element_spans,
         .controller_state = &vu.controller_state,
+        // Governs timers; `pages.bind` below is the one send, and it blocks.
         .blocking_allowed = false,
         .rng              = &vu.rng,
         .pacing_state     = &vu.pacing_state,

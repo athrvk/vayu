@@ -979,6 +979,7 @@ const ResultAnnotations& annotations) {
             return vayu::http::resolve_template_with_optional_row (
             text, vars, row, overlay.local_values ());
         },
+        // Governs timers; `pages.bind` below is the one send, and it blocks.
         .blocking_allowed = false,
         .record_metric =
         [context] (const std::string& name, vayu::core::CustomMetricType type, double value) {

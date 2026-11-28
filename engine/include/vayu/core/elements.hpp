@@ -574,9 +574,11 @@ enum class Phase : std::uint8_t {
 };
 
 /**
- * Whether a compiled element is cheap enough to run inline on the load hot
- * path, or costly enough (a `script.*` kind) that the load paths defer it to
- * the replay by default (#1495).
+ * Whether a compiled element runs inline on the load hot path, or is costly
+ * enough (a `script.*` kind) that the load paths defer it to the replay by
+ * default (#1495). A Declarative kind runs inline always, and one that sends
+ * (`assert.snapshot` following a list page) blocks the event-loop worker for
+ * that send, bounded by the request timeout and ended by a Stop.
  */
 enum class HotPathClass : std::uint8_t {
     Declarative,
@@ -603,7 +605,9 @@ class Element {
      * but `timer.think` and `timer.pacing` keeps. Called by the load path's
      * own step-completion hook, before the VU is next considered ready, so a
      * kind that wants a non-blocking wait reports it here instead of
-     * sleeping inside `apply` (which the load path never lets block). @p
+     * sleeping inside `apply` (a timer never blocks the load path; the one wait
+     * that does is `assert.snapshot` following a list page, see
+     * `send_list_page`). @p
      * pacing_state is the same per-VU map `ElementContext::pacing_state`
      * would bind for this VU; a kind that writes through it here must leave
      * `apply` free to run again without double-booking the wait. @p shared
