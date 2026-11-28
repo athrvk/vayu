@@ -9,48 +9,34 @@
  * An `assert.snapshot` row's action that records the baseline (#3807), "use what the server just
  * answered": it hands the list at the element's method, from the builder's current response, to
  * `onRecord`, which writes it through a typed edit's path, so the summary and baseline field
- * follow. Here, not in `components/shared/ElementList`, because the response is the builder's: the
- * list renders it through `renderAboveForm` and knows nothing of it (the collection's tab has no
- * response).
+ * follow. A paged list is recorded whole, as the engine read it for the Send, or not at all
+ * (`baselineFromResponse`, #3824). Here, not in `components/shared/ElementList`, because the
+ * response is the builder's: the list renders it through `renderAboveForm` and knows nothing of it
+ * (the collection's tab has no response).
  */
 
 import { Button, DisabledHint } from "@/components/ui";
 import type { ElementDef } from "@/types";
-import {
-	SNAPSHOT_RESULT_KEYS,
-	baselineFromReply,
-	snapshotMethodOf,
-} from "../../../utils/list-snapshot-baseline";
+import type { ResponseState } from "../../../types";
+import { baselineFromResponse, snapshotMethodOf } from "../../../utils/list-snapshot-baseline";
 
 interface SnapshotBaselineActionProps {
 	element: ElementDef;
-	/** The current response's body; `undefined` before anything was sent. */
-	replyBody: string | undefined;
+	/** The builder's current response; `null` or `undefined` before anything was sent. */
+	response: ResponseState | null | undefined;
 	onRecord: (baseline: unknown[]) => void;
-}
-
-/** Why there is nothing to record, or `undefined` when there is. */
-function cannotRecordReason(
-	replyBody: string | undefined,
-	method: string,
-	baseline: unknown[] | null
-): string | undefined {
-	if (baseline) return undefined;
-	if (!replyBody) return "Send the request first - there is no reply to record";
-	const list = SNAPSHOT_RESULT_KEYS[method] ?? method;
-	return `The current reply holds no ${list} list to record`;
 }
 
 export default function SnapshotBaselineAction({
 	element,
-	replyBody,
+	response,
 	onRecord,
 }: SnapshotBaselineActionProps) {
-	const method = snapshotMethodOf(element.config);
-	const baseline = replyBody ? baselineFromReply(replyBody, method) : null;
+	const recording = baselineFromResponse(response, snapshotMethodOf(element.config));
+	const baseline = "baseline" in recording ? recording.baseline : null;
 
 	return (
-		<DisabledHint reason={cannotRecordReason(replyBody, method, baseline)}>
+		<DisabledHint reason={"reason" in recording ? recording.reason : undefined}>
 			<Button
 				variant="outline"
 				size="sm"

@@ -216,12 +216,18 @@ A failed transfer is not given that test, since it already fails its step as an 
 
 **Where it is reported.**
 An `mcp` request's response carries `mcp`, on the live `POST /execute` answer and on the stored trace's `response` node alike: `{}` for a reply that succeeded, `{ "errorClass", "code"?, "message" }` for one that failed, `code` being the JSON-RPC `error.code` when there was one.
+`pages` is beside them when the list was read past its first page, by an `assert.snapshot` following the list's `nextCursor` or by a `snapshotList` Send: how many requests the step made for the list, its own included, each one's time already in the step's timing ([a paged list](../elements.md#kinds)); it is absent for one page.
+`list` is beside them when a buffered Send asked for a list method with [`snapshotList`](execute.md#post-execute) and the reply paged that list: `{ "method", "items" }`, every page's items in page order.
+A list not read to its end is `{ "method", "error" }` (`tools/list was not read to its end: page 2 handed back a cursor already sent, so the list would never end`), never the pages read so far.
+It is read by the same rules and bounds as `assert.snapshot`'s comparison, and once with it: a step carrying both sends each page once.
+An unpaged reply carries no `list`, its body being the whole one; a stored trace keeps it within `maxTraceBodyBytes` ([run artifacts](../db-schema/run-artifacts.md#results)).
 Absent for every other body mode.
-Scripts read the same object as `pm.response.mcp` ([scripting](../scripting/response.md#pmresponsemcp---an-mcp-replys-failure-class)).
+Scripts read the same failure fields as `pm.response.mcp` ([scripting](../scripting/response.md#pmresponsemcp---an-mcp-replys-failure-class)).
 
 **Under load** a failed reply whose status reads as a success (2xx, 3xx) is recorded as an error of the run under the error type `mcp_transport`, `mcp_protocol` or `mcp_tool` (`error_types` in the summary, `error_type` on the stored error record, which also carries the `mcp` node), and in a scenario run as its step's `httpErrors` too.
 Like every completion recorded with an error type, it is bucketed under status `0` in the status distribution.
 A failed reply under a `4xx` or `5xx` is an error by its status already and is counted once, there, with no error record or error type; the cause is named instead on the trace the run keeps for that completion (a status exemplar, a sampled or a slow result), which carries the same `mcp` node, so a `-32022` refusal or a legacy-era `400` still reads as one.
+A kept trace of a reply that succeeded carries `mcp` only for a paged list, `{ "pages" }`: the trace's `totalMs` is every page's time, and one page adds no node.
 
 **Every run counts its failed replies by class** (issue #3828), whatever their status, a failed transfer's `transport` included: the stored summary's `error_classes` and the report's [`summary.errorClasses`](runs.md#get-runsrunidreport), `{ "transport"?, "protocol"?, "tool"?, "protocolCodes"? }`, each class present only when counted and `protocolCodes` a `protocol` failure's `error.code` by code.
 It is therefore a superset of the three `mcp_*` error types: a 4xx or 5xx failure has a class and no error type, and a failed transfer keeps its own error type (`timeout`, `connection_failed`, ...) beside its `transport` class.

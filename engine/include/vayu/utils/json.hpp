@@ -174,7 +174,9 @@ const std::vector<vayu::db::Result>& results);
  * the same limit - body half only, header block kept whole, since the headers
  * are what the field is stored for. That cut lands on a character boundary too.
  * A header value can still carry a byte that is not UTF-8, so the caller dumps
- * with `error_handler_t::replace`. See docs/engine/db-schema/run-artifacts.md
+ * with `error_handler_t::replace`. A response's `mcp.list` items (every page of
+ * a paged list, #3824) are held to the same limit, kept whole or replaced by an
+ * `error` naming it, never cut. See docs/engine/db-schema/run-artifacts.md
  * (results.trace_data).
  */
 void cap_trace_bodies (nlohmann::json& trace, size_t max_body_bytes);
@@ -273,10 +275,12 @@ inline constexpr std::string_view BODY_ENCODING_BASE64 = "base64";
 /// stored trace's top-level `warnings`.
 [[nodiscard]] Json serialize_warnings (const std::vector<ResponseWarning>& warnings);
 
-/// `Response::mcp_reply` as `{errorClass?, code?, message?}` (#3762): `{}` for
-/// a reply that succeeded, `code` only when the reply carried a JSON-RPC error
-/// code. The one spelling behind `serialize`'s `mcp` and the stored trace's
-/// `response.mcp`.
+/// `Response::mcp_reply` as `{pages?, list?, errorClass?, code?, message?}`
+/// (#3762): `{}` for a one-page reply that succeeded, `code` only when the
+/// reply carried a JSON-RPC error code, `pages` only past one, and `list`
+/// (`{method, items}` or `{method, error}`) only for a paged list a Send asked
+/// for (#3824). The one spelling behind `serialize`'s `mcp` and the stored
+/// trace's `response.mcp`.
 [[nodiscard]] Json serialize_mcp_reply (const McpReply& reply);
 
 /**

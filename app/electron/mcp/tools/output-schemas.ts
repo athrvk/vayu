@@ -316,9 +316,14 @@ export const runRequestResultSchema = z.looseObject({
 			errorClass: optStr.describe('"transport", "protocol" or "tool" (HTTP 200, isError).'),
 			code: optNum.describe("The JSON-RPC error code, when the failure has one."),
 			message: optStr,
+			pages: optNum.describe(
+				"List requests made, this one included, when an assert.snapshot or a snapshotList send followed nextCursor."
+			),
 		})
 		.optional()
-		.describe("An `mcp` request's failure; `{}` on success. A buffered send only."),
+		.describe(
+			"An `mcp` request's reply: its failure, and `pages` past one; `{}` otherwise. A buffered send only."
+		),
 });
 
 export const runStatusSchema = z.looseObject({

@@ -69,6 +69,7 @@ A preview, a tab title, the unresolved-token painting and "Copy as cURL" show wh
   "transient": false,                  // Optional, default false - see below
   "persistVariables": true,            // Optional, default true - see below
   "includeParsedBody": true,           // Optional, default true - see below
+  "snapshotList": "tools/list",        // Optional, a paged list read whole - see below
   "origin": { "kind": "app" },         // Optional, who started the run - see below
   "targetPolicy": {                    // Optional, the hosts this send may reach - see below
     "allowAll": false, "allowedHosts": ["api.example.com"]
@@ -827,6 +828,13 @@ It is for a client that reads `bodyRaw` only and should not pay for a second cop
 Absent and `null` mean `true`; a present non-boolean is a **400** (`'includeParsedBody' must be a boolean`) before any run row exists, by the rule `transient`'s follows.
 A body past 4 MiB is never parsed whatever this says (see the response section above).
 A streaming send has no `body` in its `202` and ignores the flag.
+
+**`snapshotList` reads a paged list whole** (#3824).
+It names a list method `assert.snapshot` reads (`tools/list`, `resources/list` or `prompts/list`).
+When the reply of an `mcp` request holds that list with a `nextCursor`, the send reads every page as the element does ([a paged list](../elements.md#kinds)), once with any `assert.snapshot` on the step, and answers the items in the response's `mcp.list` ([the mcp reply](request-body.md#the-mcp-reply)).
+The app's Send sets it for a request whose Elements tab holds a snapshot row, so the baseline it records is the list the assertion compares, a row too incomplete to run included.
+Absent and `null` ask for none, and any other body mode carries no `mcp` to answer in.
+Any value but one of those methods is a **400** (`'snapshotList' must be one of 'tools/list', 'resources/list', 'prompts/list'`), and so is one beside `stream: true` (`'snapshotList' is read by a buffered send; a streamed send follows no list page`), both before any run row exists.
 
 **A run row the database cannot write is a `500`.**
 A recorded send whose run row cannot be stored (a busy or locked database, a full disk, an I/O error) answers `500` `Couldn't create the run record` before anything is sent, the same as [`POST /runs`](load-runs.md#post-runs).

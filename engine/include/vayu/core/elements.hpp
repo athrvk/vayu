@@ -31,6 +31,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <expected>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -41,6 +42,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "vayu/core/constants.hpp"
@@ -292,6 +294,24 @@ struct CountedMessage {
     bool operator== (const CountedMessage&) const = default;
 };
 
+/// Why `ElementContext::send_list_page` has no page to answer with (#3824).
+struct ListPageFailure {
+    /// What a person reads: the reply reader's failure class and message.
+    std::string message;
+    /// The run ended (a Stop, the caller leaving, a shutdown) while the page
+    /// was in flight, which is no verdict about the list.
+    bool cancelled = false;
+};
+
+/// @copydoc ElementContext::send_list_page
+using ListPageSender =
+std::function<std::expected<std::string, ListPageFailure> (const vayu::Request& page_request)>;
+
+/// A paged list read to its end (`core::whole_snapshot_reply`, #3824):
+/// nothing when the step's reply was the whole list, else one reply holding
+/// every page's items, or why the list was not read to its end.
+using WholeListReply = std::expected<std::optional<nlohmann::ordered_json>, ListPageFailure>;
+
 /**
  * Everything a compiled element's `apply` reads and writes (issue #1514).
  *
@@ -456,6 +476,25 @@ struct ElementContext {
     // NOLINTNEXTLINE(readability-redundant-member-init)
     std::function<vayu::ScriptResult (const std::string& script)> run_teardown_script{};
 
+    /// `assert.snapshot`'s follow-up request for the next page of a paged list
+    /// (#3824): sends @p page_request, a copy of `request` with `params.cursor`
+    /// set, the way the step's own send went, and answers that reply's final
+    /// JSON-RPC response text. The binder adds the page's time to the step's
+    /// response, so a step's latency is every page it read. Bound on every
+    /// path but a streamed Send; under load the page blocks the event-loop
+    /// worker for its time, as an inline `pm.sendRequest` does, which
+    /// `blocking_allowed` does not govern (`vayu::http::LoadListPages`).
+    /// Unset, a paged list fails its assertion rather than being compared on
+    /// one page.
+    // NOLINTNEXTLINE(readability-redundant-member-init)
+    ListPageSender send_list_page{};
+    /// The paged list `whole_snapshot_reply` read for this step, beside the
+    /// method it was read for: every reader of that list on the step (each
+    /// `assert.snapshot`, `POST /execute`'s `snapshotList`) shares the one
+    /// read, so no page is sent twice.
+    // NOLINTNEXTLINE(readability-redundant-member-init)
+    std::optional<std::pair<std::string_view, WholeListReply>> whole_list{};
+
     /// One JSON parse of the response body, shared by every `extract.json` /
     /// `assert.jsonpath` / `metric.record` on the same step rather than paid
     /// per kind. Ordered, so a JSONPath wildcard visits members in the body's
@@ -535,9 +574,11 @@ enum class Phase : std::uint8_t {
 };
 
 /**
- * Whether a compiled element is cheap enough to run inline on the load hot
- * path, or costly enough (a `script.*` kind) that the load paths defer it to
- * the replay by default (#1495).
+ * Whether a compiled element runs inline on the load hot path, or is costly
+ * enough (a `script.*` kind) that the load paths defer it to the replay by
+ * default (#1495). A Declarative kind runs inline always, and one that sends
+ * (`assert.snapshot` following a list page) blocks the event-loop worker for
+ * that send, bounded by the request timeout and ended by a Stop.
  */
 enum class HotPathClass : std::uint8_t {
     Declarative,
@@ -564,7 +605,9 @@ class Element {
      * but `timer.think` and `timer.pacing` keeps. Called by the load path's
      * own step-completion hook, before the VU is next considered ready, so a
      * kind that wants a non-blocking wait reports it here instead of
-     * sleeping inside `apply` (which the load path never lets block). @p
+     * sleeping inside `apply` (a timer never blocks the load path; the one wait
+     * that does is `assert.snapshot` following a list page, see
+     * `send_list_page`). @p
      * pacing_state is the same per-VU map `ElementContext::pacing_state`
      * would bind for this VU; a kind that writes through it here must leave
      * `apply` free to run again without double-booking the wait. @p shared

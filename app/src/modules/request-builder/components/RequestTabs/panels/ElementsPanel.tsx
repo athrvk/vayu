@@ -88,7 +88,7 @@ export default function ElementsPanel() {
 						return (
 							<SnapshotBaselineAction
 								element={element}
-								replyBody={response?.body}
+								response={response}
 								onRecord={(baseline) => recordBaseline(element.id, baseline)}
 							/>
 						);

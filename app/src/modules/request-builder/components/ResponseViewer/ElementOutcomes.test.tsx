@@ -48,6 +48,23 @@ describe("ElementOutcomes", () => {
 		expect(screen.getByText(text)).toBeTruthy();
 	});
 
+	// Mutation check: drop the `assert.snapshot` test from the pages span and
+	// the timer row below says it read pages too.
+	it("says how many list pages an assert.snapshot row read (#3824)", () => {
+		render(
+			<ElementOutcomes
+				outcomes={[row({ id: "s", kind: "assert.snapshot" }), row({ waitedMs: 5 })]}
+				listPages={3}
+			/>
+		);
+		expect(screen.getAllByText("· 3 pages")).toHaveLength(1);
+	});
+
+	it("says nothing about pages for a one-page list", () => {
+		render(<ElementOutcomes outcomes={[row({ kind: "assert.snapshot" })]} />);
+		expect(screen.queryByText(/pages/)).toBeNull();
+	});
+
 	it("prints a passing transaction's name inline", () => {
 		render(
 			<ElementOutcomes

@@ -562,7 +562,7 @@ TEST (McpReplyLoadTally, AFailedTransferKeepsItsErrorTypeAndCountsAsTransport) {
 // One under a 4xx or 5xx is already an error by its status and is counted
 // once, there; the trace the run keeps for it names the cause, and its class
 // is counted (#3828), the one place a reader finds it in the summary.
-// Mutation check: drop the `stamp_mcp_failure` call in
+// Mutation check: drop the `stamp_mcp_reply` call in
 // `record_successful_response` and every case loses its `mcp` node.
 TEST (McpReplyLoadTally, AFailureUnderAFailureStatusIsCountedOnceAndNamedOnItsTrace) {
     struct StatusFailure {

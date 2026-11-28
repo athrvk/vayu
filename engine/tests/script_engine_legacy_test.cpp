@@ -673,12 +673,14 @@ TEST_F (ScriptEngineTest, VisualizerSetAcceptsPostmansArgumentShapes) {
 // The visualizer's warning goes through the same console bound as `console.*`
 // (#3134): lines already at the cap leave no room for it.
 TEST_F (ScriptEngineTest, VisualizerWarningRespectsTheConsoleEntryCap) {
-    const auto result = engine.execute_test ("for (let i = 0; i < " +
-    std::to_string (console_limits::CONSOLE_MAX_ENTRIES) +
-    "; i++) console.log ('line ' + i);"
-    "pm.visualizer.clear ();"
-    "pm.visualizer.clear ();",
-    request, response, env);
+    // Built by appends: GCC 13 at -O3 reads the `const char* + std::string&&`
+    // chain as a write past the string (-Warray-bounds), a false positive.
+    std::string script = "for (let i = 0; i < ";
+    script += std::to_string (console_limits::CONSOLE_MAX_ENTRIES);
+    script += "; i++) console.log ('line ' + i);"
+              "pm.visualizer.clear ();"
+              "pm.visualizer.clear ();";
+    const auto result = engine.execute_test (script, request, response, env);
 
     ASSERT_TRUE (result.success) << result.error_message;
     ASSERT_EQ (result.console_output.size (), console_limits::CONSOLE_MAX_ENTRIES + 1);

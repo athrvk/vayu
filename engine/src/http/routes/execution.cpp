@@ -17,6 +17,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <expected>
 #include <functional>
 #include <optional>
 #include <regex>
@@ -24,6 +25,7 @@
 #include <string>
 
 #include "vayu/core/constants.hpp"
+#include "vayu/core/list_snapshot.hpp"
 #include "vayu/core/monitor.hpp"
 #include "vayu/core/scenario_data.hpp"
 #include "vayu/core/scenario_load.hpp"
@@ -1543,6 +1545,8 @@ struct ExecutePayload {
     std::optional<nlohmann::json> data_row;
     /// Auth the exchange applies after the pre-request script (issue #2473).
     std::optional<vayu::http::Auth> late_auth;
+    /// The list a paged reply's `mcp.list` carries whole (#3824); null for none.
+    const vayu::core::SnapshotList* snapshot_list = nullptr;
     vayu::http::RequestBuild built;
 };
 
@@ -1581,6 +1585,9 @@ struct DesignSend {
     std::optional<vayu::http::Auth> late_auth;
     /// Copied from the payload; both paths judge the final URL by it.
     std::optional<vayu::http::TargetPolicy> target_policy;
+    /// Copied from the payload; only the buffered path reads it, since the
+    /// payload refuses it beside `stream`.
+    const vayu::core::SnapshotList* snapshot_list = nullptr;
     /// The caller's connection, watched for a buffered send alone (#3383): a
     /// stream outlives its caller by design. Owned by the handler.
     vayu::http::DisconnectWatch* caller_watch = nullptr;
@@ -1672,6 +1679,37 @@ std::optional<std::string> validate_execute_elements (nlohmann::json& json) {
 }
 
 /**
+ * `POST /execute`'s `snapshotList` (#3824): the list method a buffered send
+ * reads every page of when its reply pages that list, answered in `mcp.list`,
+ * so a baseline the app records is the list `assert.snapshot` compares.
+ * Absent and `null` ask for none. Anything but a method `assert.snapshot`
+ * reads is a 400, and so is one beside @p streams: a streamed send follows no
+ * page, and a caller asking for the list would get nothing.
+ */
+std::expected<const vayu::core::SnapshotList*, std::string>
+read_snapshot_list (const nlohmann::json& json, bool streams) {
+    const auto field = json.find ("snapshotList");
+    if (field == json.end () || field->is_null ()) {
+        return nullptr;
+    }
+    const auto* method = field->get_ptr<const std::string*> ();
+    const auto* list = method != nullptr ? vayu::core::find_snapshot_list (*method) : nullptr;
+    if (list == nullptr) {
+        std::string offered;
+        for (const auto& known : vayu::core::snapshot_lists ()) {
+            offered += (offered.empty () ? "'" : ", '") + std::string (known.method) + "'";
+        }
+        return std::unexpected ("'snapshotList' must be one of " + offered);
+    }
+    if (streams) {
+        return std::unexpected (
+        std::string ("'snapshotList' is read by a buffered send; a streamed "
+                     "send follows no list page"));
+    }
+    return list;
+}
+
+/**
  * Everything `POST /execute` reads and can refuse before any run row exists:
  * each refusal is a 400 with nothing recorded, the rule this section is ordered
  * by. A buffered send's @p caller_watch starts before the build, so an OAuth
@@ -1720,6 +1758,11 @@ std::optional<vayu::http::DisconnectWatch>& caller_watch) {
     if (!stream.ok) {
         vayu::utils::log_warning ("http", "POST /execute - " + stream.error);
         return stream.error;
+    }
+    auto snapshot_list = read_snapshot_list (json, stream.value);
+    if (!snapshot_list) {
+        vayu::utils::log_warning ("http", "POST /execute - " + snapshot_list.error ());
+        return snapshot_list.error ();
     }
 
     // Recorded on the row, so refused before one exists (#1817).
@@ -1840,6 +1883,7 @@ std::optional<vayu::http::DisconnectWatch>& caller_watch) {
     out.stream              = std::move (stream);
     out.origin              = std::move (*origin);
     out.target_policy       = std::move (*target_policy);
+    out.snapshot_list       = *snapshot_list;
     out.data_row            = std::move (data_row.value);
     out.built               = std::move (built);
     return std::nullopt;
@@ -1930,6 +1974,7 @@ DesignSend& send) {
 
     send.data_row            = payload.data_row;
     send.target_policy       = payload.target_policy;
+    send.snapshot_list       = payload.snapshot_list;
     send.stream              = payload.stream;
     send.persist_variables   = payload.persist_variables;
     send.include_parsed_body = payload.include_parsed_body;
@@ -2411,6 +2456,7 @@ std::chrono::steady_clock::time_point handler_start) {
     inputs.late_auth     = std::move (send.late_auth);
     inputs.token_cache   = &ctx.db;
     inputs.target_policy = send.target_policy_or_null ();
+    inputs.snapshot_list = send.snapshot_list;
     inputs.elements      = send.elements;
     inputs.request_id    = send.run.request_id;
     inputs.request_name  = send.script_request_name;

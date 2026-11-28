@@ -16,6 +16,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <initializer_list>
 #include <map>
 #include <memory>
@@ -1058,6 +1059,16 @@ struct ResponseWarning {
     std::string message;
 };
 
+/// One paged list read to its end for `POST /execute`'s `snapshotList`
+/// (#3824), which the app records an `assert.snapshot` baseline from.
+struct McpWholeList {
+    /// The list method it was read for (`tools/list`, ...).
+    std::string method;
+    /// Every page's items in page order, or why the list was not read to its
+    /// end, as a person reads it.
+    std::expected<nlohmann::json, std::string> items;
+};
+
 /**
  * @brief An `mcp` request's reply as the reply reader read it
  *        (`vayu::http::read_mcp_reply`, #3762).
@@ -1074,6 +1085,13 @@ struct McpReply {
     std::optional<std::int64_t> code;
     /// What a person reads about the failure; empty on success.
     std::string message;
+    /// The list pages the step requested, its own reply included: more than
+    /// one only when `assert.snapshot` or a `snapshotList` Send followed
+    /// `result.nextCursor` (#3824).
+    std::size_t pages = 1;
+    /// Set only when a Send asked for the list (`snapshotList`) and the reply
+    /// paged it: an unpaged reply's body is already the whole list.
+    std::optional<McpWholeList> list;
 };
 
 // `optin.performance.Padding` is right that size-ordering these fields would

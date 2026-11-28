@@ -41,6 +41,7 @@
 
 #include "vayu/core/constants.hpp"
 #include "vayu/core/elements.hpp"
+#include "vayu/core/list_snapshot.hpp"
 #include "vayu/db/database.hpp"
 #include "vayu/http/auth_resolver.hpp"
 #include "vayu/http/cookie_jar.hpp"
@@ -756,6 +757,12 @@ struct ExchangeInputs {
     /// auth then judges its OAuth 2.0 token endpoints by it too. Null for a
     /// caller that states none, which sends wherever the request names.
     const vayu::http::TargetPolicy* target_policy = nullptr;
+
+    /// `POST /execute`'s `snapshotList` (#3824): the list whose every page the
+    /// reply's `mcp.list` carries when the reply pages it, read once with any
+    /// `assert.snapshot` on the step (`core::record_whole_list`). Null, as for
+    /// every other caller, asks for nothing.
+    const vayu::core::SnapshotList* snapshot_list = nullptr;
 };
 
 /** What one exchange produced. */

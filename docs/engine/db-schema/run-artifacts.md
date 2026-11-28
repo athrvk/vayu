@@ -160,7 +160,7 @@ Only the design writer and the scenario step writer store `scriptMs`, and only t
 
 | Writer | What lands in `trace_data` |
 |--------|----------------------------|
-| Load run, success sample (`load_strategy.cpp`) | timing only, flat, all eight keys. Written for a completion the 1-in-`success_sample_rate` sampler selects (only while `save_timing_breakdown` is on)... [Details](#load-run-success-sample-in-full) |
+| Load run, success sample (`load_strategy.cpp`) | timing, flat, all eight keys. Written for a completion the 1-in-`success_sample_rate` sampler selects (only while `save_timing_breakdown` is on)... [Details](#load-run-success-sample-in-full) |
 | Load run, error (`load_strategy.cpp`) | an error envelope (`error_type`, `message`, `request_number`) with the eight keys **nested under `timing`**, present whenever `totalMs > 0`... [Details](#load-run-error-in-full) |
 | Design mode (`record_design_result` in `execution.cpp`) | all eight keys flat, unconditionally - the same set the live `/execute` response carries... [Details](#design-mode-trace-in-full) |
 | Load run, script validation (`store_validation_failures` in `run_manager.cpp`) | not a captured request: the one synthetic row the post-run replay of the un-inlined `script.post` elements leaves when an assertion failed... [Details](#load-run-script-validation-in-full) |
@@ -230,6 +230,7 @@ Such a body is capped by its decoded bytes, cut at a multiple of three so the st
 A text body's cut is on a character boundary (#3423): an incomplete last UTF-8 character the byte count would leave is dropped (`without_incomplete_utf8_tail`), so the stored `body` can be up to three bytes shorter than the cap, and a reopened body never ends in a U+FFFD the server did not send.
 `rawRequest`'s body half is cut the same way.
 A header value off the wire can still carry a byte that is not UTF-8, so `record_design_result` dumps the trace with `error_handler_t::replace`, turning it into U+FFFD rather than throwing.
+A response's `mcp.list` (every page of a paged list a Send asked for, [the mcp reply](../api-reference/request-body.md#the-mcp-reply), #3824) is held to the same limit by its items' JSON, and is never cut: past it the stored `list` keeps its `method` and an `error` naming the limit instead of `items`, since part of a list recorded as a baseline is a wrong baseline.
 The cap is applied by `vayu::json::cap_trace_bodies` (`utils/json.cpp`) to the trace `build_result_trace` (`http/request_exchange.cpp`) produces.
 It applies to the design-mode writer and to the scenario runner, which shares that trace builder - the load-run writers store timing/error envelopes, not bodies.
 
@@ -247,6 +248,8 @@ On a load run's error row, the time until the transfer gave up (#2412); `0` for 
 ...**or** one that crossed `slow_threshold_ms` (which also adds `isSlow` / `thresholdMs`, and is stored whether or not the breakdown toggle is on).
 The two have separate retention budgets - `max_success_results` and `max_slow_results` - and an outlier never consumes a sampling slot.
 A **scenario** load run started with `scenario.data` adds **`dataRowIndex`**, the row that iteration bound - the only per-result record of it, since a scenario load run stores no per-step rows.
+A paged `mcp` list (#3824) adds **`mcp`**, `{ "pages": N }`: its `totalMs` is every page's time, and the node says how many requests that was.
+A failed reply's trace carries the failure class under the same key ([the mcp reply](../api-reference/request-body.md#the-mcp-reply)).
 
 ### Load run, error in full
 

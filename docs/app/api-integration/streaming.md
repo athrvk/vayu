@@ -302,6 +302,10 @@ The Timing tab always shows it as its **Scripts** stat when reported, a zero inc
 The status and headers are the server's own, so this is a successful response carrying a flag.
 It is always present on the live body - absent means an engine too old to say, not "not capped" - and the stored trace carries the same key under `trace.response.bodyCapped`, written only when it happened, so `responseFromExecuteResult` normalises its `false` to `undefined` and the two funnels agree (`body-capped-funnels.test.ts`).
 
+`mcp` is what an `mcp` reply says beside its body (#3824): `pages`, the list requests the step made, the first included, when a paged list was read (by an `assert.snapshot` following `nextCursor`, or by a `snapshotList` Send), and `list`, every page of a paged list the Send asked for with `snapshotList` ([the mcp reply](../../engine/api-reference/request-body.md#the-mcp-reply)).
+The live body and the stored `trace.response.mcp` are one engine spelling, and both funnels read it through `mcpReplyOf` (`execute-mapping.ts`), which keeps those two members alone and leaves `ResponseState.mcp` absent when neither is there, so a restored response records the same baseline the live one did (`mcp-reply-funnels.test.ts`).
+The Elements section prints `pages` on the snapshot row and the baseline action records `list` ([shared ElementList](../COMPONENTS/shared-element-list.md)).
+
 `headerLines` is the response's headers as received (issue #2460): one `{ name, value }` per wire line, in order, the name in the server's case and the value trimmed by the engine, so a `Set-Cookie` sent twice is two entries and a comma inside one cookie's value is not mistaken for the boundary between two.
 `headers` beside it is the same headers folded (lowercased, repeats joined with `", "`) and is unchanged.
 The live body always carries the key (`[]` when there were none); the stored trace writes `trace.response.headerLines` only when there were lines, and a load sample, a stream's `open` frame and any row stored before the key have none.
