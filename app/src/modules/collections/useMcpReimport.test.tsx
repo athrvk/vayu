@@ -24,7 +24,12 @@ import { mcpBatchEntry, type BatchEntry } from "@/services/importers/batch";
 import { apiService } from "@/services/api";
 import { ApiError } from "@/services/http-client";
 import { result as emptyResult } from "./import-preview.testkit";
-import type { ImportMcpApplyResponse, ImportMcpDiffMatch, ImportMcpRequest } from "@/types";
+import type {
+	ImportMcpApplyResponse,
+	ImportMcpDiffMatch,
+	ImportMcpRequest,
+	OAuth2Config,
+} from "@/types";
 
 const MATCH: ImportMcpDiffMatch = {
 	collectionId: "col_1",
@@ -35,6 +40,7 @@ const MATCH: ImportMcpDiffMatch = {
 	changed: [
 		{ kind: "tool", key: "find", name: "find", requestId: "req_1", fields: ["description"] },
 	],
+	renameCandidates: [],
 };
 
 /** What the connect sent: a token and a header no other field of this test spells. */
@@ -103,7 +109,12 @@ describe("useMcpReimport", () => {
 		expect(importMcpApply).toHaveBeenCalledWith({
 			...CONNECT,
 			collectionId: "col_1",
-			select: { added: [{ kind: "tool", key: "export" }], changed: ["req_1"], removed: [] },
+			select: {
+				added: [{ kind: "tool", key: "export" }],
+				changed: ["req_1"],
+				removed: [],
+				renamed: [],
+			},
 		});
 	});
 
@@ -129,6 +140,45 @@ describe("useMcpReimport", () => {
 		expect(importMcpApply).toHaveBeenCalledTimes(1);
 		expect(importMcpApply.mock.calls[0][0]).toMatchObject({ select: { removed: ["req_9"] } });
 		expect(result.current.confirming).toBeNull();
+	});
+
+	it("does not ask about a removal that a ticked rename stands in for, and sends the rename", async () => {
+		const renaming: ImportMcpDiffMatch = {
+			...MATCH,
+			added: [{ kind: "tool", key: "find", name: "find" }],
+			removed: [{ kind: "tool", key: "search", name: "search", requestId: "req_5" }],
+			changed: [],
+			renameCandidates: [
+				{
+					kind: "tool",
+					key: "find",
+					name: "search",
+					requestId: "req_5",
+					fields: [],
+					renamedFrom: "search",
+				},
+			],
+		};
+		const { result } = mount(entryFor([renaming]));
+		act(() =>
+			result.current.setSelection("col_1", {
+				added: new Set(),
+				changed: new Set(),
+				removed: new Set(["req_5"]),
+				renamed: new Set(["req_5"]),
+			})
+		);
+
+		await settle(() => result.current.update("col_1"));
+
+		expect(result.current.confirming).toBeNull();
+		expect(importMcpApply.mock.calls[0][0]).toMatchObject({
+			select: {
+				added: [],
+				removed: [],
+				renamed: [{ requestId: "req_5", key: "find" }],
+			},
+		});
 	});
 
 	it("keeps the ticks and the error after a refusal, and reports nothing landed", async () => {
@@ -183,6 +233,49 @@ describe("useMcpReimport", () => {
 		expect(await settle(() => noRequest.result.current.update("col_1"))).toBeNull();
 		expect(await settle(() => named.result.current.update("col_404"))).toBeNull();
 		expect(importMcpApply).not.toHaveBeenCalled();
+	});
+});
+
+describe("an update of an OAuth connect's comparison (#3983)", () => {
+	const SIGNED_IN: OAuth2Config = {
+		grantType: "authorization_code",
+		discoverUrl: CONNECT.url,
+		accessTokenUrl: "https://auth.example.com/token",
+		clientId: "registered-client",
+	};
+
+	it("sends the token the engine holds now, never the one the connect sent", async () => {
+		const fetchToken = vi.spyOn(apiService, "fetchOAuth2Token").mockResolvedValue({
+			cacheKey: "key",
+			accessToken: "refreshed-token",
+			tokenType: "Bearer",
+			expiresIn: 3600,
+			createdAt: 0,
+			expiresAt: 3_600_000,
+			hasRefreshToken: true,
+		});
+		const { result } = mount(mcpBatchEntry(emptyResult(), CONNECT, [MATCH], SIGNED_IN));
+
+		await settle(() => result.current.update("col_1"));
+
+		expect(fetchToken).toHaveBeenCalledWith({ config: SIGNED_IN });
+		const sent = importMcpApply.mock.calls[0][0] as ImportMcpRequest;
+		expect(sent.auth).toEqual({ mode: "bearer", token: "refreshed-token" });
+		expect(JSON.stringify(sent)).not.toContain("connect-time-token");
+	});
+
+	it("writes nothing and says to sign in again when no token is left to refresh", async () => {
+		vi.spyOn(apiService, "fetchOAuth2Token").mockRejectedValue(
+			new ApiError(409, "oauth2_interactive_required", "OAuth 2.0 authorization required")
+		);
+		const { result } = mount(mcpBatchEntry(emptyResult(), CONNECT, [MATCH], SIGNED_IN));
+
+		expect(await settle(() => result.current.update("col_1"))).toBeNull();
+
+		expect(importMcpApply).not.toHaveBeenCalled();
+		const said = mcpUpdateFailureMessage(result.current.error as Error);
+		expect(said).toContain("the sign-in to this server has run out");
+		expect(said).toContain("connect again to sign in");
 	});
 });
 
