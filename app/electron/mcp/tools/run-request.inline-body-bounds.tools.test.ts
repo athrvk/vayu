@@ -540,6 +540,8 @@ describe("inline body bounds", () => {
 			mcp: { errorClass: "protocol", code: -32601, message: "Method not found" },
 		});
 		const capped = executeAnswer({ bodyRaw: huge, bodySize: huge.length, bodyCapped: true });
+		// An assert.snapshot that followed `nextCursor` (#3824): a success with a page count.
+		const paged = executeAnswer({ mcp: { pages: 3 } });
 		const base64 = executeAnswer({ bodyRaw: base64PastCap, bodyEncoding: "base64" });
 		const streamStarted = { runId: "run_s", eventsUrl: "/runs/run_s/events" };
 		const streamRead = { events: [{ event: "tick" }], completed: true, capReached: false };
@@ -557,6 +559,7 @@ describe("inline body bounds", () => {
 				{ executeRequest: vi.fn().mockResolvedValue(exchange) },
 			],
 			["body-capped", {}, { executeRequest: vi.fn().mockResolvedValue(capped) }],
+			["paged list", {}, { executeRequest: vi.fn().mockResolvedValue(paged) }],
 			["base64", {}, { executeRequest: vi.fn().mockResolvedValue(base64) }],
 			["non-object", {}, { executeRequest: vi.fn().mockResolvedValue("not an object") }],
 			[
