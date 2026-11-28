@@ -37,6 +37,7 @@ import type {
 	HttpMethod,
 	HttpVersion,
 	KeyValueItem,
+	McpReplyNode,
 	McpTool,
 	MethodSource,
 	RequestAuth,
@@ -314,6 +315,13 @@ export interface ResponseState {
 	 * raising the limit).
 	 */
 	bodyCapped?: boolean;
+	/**
+	 * What an `mcp` reply says beside its body (#3824): the list pages the step read, and the whole
+	 * of a paged list the Send asked for. Both funnels build it with `mcpReplyOf`, so it is absent
+	 * when the node holds neither. Read by the Elements section (the page count) and the snapshot
+	 * baseline action (the list).
+	 */
+	mcp?: McpReplyNode;
 	/**
 	 * The body's exact bytes, present exactly when the engine sent base64 (#2458), not UTF-8 text.
 	 * `body` and `bodyRaw` then hold its decoding (`rawBytes.isText`) or nothing, never the base64.

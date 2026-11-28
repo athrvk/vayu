@@ -16,6 +16,7 @@
 import type {
 	ExampleSentRequest,
 	FileRef,
+	McpReplyNode,
 	McpTool,
 	RequestBody,
 	ResolvedElement,
@@ -296,6 +297,29 @@ export function authProvenance(
 }
 
 /**
+ * The `mcp` node's members the pane reads, as `ResponseState` carries them: the live body's `mcp`
+ * or the trace's `response.mcp`, written by one engine function (`serialize_mcp_reply`). `pages`
+ * only past one and `list` only in the engine's shape, so a key stays absent otherwise and both
+ * funnels agree; nothing is derived.
+ */
+export function mcpReplyOf(node: unknown): Pick<ResponseState, "mcp"> {
+	if (typeof node !== "object" || node === null) return {};
+	const { pages, list } = node as Record<string, unknown>;
+	const whole = wholeListOf(list);
+	const paged = typeof pages === "number" && pages > 1;
+	if (!paged && !whole) return {};
+	return { mcp: { ...(paged && { pages }), ...(whole && { list: whole }) } };
+}
+
+function wholeListOf(list: unknown): McpReplyNode["list"] {
+	if (typeof list !== "object" || list === null) return undefined;
+	const { method, items, error } = list as Record<string, unknown>;
+	if (typeof method !== "string") return undefined;
+	if (Array.isArray(items)) return { method, items };
+	return typeof error === "string" ? { method, error } : undefined;
+}
+
+/**
  * Response codes a refusal's rule code stands for. A buffered send answers a refused file as a
  * response with `UNSENDABLE_FILE`; a streaming one has no response yet, so the engine 400s it under
  * the rule's code (`unsendable_file`, `docs/engine/api-reference/request-body.md`), and
@@ -387,6 +411,7 @@ export function responseFromExecuteResult(result: SanityResult): ResponseState {
 		bodyCapped: result.bodyCapped || undefined,
 		// Absent for a `"utf8"` body, normalised as `bodyCapped`: the trace marks only base64.
 		...(decoded.bytes && { rawBytes: decoded.bytes }),
+		...mcpReplyOf(result.mcp),
 		// When it arrived, not how long it took: the status bar's age is what tells a fresh
 		// response from one sent before the request was edited.
 		receivedAt: new Date().toISOString(),

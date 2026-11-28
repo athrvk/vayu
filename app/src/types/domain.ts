@@ -1387,6 +1387,8 @@ export interface RunResultTrace {
 		 * seen whole), a re-send does not recover it.
 		 */
 		bodyCapped?: boolean;
+		/** The live answer's `mcp` ({@link HttpResponse.mcp}), stored by the same writer. */
+		mcp?: McpReplyNode;
 	};
 	/**
 	 * A streaming design run's events (#573), optional because one `results` row shape serves every
@@ -1959,6 +1961,29 @@ export interface RedirectHop {
 	schemeDowngrade?: boolean;
 }
 
+/**
+ * The part of an `mcp` request's `mcp` node the app reads, one engine spelling live
+ * (`HttpResponse.mcp`) and stored (the trace's `response.mcp`): `serialize_mcp_reply`,
+ * `docs/engine/api-reference/request-body.md#the-mcp-reply`. The failure class beside these is not
+ * read here, so it is not typed.
+ */
+export interface McpReplyNode {
+	/**
+	 * The list requests the step made, its own included; only past one, when an `assert.snapshot`
+	 * followed `nextCursor` (#3824).
+	 */
+	pages?: number;
+	/** Every page of a paged list the Send asked for (`snapshotList`), or why it was not read whole. */
+	list?: McpWholeList;
+}
+
+/** `McpReplyNode.list`: `items` when every page was read, else `error`, a sentence to show as is. */
+export interface McpWholeList {
+	method: string;
+	items?: unknown[];
+	error?: string;
+}
+
 export interface HttpResponse {
 	status: number;
 	statusText: string;
@@ -2039,6 +2064,8 @@ export interface HttpResponse {
 	 * `bodyTruncated` (storage shortening a body read whole): a re-send recovers that, not this.
 	 */
 	bodyCapped?: boolean;
+	/** An `mcp` request's reply node; absent for every other body mode. */
+	mcp?: McpReplyNode;
 }
 
 export interface TestResult {

@@ -290,7 +290,11 @@ function ScenarioStepCard({
 			 * row is written.
 			 */}
 			{response?.elements && response.elements.length > 0 && (
-				<ElementOutcomes outcomes={response.elements} inset={false} />
+				<ElementOutcomes
+					outcomes={response.elements}
+					listPages={response.mcp?.pages}
+					inset={false}
+				/>
 			)}
 
 			{/*

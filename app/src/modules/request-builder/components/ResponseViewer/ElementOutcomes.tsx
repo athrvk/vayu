@@ -16,6 +16,10 @@
  * element (`name` if any, the kind beside it), and a collection's element names its collection. A
  * required extractor's `missing` failed the step, so it takes failure colours and says required.
  *
+ * An `assert.snapshot` row says how many list pages the step read when it read more than one
+ * (`listPages`, the reply's `mcp.pages`, #3824): each page is a request of the step, its time in
+ * the step's.
+ *
  * `notRun` is the incomplete draft elements Send left out (#3066), after the outcomes in
  * `skipped`'s muted colours but worded "Not run - needs ...": the engine never saw them, and
  * reading as engine-skipped would hide that the check was never asked to run.
@@ -30,7 +34,7 @@ import {
 	XCircle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { formatLatency } from "@/lib/format-number";
+import { formatLatency, formatNumber } from "@/lib/format-number";
 import { notRunReason, type LeftOutElement } from "@/lib/elements";
 import type { ElementOutcome } from "@/types";
 import { EYEBROW_XS_CLASS } from "@/components/ui/eyebrow";
@@ -41,6 +45,8 @@ export interface ElementOutcomesProps {
 	outcomes: readonly ElementOutcome[];
 	/** Incomplete draft elements Send left out of the payload (#3066). */
 	notRun?: readonly LeftOutElement[];
+	/** The list pages the step read (`ResponseState.mcp.pages`), present only past one. */
+	listPages?: number;
 	/** See {@link TestResultsProps.inset}: same convention, same reason. */
 	inset?: boolean;
 }
@@ -92,6 +98,7 @@ function NotRunRow({ element, needs }: LeftOutElement) {
 export default function ElementOutcomes({
 	outcomes,
 	notRun = [],
+	listPages,
 	inset = true,
 }: ElementOutcomesProps) {
 	if (outcomes.length === 0 && notRun.length === 0) return null;
@@ -158,6 +165,11 @@ export default function ElementOutcomes({
 								{outcome.waitedMs !== undefined && (
 									<span className="shrink-0 text-micro text-muted-foreground tabular-nums">
 										· {formatLatency(outcome.waitedMs)}
+									</span>
+								)}
+								{listPages !== undefined && outcome.kind === "assert.snapshot" && (
+									<span className="shrink-0 text-micro text-muted-foreground tabular-nums">
+										· {formatNumber(listPages)} pages
 									</span>
 								)}
 							</div>

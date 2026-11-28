@@ -20,7 +20,7 @@ import { buildRawRequest } from "@/components/shared/response-viewer";
 import { receivedWarnings } from "@/lib/exchange-warnings";
 import { receivedHeaderLines, receivedRedirects, sentHeaderLines } from "@/lib/header-lines";
 import { wireRequestHeadersField } from "@/components/shared/response-viewer/wire-headers";
-import { authProvenance, paneBody } from "./execute-mapping";
+import { authProvenance, mcpReplyOf, paneBody } from "./execute-mapping";
 import { decodeResponseBody, heldBodySize } from "./response-bytes";
 
 /** One element of `RunReport.results` - the shape `GET /runs/:id/report` returns. */
@@ -272,6 +272,8 @@ export function responseHeadFromTrace(node: NonNullable<StoredTrace["response"]>
 		// Both can hold (the engine read a prefix, then storage cut even that) and they are
 		// different notices, so neither is derived from the other.
 		bodyCapped: node.bodyCapped,
+		// The live funnel's reader over the node the live answer carried (#3824).
+		...mcpReplyOf(node.mcp),
 	};
 }
 

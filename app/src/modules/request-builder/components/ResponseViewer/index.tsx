@@ -803,6 +803,7 @@ export default function ResponseViewer() {
 							<ElementOutcomes
 								outcomes={elementOutcomes}
 								notRun={notRunElements}
+								listPages={shown.mcp?.pages}
 								inset={false}
 							/>
 						</div>
