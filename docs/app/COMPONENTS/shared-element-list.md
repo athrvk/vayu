@@ -386,12 +386,20 @@ stream whose last `message` response is the answer; the engine matches the
 request's `id` and the app does not know it, so a stream whose responses carry
 more than one `id` is refused) and writes it into
 `config.baseline` through `updateField("elements", ...)`, the path a typed edit
-takes, so the summary and the field follow. It is disabled, with a `DisabledHint`
-saying why, before anything was sent and when the reply holds no such list (an
-error response, another method's answer, a body that is not JSON). The collection's
+takes, so the summary and the field follow. **A paged list is recorded whole or
+not at all** (#3824): a Send of a request whose Elements tab holds a snapshot row
+asks the engine for every page (`snapshotListOf`, `POST /execute`'s
+`snapshotList`), and the button records `response.mcp.list`'s items, never the page
+on screen. It is disabled, with a `DisabledHint` saying why, before anything was
+sent, when the reply holds no such list (an error response, another method's
+answer, a body that is not JSON), when the reply names a `nextCursor` and no whole
+list arrived (a Send made before the row existed: "Send again"; a streamed send,
+which reads no more), and when the engine could not read the list to its end (its
+own sentence: a repeated cursor, the page or item cap). The collection's
 Elements tab has no response and so no button. A failed comparison arrives in
 the response's Elements section as the engine's one line, shown verbatim like any
-`assert.*` message (`ElementOutcomes`).
+`assert.*` message (`ElementOutcomes`), and the row says how many pages it read
+(`· 3 pages`, the reply's `mcp.pages`) when it read more than one.
 
 **A host can start a kind from more than the blank config** (`startingConfigs`
 on `ElementList`, #3806): the request builder's Elements tab passes

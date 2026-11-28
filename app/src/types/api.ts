@@ -542,6 +542,14 @@ export interface ExecuteRequestRequest {
 	 */
 	data?: Record<string, unknown>;
 	/**
+	 * A list method (`tools/list`, `resources/list`, `prompts/list`) whose every page a buffered
+	 * send answers in the response's `mcp.list` when the reply pages it (#3824), read as an
+	 * `assert.snapshot` reads it and once with one. The builder's Send sets it for a request whose
+	 * Elements tab holds a snapshot row, so its baseline action records the list the assertion
+	 * compares (`snapshotListOf`). Absent asks for none; refused beside `stream: true`.
+	 */
+	snapshotList?: string;
+	/**
 	 * Who started the run (#1817). `apiService` stamps `{kind: "app"}` on every execute and run
 	 * start, so a caller never sets it; declared because the payload is the wire's shape.
 	 */

@@ -78,6 +78,7 @@ import {
 } from "./utils/elements-parts";
 import { scenarioOnlyElements } from "./components/LoadTestConfigDialog/scenario-only";
 import { buildComposeBody, withLeftOut } from "./utils/compose-body";
+import { snapshotListOf } from "./utils/list-snapshot-baseline";
 import { appendSendToConsole } from "@/modules/console";
 import {
 	disabledDefaults,
@@ -537,6 +538,9 @@ export default function RequestBuilder() {
 						// `{{data.*}}` survives compose by design, so the tokens are still written
 						// when the engine binds here.
 						...(dataRow ? { data: dataRow } : {}),
+						// Every page of a paged list, for the snapshot baseline action (#3824);
+						// the draft's rows, since an incomplete one is left out of `elements`.
+						...snapshotListOf(request),
 					},
 					activeEnvironmentId || undefined,
 					signal

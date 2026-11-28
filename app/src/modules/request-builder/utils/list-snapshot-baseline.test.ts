@@ -6,17 +6,28 @@
  */
 
 /**
- * Recording an `assert.snapshot` baseline from the reply on screen (#3807).
- * That the method table matches the catalogue is
- * `element-kinds.conformance.test.tsx`'s job.
+ * Recording an `assert.snapshot` baseline from the reply on screen (#3807), and
+ * from every page of a paged one (#3824). That the method table matches the
+ * catalogue is `element-kinds.conformance.test.tsx`'s job.
+ *
+ * Mutation checks: record `list.items` in `baselineFromResponse` whatever
+ * `list.paged` says and the paged-reply cases record page one; drop the
+ * `mcp.list` branch and the whole-list cases answer "Send again".
  */
 
 import { describe, it, expect } from "vitest";
+import type { ElementDef } from "@/types";
+import type { ResponseState } from "../types";
 import {
 	DEFAULT_SNAPSHOT_METHOD,
 	baselineFromReply,
+	baselineFromResponse,
+	snapshotListOf,
 	snapshotMethodOf,
 } from "./list-snapshot-baseline";
+
+/** The items @p body's reply lists, `null` for none. */
+const itemsOf = (body: string, method: string) => baselineFromReply(body, method)?.items ?? null;
 
 const TOOLS = [{ name: "search", inputSchema: { type: "object" } }, { name: "fetch" }];
 const PROMPTS = [{ name: "summarise", arguments: [{ name: "text", required: true }] }];
@@ -24,26 +35,24 @@ const REPLY = { jsonrpc: "2.0", id: 1, result: { tools: TOOLS, prompts: PROMPTS 
 
 describe("baselineFromReply", () => {
 	it("reads the list the method names, as the reply carried it", () => {
-		expect(baselineFromReply(JSON.stringify(REPLY), "tools/list")).toEqual(TOOLS);
+		expect(itemsOf(JSON.stringify(REPLY), "tools/list")).toEqual(TOOLS);
 	});
 
 	// Mutation check: read `tools` whatever the method is and the second
 	// expectation answers the tools list, the first the prompts' own.
 	it("reads the list of its own method, not the first one the result has", () => {
-		expect(baselineFromReply(JSON.stringify(REPLY), "prompts/list")).toEqual(PROMPTS);
-		expect(baselineFromReply(JSON.stringify(REPLY), "resources/list")).toBeNull();
+		expect(itemsOf(JSON.stringify(REPLY), "prompts/list")).toEqual(PROMPTS);
+		expect(itemsOf(JSON.stringify(REPLY), "resources/list")).toBeNull();
 	});
 
 	it("finds a list under the wrong method as no list", () => {
 		const toolsOnly = JSON.stringify({ result: { tools: TOOLS } });
 
-		expect(baselineFromReply(toolsOnly, "prompts/list")).toBeNull();
+		expect(itemsOf(toolsOnly, "prompts/list")).toBeNull();
 	});
 
 	it("records an empty list: a server that answers none has an empty baseline", () => {
-		expect(baselineFromReply(JSON.stringify({ result: { tools: [] } }), "tools/list")).toEqual(
-			[]
-		);
+		expect(itemsOf(JSON.stringify({ result: { tools: [] } }), "tools/list")).toEqual([]);
 	});
 
 	it.each([
@@ -56,14 +65,14 @@ describe("baselineFromReply", () => {
 		["a JSON array", JSON.stringify([REPLY])],
 		["a JSON scalar", "7"],
 	])("has no list in %s", (_name, body) => {
-		expect(baselineFromReply(body, "tools/list")).toBeNull();
+		expect(itemsOf(body, "tools/list")).toBeNull();
 	});
 
 	it("has no list for a method the snapshot does not cover, whatever the result holds", () => {
 		const body = JSON.stringify({ result: { constructor: [1], tools: TOOLS } });
 
-		expect(baselineFromReply(body, "constructor")).toBeNull();
-		expect(baselineFromReply(body, "tools/call")).toBeNull();
+		expect(itemsOf(body, "constructor")).toBeNull();
+		expect(itemsOf(body, "tools/call")).toBeNull();
 	});
 
 	describe("an event stream", () => {
@@ -80,17 +89,17 @@ describe("baselineFromReply", () => {
 				`event: message\ndata: ${notification}`,
 			].join("\n\n");
 
-			expect(baselineFromReply(body, "tools/list")).toEqual(TOOLS);
+			expect(itemsOf(body, "tools/list")).toEqual(TOOLS);
 		});
 
 		it("reads CRLF framing and a data line with no space after the colon", () => {
 			const body = `event: message\r\ndata:${JSON.stringify(REPLY)}\r\n\r\n`;
 
-			expect(baselineFromReply(body, "tools/list")).toEqual(TOOLS);
+			expect(itemsOf(body, "tools/list")).toEqual(TOOLS);
 		});
 
 		it("has no list when the stream ends without a response", () => {
-			expect(baselineFromReply(`data: ${notification}\n\n`, "tools/list")).toBeNull();
+			expect(itemsOf(`data: ${notification}\n\n`, "tools/list")).toBeNull();
 		});
 
 		// Mutation check: drop the distinct-id refusal in `finalReply` and the
@@ -102,7 +111,7 @@ describe("baselineFromReply", () => {
 				`event: message\ndata: ${JSON.stringify(other)}`,
 			].join("\n\n");
 
-			expect(baselineFromReply(body, "tools/list")).toBeNull();
+			expect(itemsOf(body, "tools/list")).toBeNull();
 		});
 
 		it("reads a stream that repeats one id, the last such response winning", () => {
@@ -111,7 +120,7 @@ describe("baselineFromReply", () => {
 				.map((reply) => `event: message\ndata: ${reply}`)
 				.join("\n\n");
 
-			expect(baselineFromReply(body, "tools/list")).toEqual([{ name: "later" }]);
+			expect(itemsOf(body, "tools/list")).toEqual([{ name: "later" }]);
 		});
 
 		// Mutation check: read every event whatever it is named and the error
@@ -123,13 +132,11 @@ describe("baselineFromReply", () => {
 				`event: error\ndata: ${JSON.stringify(failure)}`,
 			].join("\n\n");
 
-			expect(baselineFromReply(body, "tools/list")).toEqual(TOOLS);
+			expect(itemsOf(body, "tools/list")).toEqual(TOOLS);
 		});
 
 		it("reads an event with no event line as a message", () => {
-			expect(baselineFromReply(`data: ${JSON.stringify(REPLY)}\n\n`, "tools/list")).toEqual(
-				TOOLS
-			);
+			expect(itemsOf(`data: ${JSON.stringify(REPLY)}\n\n`, "tools/list")).toEqual(TOOLS);
 		});
 	});
 });
@@ -142,5 +149,129 @@ describe("snapshotMethodOf", () => {
 	it("is the default while the element names none", () => {
 		expect(snapshotMethodOf({})).toBe(DEFAULT_SNAPSHOT_METHOD);
 		expect(snapshotMethodOf({ method: 7 })).toBe(DEFAULT_SNAPSHOT_METHOD);
+	});
+});
+
+const PAGE_ONE = [{ name: "search" }];
+const WHOLE = [{ name: "search" }, { name: "fetch" }, { name: "write" }];
+
+/** A reply to `tools/list` holding @p tools, naming a next page when @p next is set. */
+function replyBody(tools: unknown[], next?: string): string {
+	return JSON.stringify({ jsonrpc: "2.0", id: 1, result: { tools, nextCursor: next } });
+}
+
+function response(body: string, extra: Partial<ResponseState> = {}): ResponseState {
+	return {
+		status: 200,
+		statusText: "OK",
+		headers: {},
+		body,
+		bodyRaw: body,
+		time: 1,
+		size: 1,
+		...extra,
+	};
+}
+
+describe("baselineFromReply, paging", () => {
+	it("says a reply that names a next page is one page", () => {
+		expect(baselineFromReply(replyBody(PAGE_ONE, "c2"), "tools/list")).toEqual({
+			items: PAGE_ONE,
+			paged: true,
+		});
+	});
+
+	it.each([
+		["no cursor", undefined],
+		["an empty cursor", ""],
+	])("reads a reply with %s as the whole list", (_name, next) => {
+		expect(baselineFromReply(replyBody(WHOLE, next), "tools/list")?.paged).toBe(false);
+	});
+});
+
+describe("baselineFromResponse", () => {
+	it("records every page the engine read, not the page on screen", () => {
+		const shown = response(replyBody(PAGE_ONE, "c2"), {
+			mcp: { pages: 3, list: { method: "tools/list", items: WHOLE } },
+		});
+
+		expect(baselineFromResponse(shown, "tools/list")).toEqual({ baseline: WHOLE });
+	});
+
+	it("never records page one of a paged reply the engine did not read whole", () => {
+		expect(baselineFromResponse(response(replyBody(PAGE_ONE, "c2")), "tools/list")).toEqual({
+			reason: "The reply holds one page of the list - Send again to read every page",
+		});
+	});
+
+	it("says a streamed send reads no more than its first page", () => {
+		const streamed = response(replyBody(PAGE_ONE, "c2"), { events: [] });
+
+		expect(baselineFromResponse(streamed, "tools/list")).toEqual({
+			reason: "The reply holds one page of the list, and a streamed send reads no more - turn off streaming to record every page",
+		});
+	});
+
+	it("says why the engine could not read the list to its end", () => {
+		const error =
+			"tools/list was not read to its end: page 2 handed back a cursor already sent, so the list would never end";
+		const shown = response(replyBody(PAGE_ONE, "c2"), {
+			mcp: { list: { method: "tools/list", error } },
+		});
+
+		expect(baselineFromResponse(shown, "tools/list")).toEqual({ reason: error });
+	});
+
+	it("reads a list read for another method as none of this row's", () => {
+		const shown = response(replyBody(PAGE_ONE, "c2"), {
+			mcp: { list: { method: "prompts/list", items: [{ name: "p" }] } },
+		});
+
+		expect(baselineFromResponse(shown, "tools/list")).toEqual({
+			reason: "The reply holds one page of the list - Send again to read every page",
+		});
+	});
+
+	it("records an unpaged reply's own list", () => {
+		expect(baselineFromResponse(response(replyBody(WHOLE)), "tools/list")).toEqual({
+			baseline: WHOLE,
+		});
+	});
+
+	it("names what is missing before a Send and for a reply with no such list", () => {
+		expect(baselineFromResponse(null, "tools/list")).toEqual({
+			reason: "Send the request first - there is no reply to record",
+		});
+		expect(baselineFromResponse(response(replyBody(WHOLE)), "prompts/list")).toEqual({
+			reason: "The current reply holds no prompts list to record",
+		});
+	});
+});
+
+describe("snapshotListOf", () => {
+	const snapshot = (config: Record<string, unknown>, enabled = true): ElementDef =>
+		({ id: "s", kind: "assert.snapshot", enabled, config }) as ElementDef;
+	const other: ElementDef = {
+		id: "o",
+		kind: "assert.status",
+		enabled: true,
+		config: {},
+	} as ElementDef;
+
+	it("asks an mcp Send for the first snapshot row's list, complete or not", () => {
+		expect(
+			snapshotListOf({
+				bodyMode: "mcp",
+				elements: [other, snapshot({ method: "prompts/list" }), snapshot({})],
+			})
+		).toEqual({ snapshotList: "prompts/list" });
+		expect(snapshotListOf({ bodyMode: "mcp", elements: [snapshot({})] })).toEqual({
+			snapshotList: "tools/list",
+		});
+	});
+
+	it("asks for nothing without a snapshot row or an mcp body", () => {
+		expect(snapshotListOf({ bodyMode: "mcp", elements: [other] })).toEqual({});
+		expect(snapshotListOf({ bodyMode: "json", elements: [snapshot({})] })).toEqual({});
 	});
 });

@@ -17,6 +17,8 @@
  * guessed.
  */
 
+import type { RequestState, ResponseState } from "../types";
+
 /**
  * The result key each list method answers under, restating `snapshot_lists()`
  * in the engine's `core/list_snapshot`; `element-kinds.conformance.test.tsx`
@@ -91,17 +93,79 @@ function finalReply(body: string): Record<string, unknown> | undefined {
 	return responses[responses.length - 1];
 }
 
+/** The list one reply holds for a method, and whether a page follows it. */
+interface ReplyList {
+	items: unknown[];
+	/**
+	 * The reply's `result.nextCursor` is a non-empty string, the engine's rule for a page that is
+	 * not the last (`mcp_next_cursor`). Only read, never followed: the engine follows the cursor.
+	 */
+	paged: boolean;
+}
+
 /**
  * The items @p body's reply lists for @p method, or `null` with none to record: no JSON-RPC
  * response, an error response, a method the snapshot does not cover, or no such list. An empty list
  * is a list, so a server answering none records an empty baseline.
  */
-export function baselineFromReply(body: string, method: string): unknown[] | null {
+export function baselineFromReply(body: string, method: string): ReplyList | null {
 	const key = Object.prototype.hasOwnProperty.call(SNAPSHOT_RESULT_KEYS, method)
 		? SNAPSHOT_RESULT_KEYS[method]
 		: null;
 	const result = key && finalReply(body)?.result;
 	if (!key || typeof result !== "object" || result === null) return null;
-	const items = (result as Record<string, unknown>)[key];
-	return Array.isArray(items) ? items : null;
+	const { [key]: items, nextCursor } = result as Record<string, unknown>;
+	if (!Array.isArray(items)) return null;
+	return { items, paged: typeof nextCursor === "string" && nextCursor !== "" };
+}
+
+/**
+ * `POST /execute`'s `snapshotList` for a Send of @p request (#3824): the method of its first
+ * `assert.snapshot` row, so a paged reply arrives with every page (`ResponseState.mcp.list`) for the
+ * baseline action to record, whether or not the row is complete enough to run. Only an `mcp` body
+ * is answered by a list method; any other sends nothing extra.
+ */
+export function snapshotListOf(request: Pick<RequestState, "bodyMode" | "elements">): {
+	snapshotList?: string;
+} {
+	if (request.bodyMode !== "mcp") return {};
+	const row = request.elements.find((el) => el.kind === "assert.snapshot");
+	return row ? { snapshotList: snapshotMethodOf(row.config) } : {};
+}
+
+/** What the baseline action records from a response, or why it records nothing. */
+export type BaselineRecording = { baseline: unknown[] } | { reason: string };
+
+/** A paged reply the engine did not read whole: why, so page one is never recorded as the list. */
+function pagedReason(response: ResponseState): string {
+	// Only a streamed send leaves `events`, and it follows no page.
+	if (response.events !== undefined) {
+		return "The reply holds one page of the list, and a streamed send reads no more - turn off streaming to record every page";
+	}
+	return "The reply holds one page of the list - Send again to read every page";
+}
+
+/**
+ * The baseline @p response holds for @p method (#3807): every page of a paged list, as the engine
+ * read it for this Send (`mcp.list`), else the reply's own list when it is the whole one. A paged
+ * reply with no list read whole, or one the engine could not read to its end, records nothing and
+ * says why: a baseline cut to page one would fail every Send against the whole list (#3824).
+ */
+export function baselineFromResponse(
+	response: ResponseState | null | undefined,
+	method: string
+): BaselineRecording {
+	if (!response?.body) return { reason: "Send the request first - there is no reply to record" };
+	const whole = response.mcp?.list;
+	if (whole?.method === method) {
+		if (whole.items) return { baseline: whole.items };
+		if (whole.error) return { reason: whole.error };
+	}
+	const list = baselineFromReply(response.bodyRaw || response.body, method);
+	if (!list) {
+		return {
+			reason: `The current reply holds no ${SNAPSHOT_RESULT_KEYS[method] ?? method} list to record`,
+		};
+	}
+	return list.paged ? { reason: pagedReason(response) } : { baseline: list.items };
 }
