@@ -317,7 +317,7 @@ export const runRequestResultSchema = z.looseObject({
 			code: optNum.describe("The JSON-RPC error code, when the failure has one."),
 			message: optStr,
 			pages: optNum.describe(
-				"List requests made, this one included, when an assert.snapshot followed nextCursor."
+				"List requests made, this one included, when an assert.snapshot or a snapshotList send followed nextCursor."
 			),
 		})
 		.optional()

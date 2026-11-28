@@ -1970,7 +1970,7 @@ export interface RedirectHop {
 export interface McpReplyNode {
 	/**
 	 * The list requests the step made, its own included; only past one, when an `assert.snapshot`
-	 * followed `nextCursor` (#3824).
+	 * or a `snapshotList` Send followed `nextCursor` (#3824).
 	 */
 	pages?: number;
 	/** Every page of a paged list the Send asked for (`snapshotList`), or why it was not read whole. */

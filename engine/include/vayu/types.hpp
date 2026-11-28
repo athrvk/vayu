@@ -1086,7 +1086,8 @@ struct McpReply {
     /// What a person reads about the failure; empty on success.
     std::string message;
     /// The list pages the step requested, its own reply included: more than
-    /// one only when `assert.snapshot` followed `result.nextCursor` (#3824).
+    /// one only when `assert.snapshot` or a `snapshotList` Send followed
+    /// `result.nextCursor` (#3824).
     std::size_t pages = 1;
     /// Set only when a Send asked for the list (`snapshotList`) and the reply
     /// paged it: an unpaged reply's body is already the whole list.
