@@ -190,18 +190,18 @@ void record_whole_list (const SnapshotList& list, ElementContext& ctx, McpReply&
         return;
     }
     const auto& whole = whole_snapshot_reply (list, *body, ctx);
-    if (whole && !whole->has_value ()) {
+    if (!whole) {
+        reply.list = McpWholeList{ .method = std::string (list.method),
+            .items                         = std::unexpected (std::format (
+            "{} was not read to its end: {}", list.method, whole.error ().message)) };
         return;
     }
-    McpWholeList read{ .method = std::string (list.method), .items = nlohmann::json () };
-    if (whole) {
-        read.items =
-        nlohmann::json ((**whole).at ("result").at (std::string (list.result_key)));
-    } else {
-        read.items = std::unexpected (std::format (
-        "{} was not read to its end: {}", list.method, whole.error ().message));
+    const auto& merged = *whole;
+    if (!merged) {
+        return;
     }
-    reply.list = std::move (read);
+    reply.list = McpWholeList{ .method = std::string (list.method),
+        .items = nlohmann::json (merged->at ("result").at (std::string (list.result_key))) };
 }
 
 } // namespace vayu::core
