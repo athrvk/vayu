@@ -14,7 +14,8 @@
  * last `message` event that is a JSON-RPC response with the request's `id`. The app does not know
  * the id, so it reads a stream only when its responses share one `id`, and skips events not named
  * `message`. A recording that finds no answer, or cannot tell which, is refused rather than
- * guessed.
+ * guessed. A paged list is the engine's to read whole (#3824): the Send asks for it and the pages
+ * arrive as `ResponseState.mcp.list`, so the app never follows a cursor.
  */
 
 import type { RequestState, ResponseState } from "../types";
