@@ -351,7 +351,8 @@ against the job's 150-minute timeout, and both the 26 Oct 2026 scheduled run and
 #3181 were cancelled at the limit, which files nothing because a cancelled leg
 is not a failure. Windows ASan is bound by its lock chain rather than its
 tests (see [Sanitizers](#sanitizers)): 120 minutes healthy, about 160 on a slow
-runner, cancelled at the limit on #4003. `ctest -I N,,3` gives shard N every
+runner, cancelled at the limit on #4003; as three shards the same two runner
+speeds read 45 and 80-82 minutes. `ctest -I N,,3` gives shard N every
 third test by number, so the three run each test exactly once (6511 macOS tests
 split 2171, 2170 and 2170, with no test in two shards) and each shard's third of
 the locked Windows tests runs under that shard's own lock. The shards share

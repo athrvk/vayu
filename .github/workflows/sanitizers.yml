@@ -128,7 +128,8 @@ jobs:
           # 2.6 s, which projects to 121 min of tests after a 39 min build, and
           # that run was cancelled at the 150 below. Each shard holds its own
           # lock on its own runner, so `ctest -I <shard>,,3` divides the chain
-          # by three and every test still runs under ASan.
+          # by three and every test still runs under ASan. Measured on the
+          # branch that introduced it: 2,735 tests a shard, all green.
           - os: windows-latest
             sanitizer: asan
             preset: windows-asan
@@ -151,7 +152,9 @@ jobs:
     #
     #   healthy:  Linux ASan 51, Linux TSan 64, macOS ASan 83, macOS TSan
     #             shards 105-115 (the slowest, so 150 is 1.3x over it),
-    #             Windows ASan shards: 59-79 projected (29-39 build, 30-40 tests)
+    #             Windows ASan shards 45 on a fast runner and 80-82 on a slow
+    #             one (24-40 build, 21-41 tests: 2,735 tests each, the
+    #             unsharded leg's 120 and 160 split three ways)
     #   broken:   Windows ASan as one job, 120 on a fast runner and about 160 on
     #             a slow one (39 min build, a projected 121 min of tests), so
     #             it was cancelled here with 412 tests to go. A hung or
