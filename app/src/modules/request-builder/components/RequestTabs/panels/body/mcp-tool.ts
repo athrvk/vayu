@@ -116,7 +116,7 @@ function withSchema(
  * for (a blank name) is no tool. Members the fields do not draw are not part of it.
  */
 function editable(tool: McpTool | undefined) {
-	const name = tool?.name.trim();
+	const name = typeof tool?.name === "string" ? tool.name.trim() : "";
 	if (!tool || !name) return null;
 	return {
 		name,
