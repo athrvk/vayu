@@ -61,6 +61,7 @@ import {
 	elementsMayWriteVariables,
 } from "@/modules/request-builder/utils/execute-mapping";
 import { buildComposeBody } from "@/modules/request-builder/utils/compose-body";
+import { snapshotListOf } from "@/modules/request-builder/utils/list-snapshot-baseline";
 import { responseFromRunResult } from "@/modules/request-builder/utils/restore-response";
 import { humanizeOAuth2Error } from "@/constants/oauth2-fields";
 import { ApiError } from "@/services";
@@ -220,6 +221,9 @@ export default function DesignRunView({ run }: DesignRunViewProps) {
 						// The engine defaults this replay refuses (issue #1229),
 						// switched off in the copy's own Headers tab.
 						...disabledDefaults(request),
+						// Every page of a paged list, for the copy's snapshot baseline action,
+						// as the builder's Send asks (#3824).
+						...snapshotListOf(request),
 					},
 					activeEnvironmentId || undefined,
 					signal

@@ -240,3 +240,40 @@ describe("a streaming Send with an unconfigured assert", () => {
 		expect(!result.ok && leftOutIds(result.response.leftOutElements)).toEqual(["el_assert"]);
 	});
 });
+
+// A snapshot row with no baseline yet is the one that most needs its list
+// read whole (#3824): the Send asks for it beside the payload whatever the
+// row's state. Mutation check: drop `...snapshotListOf(request)` from
+// `handleExecute` and the first case sends no `snapshotList`.
+describe("a buffered Send of an mcp request with a snapshot row", () => {
+	const SNAPSHOT: ElementDef = {
+		id: "el_snap",
+		kind: "assert.snapshot",
+		enabled: true,
+		config: { method: "prompts/list" },
+	};
+	const executed = () => executeRequest.mock.calls[0][0] as Record<string, unknown>;
+
+	async function sendMcp(elements: ElementDef[]) {
+		renderBuilder();
+		await act(async () => {
+			await (providerProps.onExecute as (r: RequestState) => Promise<unknown>)({
+				...draft(elements),
+				bodyMode: "mcp",
+				body: '{"method":"prompts/list"}',
+			});
+		});
+	}
+
+	it("asks the engine for every page of the row's list", async () => {
+		await sendMcp([SNAPSHOT]);
+
+		expect(executed().snapshotList).toBe("prompts/list");
+	});
+
+	it("asks for no list without such a row", async () => {
+		await sendMcp([CONFIGURED]);
+
+		expect(executed()).not.toHaveProperty("snapshotList");
+	});
+});

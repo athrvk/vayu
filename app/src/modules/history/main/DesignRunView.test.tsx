@@ -467,6 +467,40 @@ describe("DesignRunView - sending it again", () => {
 		]);
 	});
 
+	// The replay's Elements tab holds the same baseline action as the builder's,
+	// so its Send asks for a paged list whole too (#3824). Mutation check: drop
+	// `...snapshotListOf(request)` from the replay payload and this fails.
+	it("asks a replayed mcp list for every page when it holds a snapshot row", async () => {
+		executeRequest.mockResolvedValue({
+			status: 200,
+			statusText: "OK",
+			headers: {},
+			body: "{}",
+		});
+		const snapshot = {
+			id: "el_snap",
+			kind: "assert.snapshot",
+			enabled: true,
+			config: { method: "tools/list", baseline: [] },
+		};
+		renderView(
+			designRun({
+				configSnapshot: {
+					method: "POST",
+					url: "https://mcp.example.test/mcp",
+					body: { mode: "mcp", content: '{"method":"tools/list"}' },
+					elements: [snapshot],
+					requestId: "req_1",
+				},
+			} as unknown as Partial<Run>)
+		);
+
+		fireEvent.click(screen.getByRole("button", { name: /^send$/i }));
+		await vi.waitFor(() => expect(executeRequest).toHaveBeenCalled());
+
+		expect(executeRequest.mock.calls[0][0].snapshotList).toBe("tools/list");
+	});
+
 	it("replays a run recorded with the retired script parts from them", async () => {
 		executeRequest.mockResolvedValue({
 			status: 200,
