@@ -175,9 +175,16 @@ tests there already share a CTest `RESOURCE_LOCK`, so `-j2` bought nothing.
 
 **Parallelism is not what governs that leg's wall time, and it is worth knowing
 why before reaching for `-j`.** On Windows the scratch-database tests are
-serialized by that `RESOURCE_LOCK` and are ~81% of the serial wall (see the root
-`CLAUDE.md`), so no `-j` setting can shorten them. What actually cost the first
-run was neither: see [the ASan runtime DLL](#the-asan-runtime-dll-on-windows).
+serialized by that `RESOURCE_LOCK`, so no `-j` setting can shorten them, and
+under ASan they are the whole test phase: a process costs about 1.7s to start
+(`vayu_tests --gtest_list_tests` alone takes 1.6s; Linux ASan starts in 0.2s),
+so the 2,810 locked tests chain for 5,378s inside a 5,383s run (28 Nov 2026,
+8,205 tests, 90 minutes; the 5,379 unlocked ones fit beside them). On a slower
+runner the same day a process cost 2.6s, which projects to 121 minutes of tests
+after a 39-minute build, and that run was cancelled at the 150-minute job limit.
+The leg therefore runs as three shards, each on its own runner holding its own
+lock; see [the weekly run](#the-weekly-run-and-the-issues-it-files). What cost the
+*first* run was neither: see [the ASan runtime DLL](#the-asan-runtime-dll-on-windows).
 
 ### The per-test timeout scales with the sanitizer
 
@@ -188,8 +195,8 @@ with the instrumentation:
 | Build | Per-test timeout |
 |-------|------------------|
 | Ordinary | 60s |
-| `VAYU_USE_ASAN` | 300s |
-| `VAYU_USE_TSAN` | 600s |
+| `VAYU_USE_ASAN` | 180s |
+| `VAYU_USE_TSAN` | 300s |
 
 60s is six times the slowest healthy test (~10s) in an ordinary build, which is
 thin once AddressSanitizer's ~2x or ThreadSanitizer's 5-15x is applied to it.
@@ -336,16 +343,27 @@ sanitizer report block from the log; the full log is attached to the run as an
 artifact for 14 days. The title is the dedup key, so a leg that stays red
 accumulates comments on one issue instead of filing a new one every Monday.
 
-**`macos-tsan` runs as three shards**, each on its own runner, named
-`tsan on macos-latest (shard N/3)`. One runner could no longer finish it: at
-about 3 seconds a test, 6510 tests need some 180 minutes against the job's
-150-minute timeout, and both the 26 Oct 2026 scheduled run and #3181 were
-cancelled at the limit, which files nothing because a cancelled leg is not a
-failure. `ctest -I N,,3` gives shard N every third test by number, so the
-three run each test exactly once (6511 tests split 2171, 2170 and 2170, with
-no test in two shards). The shards share their leg's title, so a run in which two
-of them fail files one issue and comments on it, and each shard uploads its
-own artifact (`sanitizer-tsan-macos-latest-shardN`).
+**`macos-tsan` and `windows-asan` each run as three shards**, each on its own
+runner, named `tsan on macos-latest (shard N/3)` and
+`asan on windows-latest (shard N/3)`. One runner could no longer finish either.
+macOS TSan took about 3 seconds a test, so 6510 tests needed some 180 minutes
+against the job's 150-minute timeout, and both the 26 Oct 2026 scheduled run and
+#3181 were cancelled at the limit, which files nothing because a cancelled leg
+is not a failure. Windows ASan is bound by its lock chain rather than its
+tests (see [Sanitizers](#sanitizers)): 120 minutes healthy, about 160 on a slow
+runner, cancelled at the limit on #4003. `ctest -I N,,3` gives shard N every
+third test by number, so the three run each test exactly once (6511 macOS tests
+split 2171, 2170 and 2170, with no test in two shards) and each shard's third of
+the locked Windows tests runs under that shard's own lock. The shards share
+their leg's title, so a run in which two of them fail files one issue and
+comments on it, and each shard uploads its own artifact
+(`sanitizer-tsan-macos-latest-shardN`, `sanitizer-asan-windows-latest-shardN`).
+
+**The job limit is a hang detector, with both readings written beside it** in
+`sanitizers.yml`: the slowest healthy leg (macOS TSan shards, 105-115 minutes)
+sits under it and an unsharded Windows ASan run (120-160) or a hung binary sits
+over it. A leg that creeps toward the limit gets another shard, never a bigger
+number, and never a skipped test.
 
 So: **if you are reading a `sanitizer-failure` issue, that is where it came
 from.** Closing it is a human act after the fix - the next failure comments

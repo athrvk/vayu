@@ -14,7 +14,7 @@ name: Sanitizers
 # no assertion can express, which is why the ordinary suite is green and this
 # workflow exists.
 #
-# **The matrix is five jobs, not six.** ThreadSanitizer has no Windows
+# **The matrix is five legs, not six.** ThreadSanitizer has no Windows
 # implementation - MSVC ships none and clang-cl does not implement it - so
 # Windows runs ASan alone, through MSVC's `/fsanitize=address`
 # (engine/CMakeLists.txt). `VAYU_USE_TSAN` fails at configure on MSVC rather
@@ -115,18 +115,52 @@ jobs:
           # No tsan leg: ThreadSanitizer has no Windows implementation. See the
           # header, and the FATAL_ERROR in engine/CMakeLists.txt that makes a
           # wrong invocation fail loudly.
+          #
+          # Windows ASan runs as three shards for a different reason than the
+          # macOS TSan ones: its tests are cheap, its processes are not. Each
+          # one-test process costs about 1.7 s to start under MSVC's ASan
+          # (`--gtest_list_tests` alone takes 1.6 s; Linux ASan starts in
+          # 0.2 s), and the 2,810 tests that open a scratch database share one
+          # CTest `RESOURCE_LOCK` (engine/tests/CMakeLists.txt), so they run one
+          # at a time however high `-j` is. That chain is the whole test phase:
+          # 5,378 s of locked tests inside a 5,383 s run on 28 Nov 2026 (8,205
+          # tests, 90 min). On a slower runner the same day a process cost
+          # 2.6 s, which projects to 121 min of tests after a 39 min build, and
+          # that run was cancelled at the 150 below. Each shard holds its own
+          # lock on its own runner, so `ctest -I <shard>,,3` divides the chain
+          # by three and every test still runs under ASan.
           - os: windows-latest
             sanitizer: asan
             preset: windows-asan
-    # A runaway guard, not a budget. Measured cold on the first run in which
-    # every leg reached its ctest summary, checkout to last test: ASan 20 min on
-    # Linux, 21 on macOS, 42 on Windows; TSan 20 on Linux and 71 on macOS, on a
-    # suite of 2368 tests. At 6510 tests (#3181) the slowest unsharded legs
-    # read Windows ASan 73 min and macOS ASan 49 min; one macOS TSan runner
-    # would need about 180 min of tests alone, which is why it is three shards
-    # of about 60 each (see the matrix). 150 keeps about 2x headroom over the
-    # slowest leg while still catching a genuine hang in one weekly run rather
-    # than three.
+            shard: 1
+            shards: 3
+          - os: windows-latest
+            sanitizer: asan
+            preset: windows-asan
+            shard: 2
+            shards: 3
+          - os: windows-latest
+            sanitizer: asan
+            preset: windows-asan
+            shard: 3
+            shards: 3
+    # A hang detector, not a budget. It has to sit above the slowest healthy
+    # leg and below "stuck", and a leg that creeps toward it needs another
+    # shard (see the matrix) rather than a bigger number. Whole-job minutes,
+    # checkout to last test, 28 Nov 2026 (8,205 tests):
+    #
+    #   healthy:  Linux ASan 51, Linux TSan 64, macOS ASan 83, macOS TSan
+    #             shards 105-115 (the slowest, so 150 is 1.3x over it),
+    #             Windows ASan shards: 59-79 projected (29-39 build, 30-40 tests)
+    #   broken:   Windows ASan as one job, 120 on a fast runner and about 160 on
+    #             a slow one (39 min build, a projected 121 min of tests), so
+    #             it was cancelled here with 412 tests to go. A hung or
+    #             unstartable binary is worse: every test burns its per-test
+    #             timeout (180 s under ASan), so it can only end here.
+    #
+    # Raising the limit to fit the unsharded Windows leg would have hidden a
+    # test phase that is already 90 of its 120 minutes and grows with the suite
+    # (6,510 tests at #3181, 8,205 now).
     timeout-minutes: 150
     env:
       # Byte-identical to pr-tests.yml, release.yml and cache-warm.yml on
@@ -231,12 +265,15 @@ jobs:
       # its own on top of the findings this is here to read.
       #
       # The per-test CTest timeout also scales with the sanitizer, in
-      # engine/CMakeLists.txt. It is headroom, not a lever on wall time: with
-      # the binary actually starting, `windows-asan` runs all 2368 tests in
-      # ~1018s at `-j4` with zero timeouts. It earns its place by bounding a
-      # single stuck test, not by rescuing a systemic hang - when the hang is
-      # systemic a generous net just multiplies its cost. See
-      # docs/engine/building.md.
+      # engine/tests/CMakeLists.txt. It is headroom, not a lever on wall time:
+      # with the binary actually starting, `windows-asan` runs every test with
+      # zero timeouts. It earns its place by bounding a single stuck test, not
+      # by rescuing a systemic hang - when the hang is systemic a generous net
+      # just multiplies its cost. See docs/engine/building.md.
+      #
+      # On `windows-asan` `-j` does not shorten the run: the scratch-database
+      # tests share one RESOURCE_LOCK and are the wall (see the matrix), so the
+      # lever there is the shard count.
       #
       # `< /dev/null` matches pr-tests.yml and release.yml: the suite must see
       # one kind of stdin everywhere (#589).
@@ -292,7 +329,7 @@ jobs:
           else
             export TSAN_OPTIONS="halt_on_error=1:second_deadlock_stack=1:suppressions=$supp/tsan.supp"
           fi
-          # Prove the test binary can start before handing ctest 2368 of them.
+          # Prove the test binary can start before handing ctest the whole suite.
           #
           # A binary that cannot load its runtime does not error - Windows
           # refuses to start the process and ctest sees only silence, so the
