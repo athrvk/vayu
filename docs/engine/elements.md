@@ -390,6 +390,7 @@ A list is never compared on the pages read so far: the assertion fails with `<me
 A Send, a collection run and both load-run shapes follow pages; a request of another body mode, and a streamed Send (`... and a streamed send does not follow pages`), fail with that reason instead.
 A baseline is recorded from the same read: a buffered Send naming the list in [`snapshotList`](api-reference/execute.md#post-execute) answers every page in the reply's `mcp.list`, with or without the element on the step, and a step carrying both sends each page once.
 Under load a page is part of its step and no submission of its own: its time is in that step's recorded latency and the run's, and the run's request and iteration counts do not move; `includeScriptTime` leaves it out of the pipeline time it adds ([Load paths](#load-paths)), so it counts once.
+The trace the run keeps for the step names the requests as `mcp.pages`, since its `totalMs` is every page's.
 The event-loop worker that completed the step sends the page and waits for it, up to the request timeout, as for an inline script's `pm.sendRequest`, through the run's transport, default headers and `maxResponseBodyBytes`; a step that keeps cookies sends it with the virtual user's session and keeps what it set.
 A Stop, or the caller leaving, while a page is in flight is the run ending: the element reports `skipped` and records no test.
 

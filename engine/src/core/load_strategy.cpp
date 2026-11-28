@@ -52,10 +52,13 @@ void annotate (nlohmann::json& record, const ResultAnnotations& annotations) {
     }
 }
 
-/// Names a failed `mcp` reply's class, code and message on the record (#3762),
-/// whichever store keeps it; a reply that succeeded adds nothing.
-void stamp_mcp_failure (nlohmann::json& record, const vayu::Response& response) {
-    if (const auto& reply = response.mcp_reply; reply && reply->error_class) {
+/// Names an `mcp` reply on the record, whichever store keeps it: a failed
+/// reply's class, code and message (#3762), and the list requests a paged list
+/// took (#3824), which is why the record's `totalMs` holds more than one
+/// transfer. A reply that succeeded in one request adds nothing.
+void stamp_mcp_reply (nlohmann::json& record, const vayu::Response& response) {
+    const auto& reply = response.mcp_reply;
+    if (reply && (reply->error_class || reply->pages > 1)) {
         record["mcp"] = vayu::json::serialize_mcp_reply (*reply);
     }
 }
@@ -77,7 +80,7 @@ const ResultAnnotations& annotations) {
     nlohmann::json error_json = { { "error_code", static_cast<int> (code) },
         { "error_type", vayu::error_type_name (code) }, { "message", message },
         { "request_number", context->total_requests () } };
-    stamp_mcp_failure (error_json, response);
+    stamp_mcp_reply (error_json, response);
 
     annotate (error_json, annotations);
 
@@ -182,8 +185,9 @@ const ResultAnnotations& annotations) {
         }
         // A failed reply reaches this branch only under a status the
         // distribution already counts as a failure; the trace kept for it
-        // names the cause, so nothing is counted twice.
-        stamp_mcp_failure (timing_json, response);
+        // names the cause, so nothing is counted twice. A paged list's trace
+        // names its page count, since its `totalMs` is every page's.
+        stamp_mcp_reply (timing_json, response);
         annotate (timing_json, annotations);
 
         trace_data = timing_json.dump ();

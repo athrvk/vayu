@@ -28,7 +28,8 @@
  * cookie; drop the `lines_for` copy in `take` and the next step loses the
  * page's cookie; drop `config_.cancel` and the Stop case waits out the page
  * timeout and reports it failed; leave the view on the received response in
- * `start_paging` and the copy case reads no page time.
+ * `start_paging` and the copy case reads no page time; drop the `pages > 1`
+ * arm of `stamp_mcp_reply` and both kept-trace cases find no `mcp` node.
  */
 
 #include <gtest/gtest.h>
@@ -268,6 +269,7 @@ class AssertSnapshotPagesLoadTest : public ::testing::Test {
     /// are given, the single-request run of @p config's own request when not.
     std::string start (json config, std::vector<vayu::core::ScenarioStep> steps = {}) {
         const std::string run_id = "run_snapshot_pages_" + std::to_string (++runs_);
+        last_run_id_ = run_id;
         std::shared_ptr<const vayu::core::ScenarioExecution> scenario;
         if (!steps.empty ()) {
             config["scenario"] = { { "source", "collection" },
@@ -323,6 +325,19 @@ class AssertSnapshotPagesLoadTest : public ::testing::Test {
         return report_when_done (start (std::move (config)));
     }
 
+    /// The `mcp` node of every result the last run stored with one: the traces
+    /// the run kept (status exemplars, samples, slow ones) that name their reply.
+    [[nodiscard]] std::vector<json> stored_mcp_nodes () const {
+        std::vector<json> nodes;
+        for (const auto& result : db_->get_results (last_run_id_)) {
+            const json trace = json::parse (result.trace_data, nullptr, false);
+            if (trace.is_object () && trace.contains ("mcp")) {
+                nodes.push_back (trace.at ("mcp"));
+            }
+        }
+        return nodes;
+    }
+
     /// The `tools/list` requests the fixture received.
     [[nodiscard]] size_t list_requests () const {
         return mcp_->tools_list_cursors ().size ();
@@ -332,6 +347,7 @@ class AssertSnapshotPagesLoadTest : public ::testing::Test {
     std::unique_ptr<McpFixtureServer> mcp_;
     vayu::core::RunManager manager_;
     size_t runs_ = 0;
+    std::string last_run_id_;
 };
 
 /// The single-request report's element row for the snapshot.
@@ -435,6 +451,36 @@ TEST_F (AssertSnapshotPagesLoadTest, ARepeatedCursorOrThePageCapFailsTheLoadStep
     count_of (element_row (report.at ("scenario").at ("steps").at (0), "n1"), "failed"), 1u)
     << report.at ("scenario").dump ();
     EXPECT_EQ (list_requests (), 2 + vayu::core::constants::elements::MAX_SNAPSHOT_PAGES);
+}
+
+// A paged step's `totalMs` is every page's, so the trace a load run keeps for it
+// names the requests that made it; one page names nothing. The first completions
+// of a status code are kept as exemplars, so every run here stores a trace.
+TEST_F (AssertSnapshotPagesLoadTest, AScenarioLoadRunsKeptTraceNamesAPagedListsPages) {
+    mcp_->set_tools (three_tools (), 1);
+    run_scenario (list_plan (three_tools ()));
+    const auto nodes = stored_mcp_nodes ();
+    ASSERT_FALSE (nodes.empty ());
+    for (const auto& node : nodes) {
+        EXPECT_EQ (node, (json{ { "pages", 3 } })) << node.dump ();
+    }
+}
+
+TEST_F (AssertSnapshotPagesLoadTest, ASingleRequestLoadRunsKeptTraceNamesAPagedListsPages) {
+    mcp_->set_tools (three_tools (), 1);
+    run_single_request (three_tools ());
+    const auto nodes = stored_mcp_nodes ();
+    ASSERT_FALSE (nodes.empty ());
+    for (const auto& node : nodes) {
+        EXPECT_EQ (node, (json{ { "pages", 3 } })) << node.dump ();
+    }
+}
+
+TEST_F (AssertSnapshotPagesLoadTest, AnUnpagedListsKeptTraceCarriesNoMcpNode) {
+    mcp_->set_tools (three_tools ());
+    run_scenario (list_plan (three_tools ()));
+    EXPECT_FALSE (db_->get_results (last_run_id_).empty ());
+    EXPECT_TRUE (stored_mcp_nodes ().empty ());
 }
 
 // A page carries the session the VU's earlier steps left, and the session the

@@ -160,7 +160,7 @@ Only the design writer and the scenario step writer store `scriptMs`, and only t
 
 | Writer | What lands in `trace_data` |
 |--------|----------------------------|
-| Load run, success sample (`load_strategy.cpp`) | timing only, flat, all eight keys. Written for a completion the 1-in-`success_sample_rate` sampler selects (only while `save_timing_breakdown` is on)... [Details](#load-run-success-sample-in-full) |
+| Load run, success sample (`load_strategy.cpp`) | timing, flat, all eight keys. Written for a completion the 1-in-`success_sample_rate` sampler selects (only while `save_timing_breakdown` is on)... [Details](#load-run-success-sample-in-full) |
 | Load run, error (`load_strategy.cpp`) | an error envelope (`error_type`, `message`, `request_number`) with the eight keys **nested under `timing`**, present whenever `totalMs > 0`... [Details](#load-run-error-in-full) |
 | Design mode (`record_design_result` in `execution.cpp`) | all eight keys flat, unconditionally - the same set the live `/execute` response carries... [Details](#design-mode-trace-in-full) |
 | Load run, script validation (`store_validation_failures` in `run_manager.cpp`) | not a captured request: the one synthetic row the post-run replay of the un-inlined `script.post` elements leaves when an assertion failed... [Details](#load-run-script-validation-in-full) |
@@ -247,6 +247,8 @@ On a load run's error row, the time until the transfer gave up (#2412); `0` for 
 ...**or** one that crossed `slow_threshold_ms` (which also adds `isSlow` / `thresholdMs`, and is stored whether or not the breakdown toggle is on).
 The two have separate retention budgets - `max_success_results` and `max_slow_results` - and an outlier never consumes a sampling slot.
 A **scenario** load run started with `scenario.data` adds **`dataRowIndex`**, the row that iteration bound - the only per-result record of it, since a scenario load run stores no per-step rows.
+A paged `mcp` list (#3824) adds **`mcp`**, `{ "pages": N }`: its `totalMs` is every page's time, and the node says how many requests that was.
+A failed reply's trace carries the failure class under the same key ([the mcp reply](../api-reference/request-body.md#the-mcp-reply)).
 
 ### Load run, error in full
 
