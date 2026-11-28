@@ -397,19 +397,20 @@ TEST_F (AssertSnapshotPagesLoadTest, APagesTimeCountsTowardTheScenarioStepsLaten
 
 // `includeScriptTime` adds the pipeline's own time, which holds the page sends:
 // the pages are already the step's, so they are taken out of it. A healthy
-// reading is `PAGE_DELAY` (500 ms) and a few milliseconds of pipeline; one that
-// counted the page twice is at least twice that (1000 ms). The bound sits
-// halfway, 250 ms from either.
+// iteration reads `PAGE_DELAY` (500 ms) and a few milliseconds of pipeline; one
+// that counted the page twice reads at least twice that (1000 ms) in every
+// iteration. The upper bound is on the fastest of the iterations, which a stall
+// on a slow runner lands in one of, never all, and sits 250 ms from either.
 TEST_F (AssertSnapshotPagesLoadTest, IncludeScriptTimeCountsAPageOnce) {
     constexpr std::chrono::milliseconds PAGE_DELAY{ 500 };
     mcp_->set_tools (three_tools (), 2);
     mcp_->delay_cursor_pages (PAGE_DELAY);
-    const auto report     = run_scenario (list_plan (three_tools ()), 1,
+    const auto report     = run_scenario (list_plan (three_tools ()), 3,
     json{ { "elements", { { "includeScriptTime", true } } } });
     const double delay_ms = static_cast<double> (PAGE_DELAY.count ());
     const json& latency = report.at ("scenario").at ("steps").at (0).at ("latency");
-    EXPECT_GE (latency.value ("max", 0.0), delay_ms) << latency.dump ();
-    EXPECT_LT (latency.value ("max", 0.0), 1.5 * delay_ms) << latency.dump ();
+    EXPECT_GE (latency.value ("min", 0.0), delay_ms) << latency.dump ();
+    EXPECT_LT (latency.value ("min", 0.0), 1.5 * delay_ms) << latency.dump ();
 }
 
 // Neither loop stop compares part of the list: each fails the assertion after
