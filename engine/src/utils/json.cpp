@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <format>
 #include <functional>
 #include <optional>
 #include <ostream>
@@ -359,6 +360,28 @@ size_t held_body_bytes (const nlohmann::json& node) {
     return (unpadded * 3) / 4;
 }
 
+// Replace a response node's `mcp.list` items with why they are not kept when
+// their JSON is past @p max_body_bytes: the list is every page's body merged,
+// so it is bounded as the one body beside it is. Not cut to a prefix, since
+// part of a list recorded as a baseline is a wrong baseline (#3824).
+void cap_node_whole_list (nlohmann::json& node, size_t max_body_bytes) {
+    const auto mcp = node.find ("mcp");
+    if (mcp == node.end () || !mcp->is_object () || !mcp->contains ("list")) {
+        return;
+    }
+    auto& list       = (*mcp)["list"];
+    const auto items = list.find ("items");
+    if (items == list.end () ||
+    items->dump (-1, ' ', false, nlohmann::json::error_handler_t::replace).size () <= max_body_bytes) {
+        return;
+    }
+    list.erase ("items");
+    list["error"] = std::format ("{} is over maxTraceBodyBytes ({} bytes), so "
+                                 "the stored run keeps none of it - Send again "
+                                 "to read it",
+    list.value ("method", std::string ("the list")), max_body_bytes);
+}
+
 } // namespace
 
 void cap_trace_bodies (nlohmann::json& trace, size_t max_body_bytes) {
@@ -368,6 +391,7 @@ void cap_trace_bodies (nlohmann::json& trace, size_t max_body_bytes) {
     }
     if (trace.contains ("response")) {
         cap_node_body (trace["response"], max_body_bytes);
+        cap_node_whole_list (trace["response"], max_body_bytes);
     }
 }
 
@@ -1508,6 +1532,15 @@ Json serialize_mcp_reply (const McpReply& reply) {
     Json out = Json::object ();
     if (reply.pages > 1) {
         out["pages"] = reply.pages;
+    }
+    if (reply.list) {
+        Json list{ { "method", reply.list->method } };
+        if (reply.list->items) {
+            list["items"] = *reply.list->items;
+        } else {
+            list["error"] = reply.list->items.error ();
+        }
+        out["list"] = std::move (list);
     }
     if (!reply.error_class) {
         return out;

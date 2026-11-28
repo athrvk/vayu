@@ -45,6 +45,7 @@
 #include "step_elements_test_helper.hpp"
 #include "vayu/core/constants.hpp"
 #include "vayu/core/elements.hpp"
+#include "vayu/core/list_snapshot.hpp"
 #include "vayu/http/client.hpp"
 #include "vayu/http/cookie_jar.hpp"
 #include "vayu/http/request_exchange.hpp"
@@ -368,9 +369,12 @@ class AssertSnapshotPagesExchangeTest : public ::testing::Test {
         vayu::http::global_cleanup ();
     }
 
+    /// One Send of @p method, @p element (`null` for none) on it, asking for
+    /// @p snapshot_list whole as `POST /execute`'s `snapshotList` does.
     vayu::http::routes::ExchangeOutcome send (const std::string& method,
     const json& element,
-    const std::atomic<bool>* cancel = nullptr) {
+    const std::atomic<bool>* cancel               = nullptr,
+    const vayu::core::SnapshotList* snapshot_list = nullptr) {
         const json payload{ { "method", "POST" }, { "url", server_->url () },
             { "timeout", 5000 },
             { "body",
@@ -384,9 +388,12 @@ class AssertSnapshotPagesExchangeTest : public ::testing::Test {
         vayu::http::CookieJar jar;
         vayu::http::routes::ScriptVariableScopes scopes;
         vayu::http::routes::ExchangeInputs inputs;
-        inputs.request  = std::move (request).value ();
-        inputs.elements = vayu::tests::compiled_elements ({ element });
-        inputs.cancel   = cancel;
+        inputs.request = std::move (request).value ();
+        if (!element.is_null ()) {
+            inputs.elements = vayu::tests::compiled_elements ({ element });
+        }
+        inputs.cancel        = cancel;
+        inputs.snapshot_list = snapshot_list;
         return vayu::http::routes::execute_exchange (
         engine, jar, "", scopes, std::move (inputs));
     }
@@ -526,6 +533,112 @@ TEST_F (AssertSnapshotPagesExchangeTest, ACancelledPageEndsTheStepWithoutAVerdic
 }
 
 // ---------------------------------------------------------------------------
+// `snapshotList`: the whole list a Send answers for the app to record.
+// ---------------------------------------------------------------------------
+
+const vayu::core::SnapshotList& tools_list () {
+    return *vayu::core::find_snapshot_list ("tools/list");
+}
+
+// With no element on the step, the reply still carries every page: the app
+// records a first baseline before any assertion exists. Mutation check: skip
+// `record_whole_list` in `execute_exchange` and `list` is absent.
+TEST_F (AssertSnapshotPagesExchangeTest, ASnapshotListSendCarriesEveryPagesItems) {
+    server_->set_tools (three_tools (), 1);
+    const auto exchange = send ("tools/list", json (), nullptr, &tools_list ());
+
+    ASSERT_HAS_VALUE (exchange.response.mcp_reply);
+    const auto& reply = *exchange.response.mcp_reply;
+    EXPECT_EQ (reply.pages, 3u);
+    ASSERT_HAS_VALUE (reply.list);
+    const auto& list = *reply.list;
+    EXPECT_EQ (list.method, "tools/list");
+    ASSERT_TRUE (list.items.has_value ()) << list.items.error ();
+    EXPECT_EQ (*list.items, three_tools ());
+
+    const auto live = vayu::json::serialize (exchange.response, false)["mcp"]["list"];
+    EXPECT_EQ (live, (json{ { "method", "tools/list" }, { "items", three_tools () } }));
+    const auto trace =
+    vayu::http::routes::build_result_trace (exchange.request, exchange.response);
+    EXPECT_EQ (trace["response"]["mcp"]["list"], live);
+}
+
+// The element and `snapshotList` share one read. Mutation check: drop the
+// `ctx.whole_list` reuse in `whole_snapshot_reply` and every page is asked
+// for twice.
+TEST_F (AssertSnapshotPagesExchangeTest, AnElementAndASnapshotListSendEachPageOnce) {
+    server_->set_tools (three_tools (), 1);
+    const auto exchange =
+    send ("tools/list", snapshot_element (three_tools ()), nullptr, &tools_list ());
+
+    EXPECT_EQ (snapshot_outcome (exchange).status, "ok");
+    EXPECT_EQ (cursors_of ("tools/list"),
+    (std::vector<std::optional<std::string>>{ std::nullopt, "cursor-1", "cursor-2" }));
+    ASSERT_HAS_VALUE (exchange.response.mcp_reply);
+    EXPECT_EQ (exchange.response.mcp_reply->pages, 3u);
+    ASSERT_HAS_VALUE (exchange.response.mcp_reply->list);
+    EXPECT_EQ (exchange.response.mcp_reply->list->items.value_or (json ()), three_tools ());
+}
+
+// An unpaged reply's body is the whole list, so nothing rides beside it, and a
+// Send that asks for no list carries none either.
+TEST_F (AssertSnapshotPagesExchangeTest, OnlyAPagedListAskedForIsCarried) {
+    server_->set_tools (three_tools ());
+    auto exchange = send ("tools/list", json (), nullptr, &tools_list ());
+    ASSERT_HAS_VALUE (exchange.response.mcp_reply);
+    EXPECT_FALSE (exchange.response.mcp_reply->list.has_value ());
+    EXPECT_FALSE (vayu::json::serialize (exchange.response, false)["mcp"].contains ("list"));
+
+    server_->set_tools (three_tools (), 1);
+    exchange = send ("tools/list", json ());
+    ASSERT_HAS_VALUE (exchange.response.mcp_reply);
+    EXPECT_FALSE (exchange.response.mcp_reply->list.has_value ());
+}
+
+// A list that cannot be read to its end carries why, never the pages read so
+// far, which the app would record as a baseline missing the rest.
+TEST_F (AssertSnapshotPagesExchangeTest, AListNotReadToItsEndCarriesWhyAndNoItems) {
+    server_->set_tools (three_tools (), 1);
+    server_->repeat_tools_cursor ();
+    const auto exchange = send ("tools/list", json (), nullptr, &tools_list ());
+
+    ASSERT_HAS_VALUE (exchange.response.mcp_reply);
+    ASSERT_HAS_VALUE (exchange.response.mcp_reply->list);
+    const auto& items = exchange.response.mcp_reply->list->items;
+    ASSERT_FALSE (items.has_value ());
+    EXPECT_EQ (items.error (),
+    "tools/list was not read to its end: page 2 handed back a cursor already "
+    "sent, so the list would never end");
+    EXPECT_EQ (vayu::json::serialize (exchange.response, false)["mcp"]["list"],
+    (json{ { "method", "tools/list" }, { "error", items.error () } }));
+}
+
+// Stored, the list is held to `maxTraceBodyBytes` as the body is: kept whole
+// under it, replaced by why past it, never cut to a prefix. Mutation check:
+// drop `cap_node_whole_list` from `cap_trace_bodies` and the small budget
+// keeps the items.
+TEST_F (AssertSnapshotPagesExchangeTest, AStoredListPastTheTraceBudgetKeepsWhyInstead) {
+    server_->set_tools (three_tools (), 1);
+    const auto exchange = send ("tools/list", json (), nullptr, &tools_list ());
+    const auto trace =
+    vayu::http::routes::build_result_trace (exchange.request, exchange.response);
+    const size_t items_bytes = three_tools ().dump ().size ();
+
+    auto roomy = trace;
+    vayu::json::cap_trace_bodies (roomy, items_bytes);
+    EXPECT_EQ (roomy["response"]["mcp"]["list"]["items"], three_tools ());
+
+    auto tight = trace;
+    vayu::json::cap_trace_bodies (tight, items_bytes - 1);
+    const auto& list = tight["response"]["mcp"]["list"];
+    EXPECT_FALSE (list.contains ("items")) << list.dump ();
+    EXPECT_EQ (list.value ("method", ""), "tools/list");
+    EXPECT_EQ (list.value ("error", ""),
+    "tools/list is over maxTraceBodyBytes (" + std::to_string (items_bytes - 1) +
+    " bytes), so the stored run keeps none of it - Send again to read it");
+}
+
+// ---------------------------------------------------------------------------
 // A collection run's step, whose latency and trace carry every page.
 // ---------------------------------------------------------------------------
 
@@ -600,6 +713,47 @@ TEST_F (StreamExecuteTest, APagedListOnAStreamedSendFailsSayingItIsNotFollowed) 
     << snapshot_test.dump ();
     EXPECT_EQ (mcp.tools_list_cursors (),
     (std::vector<std::optional<std::string>>{ std::nullopt }));
+}
+
+// `POST /execute` reads `snapshotList` before any row exists: a method no
+// snapshot reads, a non-string, and one beside `stream: true` are refused, and
+// a buffered send answers the list. Mutation check: drop the `streams` refusal
+// in `read_snapshot_list` and the streamed case answers `202`.
+TEST_F (StreamExecuteTest, ExecuteReadsSnapshotListAndRefusesWhatItCannotAnswer) {
+    McpFixtureServer mcp;
+    mcp.set_tools (three_tools (), 2);
+    const auto payload = [&] (const json& snapshot_list, bool stream) {
+        return json{ { "method", "POST" }, { "url", mcp.url () },
+            { "timeout", 5000 }, { "stream", stream }, { "transient", !stream },
+            { "snapshotList", snapshot_list },
+            { "body", { { "mode", "mcp" }, { "content", R"({"method":"tools/list"})" } } } }
+        .dump ();
+    };
+    httplib::Client client ("127.0.0.1", port_);
+    client.set_read_timeout (20, 0);
+
+    const std::string one_of = "'snapshotList' must be one of 'tools/list', "
+                               "'resources/list', 'prompts/list'";
+    for (const auto& bad : { json ("tools/call"), json (3) }) {
+        SCOPED_TRACE (bad.dump ());
+        const auto refused =
+        client.Post ("/execute", payload (bad, false), "application/json");
+        ASSERT_TRUE (refused);
+        EXPECT_EQ (refused->status, 400);
+        EXPECT_NE (refused->body.find (one_of), std::string::npos) << refused->body;
+    }
+    const auto streamed =
+    client.Post ("/execute", payload ("tools/list", true), "application/json");
+    ASSERT_TRUE (streamed);
+    EXPECT_EQ (streamed->status, 400);
+    EXPECT_NE (streamed->body.find ("a streamed send follows no list page"), std::string::npos)
+    << streamed->body;
+
+    const auto answered =
+    client.Post ("/execute", payload ("tools/list", false), "application/json");
+    ASSERT_TRUE (answered);
+    ASSERT_EQ (answered->status, 200) << answered->body;
+    EXPECT_EQ (json::parse (answered->body)["mcp"]["list"]["items"], three_tools ());
 }
 
 } // namespace

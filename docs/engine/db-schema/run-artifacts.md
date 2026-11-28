@@ -229,6 +229,7 @@ Such a body is capped by its decoded bytes, cut at a multiple of three so the st
 A text body's cut is on a character boundary (#3423): an incomplete last UTF-8 character the byte count would leave is dropped (`without_incomplete_utf8_tail`), so the stored `body` can be up to three bytes shorter than the cap, and a reopened body never ends in a U+FFFD the server did not send.
 `rawRequest`'s body half is cut the same way.
 A header value off the wire can still carry a byte that is not UTF-8, so `record_design_result` dumps the trace with `error_handler_t::replace`, turning it into U+FFFD rather than throwing.
+A response's `mcp.list` (every page of a paged list a Send asked for, [the mcp reply](../api-reference/request-body.md#the-mcp-reply), #3824) is held to the same limit by its items' JSON, and is never cut: past it the stored `list` keeps its `method` and an `error` naming the limit instead of `items`, since part of a list recorded as a baseline is a wrong baseline.
 The cap is applied by `vayu::json::cap_trace_bodies` (`utils/json.cpp`) to the trace `build_result_trace` (`http/request_exchange.cpp`) produces.
 It applies to the design-mode writer and to the scenario runner, which shares that trace builder - the load-run writers store timing/error envelopes, not bodies.
 

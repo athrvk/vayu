@@ -217,6 +217,10 @@ A failed transfer is not given that test, since it already fails its step as an 
 **Where it is reported.**
 An `mcp` request's response carries `mcp`, on the live `POST /execute` answer and on the stored trace's `response` node alike: `{}` for a reply that succeeded, `{ "errorClass", "code"?, "message" }` for one that failed, `code` being the JSON-RPC `error.code` when there was one.
 `pages` is beside them when an `assert.snapshot` followed the list's `nextCursor`: how many requests the step made for the list, its own included, each one's time already in the step's timing ([a paged list](../elements.md#kinds)); it is absent for one page.
+`list` is beside them when a buffered Send asked for a list method with [`snapshotList`](execute.md#post-execute) and the reply paged that list: `{ "method", "items" }`, every page's items in page order.
+A list not read to its end is `{ "method", "error" }` (`tools/list was not read to its end: page 2 handed back a cursor already sent, so the list would never end`), never the pages read so far.
+It is read by the same rules and bounds as `assert.snapshot`'s comparison, and once with it: a step carrying both sends each page once.
+An unpaged reply carries no `list`, its body being the whole one; a stored trace keeps it within `maxTraceBodyBytes` ([run artifacts](../db-schema/run-artifacts.md#results)).
 Absent for every other body mode.
 Scripts read the same failure fields as `pm.response.mcp` ([scripting](../scripting/response.md#pmresponsemcp---an-mcp-replys-failure-class)).
 

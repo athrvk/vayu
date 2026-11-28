@@ -29,9 +29,9 @@
 #include <string_view>
 #include <vector>
 
-#include "snapshot_pages.hpp"
 #include "user_regex.hpp"
 #include "vayu/core/json_path.hpp"
+#include "vayu/core/snapshot_pages.hpp"
 
 namespace vayu::core {
 
@@ -559,7 +559,7 @@ class AssertSnapshotElement final : public Element {
             return;
         }
         // No problem means the method named a list and the baseline exists.
-        const auto whole = whole_snapshot_reply (*list_, *body, ctx);
+        const auto& whole = whole_snapshot_reply (*list_, *body, ctx);
         if (!whole) {
             record_unread_list (ctx, whole.error ());
             return;
@@ -573,12 +573,14 @@ class AssertSnapshotElement final : public Element {
     /// A list that was not read to its end: a failed assertion, unless the
     /// run ended mid-list, which is no verdict and records no test (#3824).
     void record_unread_list (ElementContext& ctx, const ListPageFailure& failure) const {
+        auto message =
+        std::format ("{} was not compared: {}", list_->method, failure.message);
         if (failure.cancelled) {
             ctx.outcome_status  = "skipped";
-            ctx.outcome_message = failure.message;
+            ctx.outcome_message = std::move (message);
             return;
         }
-        record_assertion (ctx, name_, false, failure.message);
+        record_assertion (ctx, name_, false, message);
     }
 
     nlohmann::json config_;

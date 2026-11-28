@@ -24,6 +24,7 @@
 
 #include "vayu/core/json_path.hpp"
 #include "vayu/core/path_template.hpp"
+#include "vayu/core/snapshot_pages.hpp"
 #include "vayu/http/client.hpp"
 #include "vayu/http/default_headers.hpp"
 #include "vayu/http/event_loop/curl_utils.hpp"
@@ -1631,6 +1632,10 @@ ExchangeInputs inputs) {
     element_ctx.response = vayu::http::mcp_element_view (outcome.response, unwrapped);
     vayu::core::ElementPipeline::run (vayu::core::Phase::StepAfter, element_ctx,
     elements, outcome.element_outcomes);
+    if (inputs.snapshot_list != nullptr && outcome.response.mcp_reply) {
+        vayu::core::record_whole_list (
+        *inputs.snapshot_list, element_ctx, *outcome.response.mcp_reply);
+    }
     if (auto failure = vayu::http::mcp_failure_test (outcome.response)) {
         outcome.post_script_result.tests.push_back (std::move (*failure));
     }

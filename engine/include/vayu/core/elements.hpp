@@ -42,6 +42,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "vayu/core/constants.hpp"
@@ -306,6 +307,11 @@ struct ListPageFailure {
 using ListPageSender =
 std::function<std::expected<std::string, ListPageFailure> (const vayu::Request& page_request)>;
 
+/// A paged list read to its end (`core::whole_snapshot_reply`, #3824):
+/// nothing when the step's reply was the whole list, else one reply holding
+/// every page's items, or why the list was not read to its end.
+using WholeListReply = std::expected<std::optional<nlohmann::ordered_json>, ListPageFailure>;
+
 /**
  * Everything a compiled element's `apply` reads and writes (issue #1514).
  *
@@ -482,6 +488,12 @@ struct ElementContext {
     /// one page.
     // NOLINTNEXTLINE(readability-redundant-member-init)
     ListPageSender send_list_page{};
+    /// The paged list `whole_snapshot_reply` read for this step, beside the
+    /// method it was read for: every reader of that list on the step (each
+    /// `assert.snapshot`, `POST /execute`'s `snapshotList`) shares the one
+    /// read, so no page is sent twice.
+    // NOLINTNEXTLINE(readability-redundant-member-init)
+    std::optional<std::pair<std::string_view, WholeListReply>> whole_list{};
 
     /// One JSON parse of the response body, shared by every `extract.json` /
     /// `assert.jsonpath` / `metric.record` on the same step rather than paid

@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-#include "snapshot_pages.hpp"
+#include "vayu/core/snapshot_pages.hpp"
 
 #include <format>
 #include <string>
@@ -115,17 +115,9 @@ std::string loop_failure_text (const SnapshotList& list, const McpListFailure& f
     "page {} holds no 'result.{}' list", failure.pages_sent, list.result_key);
 }
 
-ListPageFailure
-not_compared (const SnapshotList& list, std::string why, bool cancelled = false) {
-    return ListPageFailure{ .message =
-                            std::format ("{} was not compared: {}", list.method, why),
-        .cancelled = cancelled };
-}
-
-} // namespace
-
-std::expected<std::optional<ordered_json>, ListPageFailure>
-whole_snapshot_reply (const SnapshotList& list,
+/// Every page of @p list from @p first_page on, uncached: the bare reason on
+/// a failure, since the assertion and `snapshotList` word it differently.
+WholeListReply read_whole_reply (const SnapshotList& list,
 const ordered_json& first_page,
 const ElementContext& ctx) {
     const ordered_json* first_result = result_of (first_page);
@@ -133,7 +125,7 @@ const ElementContext& ctx) {
         return std::nullopt;
     }
     if (auto why = unfollowable (ctx)) {
-        return std::unexpected (not_compared (list, std::move (*why)));
+        return std::unexpected (ListPageFailure{ .message = std::move (*why) });
     }
     // The sender's own failure, kept whole: the loop carries only its kind.
     std::optional<ListPageFailure> page_failure;
@@ -172,11 +164,44 @@ const ElementContext& ctx) {
         return std::optional<ordered_json> (std::in_place, std::move (reply));
     }
     if (page_failure) {
-        return std::unexpected (not_compared (list,
-        std::format ("page {}: {}", pages.error ().pages_sent, page_failure->message),
-        page_failure->cancelled));
+        return std::unexpected (
+        ListPageFailure{ .message = std::format ("page {}: {}",
+                         pages.error ().pages_sent, page_failure->message),
+        .cancelled                = page_failure->cancelled });
     }
-    return std::unexpected (not_compared (list, loop_failure_text (list, pages.error ())));
+    return std::unexpected (
+    ListPageFailure{ .message = loop_failure_text (list, pages.error ()) });
+}
+
+} // namespace
+
+const WholeListReply& whole_snapshot_reply (const SnapshotList& list,
+const ordered_json& first_page,
+ElementContext& ctx) {
+    if (!ctx.whole_list || ctx.whole_list->first != list.method) {
+        ctx.whole_list.emplace (list.method, read_whole_reply (list, first_page, ctx));
+    }
+    return ctx.whole_list->second;
+}
+
+void record_whole_list (const SnapshotList& list, ElementContext& ctx, McpReply& reply) {
+    const ordered_json* body = ensure_parsed_body (ctx);
+    if (body == nullptr) {
+        return;
+    }
+    const auto& whole = whole_snapshot_reply (list, *body, ctx);
+    if (whole && !whole->has_value ()) {
+        return;
+    }
+    McpWholeList read{ .method = std::string (list.method), .items = nlohmann::json () };
+    if (whole) {
+        read.items =
+        nlohmann::json ((**whole).at ("result").at (std::string (list.result_key)));
+    } else {
+        read.items = std::unexpected (std::format (
+        "{} was not read to its end: {}", list.method, whole.error ().message));
+    }
+    reply.list = std::move (read);
 }
 
 } // namespace vayu::core
