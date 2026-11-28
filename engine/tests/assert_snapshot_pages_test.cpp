@@ -553,7 +553,7 @@ TEST_F (AssertSnapshotPagesExchangeTest, ASnapshotListSendCarriesEveryPagesItems
     ASSERT_HAS_VALUE (reply.list);
     const auto& list = *reply.list;
     EXPECT_EQ (list.method, "tools/list");
-    ASSERT_TRUE (list.items.has_value ()) << list.items.error ();
+    ASSERT_HAS_VALUE (list.items) << list.items.error ();
     EXPECT_EQ (*list.items, three_tools ());
 
     const auto live = vayu::json::serialize (exchange.response, false)["mcp"]["list"];
