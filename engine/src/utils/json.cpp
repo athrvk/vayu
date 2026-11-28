@@ -349,10 +349,14 @@ void cap_node_raw_request (nlohmann::json& node, size_t max_body_bytes) {
 // bytes, or for a base64 body the bytes it decodes to. Zero for no body.
 size_t held_body_bytes (const nlohmann::json& node) {
     const auto body = node.is_object () ? node.find ("body") : node.end ();
-    if (body == node.end () || !body->is_string ()) {
+    // get_ptr rather than is_string + get_ref: GCC's -Wnull-dereference at -O3
+    // flags the inlined is_string once a second caller reaches this function.
+    const auto* held =
+    body == node.end () ? nullptr : body->get_ptr<const std::string*> ();
+    if (held == nullptr) {
         return 0;
     }
-    const auto& text = body->get_ref<const std::string&> ();
+    const auto& text = *held;
     if (node.value ("bodyEncoding", "") != BODY_ENCODING_BASE64) {
         return text.size ();
     }
