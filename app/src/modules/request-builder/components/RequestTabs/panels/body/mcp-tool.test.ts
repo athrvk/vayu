@@ -20,6 +20,7 @@ import {
 	fieldsOf,
 	readFields,
 } from "./mcp-tool";
+import type { McpTool } from "@/types";
 
 const OUTPUT = { type: "object", properties: { rows: { type: "array" } } };
 const SCHEMA = { type: "object", properties: { region: { "x-mcp-header": "Region" } } };
@@ -118,7 +119,62 @@ describe("readFields", () => {
 	});
 });
 
+describe("readFields over a stored tool", () => {
+	const stored = {
+		name: "t",
+		title: "T",
+		annotations: { readOnlyHint: true },
+		inputSchema: SCHEMA,
+		outputSchema: OUTPUT,
+	};
+
+	it("writes back what it does not edit", () => {
+		const { tool } = readFields({ ...fieldsOf(stored), name: "u" }, stored);
+		expect(tool).toEqual({ ...stored, name: "u" });
+	});
+
+	it("removes a schema key only when its field is empty", () => {
+		const { tool } = readFields({ ...fieldsOf(stored), outputSchema: "" }, stored);
+		expect(tool).toEqual({
+			name: "t",
+			title: "T",
+			annotations: stored.annotations,
+			inputSchema: SCHEMA,
+		});
+		expect(tool).not.toHaveProperty("outputSchema");
+	});
+
+	it("replaces a null schema member instead of keeping it", () => {
+		const { tool } = readFields({ name: "t", schema: "", outputSchema: "" }, {
+			name: "t",
+			inputSchema: null,
+		} as unknown as McpTool);
+		expect(tool).toEqual({ name: "t" });
+	});
+});
+
 describe("describes", () => {
+	const UNWRITTEN: Array<[string, unknown]> = [
+		["an extra member", { name: "search", description: "Finds things" }],
+		["a name with surrounding space", { name: " search " }],
+		["a blank name", { name: " " }],
+		["a blank name beside a schema", { name: " ", inputSchema: SCHEMA }],
+		["a null input schema", { name: "search", inputSchema: null }],
+		["a null output schema", { name: "search", outputSchema: null }],
+		["a non-object output schema", { name: "search", outputSchema: true }],
+		["every member", { name: "s", title: "S", inputSchema: SCHEMA, outputSchema: OUTPUT }],
+	];
+
+	it.each(UNWRITTEN)("describes a stored tool with %s from its own fields", (_, stored) => {
+		const tool = stored as McpTool;
+		expect(describes(fieldsOf(tool), tool)).toBe(true);
+	});
+
+	it("still sees a different name under a tool that carries extra members", () => {
+		const stored = { name: "b", title: "B" };
+		expect(describes(fieldsOf({ name: "a" }), stored)).toBe(false);
+	});
+
 	it("is true for the fields a tool was read from", () => {
 		const tool = { name: "t", inputSchema: SCHEMA };
 		expect(describes(fieldsOf(tool), tool)).toBe(true);

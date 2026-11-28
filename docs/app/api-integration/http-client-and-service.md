@@ -82,6 +82,7 @@ It is stored **inside the body object**, so a `PUT` that sends `body` replaces i
 The renderer does not derive the headers or the `params._meta` block: the engine writes `Accept`, `MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name` and `Mcp-Param-*` for every client and reports them in the response's `requestHeaders` / `requestHeaderLines`, which the Body panel points to.
 A run's stored snapshot carries the body's content and not its tool, so a History copy and Save to request take the saved request's tool instead.
 The engine refuses a tool with a blank `name` or a non-object `inputSchema` with a 400, which is why the fields commit only a tool it would accept.
+The tool is stored as written, so it may carry members the Body panel does not draw (`title`, `description`, `annotations` as `tools/list` lists them, or `inputSchema: null`): an edit keeps them, replacing only the name and the two schemas, and merely opening the request writes nothing.
 
 The tool may also carry `outputSchema` (#3806), the schema a server's `tools/list` states for the tool's `structuredContent`.
 The engine stores it with the body and reads nothing of it; the renderer reads it.

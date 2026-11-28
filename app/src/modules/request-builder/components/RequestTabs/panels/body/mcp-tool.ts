@@ -14,6 +14,7 @@
  * before the name, half-typed JSON) stay in the fields with their reason.
  */
 
+import { isPlainObject } from "@/lib/elements";
 import type { McpTool } from "@/types";
 
 export interface McpToolFields {
@@ -62,8 +63,13 @@ function readSchema(text: string): SchemaReading {
 	}
 }
 
-/** The tool the fields commit and what is wrong with them, if anything. */
-export function readFields(fields: McpToolFields): McpToolReading {
+/**
+ * The tool the fields commit and what is wrong with them, if anything. The commit is @p stored with
+ * the three edited members replaced, never a rebuilt list: a tool as an agent or a server listed it
+ * carries members the fields do not draw (`title`, `annotations`), and an edit must not drop them.
+ * A schema key leaves the tool only when its field is empty.
+ */
+export function readFields(fields: McpToolFields, stored?: McpTool): McpToolReading {
 	const name = fields.name.trim();
 	const input = readSchema(fields.schema);
 	const output = readSchema(fields.outputSchema);
@@ -84,27 +90,51 @@ export function readFields(fields: McpToolFields): McpToolReading {
 			outputSchemaError: null,
 		};
 	}
+	const tool: McpTool = { ...stored, name };
+	withSchema(tool, "inputSchema", input.schema);
+	withSchema(tool, "outputSchema", output.schema);
 	return {
-		tool: {
-			name,
-			...(input.schema && { inputSchema: input.schema }),
-			...(output.schema && { outputSchema: output.schema }),
-		},
+		tool,
 		nameError: null,
 		schemaError: null,
 		outputSchemaError: null,
 	};
 }
 
+function withSchema(
+	tool: McpTool,
+	key: "inputSchema" | "outputSchema",
+	schema: Record<string, unknown> | undefined
+): void {
+	if (schema) tool[key] = schema;
+	else delete tool[key];
+}
+
 /**
- * Whether the fields still describe @p tool. A request switch or external write changes the tool
- * under them; typing does not, since the fields produced it. Half-typed JSON describes the stored
- * tool, which stays until the text is valid, so an autosave in between does not drop it.
+ * What the fields edit of a stored tool: the name as the engine would send it, and each schema as
+ * an object or absent (`null` is absent, as `fieldsOf` draws it). A tool the fields commit nothing
+ * for (a blank name) is no tool. Members the fields do not draw are not part of it.
+ */
+function editable(tool: McpTool | undefined) {
+	const name = tool?.name.trim();
+	if (!tool || !name) return null;
+	return {
+		name,
+		inputSchema: isPlainObject(tool.inputSchema) ? tool.inputSchema : undefined,
+		outputSchema: isPlainObject(tool.outputSchema) ? tool.outputSchema : undefined,
+	};
+}
+
+/**
+ * Whether the fields still describe @p tool, judged on what they edit. A request switch or
+ * external write changes the tool under them; typing does not, since the fields produced it.
+ * Half-typed JSON describes the stored tool, which stays until the text is valid, so an autosave
+ * in between does not drop it.
  */
 export function describes(fields: McpToolFields, tool: McpTool | undefined): boolean {
-	const reading = readFields(fields);
+	const reading = readFields(fields, tool);
 	if (reading.schemaError || reading.outputSchemaError) return true;
-	return sameJson(reading.tool ?? null, tool ?? null);
+	return sameJson(editable(reading.tool), editable(tool));
 }
 
 /**
