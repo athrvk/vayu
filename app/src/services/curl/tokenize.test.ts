@@ -253,17 +253,22 @@ describe("tokenizeCommand - shell variables (#3777)", () => {
 	});
 
 	test.each([
-		["$env:NAME in double quotes", '"Bearer $env:OPENAI_API_KEY"', "Bearer {{OPENAI_API_KEY}}"],
-		["unquoted $env:NAME", "$env:HOST", "{{HOST}}"],
-		["${env:NAME}", '"https://${env:HOST}/v1"', "https://{{HOST}}/v1"],
-		["a mixed-case drive", "$Env:NAME", "{{NAME}}"],
-		["an upper-case drive", '"${ENV:NAME}"', "{{NAME}}"],
-		["a name ending where the text goes on", '"$env:A-b"', "{{A}}-b"],
-	])("reads PowerShell's %s as a variable", (_name, written, expected) => {
+		[
+			"$env:NAME in double quotes",
+			'"Bearer $env:OPENAI_API_KEY"',
+			"Bearer {{OPENAI_API_KEY}}",
+			"OPENAI_API_KEY",
+		],
+		["unquoted $env:NAME", "$env:HOST", "{{HOST}}", "HOST"],
+		["${env:NAME}", '"https://${env:HOST}/v1"', "https://{{HOST}}/v1", "HOST"],
+		["a mixed-case drive", "$Env:NAME", "{{NAME}}", "NAME"],
+		["an upper-case drive", '"${ENV:NAME}"', "{{NAME}}", "NAME"],
+		["a name ending where the text goes on", '"$env:A-b"', "{{A}}-b", "A"],
+	])("reads PowerShell's %s as a variable", (_name, written, expected, name) => {
 		const { arg, variables } = read(written);
 
 		expect(arg).toBe(expected);
-		expect(variables).toEqual([expected.match(/\{\{(\w+)\}\}/)![1]]);
+		expect(variables).toEqual([name]);
 	});
 
 	test("reports a PowerShell env variable once with the same name in a shell form", () => {
