@@ -13,15 +13,18 @@
  * as the live pane does. The copy's provider is mounted with no collection, which is part of what
  * detaches it, so the collection reaches the masker through `SentRequestScope`: the live request's,
  * or for a deleted request the collection the run composed against (`configSnapshot.collectionId`).
+ * The Params SENDS line and the Body Resolved view hide it the same way (#4059).
  *
  * In a file of its own because it mocks the variable queries the resolver reads, which the rest of
  * `DesignRunView.test.tsx` leaves to fail quietly.
  *
  * Mutation checks (each run, each failed, each restored): pass `collectionId={undefined}` to
- * `SentRequestScope` in `DesignRunView` and both "hides" cases fail; drop the
- * `?? run.configSnapshot?.collectionId` fallback and only the deleted-request case does; read
- * the builder's own `getAllVariables` in `useSentRequestVariables` (`MaskedSentRequest.tsx`) and
- * both "hides" cases fail.
+ * `SentRequestScope` in `DesignRunView` and every "hides" case fails; drop the
+ * `?? run.configSnapshot?.collectionId` fallback and only the deleted-request case does; read the
+ * builder's own `getAllVariables` in `useSentRequestVariables` (`sent-request-scope.ts`) and every
+ * "hides" case fails. For the Params and Body previews (#4059): have `useVariableSupport` mask
+ * against the builder's own `getAllVariables` and the Body case fails; read it in `ParamsPanel`
+ * from the context and the SENDS case does.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -108,16 +111,20 @@ function runWithSecret(snapshot: Record<string, unknown> = {}): Run {
 	} as Run;
 }
 
-/** Every Raw-tab text the view draws, after opening the tab. */
-function rawText(run: Run): string {
+function renderView(run: Run) {
 	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-	render(
+	return render(
 		<QueryClientProvider client={client}>
 			<TooltipProvider>
 				<DesignRunView run={run} />
 			</TooltipProvider>
 		</QueryClientProvider>
 	);
+}
+
+/** Every Raw-tab text the view draws, after opening the tab. */
+function rawText(run: Run): string {
+	renderView(run);
 	fireEvent.mouseDown(screen.getByRole("tab", { name: /^raw$/i }));
 	return screen
 		.getAllByTestId("code")
@@ -162,5 +169,53 @@ describe("a reopened design run's Raw tab (#4016)", () => {
 
 		expect(raw).toContain(`POST /users?tenant=${SECRET} HTTP/1.1`);
 		expect(raw).toContain(`{"tenant":"${SECRET}"}`);
+	});
+});
+
+/**
+ * The copy's provider has no collection, so it cannot resolve `{{tenant}}` and draws the token as
+ * written. What the previews hide is a value the snapshot holds literally, the collection's secret
+ * typed into the URL or the body.
+ */
+const LITERAL = {
+	url: `https://api.example.test/users?tenant=${SECRET}`,
+	body: { mode: "json", content: `{"tenant":"${SECRET}","note":"{{note}}"}` },
+};
+
+/** The Params tab's SENDS line, which is the tab a reopened run opens on. */
+function sendsLine(run: Run): string {
+	const { container } = renderView(run);
+	const label = [...container.querySelectorAll("span")].find((el) => el.textContent === "Sends");
+	return label?.nextElementSibling?.textContent ?? "";
+}
+
+/** The Body tab's Resolved view, after opening both. */
+function resolvedBody(run: Run): string {
+	renderView(run);
+	fireEvent.mouseDown(screen.getAllByRole("tab", { name: /^body$/i })[0]);
+	fireEvent.click(screen.getByRole("button", { name: "Resolved" }));
+	return document.querySelector("pre")?.textContent ?? "";
+}
+
+describe("a reopened design run's Params and Body previews (#4059)", () => {
+	it("hides the collection's secret in the SENDS line", () => {
+		const sends = sendsLine(runWithSecret(LITERAL));
+
+		expect(sends).toBe(`https://api.example.test/users?tenant=${SECRET_UI_MASK}`);
+	});
+
+	it("hides it in the Body Resolved view", () => {
+		const resolved = resolvedBody(runWithSecret(LITERAL));
+
+		expect(resolved).toContain(`"tenant":"${SECRET_UI_MASK}"`);
+		expect(resolved).not.toContain(SECRET);
+	});
+
+	it("draws a collection variable that is not secret as sent, in both", () => {
+		scope.collections = [collectionWithTenant(false)];
+
+		expect(sendsLine(runWithSecret(LITERAL))).toContain(`tenant=${SECRET}`);
+		cleanup();
+		expect(resolvedBody(runWithSecret(LITERAL))).toContain(`"tenant":"${SECRET}"`);
 	});
 });

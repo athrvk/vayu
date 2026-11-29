@@ -37,6 +37,7 @@ import { useStickToEnd } from "@/hooks/useStickToEnd";
 import { useTwoEndedWindow } from "@/hooks/useTwoEndedWindow";
 import { formatBytes, formatNumber } from "@/lib/format-number";
 import { pluralize } from "@/modules/dashboard/utils/format";
+import type { SecretMasker } from "@/modules/request-builder/utils/secret-display";
 import {
 	CONSOLE_MAX_BYTES,
 	CONSOLE_MAX_ROWS,
@@ -49,6 +50,7 @@ import { filterConsoleRows, type ConsoleFilter } from "./console-filter";
 import { LineRow } from "./LineRow";
 import { RequestRow } from "./RequestRow";
 import { StepRow } from "./StepRow";
+import { useStepSecretMasker } from "./useStepSecretMasker";
 
 /** Said once, above the oldest row the ring still holds (drawn once the window reaches it). */
 function EvictedNotice({ count }: { count: number }) {
@@ -66,14 +68,17 @@ interface RowItemProps {
 	row: ConsoleRow;
 	expanded: boolean;
 	onToggle: (id: number) => void;
+	stepMasker: SecretMasker;
 }
 
-function RowItem({ row, expanded, onToggle }: RowItemProps) {
+function RowItem({ row, expanded, onToggle, stepMasker }: RowItemProps) {
 	switch (row.kind) {
 		case "line":
 			return <LineRow row={row} />;
 		case "step":
-			return <StepRow row={row} isExpanded={expanded} onToggle={onToggle} />;
+			return (
+				<StepRow row={row} isExpanded={expanded} onToggle={onToggle} masker={stepMasker} />
+			);
 		case "send":
 		case "scriptRequest":
 			return <RequestRow row={row} isExpanded={expanded} onToggle={onToggle} />;
@@ -91,7 +96,11 @@ interface ConsoleListProps {
 export function ConsoleList({ filter, onClearFilter }: ConsoleListProps) {
 	const rows = useConsoleStore(selectConsoleRows);
 	const evictedCount = useConsoleStore(selectConsoleEvictedCount);
-	const listed = useMemo(() => filterConsoleRows(rows, filter), [rows, filter]);
+	const stepMasker = useStepSecretMasker();
+	const listed = useMemo(
+		() => filterConsoleRows(rows, filter, stepMasker),
+		[rows, filter, stepMasker]
+	);
 	const scroller = useRef<HTMLDivElement>(null);
 	// Before the pin below: an effect that follows the newest row must win.
 	const holdPlace = useHoldPlace(scroller);
@@ -152,7 +161,12 @@ export function ConsoleList({ filter, onClearFilter }: ConsoleListProps) {
 				<ul ref={listRef} aria-label="Console rows" className="divide-y divide-rule">
 					{shown.map((row) => (
 						<li key={row.id} data-row-id={row.id} className="skip-offscreen">
-							<RowItem row={row} expanded={expanded.has(row.id)} onToggle={toggle} />
+							<RowItem
+								row={row}
+								expanded={expanded.has(row.id)}
+								onToggle={toggle}
+								stepMasker={stepMasker}
+							/>
 						</li>
 					))}
 				</ul>

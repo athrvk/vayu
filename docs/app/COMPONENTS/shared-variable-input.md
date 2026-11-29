@@ -499,7 +499,8 @@ chain declares no contract, which is every workspace that has not opened the
 Data tab.
 
 `maskSecrets` is the other optional member: `useVariableSupport` builds it from
-`getAllVariables()` *at the call*, never at memo time, so the memoised scope
+the sent request's variables (`useSentRequestVariables`: a `SentRequestScope`'s, else
+`getAllVariables`) *at the call*, never at memo time, so the memoised scope
 holds no secret text, and it masks with `SECRET_UI_MASK` (`services/codegen`),
 the same bullets the Params tab's "Sends" line uses. Absent means the scope
 marks nothing secret.

@@ -22,18 +22,17 @@ import {
 	type ResponseHeadersPanelProps,
 } from "@/components/shared/response-viewer";
 import { useRequestBuilderContext } from "../../context";
-import { useSentRequestScope } from "../../context/sent-request-scope";
+import { useSentRequestVariables } from "../../context/sent-request-scope";
 import { maskSentHeaders, uiSecretMasker } from "../../utils/secret-display";
 import RawRequestResponse, { type RawRequestResponseProps } from "./RawRequestResponse";
 
 /** The variables the sent request is masked against. */
-function useSentRequestVariables() {
-	const { getAllVariables } = useRequestBuilderContext();
-	return useSentRequestScope() ?? getAllVariables;
+function useMaskingVariables() {
+	return useSentRequestVariables(useRequestBuilderContext().getAllVariables);
 }
 
 export function MaskedHeadersPanel(props: ResponseHeadersPanelProps) {
-	const getAllVariables = useSentRequestVariables();
+	const getAllVariables = useMaskingVariables();
 	const { requestHeaders, requestHeaderLines, wireRequestHeaders } = props;
 	const masked = useMemo(
 		() =>
@@ -48,7 +47,7 @@ export function MaskedHeadersPanel(props: ResponseHeadersPanelProps) {
 }
 
 export function MaskedRawRequestResponse({ rawRequest, response }: RawRequestResponseProps) {
-	const getAllVariables = useSentRequestVariables();
+	const getAllVariables = useMaskingVariables();
 	// `getAllVariables` changes with any variable, so a secret marked or rotated redraws the tab.
 	const shownRequest = useMemo(
 		() => uiSecretMasker(getAllVariables()).apply(rawRequest),
