@@ -708,6 +708,22 @@ describe("which request a row came from (#4008)", () => {
 
 		expect(screen.queryByRole("button", { name: /^Open the request/ })).toBeNull();
 		expect(screen.queryByRole("button", { name: "Open request" })).toBeNull();
+		const [lineRow, sendRow] = listedRows();
+		expect(lineRow.textContent).toMatch(/warming upPre-request script$/);
+		expect(sendRow.textContent).toMatch(/^#\d+GET/);
+	});
+
+	it("opens a saved request whose name was not recorded, under the plain label", () => {
+		append(sent("req_1", undefined));
+		const openTab = vi.fn();
+		useTabsStore.setState({ openTab });
+		render(<ConsoleTab />);
+
+		const [lineRow, sendRow] = listedRows();
+		expect(lineRow.textContent).toMatch(/warming upPre-request script$/);
+		expect(sendRow.textContent).toMatch(/^#\d+GET/);
+		fireEvent.click(screen.getByRole("button", { name: "Open request" }));
+		expect(openTab).toHaveBeenCalledWith({ type: "request", entityId: "req_1" });
 	});
 
 	it("tells two requests that share a URL apart, and opens each by its own id", () => {
