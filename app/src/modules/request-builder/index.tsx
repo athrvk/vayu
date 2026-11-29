@@ -86,6 +86,7 @@ import {
 	streamLoadRefusal,
 	streamSendRefusal,
 	streamTextPathOf,
+	refusalToast,
 	unsentResponse,
 	responseFromExecuteResult,
 	elementsMayWriteVariables,
@@ -661,7 +662,7 @@ export default function RequestBuilder() {
 			// stops here, naming the field. Nothing is sent, so the Console lists nothing.
 			const refusal = streamSendRefusal(request);
 			if (refusal) {
-				showToast(refusal, "error");
+				showToast(refusalToast(refusal), "error");
 				return { ok: false, response: unsentResponse(refusal) };
 			}
 
@@ -782,7 +783,7 @@ export default function RequestBuilder() {
 			// The dialog holds Start for the same reason; this is the way in that skips it.
 			const streamRefusal = streamLoadRefusal(pendingLoadTestRequest);
 			if (streamRefusal) {
-				showToast(streamRefusal, "error");
+				showToast(refusalToast(streamRefusal), "error");
 				return;
 			}
 

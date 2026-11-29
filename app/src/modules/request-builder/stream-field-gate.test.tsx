@@ -178,12 +178,12 @@ describe("a streaming Send with a text path the engine would refuse", () => {
 		expect(JSON.stringify(response)).not.toContain("streamTextPath");
 	});
 
-	it("says the same in a toast", async () => {
+	it("toasts only the fix sentence, one sentence", async () => {
 		renderBuilder();
 
 		await sendStream(requestWith({ streamTextPath: "$.choices[0" }));
 
-		expect(toastMessages()).toEqual([PATH_SENTENCE]);
+		expect(toastMessages()).toEqual(["Fix Stream text path in the Settings tab."]);
 	});
 
 	it("sends a path in the subset, and a blank one", async () => {
@@ -245,7 +245,7 @@ describe("starting a load run past the dialog's gate", () => {
 
 		expect(composeRequest).not.toHaveBeenCalled();
 		expect(startLoadTest).not.toHaveBeenCalled();
-		expect(toastMessages()).toEqual([PATH_SENTENCE]);
+		expect(toastMessages()).toEqual(["Fix Stream text path in the Settings tab."]);
 	});
 
 	it("starts when the fields are fine", async () => {

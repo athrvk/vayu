@@ -31,6 +31,7 @@ import {
 	streamTextPathOf,
 	toBodyPayload,
 	unsentResponse,
+	refusalToast,
 } from "./execute-mapping";
 import { ApiError } from "@/services/http-client";
 import { JSON_PATH_MESSAGE } from "@/lib/elements";
@@ -885,5 +886,17 @@ describe("responseCodeOfFailure", () => {
 	it("reports the engine when it never answered", () => {
 		expect(responseCodeOfFailure(new Error("Failed to fetch"))).toBe("ENGINE_ERROR");
 		expect(responseCodeOfFailure("boom")).toBe("ENGINE_ERROR");
+	});
+});
+
+describe("refusalToast (#4021)", () => {
+	it("keeps the first sentence only", () => {
+		expect(
+			refusalToast("Fix Stream text path in the Settings tab. Start with $, then use .name.")
+		).toBe("Fix Stream text path in the Settings tab.");
+	});
+
+	it("returns a one-sentence refusal as is", () => {
+		expect(refusalToast("Fix it.")).toBe("Fix it.");
 	});
 });

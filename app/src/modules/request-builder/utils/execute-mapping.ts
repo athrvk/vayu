@@ -313,6 +313,15 @@ function fixInSettings(label: string, message: string | undefined): string | und
 }
 
 /**
+ * A refusal as a toast says it (#4021): the "Fix <label> in the Settings tab." sentence alone, the
+ * toast budget being one sentence. The pane and the dialog notice keep the reason after it.
+ */
+export function refusalToast(refusal: string): string {
+	const end = refusal.indexOf(". ");
+	return end < 0 ? refusal : refusal.slice(0, end + 1);
+}
+
+/**
  * The pane's response for a Send the app declined to make: a client-side failure (status 0) with
  * the reason as its message and no `errorCode`, so the pane titles it "Couldn't get a response"
  * and prints no engine code for a mistake that never reached the engine.
