@@ -14,6 +14,10 @@
  * least that shows it (`scrollWithin`, never `scrollIntoView`, #1612). A row that was closed by the
  * toggle is left where it is.
  *
+ * A row taller than the scroller cannot be shown whole, and scrolling by the least that shows its
+ * bottom would carry its summary off the top. Such a row is revealed by its summary (the row's first
+ * `[aria-expanded]` element), which stays in view with the expansion opening below it.
+ *
  * The scroll goes through `scrollOwn` (`useStickToEnd`) so the scroll event it causes is not read
  * as the reader reaching the end. It runs in the commit's layout phase, once the opened row's
  * detail is laid out; a `skip-offscreen` row below settles to its real height a frame later, which
@@ -22,6 +26,11 @@
 
 import { type RefObject, useCallback, useLayoutEffect, useRef } from "react";
 import { scrollWithin } from "@/lib/scroll-within";
+
+const isTallerThan = (container: Element, row: Element) =>
+	row.getBoundingClientRect().height > container.getBoundingClientRect().height;
+
+const summaryOf = (row: Element) => row.querySelector("[aria-expanded]");
 
 export function useRevealOpened<K>(
 	scroller: RefObject<HTMLElement | null>,
@@ -39,7 +48,8 @@ export function useRevealOpened<K>(
 		if (!pending || !container || !opened.has(pending.key)) return;
 		const row = container.querySelector(selectorFor(pending.key));
 		if (!row) return;
-		scrollOwn(() => scrollWithin(container, row, { block: "nearest" }));
+		const target = isTallerThan(container, row) ? (summaryOf(row) ?? row) : row;
+		scrollOwn(() => scrollWithin(container, target, { block: "nearest" }));
 	}, [opened, scroller, scrollOwn, selectorFor]);
 
 	return useCallback((key: K) => {

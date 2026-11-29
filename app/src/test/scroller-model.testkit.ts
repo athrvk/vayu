@@ -6,11 +6,14 @@
  */
 
 /**
- * A scroller for the follow tests (#4006). jsdom lays nothing out, so this gives one element what a
- * browser would: a `scrollHeight` the case grows (what `content-visibility: auto` does a frame after
- * a row is laid out), a `scrollTop` clamped to what scrolls, a `scrollTo` that moves it, and a box
- * for `getBoundingClientRect`, which `scrollWithin` reads. `stubResizeObserver` is the other half:
- * the case says the list's box resized, as `useStickToEnd`'s observer is told in a browser.
+ * The one scroller model of the follow tests (`useStickToEnd`, #3671; the Console's and the Logs
+ * tab's lists, #4006). jsdom lays nothing out, so `modelScroller` gives one element what a browser
+ * would: a `scrollHeight` the case grows (what `content-visibility: auto` does a frame after a row
+ * is laid out), a `scrollTop` clamped to what scrolls on every read and write, a `scrollTo` that
+ * moves it, and a box for `getBoundingClientRect`, which `scrollWithin` reads. `placeInViewport`
+ * boxes a row inside it. `stubResizeObserver` is the other half: the case says the list's box
+ * resized, as `useStickToEnd`'s observer is told in a browser, and reads which elements are being
+ * watched. Nothing here lays out a row: a row's size is whatever a case places it at.
  */
 
 import { vi } from "vitest";
@@ -63,28 +66,37 @@ export function placeInViewport(
 }
 
 export interface ResizeObservers {
-	/** Every list the hook observes reports a resize. */
+	/** Every live observer reports a resize. */
 	fire: () => void;
+	/** The elements observed now; an observer that disconnected or unobserved holds none. */
+	observing: () => Element[];
 }
 
 /** A `ResizeObserver` a case fires by hand; stubbed for the test, restored by `unstubAllGlobals`. */
 export function stubResizeObserver(): ResizeObservers {
-	const live = new Set<() => void>();
+	const live = new Set<{ report: () => void; nodes: Set<Element> }>();
 	vi.stubGlobal(
 		"ResizeObserver",
 		class {
-			private readonly report: () => void;
+			private readonly record = { report: () => {}, nodes: new Set<Element>() };
 			constructor(callback: ResizeObserverCallback) {
-				this.report = () => callback([], this as unknown as ResizeObserver);
+				this.record.report = () => callback([], this as unknown as ResizeObserver);
 			}
-			observe() {
-				live.add(this.report);
+			observe(node: Element) {
+				this.record.nodes.add(node);
+				live.add(this.record);
 			}
 			disconnect() {
-				live.delete(this.report);
+				this.record.nodes.clear();
+				live.delete(this.record);
 			}
-			unobserve() {}
+			unobserve(node: Element) {
+				this.record.nodes.delete(node);
+			}
 		}
 	);
-	return { fire: () => live.forEach((report) => report()) };
+	return {
+		fire: () => live.forEach(({ report }) => report()),
+		observing: () => [...live].flatMap(({ nodes }) => [...nodes]),
+	};
 }

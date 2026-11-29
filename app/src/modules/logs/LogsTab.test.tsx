@@ -35,7 +35,9 @@
  * from `toggle` in `LogList.tsx` and the Follow switch case, the window case and the two pin cases
  * (a resize, the reveal's own scroll) fail; drop the `scrollWithin` call in
  * `useRevealOpened.ts` and "scrolls the opened row into view" fails; call it without `scrollOwn`
- * and the case where the reveal lands at the end turns Follow back on.
+ * and the case where the reveal lands at the end turns Follow back on; reveal the whole row where
+ * it is taller than the list (the `isTallerThan` branch of `useRevealOpened`) and "reveals its
+ * summary" fails.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -51,7 +53,7 @@ import { LogsTab } from "./LogsTab";
 import { LOG_MAX_BYTES, useLogsStore } from "./logs-store";
 import { makeScrollable, stubRowLayout } from "@/test/row-layout.testkit";
 import { stubSentinelObserver } from "@/test/sentinel-observer.testkit";
-import { modelScroller, stubResizeObserver } from "@/test/scroller-model.testkit";
+import { modelScroller, placeInViewport, stubResizeObserver } from "@/test/scroller-model.testkit";
 import { scrollWithin } from "@/lib/scroll-within";
 import { LOG_WINDOW_MAX_ROWS, LOG_WINDOW_STEP } from "./useLogWindow";
 
@@ -397,6 +399,17 @@ describe("a row the reader opens while Follow is on", () => {
 
 		fireEvent.click(rowButton(3));
 		expect(scrollWithin).toHaveBeenCalledTimes(1);
+	});
+
+	it("reveals the summary, not the row, when the opened row is taller than the list", async () => {
+		const { scroller } = await followingList();
+		const row = rowButton(3).closest("li") as HTMLElement;
+		placeInViewport(row, { top: VIEWPORT - 20, height: VIEWPORT + 100 });
+
+		fireEvent.click(rowButton(3));
+
+		expect(scrollWithin).toHaveBeenCalledTimes(1);
+		expect(scrollWithin).toHaveBeenCalledWith(scroller, rowButton(3), { block: "nearest" });
 	});
 
 	it("does not pin to the end when the list resizes under the opened row", async () => {

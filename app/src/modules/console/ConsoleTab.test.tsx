@@ -33,7 +33,8 @@
  * cases that name the follow state (the pin after a resize, a row appended, the reveal's own
  * scroll) fail; drop the `scrollWithin` call in `useRevealOpened` and "scrolls the opened row into
  * view" fails; call `scrollWithin` there without `scrollOwn` and the case where the reveal lands
- * at the end turns Follow back on.
+ * at the end turns Follow back on; reveal the whole row where it is taller than the list (the
+ * `isTallerThan` branch of `useRevealOpened`) and the two "taller than the list" cases fail.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -670,6 +671,33 @@ describe("a row the reader opens while the list follows", () => {
 		expect(model.scrollTo.mock.contexts[0]).toBe(scroller);
 		expect(model.scrollTo).toHaveBeenCalledWith({ top: 960 });
 		expect(model.top()).toBe(960);
+	});
+
+	describe("a row taller than the list", () => {
+		/** The newer Send opens to 220px in a 100px list; its summary sits @p summaryTop in the viewport. */
+		function openTallerThanList(model: ReturnType<typeof modelScroller>, summaryTop: number) {
+			const summary = screen.getByRole("button", { name: /api\.test\/newer/ });
+			placeInViewport(summary, { top: summaryTop, height: 20 });
+			openNewer(model, 200, 200);
+		}
+
+		it("leaves a summary that is in view where it is, rather than showing the row's bottom", () => {
+			const { model } = followingList();
+
+			openTallerThanList(model, VIEWPORT - 20);
+
+			expect(model.scrollTo).not.toHaveBeenCalled();
+			expect(model.top()).toBe(900);
+		});
+
+		it("brings a summary that is partly out of view into view, not the row's bottom", () => {
+			const { model } = followingList();
+
+			openTallerThanList(model, VIEWPORT - 10);
+
+			expect(model.scrollTo).toHaveBeenCalledTimes(1);
+			expect(model.scrollTo).toHaveBeenCalledWith({ top: 910 });
+		});
 	});
 
 	it("does not pin to the end when the list resizes under the opened row", () => {
