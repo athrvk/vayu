@@ -9,7 +9,7 @@
  * What one Send hands the session Console (#3634): its rows in execution order,
  * masked before they are stored, bodies intact.
  *
- * Mutation check: mask with `maskSensitiveHeaders` alone in `maskedExchange`
+ * Mutation check: mask with `maskSensitiveHeaderValue` alone in `maskedExchange`
  * and "masks a header the engine's logger names" and every fixture-name case
  * but the seven snippet names store the value in clear; pass `[]` for
  * `authHeaders` in `sendRow` and "a custom

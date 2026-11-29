@@ -50,15 +50,3 @@ export function maskSensitiveHeaderValue(
 		authHeaderNames.some((auth) => isSensitiveHeaderName(name, auth));
 	return sensitive && value !== "" ? WITHHELD_MARKER : value;
 }
-
-/** @p headers with every value through {@link maskSensitiveHeaderValue}. */
-export function maskSensitiveHeaders(
-	headers: Readonly<Record<string, string>>,
-	authHeaderNames: readonly string[] = []
-): Record<string, string> {
-	const masked: Record<string, string> = {};
-	for (const [name, value] of Object.entries(headers)) {
-		masked[name] = maskSensitiveHeaderValue(name, value, authHeaderNames);
-	}
-	return masked;
-}

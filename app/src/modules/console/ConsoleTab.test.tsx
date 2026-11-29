@@ -19,7 +19,7 @@
  *
  * Mutation checks: take the window before the filter in `ConsoleList` (filter
  * `listed.slice(-visible)` instead of the ring) and the three "not yet drawn"
- * cases fail; build the Send row's exchange without `maskSensitiveHeaders` in
+ * cases fail; build the Send row's exchange without `maskedHeaderValue` in
  * `console-rows.ts` and the cURL and expansion cases fail, the token in the
  * copy and in the Headers tab; do the same to the step's stored exchange in
  * `StepRow` and "opens to the stored exchange" fails; draw `EvictedNotice` whatever

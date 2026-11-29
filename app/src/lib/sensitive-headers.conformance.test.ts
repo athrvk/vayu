@@ -21,7 +21,7 @@ import { ENGINE_READING_GUARDS, fromRepoRoot } from "@/lib/routed-inputs.testkit
 import {
 	SENSITIVE_HEADER_NAMES,
 	isSensitiveHeaderName,
-	maskSensitiveHeaders,
+	maskSensitiveHeaderValue,
 } from "./sensitive-headers";
 
 /** Held in the testkit, so CI routes an edit to the fixture back to this suite. */
@@ -60,22 +60,20 @@ describe("isSensitiveHeaderName", () => {
 	});
 });
 
-describe("maskSensitiveHeaders", () => {
+describe("maskSensitiveHeaderValue", () => {
 	it("masks a listed header's value and passes the rest through", () => {
-		expect(
-			maskSensitiveHeaders({ Authorization: "Bearer T", "Content-Type": "application/json" })
-		).toEqual({ Authorization: "<redacted>", "Content-Type": "application/json" });
+		expect(maskSensitiveHeaderValue("Authorization", "Bearer T")).toBe("<redacted>");
+		expect(maskSensitiveHeaderValue("Content-Type", "application/json")).toBe(
+			"application/json"
+		);
 	});
 
 	it("masks a header the request's auth wrote, in any case", () => {
-		const headers = { "X-Tenant-Key": "K" };
-		expect(maskSensitiveHeaders(headers)).toEqual(headers);
-		expect(maskSensitiveHeaders(headers, ["x-tenant-key"])).toEqual({
-			"X-Tenant-Key": "<redacted>",
-		});
+		expect(maskSensitiveHeaderValue("X-Tenant-Key", "K")).toBe("K");
+		expect(maskSensitiveHeaderValue("X-Tenant-Key", "K", ["x-tenant-key"])).toBe("<redacted>");
 	});
 
 	it("keeps a value sent empty empty", () => {
-		expect(maskSensitiveHeaders({ Cookie: "" })).toEqual({ Cookie: "" });
+		expect(maskSensitiveHeaderValue("Cookie", "")).toBe("");
 	});
 });
