@@ -800,7 +800,7 @@ A design send has no slot to wait for, so its `queueWaitMs` stays a sliver.
 Over a followed redirect chain the phase fields accumulate: every hop's libcurl timers are summed (`add_phase_times`), so `firstByteMs` is then the sum of each hop's wait, not one server's, and `dnsMs`, `connectMs`, `tlsMs` and `downloadMs` are sums the same way.
 The app's Timing tab says so when the response's `redirects` is non-empty.
 
-**`timing.engineMs` is Vayu's own cost for the exchange** ([#2132](https://github.com/athrvk/vayu/issues/2132)), the ninth key and, with `scriptMs` below, one of two a buffered `/execute` alone carries.
+**`timing.engineMs` is Vayu's own cost for the exchange** ([#2132](https://github.com/athrvk/vayu/issues/2132)), the ninth key, which a buffered `/execute` alone carries.
 It is the time from the handler receiving the request to the answer being assembled, less the transfer (`wireMs`), the pre- and post-request scripts (`pm.sendRequest` inside them included) and the time spent waiting on an OAuth 2.0 identity provider's token endpoint (a token fetched on first use, or refreshed because it expired; a cached token costs a lookup and stays in).
 What it counts is request composition, the rest of auth resolution, the cookie jar, residual `{{token}}` resolution, the element pipeline other than the user's scripts (extractors, assertions, metrics) and building the response; `queueWaitMs`, the sliver between the engine's stopwatch and libcurl, is part of it.
 A design send blocks on no timer, so there is no timer wait to leave out.
@@ -809,7 +809,10 @@ It is absent - not `0` - from a streaming send (the route answers `202` before a
 
 **`timing.scriptMs` is the time the exchange's scripts took** ([#3676](https://github.com/athrvk/vayu/issues/3676)), the tenth key and the other half of what `engineMs` leaves out: the pre-request and test scripts together, `pm.sendRequest` inside them included, which is the `script_ms` the `engineMs` subtraction already used.
 It is `0` for a send with no script, and it is **not** part of `totalMs`, `wireMs` or `engineMs`: the three are the transfer and Vayu's own work, and `scriptMs` is the user's code beside them.
-Like `engineMs` it is taken once before the write, returned in the live body and stored flat on the trace as `scriptMs`, and it is absent - not `0` - from a streaming send, from the auth-failure reply and from rows stored before this key existed.
+Like `engineMs` it is taken once before the write, returned in the live body and stored flat on the trace as `scriptMs`.
+A streaming send measures it too ([#4007](https://github.com/athrvk/vayu/issues/4007)): the pre-request script on the handler before the `202`, the test script on the stream's worker once the stream ends, one total stored flat on the trace, `0` with no script.
+Its `202` carries no `timing`, so the figure reaches a reader through the stored trace (the report's `results[]` and [`GET /runs/:runId/results/:resultId`](runs.md#get-runsrunidresultsresultid)).
+It is absent - not `0` - from the auth-failure reply (no script ran) and from rows stored before this key existed.
 A collection run's step row stores the same flat `scriptMs` (absent for a step whose data row could not bind, where no exchange ran).
 
 **Variables the scripts and extractors wrote are persisted, and only those.**

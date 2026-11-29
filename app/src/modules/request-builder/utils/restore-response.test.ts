@@ -733,6 +733,31 @@ describe("eventsFromTrace", () => {
 		expect(restored.eventsTruncated).toBe(false);
 	});
 
+	it("restores the script time a stream's trace stores, a zero included (#4007)", () => {
+		// A stream's `202` carries no `timing`, so the stored trace's flat `scriptMs`
+		// is the only place the pane can learn it. Mutation check: drop the `scriptMs`
+		// copy in `timingFromTrace` and both read undefined.
+		const streamed = (scriptMs: number) =>
+			responseFromRunResult(
+				sample({
+					trace: {
+						...sample().trace,
+						firstByteMs: 80,
+						scriptMs,
+						events: {
+							items: [{ event: "token", data: "hi", receivedAt: 1_700_000_001_500 }],
+							totalEvents: 1,
+							eventsTruncated: false,
+							endReason: "completed",
+						},
+					},
+				})
+			);
+
+		expect(streamed(118.6)?.timing?.scriptMs).toBe(118.6);
+		expect(streamed(0)?.timing?.scriptMs).toBe(0);
+	});
+
 	it("carries the events of a stream that ended without a response node", () => {
 		// A run that failed before any response still recorded whatever the
 		// stream received, and `build_result_trace` writes the node either way.

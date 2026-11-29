@@ -32,8 +32,9 @@ export type RunResultSample = NonNullable<RunReport["results"]>[number];
  * which omitted zero phases (a reused connection stored no `connectMs`/`tlsMs`) and never stored
  * `wireMs`/`queueWaitMs`. The current writer stores all eight, so a fresh row's Timing tab shows
  * what the live one did; on an old row a missing phase is zero and Wire/Queue stay absent.
- * `engineMs` and `scriptMs` are stored only by a buffered send: absent on a stream, an auth failure
- * and old rows. `undefined` when the trace has no phase, so no all-zero Timing tab is shown.
+ * `engineMs` is stored only by a buffered send: absent on a stream, an auth failure and old rows.
+ * `scriptMs` is stored by a stream too (#4007), and absent on an auth failure and old rows.
+ * `undefined` when the trace has no phase, so no all-zero Timing tab is shown.
  */
 export function timingFromTrace(
 	trace: NonNullable<RunResultSample["trace"]>,

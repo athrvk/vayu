@@ -49,7 +49,7 @@ export type { LargeBodyNoticeProps } from "./LargeBodyNotice";
 
 // Pieces shared by the two response viewers, two different shells (eight tabs from live context,
 // two to four from a stored sample): the parts genuinely identical, not a merge of the shells.
-export { ResponseStatusBar } from "./ResponseStatusBar";
+export { ElapsedClock, ResponseStatusBar } from "./ResponseStatusBar";
 // The bar's "HTTP/1.1, not HTTP/2" line, for a viewer without a bar: a collection run's step card
 // (#3262).
 export { HttpVersionDowngradeNote } from "./HttpVersionDowngradeNote";

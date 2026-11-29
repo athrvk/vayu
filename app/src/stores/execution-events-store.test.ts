@@ -61,12 +61,82 @@ describe("execution events store", () => {
 		expect(useExecutionEventsStore.getState().sentAt).toBeNull();
 
 		start("run_1");
-		// Mutation check: leave `sentAt` out of `startStream` and every offset,
-		// the status bar's clock and the first event lose their zero.
+		// Mutation check: leave `sentAt` out of `startStream` and every offset
+		// and the first event lose their zero.
 		expect(useExecutionEventsStore.getState().sentAt).toBe(SENT_AT);
 
 		useExecutionEventsStore.getState().handOver("req_other");
 		expect(useExecutionEventsStore.getState().sentAt).toBeNull();
+	});
+
+	describe("the press stamp that zeroes the status bar's clock (#4007)", () => {
+		/** The pre-request script's wait, between the press and the `202`. */
+		const SCRIPT_MS = 3000;
+
+		it("is the press time, not the stream's, once the 202 lands after a script", () => {
+			useExecutionEventsStore.getState().beginSend("req_1");
+			vi.setSystemTime(SENT_AT + SCRIPT_MS);
+			start("run_1");
+
+			// Mutation check: stamp `pressedAt` from the clock in `startStream` and
+			// it equals `sentAt`, the script's wait gone from the status bar.
+			expect(useExecutionEventsStore.getState().pressedAt).toBe(SENT_AT);
+			expect(useExecutionEventsStore.getState().sentAt).toBe(SENT_AT + SCRIPT_MS);
+		});
+
+		it("survives the hand-over between the press and the stream", () => {
+			// The provider calls `handOver` after `beginSend` and before the script runs.
+			useExecutionEventsStore.getState().beginSend("req_1");
+			useExecutionEventsStore.getState().handOver("req_1");
+			vi.setSystemTime(SENT_AT + SCRIPT_MS);
+			start("run_1");
+
+			// Mutation check: keep the stamp in the fields `handOver` empties and this
+			// falls back to the stream's own time.
+			expect(useExecutionEventsStore.getState().pressedAt).toBe(SENT_AT);
+		});
+
+		it("falls back to the stream's start for a request that was never pressed", () => {
+			vi.setSystemTime(SENT_AT + SCRIPT_MS);
+			start("run_1");
+			expect(useExecutionEventsStore.getState().pressedAt).toBe(SENT_AT + SCRIPT_MS);
+
+			// An unsaved request has no id, so `beginSend` never ran for it: another
+			// request's older stamp must not become its clock's zero.
+			useExecutionEventsStore.getState().beginSend("req_other");
+			vi.setSystemTime(SENT_AT + 2 * SCRIPT_MS);
+			useExecutionEventsStore.getState().startStream({
+				requestId: null,
+				runId: "run_2",
+				eventsUrl: "/runs/run_2/events",
+			});
+			expect(useExecutionEventsStore.getState().pressedAt).toBe(SENT_AT + 2 * SCRIPT_MS);
+		});
+
+		it("is the stream's own: another request's press leaves a held stream's zero alone", () => {
+			useExecutionEventsStore.getState().beginSend("req_1");
+			start("run_1");
+			vi.setSystemTime(SENT_AT + SCRIPT_MS);
+			useExecutionEventsStore.getState().beginSend("req_2");
+
+			expect(useExecutionEventsStore.getState().pressedAt).toBe(SENT_AT);
+		});
+
+		it("is forgotten with the stream's other fields, by handOver and by clear", () => {
+			useExecutionEventsStore.getState().beginSend("req_1");
+			start("run_1");
+			useExecutionEventsStore.getState().handOver("req_other");
+			expect(useExecutionEventsStore.getState().pressedAt).toBeNull();
+
+			useExecutionEventsStore.getState().beginSend("req_1");
+			start("run_2");
+			useExecutionEventsStore.getState().clear();
+			expect(useExecutionEventsStore.getState().pressedAt).toBeNull();
+			// The pending stamps go too: a stream started now has no press to carry.
+			vi.setSystemTime(SENT_AT + SCRIPT_MS);
+			start("run_3");
+			expect(useExecutionEventsStore.getState().pressedAt).toBe(SENT_AT + SCRIPT_MS);
+		});
 	});
 
 	it("starts empty", () => {

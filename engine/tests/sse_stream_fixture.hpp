@@ -141,7 +141,11 @@ class StreamServer {
         // test reads back off `/scripted`.
         svr_.Get ("/aside", [this] (const httplib::Request&, httplib::Response& res) {
             aside_count_.fetch_add (1);
-            while (aside_held_.load () && !stopping_.load ()) {
+            // In slices, so a stopping fixture is not held by a long delay.
+            const auto until = std::chrono::steady_clock::now () +
+            std::chrono::milliseconds (aside_delay_ms_.load ());
+            while (!stopping_.load () &&
+            (aside_held_.load () || std::chrono::steady_clock::now () < until)) {
                 std::this_thread::sleep_for (std::chrono::milliseconds (5));
             }
             res.set_content (R"({"ok":true})", "application/json");
@@ -271,6 +275,12 @@ class StreamServer {
         aside_held_.store (false);
     }
 
+    /// Make `/aside` wait at least @p ms before it answers. Set before the
+    /// request.
+    void delay_aside (int ms) {
+        aside_delay_ms_ = ms;
+    }
+
     /// Make `/token` take @p ms to answer. Set before the request.
     void delay_token (int ms) {
         token_delay_ms_ = ms;
@@ -393,6 +403,7 @@ class StreamServer {
     std::atomic<int> received_count_{ 0 };
     std::atomic<int> aside_count_{ 0 };
     std::atomic<bool> aside_held_{ false };
+    std::atomic<int> aside_delay_ms_{ 0 };
     std::atomic<int> token_delay_ms_{ 0 };
     std::atomic<int> token_count_{ 0 };
 };

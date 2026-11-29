@@ -2094,6 +2094,20 @@ const nlohmann::json* row_or_null (const std::optional<nlohmann::json>& row) {
     return row ? &*row : nullptr;
 }
 
+/// The row a stream's transfer carries, bound into either script's context as
+/// on the buffered path: a stream is one send, and one send with a row is
+/// iteration 0 of 1. @p row must outlive @p ctx, which keeps a pointer to it.
+void bind_stream_data_row (vayu::runtime::ScriptContext& ctx,
+const std::optional<nlohmann::json>& row) {
+    if (!row) {
+        return;
+    }
+    ctx.iteration_data  = &*row;
+    ctx.iteration       = 0;
+    ctx.vu              = vayu::core::SOLE_VIRTUAL_USER;
+    ctx.iteration_count = 1;
+}
+
 /**
  * The streaming half of a design send (#573), in the buffered send's
  * script/send/script order, split by the transfer between them (#575): the
@@ -2109,6 +2123,9 @@ void run_streaming_execution (RouteContext& ctx, httplib::Response& res, DesignS
     ScriptVariableScopes scopes;
     vayu::ScriptResult pre_script_result;
     vayu::ScriptResult post_script_result_placeholder; // unused; step.before touches only pre_script_result
+    // The pre-request half of the stored `scriptMs`; the completion callback
+    // adds the post-request half on the worker thread.
+    double pre_script_ms = 0.0;
     std::vector<vayu::core::ElementOutcome> pre_element_outcomes;
     std::vector<vayu::http::CookieWrite> pre_cookie_writes;
     // Resolved once for its three uses (the pre-request `pm.sendRequest`, the
@@ -2155,27 +2172,21 @@ void run_streaming_execution (RouteContext& ctx, httplib::Response& res, DesignS
             .response = nullptr,
             .run_pre_script =
             [&] (const std::string& script) {
-                auto pre_ctx =
-                vayu::runtime::ScriptContext::for_prerequest (send.request);
-                bind_script_scopes (pre_ctx, scopes, ctx.cookie_jar,
-                send.cookie_scope, &pre_cookie_writes);
-                pre_ctx.request_id         = send.run.request_id;
-                pre_ctx.request_name       = send.script_request_name;
-                pre_ctx.transport          = transport;
-                pre_ctx.default_headers    = default_headers;
-                pre_ctx.max_response_bytes = script_response_bound;
-                pre_ctx.request_timeout_ms = script_request_timeout_ms;
-                pre_ctx.cancel             = &ctx.server_stopping;
-                // The row the transfer carries, as on the buffered path: a
-                // stream is one send, and one send with a row is iteration 0 of
-                // 1.
-                if (send.data_row) {
-                    pre_ctx.iteration_data  = &*send.data_row;
-                    pre_ctx.iteration       = 0;
-                    pre_ctx.vu              = vayu::core::SOLE_VIRTUAL_USER;
-                    pre_ctx.iteration_count = 1;
-                }
-                return execute_script (*script_engine, script, pre_ctx, "Pre-request");
+                return timed_script (pre_script_ms, [&] {
+                    auto pre_ctx =
+                    vayu::runtime::ScriptContext::for_prerequest (send.request);
+                    bind_script_scopes (pre_ctx, scopes, ctx.cookie_jar,
+                    send.cookie_scope, &pre_cookie_writes);
+                    pre_ctx.request_id         = send.run.request_id;
+                    pre_ctx.request_name       = send.script_request_name;
+                    pre_ctx.transport          = transport;
+                    pre_ctx.default_headers    = default_headers;
+                    pre_ctx.max_response_bytes = script_response_bound;
+                    pre_ctx.request_timeout_ms = script_request_timeout_ms;
+                    pre_ctx.cancel             = &ctx.server_stopping;
+                    bind_stream_data_row (pre_ctx, send.data_row);
+                    return execute_script (*script_engine, script, pre_ctx, "Pre-request");
+                });
             },
             .run_post_script =
             [] (const std::string&) { return vayu::ScriptResult{}; },
@@ -2244,8 +2255,8 @@ void run_streaming_execution (RouteContext& ctx, httplib::Response& res, DesignS
     run = send.run, script_config = send.script_config, elements = send.elements,
     request_name = send.script_request_name, scopes, iteration_data = send.data_row,
     persist_variables = send.persist_variables, transport, default_headers,
-    script_response_bound, script_request_timeout_ms, element_body_bytes,
-    pre_script_result, pre_element_outcomes] (const vayu::Request& sent,
+    script_response_bound, script_request_timeout_ms, element_body_bytes, pre_script_result,
+    pre_element_outcomes, script_ms = pre_script_ms] (const vayu::Request& sent,
     const vayu::Response& response, const vayu::http::SseStreamContext& context) mutable {
         StreamRecord record;
         nlohmann::json scripts = nlohmann::json::object ();
@@ -2285,31 +2296,29 @@ void run_streaming_execution (RouteContext& ctx, httplib::Response& res, DesignS
                         [] (const std::string&) { return vayu::ScriptResult{}; },
                         .run_post_script =
                         [&] (const std::string& script) {
-                            auto post_ctx =
-                            vayu::runtime::ScriptContext::for_test (sent, response);
-                            bind_script_scopes (post_ctx, scopes, jar,
-                            cookie_scope, &post_cookie_writes);
-                            post_ctx.request_id         = run.request_id;
-                            post_ctx.request_name       = request_name;
-                            post_ctx.transport          = transport;
-                            post_ctx.default_headers    = default_headers;
-                            post_ctx.max_response_bytes = script_response_bound;
-                            post_ctx.request_timeout_ms = script_request_timeout_ms;
-                            if (iteration_data) {
-                                post_ctx.iteration_data = &*iteration_data;
-                                post_ctx.iteration      = 0;
-                                post_ctx.vu = vayu::core::SOLE_VIRTUAL_USER;
-                                post_ctx.iteration_count = 1;
-                            }
-                            // Parsed from the bytes the trace stores, by the rule
-                            // every later reader applies (#3770), and only when a
-                            // script runs: the parse costs the held body's size.
-                            const nlohmann::json script_events =
-                            vayu::http::stream_events_node (response.body,
-                            !response.body_truncated, record.events);
-                            post_ctx.response_events = &script_events;
-                            return execute_script (
-                            script_engine, script, post_ctx, "Post-request");
+                            return timed_script (script_ms, [&] {
+                                auto post_ctx =
+                                vayu::runtime::ScriptContext::for_test (sent, response);
+                                bind_script_scopes (post_ctx, scopes, jar,
+                                cookie_scope, &post_cookie_writes);
+                                post_ctx.request_id      = run.request_id;
+                                post_ctx.request_name    = request_name;
+                                post_ctx.transport       = transport;
+                                post_ctx.default_headers = default_headers;
+                                post_ctx.max_response_bytes = script_response_bound;
+                                post_ctx.request_timeout_ms = script_request_timeout_ms;
+                                bind_stream_data_row (post_ctx, iteration_data);
+                                // Parsed from the bytes the trace stores, by the
+                                // rule every later reader applies (#3770), and
+                                // only when a script runs: the parse costs the
+                                // held body's size.
+                                const nlohmann::json script_events =
+                                vayu::http::stream_events_node (response.body,
+                                !response.body_truncated, record.events);
+                                post_ctx.response_events = &script_events;
+                                return execute_script (
+                                script_engine, script, post_ctx, "Post-request");
+                            });
                         },
                         .pre_script_result  = pre_script_result,
                         .post_script_result = post_script_result,
@@ -2352,9 +2361,11 @@ void run_streaming_execution (RouteContext& ctx, httplib::Response& res, DesignS
         }
 
         // No verdict: a stream's body is an event stream, not a document a
-        // response schema describes (the parameter's contract).
-        record_design_result (db, id, sent, response, &record, std::nullopt,
-        scripts, build_element_outcomes_node (element_outcomes));
+        // response schema describes (the parameter's contract). No `engineMs`
+        // either: the handler answered `202` long before this, so there is no
+        // elapsed time to take the wire and scripts from.
+        record_design_result (db, id, sent, response, &record, std::nullopt, scripts,
+        build_element_outcomes_node (element_outcomes), std::nullopt, script_ms);
     };
 
     auto context = ctx.sse_manager.start (std::move (spec));

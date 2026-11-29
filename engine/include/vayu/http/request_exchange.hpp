@@ -25,6 +25,7 @@
  */
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -353,6 +354,21 @@ vayu::ScriptResult execute_script (vayu::runtime::ScriptEngine& engine,
 const std::string& script,
 vayu::runtime::ScriptContext& ctx,
 const std::string& script_type);
+
+/**
+ * Runs @p run_script and adds its wall time to @p script_ms, so each send that
+ * reports `scriptMs` (#3676, #4007) sums its pre-request and test scripts, their
+ * `pm.sendRequest` waits included, by one rule.
+ */
+template <typename RunScript>
+auto timed_script (double& script_ms, const RunScript& run_script) {
+    const auto started = std::chrono::steady_clock::now ();
+    auto result        = run_script ();
+    script_ms += std::chrono::duration<double, std::milli> (
+    std::chrono::steady_clock::now () - started)
+                 .count ();
+    return result;
+}
 
 /**
  * The `ScriptEngine` this OS thread uses for a load run's inline scripts

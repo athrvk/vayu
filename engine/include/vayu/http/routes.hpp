@@ -2114,8 +2114,9 @@ const nlohmann::json& elements = nlohmann::json::array (),
 /// for a send that measured none: a stream, the auth-failure reply.
 std::optional<double> engine_ms = std::nullopt,
 /// `timing.scriptMs` of the live body (#3676), stored flat beside `engineMs`:
-/// the pre-request, test and `pm.sendRequest` time `engineMs` leaves out.
-/// Absent where `engine_ms` is.
+/// the pre-request, test and `pm.sendRequest` time `engineMs` leaves out. A
+/// stream measures it too (#4007), so it is absent only from the auth-failure
+/// reply, where no script ran.
 std::optional<double> script_ms = std::nullopt);
 
 /** Where one `GET /runs/:id/live` stream has got to between polls. */
