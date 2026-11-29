@@ -550,6 +550,17 @@ describe("a binary response body (#4011)", () => {
 		).toEqual({ text: "hello" });
 	});
 
+	it("keeps a text body in a non-UTF-8 charset, whose bytes are decoded text", () => {
+		expect(
+			bodyOfSend({
+				rawBytes: { data: new Uint8Array(5), isText: true },
+				body: "caf\u00e9",
+				bodyRaw: "caf\u00e9",
+				size: 5,
+			})
+		).toEqual({ text: "caf\u00e9" });
+	});
+
 	it("keeps no marker for an empty body", () => {
 		expect(bodyOfSend({ rawBytes: undefined, body: "", size: 0 })).toBeUndefined();
 	});

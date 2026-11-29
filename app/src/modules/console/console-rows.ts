@@ -114,7 +114,7 @@ function rawRequestBody(rawRequest: string | undefined): ConsoleBody | undefined
 function sendResponseBody(response: ResponseState): ConsoleBody | undefined {
 	const answered = !response.errorCode || Object.keys(response.headers).length > 0;
 	if (!answered) return undefined;
-	if (response.rawBytes) {
+	if (response.rawBytes && !response.rawBytes.isText) {
 		return { text: "", omitted: { reason: "binary", bytes: response.size } };
 	}
 	return bodyOf(response.bodyRaw ?? response.body);
