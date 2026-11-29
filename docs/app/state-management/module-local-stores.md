@@ -186,6 +186,7 @@ const { records, follow, controls, start, stop, setControls, setFollow, loadOlde
 
 **Filters are evaluated in main, never here.**
 `setControls` rebuilds the filter (`buildLogFilter`, with the search box read by `parseSearchInput` in `modules/logs/parse-search.ts`, a renderer copy of the reader's own that `electron/log-search.conformance.test.ts` holds equal) and, when it differs, restarts the tail with it and replaces the held lines with a fresh read.
+While a jump is in effect (`jumpTarget` set) that read is `jumpTo(jumpTarget)` again under the new filter, so the list stays at that time, marked, with Follow off; the search box's debounced change takes the same path.
 The tail starts before the read, so a line written while the read answers waits in a buffer and is merged in once, never lost or doubled.
 The read then runs to the files' ends, past where the tail started, so the tail's first batches after it can repeat the read's newest lines: each batch is checked against the read that attached the tail (`pastOverlap`), and the first batch that repeats none of it ends the check.
 A fresh read and the page newer that reaches the end of the logs both attach this way.
@@ -194,6 +195,7 @@ A fresh read and the page newer that reaches the end of the logs both attach thi
 Following drops the oldest.
 "Search older" (`loadOlder`) turns follow off and drops the newest, and having dropped any the list is `detached`: later tail batches are not appended, since they would sit after a hole, and `setFollow(true)` reads the newest lines afresh instead.
 `jumpTo` is detached the same way, for the same reason, and pages newer from where it landed: the `around` read's `newer` cursor feeds one `after` read of 100 lines at once (half a step of the list's window, which opens a few lines before the time with the page below it, so the whole page mounts beside them, under the cap; `useLogWindow`), then one per "Search newer" (`loadNewer`, 1,000).
+`jumpTarget` survives only another jump: `reload`, `setFollow(true)` and `stop()` clear it, and a filter change re-jumps rather than clearing it.
 `jumpPaging` is true from the jump's list until that first page has landed, failed or been set aside, and the window and the scroll to the time wait for it (a window settled earlier would be anchored before the page's rows exist).
 Paging newer drops the oldest.
 Each page newer restarts the tail before it reads, as a fresh read does, so the page that reaches the end of the logs (`more: false`) appends what the tail delivered meanwhile, once, and attaches: `detached` false, `newerCursor` null, Follow left off until the reader scrolls to the end.
