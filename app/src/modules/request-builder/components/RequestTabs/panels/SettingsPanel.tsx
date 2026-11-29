@@ -64,6 +64,7 @@ import {
 } from "@/modules/settings/main/panels/SettingControls";
 import { useRequestBuilderContext } from "../../../context";
 import { streamPatch } from "../../../utils/auto-header";
+import { streamFirstContentMarkerError, streamTextPathError } from "../../../utils/execute-mapping";
 import {
 	automaticHeaderOptions,
 	displayHeaderName,
@@ -88,6 +89,14 @@ const VERIFY_LABEL = "Verify TLS certificate";
 const COOKIES_LABEL = "Disable cookie jar";
 const ENCODING_LABEL = "Send URL without encoding";
 
+/**
+ * A refused field's message plus the consequence it has here: the save holds the field back
+ * (`RequestBuilderProvider`), so it keeps its last saved value until the user fixes it.
+ */
+function unsavedUntilFixed(message: string | undefined): string | undefined {
+	return message && `${message}. Unsaved until fixed.`;
+}
+
 /** "A", "A and B", "A, B and C" - for the read-only names' reason line. */
 function listNames(keys: readonly string[]): string {
 	const names = keys.map(displayHeaderName);
@@ -106,6 +115,8 @@ export default function SettingsPanel() {
 		STREAM_FIRST_CONTENT_MARKER_PRESETS.find(
 			(preset) => preset === request.streamFirstContentMarker
 		) ?? "";
+	const streamTextPathMessage = unsavedUntilFixed(streamTextPathError(request));
+	const streamMarkerMessage = unsavedUntilFixed(streamFirstContentMarkerError(request));
 	const followRedirects = request.followRedirects;
 	const { data: requestDefaults } = useRequestDefaultsQuery();
 	const { data: config } = useConfigQuery();
@@ -421,6 +432,7 @@ export default function SettingsPanel() {
 							onChange={(path) => updateField("streamTextPath", path)}
 							placeholder={STREAM_TEXT_PATH_PRESETS[0].path}
 							monospace
+							error={streamTextPathMessage}
 							description="A JSONPath read on each event's JSON data. What it finds is joined in the Events tab's Text view; an event it does not match, or whose data is not JSON, is skipped. Leave empty to show rows only."
 						>
 							<ToggleGroup
@@ -444,6 +456,7 @@ export default function SettingsPanel() {
 							onChange={(marker) => updateField("streamFirstContentMarker", marker)}
 							placeholder={STREAM_FIRST_CONTENT_MARKER_PRESETS[0]}
 							monospace
+							error={streamMarkerMessage}
 							description="Load tests time each stream to the first appearance of these bytes, as Time to first match, so a preamble event does not read as the first token. It is matched against the raw stream, not the parsed JSON, and a server's spacing and escaping decide what it must say. Leave empty for none."
 						>
 							<ToggleGroup

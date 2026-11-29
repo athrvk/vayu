@@ -770,6 +770,8 @@ interface TextSettingRowProps {
 	description?: ReactNode;
 	/** A value that is code rather than prose (a path, a pattern). */
 	monospace?: boolean;
+	/** Why the value is refused; marks the field invalid and prints the message under it. */
+	error?: string;
 	/** Rendered between the field and its description - a row of presets for it. */
 	children?: ReactNode;
 }
@@ -788,10 +790,12 @@ export function TextSettingRow({
 	placeholder,
 	description,
 	monospace = false,
+	error,
 	children,
 }: TextSettingRowProps) {
 	const inputId = useId();
 	const descriptionId = `${inputId}-description`;
+	const errorId = `${inputId}-error`;
 	return (
 		<div className="space-y-1.5" data-setting-row={label}>
 			<Label htmlFor={inputId} className="text-sm font-medium">
@@ -802,9 +806,15 @@ export function TextSettingRow({
 				value={value}
 				placeholder={placeholder}
 				onChange={(e) => onChange(e.target.value)}
-				className={cn("max-w-md", monospace && "font-mono")}
-				aria-describedby={description ? descriptionId : undefined}
+				className={cn("max-w-md", monospace && "font-mono", error && "border-destructive")}
+				aria-invalid={error ? true : undefined}
+				aria-describedby={
+					[error ? errorId : null, description ? descriptionId : null]
+						.filter(Boolean)
+						.join(" ") || undefined
+				}
 			/>
+			<FieldError id={errorId}>{error}</FieldError>
 			{children}
 			{description && (
 				<p id={descriptionId} className="text-xs text-muted-foreground">

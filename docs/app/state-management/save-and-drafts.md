@@ -138,7 +138,7 @@ Without that a failed Cmd/Ctrl+S showed "Saved" beside its own failure toast.
 **A context's `save` can report its own verdict** (`SaveOutcome`: `"saved"`, `"failed"`, `"final"`, `"disk-full"` or `"pending"`; `useSaveManager`, `useDraftSaveContext`, `VariableTableEditor` and the context bar's variables section do), and that verdict is what `runSave` and `flushAll` count -
 never a status read back from the store, which charged one context's failure to another when the status was a single shared slot.
 A reported `"saved"` or `"pending"` that the context did not also report under its own id during the save is filled in for it (the draft editors report nothing on success), and a failure it reported is never published a second time.
-`pending` is a save that settled without persisting its edit: a `SaveBlockedError` (the editor declined to send an incomplete element; the request builder still sends the rest of the request, #3048) or an edit that landed while the write was in flight.
+`pending` is a save that settled without persisting its edit: a `SaveBlockedError` (the editor declined to send an incomplete element; the request builder still sends the rest of the request, #3048; the same for a stream text path or first content marker the engine would refuse, #4021) or an edit that landed while the write was in flight.
 It is not a failure - no toast, no "Not saved", no retry - and `flushAll` counts it in `pending`.
 `"final"` is a failure that will not retry (a 4xx); `flushAll` counts it in `failed`.
 `"disk-full"` is a failure that retries like any other and knows its cause (a 507, #2423); `flushAll` counts it in `failed` too, and sets `reason: "disk-full"` on its result only when every failed context was disk-full.

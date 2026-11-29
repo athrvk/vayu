@@ -23,11 +23,14 @@ import {
 	protocolSettings,
 	responseCodeOfFailure,
 	responseFromExecuteResult,
+	streamFirstContentMarkerError,
 	streamFirstContentMarkerOf,
+	streamTextPathError,
 	streamTextPathOf,
 	toBodyPayload,
 } from "./execute-mapping";
 import { ApiError } from "@/services/http-client";
+import { JSON_PATH_MESSAGE } from "@/lib/elements";
 // The threshold itself, not a second spelling of it: the mapping and the pane
 // share one number and a test that pinned its own would keep passing after a
 // change made the gate unreachable.
@@ -727,6 +730,69 @@ describe("streamFirstContentMarkerOf", () => {
 		expect(
 			streamFirstContentMarkerOf({ stream: true, streamFirstContentMarker: ` ${MARKER} ` })
 		).toEqual({ streamFirstContentMarker: ` ${MARKER} ` });
+	});
+});
+
+// The stream text path the engine would refuse (#4021): the app's JSONPath rule, read the way
+// `streamTextPathOf` sends it. Mutation check: drop the `trim` and the blank case is flagged; drop
+// the `request.stream` gate and the buffered case is flagged; drop the subset check and the
+// first case passes.
+describe("streamTextPathError", () => {
+	it("flags a path outside the JSONPath subset, in the app's words", () => {
+		expect(streamTextPathError({ stream: true, streamTextPath: "choices[0].delta" })).toBe(
+			JSON_PATH_MESSAGE
+		);
+		expect(streamTextPathError({ stream: true, streamTextPath: "$.choices[0" })).toBe(
+			JSON_PATH_MESSAGE
+		);
+	});
+
+	it("accepts a path in the subset, padded or not", () => {
+		const path = "$.choices[0].delta.content";
+		expect(streamTextPathError({ stream: true, streamTextPath: path })).toBeUndefined();
+		expect(streamTextPathError({ stream: true, streamTextPath: ` ${path} ` })).toBeUndefined();
+	});
+
+	it("reads an empty or whitespace-only path as none, which is valid", () => {
+		expect(streamTextPathError({ stream: true, streamTextPath: "" })).toBeUndefined();
+		expect(streamTextPathError({ stream: true, streamTextPath: "   " })).toBeUndefined();
+	});
+
+	it("says nothing for a request that does not stream, as the send carries no path", () => {
+		expect(streamTextPathError({ stream: false, streamTextPath: "choices" })).toBeUndefined();
+	});
+});
+
+// The first content marker the engine would refuse (#4021): over 256 UTF-8 bytes or holding a NUL.
+// Mutation check: count `.length` instead of bytes and the multi-byte case passes; drop the NUL
+// check and the NUL case passes.
+describe("streamFirstContentMarkerError", () => {
+	const error = (streamFirstContentMarker: string, stream = true) =>
+		streamFirstContentMarkerError({ stream, streamFirstContentMarker });
+
+	it("accepts a marker of exactly the byte limit and flags one byte more, with its size", () => {
+		expect(error("a".repeat(256))).toBeUndefined();
+		expect(error("a".repeat(257))).toBe("Use at most 256 bytes (this is 257)");
+	});
+
+	it("counts UTF-8 bytes, not characters: 256 accented letters are 512 bytes", () => {
+		const marker = "\u00e9".repeat(256);
+		expect(marker).toHaveLength(256);
+		expect(error(marker)).toBe("Use at most 256 bytes (this is 512)");
+		expect(error("\u00e9".repeat(128))).toBeUndefined();
+	});
+
+	it("flags a NUL", () => {
+		expect(error("a\0b")).toBe("Remove the NUL character (U+0000)");
+	});
+
+	it("reads empty as none, and leaves padding alone", () => {
+		expect(error("")).toBeUndefined();
+		expect(error("   ")).toBeUndefined();
+	});
+
+	it("says nothing for a request that does not stream", () => {
+		expect(error("a".repeat(257), false)).toBeUndefined();
 	});
 });
 

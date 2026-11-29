@@ -27,6 +27,8 @@ import { toKeyValueEntries } from "@/components/shared/KeyValueEditor/key-value"
 import { LARGE_BODY_BYTES } from "@/components/shared/response-viewer/utils";
 import { wireRequestHeadersField } from "@/components/shared/response-viewer/wire-headers";
 import { noFile, withoutFileTrust } from "@/lib/file-trust";
+import { isSupportedJsonPath, JSON_PATH_MESSAGE } from "@/lib/elements";
+import { MAX_STREAM_FIRST_CONTENT_MARKER_BYTES } from "@/constants/request";
 import { formatJson } from "@/lib/json-format";
 import { receivedWarnings } from "@/lib/exchange-warnings";
 import { ApiError } from "@/services/http-client";
@@ -266,6 +268,39 @@ export function streamFirstContentMarkerOf(
 	return request.stream && request.streamFirstContentMarker
 		? { streamFirstContentMarker: request.streamFirstContentMarker }
 		: {};
+}
+
+/**
+ * Why the engine would refuse the stream text path (#4021), in the field's words, or `undefined`
+ * when it would not. The same reading as {@link streamTextPathOf}: only a streaming request carries
+ * a path, and a blank one is none, so only a non-empty trimmed path is held to the JSONPath subset.
+ */
+export function streamTextPathError(
+	request: Pick<RequestState, "stream" | "streamTextPath">
+): string | undefined {
+	const path = request.streamTextPath.trim();
+	if (!request.stream || !path) return undefined;
+	return isSupportedJsonPath(path) ? undefined : JSON_PATH_MESSAGE;
+}
+
+const MARKER_ENCODER = new TextEncoder();
+
+/**
+ * Why the engine would refuse the first content marker (#4021), or `undefined` when it would not:
+ * over `MAX_STREAM_FIRST_CONTENT_MARKER_BYTES` in UTF-8 bytes (the engine counts bytes, so 256
+ * accented letters are 512) or holding a NUL. Read as {@link streamFirstContentMarkerOf} sends it,
+ * untrimmed, and empty is none.
+ */
+export function streamFirstContentMarkerError(
+	request: Pick<RequestState, "stream" | "streamFirstContentMarker">
+): string | undefined {
+	const marker = request.streamFirstContentMarker;
+	if (!request.stream || !marker) return undefined;
+	const bytes = MARKER_ENCODER.encode(marker).length;
+	if (bytes > MAX_STREAM_FIRST_CONTENT_MARKER_BYTES) {
+		return `Use at most ${MAX_STREAM_FIRST_CONTENT_MARKER_BYTES} bytes (this is ${bytes})`;
+	}
+	return marker.includes("\0") ? "Remove the NUL character (U+0000)" : undefined;
 }
 
 /**

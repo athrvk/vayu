@@ -23,7 +23,7 @@ import { describe, it, expect, vi } from "vitest";
 import { screen } from "@testing-library/react";
 import { render } from "@/test/render-with-tooltips";
 import type { ElementConfigSchema, ElementDef, ElementKindSchema } from "@/types";
-import { elementNeeds, notRunReason } from "@/lib/elements";
+import { elementNeeds, JSON_PATH_MESSAGE, notRunReason } from "@/lib/elements";
 import { ElementList } from "./index";
 import { expectShowsError, expectShowsNoError } from "./field-error.testkit";
 
@@ -49,8 +49,6 @@ function kind(name: string, configSchema: ElementConfigSchema): ElementKindSchem
 		phases: [],
 	};
 }
-
-const JSON_PATH_MESSAGE = "Start with $, then use .name, ['name'], [n] or [*]";
 
 const KINDS: ElementKindSchema[] = [
 	kind("extract.json", {

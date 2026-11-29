@@ -79,6 +79,13 @@ export const STREAM_TEXT_PATH_PRESETS = [
 export const DEFAULT_STREAM_FIRST_CONTENT_MARKER = "";
 
 /**
+ * The longest first content marker the engine accepts, in UTF-8 bytes
+ * (`MAX_FIRST_CONTENT_MARKER_BYTES`, `engine/include/vayu/core/constants.hpp`). Restated by hand:
+ * the field reads it to refuse a longer marker before the engine does.
+ */
+export const MAX_STREAM_FIRST_CONTENT_MARKER_BYTES = 256;
+
+/**
  * Offers, like the text path's: an Anthropic-style `content_block_delta` event
  * name and the opening of an OpenAI-compatible chunk's content. The marker is
  * matched against the stream's raw bytes, so a server whose JSON spacing
