@@ -12,8 +12,8 @@
 /**
  * A list that follows its end keeps following while its rows settle (#3671).
  *
- * jsdom lays nothing out, so the scroller here is modelled by hand: a
- * `scrollHeight` the case grows (what `content-visibility: auto` does a frame
+ * jsdom lays nothing out, so the scroller is modelled (`scroller-model.testkit`):
+ * a `scrollHeight` the case grows (what `content-visibility: auto` does a frame
  * after the pin), a `scrollTop` clamped to the real maximum the way a browser
  * clamps it, and a `ResizeObserver` the case fires.
  *
@@ -29,6 +29,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useRef, useState } from "react";
+import {
+	modelScroller,
+	stubResizeObserver,
+	type ResizeObservers,
+	type ScrollerModel,
+} from "@/test/scroller-model.testkit";
 import { END_TOLERANCE_PX, useStickToEnd } from "./useStickToEnd";
 
 const VIEWPORT = 100;
@@ -67,33 +73,11 @@ function Harness({ rows, canResume, showList = true }: HarnessProps) {
 	);
 }
 
-/** The observers the hook created, so a case can say the list's box resized. */
-let observers: { observed: Element[]; disconnected: boolean; fire: () => void }[];
-let contentHeight: number;
-let top: number;
+let model: ScrollerModel;
+let resizes: ResizeObservers;
 
 beforeEach(() => {
-	observers = [];
-	vi.stubGlobal(
-		"ResizeObserver",
-		class {
-			private readonly record = {
-				observed: [] as Element[],
-				disconnected: false,
-				fire: () => {},
-			};
-			constructor(callback: ResizeObserverCallback) {
-				this.record.fire = () => callback([], this as unknown as ResizeObserver);
-				observers.push(this.record);
-			}
-			observe(node: Element) {
-				this.record.observed.push(node);
-			}
-			disconnect() {
-				this.record.disconnected = true;
-			}
-		}
-	);
+	resizes = stubResizeObserver();
 });
 
 afterEach(() => {
@@ -101,58 +85,40 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-/** Lay the scroller out: @p height of content in a 100px box, `scrollTop` clamped to what scrolls. */
-function layOut(scroller: HTMLElement, height: number) {
-	contentHeight = height;
-	top = 0;
-	Object.defineProperty(scroller, "scrollHeight", {
-		configurable: true,
-		get: () => contentHeight,
-	});
-	Object.defineProperty(scroller, "clientHeight", { configurable: true, value: VIEWPORT });
-	Object.defineProperty(scroller, "scrollTop", {
-		configurable: true,
-		get: () => top,
-		set: (value: number) => {
-			top = Math.min(Math.max(value, 0), contentHeight - VIEWPORT);
-		},
-	});
-}
-
 const scroller = () => screen.getByTestId("scroller");
 const isFollowing = () => scroller().dataset.following === "true";
 
 /** Mount, lay the scroller out, then hand the hook new rows: the pin has a height to read. */
 function mount(props: HarnessProps, height: number) {
 	const view = render(<Harness {...props} showList={false} />);
-	layOut(scroller(), height);
+	model = modelScroller(scroller(), { height, viewport: VIEWPORT });
 	view.rerender(<Harness {...props} rows={[...props.rows]} />);
 	return view;
 }
 
 /** The reader scrolls to @p to. */
 function readerScrollsTo(to: number) {
-	top = to;
+	scroller().scrollTop = to;
 	fireEvent.scroll(scroller());
 }
 
 /** The caller scrolls to @p to through `scrollOwn`; the browser reports it as a scroll event a frame later. */
 function callerScrollsTo(to: number) {
 	callerMove = () => {
-		top = to;
+		scroller().scrollTop = to;
 	};
 	fireEvent.click(screen.getByRole("button", { name: "move" }));
 	fireEvent.scroll(scroller());
 }
 
-const resize = () => act(() => observers[observers.length - 1]!.fire());
+const resize = () => act(() => resizes.fire());
 
 describe("useStickToEnd", () => {
 	it("pins the list to its end when it mounts and when the rows change", () => {
 		const view = mount({ rows: [1, 2, 3] }, 1000);
 		expect(scroller().scrollTop).toBe(900);
 
-		contentHeight = 1100;
+		model.setHeight(1100);
 		view.rerender(<Harness rows={[1, 2, 3, 4]} />);
 		expect(scroller().scrollTop).toBe(1000);
 		expect(isFollowing()).toBe(true);
@@ -163,7 +129,7 @@ describe("useStickToEnd", () => {
 		expect(scroller().scrollTop).toBe(900);
 
 		// The rows resolve from their estimates: 66px more than the pin saw.
-		contentHeight = 1066;
+		model.setHeight(1066);
 		// The scroll event the pin caused arrives now and reads a gap of 66px.
 		fireEvent.scroll(scroller());
 		expect(isFollowing()).toBe(true);
@@ -175,11 +141,10 @@ describe("useStickToEnd", () => {
 
 	it("observes the element the rows are in, and stops when it goes", () => {
 		const view = mount({ rows: [1] }, 1000);
-		const observer = observers[observers.length - 1]!;
-		expect(observer.observed).toEqual([scroller().querySelector("ul")]);
+		expect(resizes.observing()).toEqual([scroller().querySelector("ul")]);
 
 		view.rerender(<Harness rows={[1]} showList={false} />);
-		expect(observer.disconnected).toBe(true);
+		expect(resizes.observing()).toEqual([]);
 	});
 
 	it("stops following when the reader scrolls up, and leaves the list where they put it", () => {
@@ -188,7 +153,7 @@ describe("useStickToEnd", () => {
 		readerScrollsTo(300);
 		expect(isFollowing()).toBe(false);
 
-		contentHeight = 1100;
+		model.setHeight(1100);
 		view.rerender(<Harness rows={[1, 2, 3, 4]} />);
 		resize();
 		expect(scroller().scrollTop).toBe(300);
@@ -203,7 +168,7 @@ describe("useStickToEnd", () => {
 		readerScrollsTo(900 - END_TOLERANCE_PX);
 		expect(isFollowing()).toBe(true);
 
-		contentHeight = 1100;
+		model.setHeight(1100);
 		view.rerender(<Harness rows={[1, 2, 3, 4]} />);
 		expect(scroller().scrollTop).toBe(1000);
 	});
@@ -248,7 +213,7 @@ describe("useStickToEnd", () => {
 		mount({ rows: [1, 2, 3] }, 1000);
 		readerScrollsTo(300);
 
-		contentHeight = 1066;
+		model.setHeight(1066);
 		resize();
 		expect(scroller().scrollTop).toBe(300);
 	});

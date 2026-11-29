@@ -21,9 +21,9 @@
  *   so a scroll that lands on the position we just set is ours and changes
  *   nothing. A tolerance cannot stand in for this: the gap scales with what
  *   arrived, and an expanded row is any height. A scroll the caller makes
- *   (a jump centring its marker, #3674) goes through `scrollOwn`, which marks
- *   its event the same way: where it ends near the end it must not read as the
- *   reader arriving there and turn Follow on.
+ *   (a jump centring its marker, #3674; an opened row revealed, #4006) goes
+ *   through `scrollOwn`, which marks its event the same way: where it ends near
+ *   the end it must not read as the reader arriving there and turn Follow on.
  *
  * `following` is the caller's state, because the Logs tab keeps it in a store;
  * the hook asks to change it through `onFollowingChange`. @p canResume lets a

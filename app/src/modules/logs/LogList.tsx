@@ -38,6 +38,11 @@
  *
  * **The pin is `useStickToEnd`** (#3671): it pins again when the rows settle to their real height
  * and ignores the scroll event its own pin causes, so only the reader's scrolls turn Follow off.
+ *
+ * **Opening or closing a row is the reader's act too** (#4006): it turns Follow off before the row
+ * changes, so the list does not pin to its end as the row grows (the window is anchored on the rows
+ * shown, so the clicked row stays mounted), and an opened row is scrolled into view inside this
+ * scroller (`useRevealOpened`).
  */
 
 import {
@@ -50,6 +55,7 @@ import {
 	useState,
 } from "react";
 import { useHoldPlace } from "@/hooks/useHoldPlace";
+import { useRevealOpened } from "@/hooks/useRevealOpened";
 import { useStickToEnd } from "@/hooks/useStickToEnd";
 import { TimeValue } from "@/components/shared/TimeValue";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -63,6 +69,9 @@ import { LogRow } from "./LogRow";
 import { entryKey } from "./log-entry";
 import { useLogsStore } from "./logs-store";
 import { useLogWindow } from "./useLogWindow";
+
+/** The row's `<li>`, named by `entryKey`. */
+const rowSelector = (key: number) => `[data-log-key="${key}"]`;
 
 function ColumnHeader() {
 	return (
@@ -248,14 +257,24 @@ export function LogList() {
 		scrollOwn(() => scrollWithin(container, target, { block: "center" }));
 	});
 
-	const toggle = useCallback((entry: LogEntry) => {
-		const key = entryKey(entry);
-		setOpened((current) => {
-			const next = new Set(current);
-			if (!next.delete(key)) next.add(key);
-			return next;
-		});
-	}, []);
+	const revealOnOpen = useRevealOpened(scroller, opened, scrollOwn, rowSelector);
+
+	const toggle = useCallback(
+		(entry: LogEntry) => {
+			const key = entryKey(entry);
+			// Before the row changes: an opened row grows the list, and a list that is still
+			// following would pin to its end and take the row the reader clicked out of view. The
+			// window re-anchors on the rows shown, so the clicked row stays mounted.
+			setFollow(false);
+			revealOnOpen(key);
+			setOpened((current) => {
+				const next = new Set(current);
+				if (!next.delete(key)) next.add(key);
+				return next;
+			});
+		},
+		[setFollow, revealOnOpen]
+	);
 
 	const jumpMarker =
 		jumpTarget !== null && jumpAt !== null ? (
