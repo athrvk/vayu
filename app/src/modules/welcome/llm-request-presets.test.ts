@@ -19,7 +19,12 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { ENGINE_READING_GUARDS, fromRepoRoot } from "@/lib/routed-inputs.testkit";
-import { ACCEPT_HEADER, SSE_ACCEPT, STREAM_TEXT_PATH_PRESETS } from "@/constants/request";
+import {
+	ACCEPT_HEADER,
+	SSE_ACCEPT,
+	STREAM_FIRST_CONTENT_MARKER_PRESETS,
+	STREAM_TEXT_PATH_PRESETS,
+} from "@/constants/request";
 import { VARIABLE_PATTERN } from "@/constants/variables";
 import { isSupportedJsonPath, missingRequiredKeys, validateElementConfig } from "@/lib/elements";
 import { streamPatch } from "@/modules/request-builder/utils/auto-header";
@@ -53,7 +58,7 @@ describe("the OpenAI-compatible chat completion template", () => {
 		expect(preset).toMatchObject({
 			name: "Chat completion (OpenAI-compatible)",
 			method: "POST",
-			url: "{{baseUrl}}/chat/completions",
+			url: "{{baseUrl}}/v1/chat/completions",
 			auth: { mode: "bearer", token: "{{apiKey}}" },
 		});
 	});
@@ -61,6 +66,10 @@ describe("the OpenAI-compatible chat completion template", () => {
 	it("streams, and reads the reply's text off the OpenAI-compatible path", () => {
 		expect(preset.stream).toBe(true);
 		expect(preset.streamTextPath).toBe(STREAM_TEXT_PATH_PRESETS[0].path);
+	});
+
+	it("sets no first content marker, which depends on the server's JSON spacing", () => {
+		expect(preset.streamFirstContentMarker).toBeUndefined();
 	});
 
 	it("sends a JSON body that asks for a stream with the usage counts", () => {
@@ -107,6 +116,11 @@ describe("the Anthropic-style messages template", () => {
 	it("streams, and reads the reply's text off the Anthropic path", () => {
 		expect(preset.stream).toBe(true);
 		expect(preset.streamTextPath).toBe(STREAM_TEXT_PATH_PRESETS[1].path);
+	});
+
+	it("times a load run to the first text with an offered first content marker", () => {
+		expect(preset.streamFirstContentMarker).toBe("content_block_delta");
+		expect(STREAM_FIRST_CONTENT_MARKER_PRESETS).toContain(preset.streamFirstContentMarker);
 	});
 
 	it("sends a JSON body with the token cap the API requires", () => {
@@ -178,6 +192,25 @@ describe.each(LLM_REQUEST_TEMPLATES)("the $id template", ({ preset }) => {
 			expect(validateElementConfig(element, KINDS), element.id).toEqual({});
 		}
 		expect(new Set(elements.map((e) => e.id)).size).toBe(elements.length);
+	});
+});
+
+describe("the two templates' host variable", () => {
+	it("resolves both URLs under one baseUrl value, with no repeated path segment", () => {
+		const host = "https://llm.example.com";
+		const resolved = LLM_REQUEST_TEMPLATES.map(({ preset }) =>
+			preset.url.split("{{baseUrl}}").join(host)
+		);
+		expect(resolved).toEqual([
+			"https://llm.example.com/v1/chat/completions",
+			"https://llm.example.com/v1/messages",
+		]);
+	});
+
+	it("starts each path with /v1/, so baseUrl is the host alone", () => {
+		for (const { preset } of LLM_REQUEST_TEMPLATES) {
+			expect(preset.url.startsWith("{{baseUrl}}/v1/"), preset.name).toBe(true);
+		}
 	});
 });
 
