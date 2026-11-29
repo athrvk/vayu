@@ -174,6 +174,7 @@ export default function UnifiedResponseViewer(props: UnifiedResponseViewerProps)
 							totalEvents={events.totalEvents}
 							eventsTruncated={events.eventsTruncated}
 							streamText={events.streamText}
+							streamTextPath={events.streamTextPath}
 							isStream
 						/>
 					</TabsContent>

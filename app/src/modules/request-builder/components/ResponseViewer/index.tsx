@@ -28,6 +28,7 @@ import {
 	Kbd,
 } from "@/components/ui";
 import { useRequestBuilderContext } from "../../context";
+import { streamTextPathOf } from "../../utils/execute-mapping";
 import { useExecutionEventsStore } from "@/stores";
 import { useTabSelectionStore } from "@/stores/tab-selection-store";
 import { chordKeys } from "@/lib/platform";
@@ -395,6 +396,13 @@ export default function ResponseViewer() {
 	// The stored string wins as the stored list does, and outlives the stored-items cap. Live, `""`
 	// is "nothing matched yet", reading as no path declared until an event with text.
 	const streamText = storedEvents ? shown.streamText : liveStreamText || undefined;
+	// The path the run was sent with: the stored node's once stored, this request's own while its
+	// feed is live.
+	const streamTextPath = storedEvents
+		? shown.streamTextPath
+		: streamIsMine
+			? streamTextPathOf(request).streamTextPath
+			: undefined;
 	// Live: the store's running count, but only for this request's own feed. Otherwise left to the
 	// list to count over the events it holds.
 	const errorCount = !storedEvents && streamIsMine ? liveErrorCount : undefined;
@@ -824,6 +832,7 @@ export default function ResponseViewer() {
 						totalEvents={totalEvents}
 						eventsTruncated={eventsTruncated}
 						streamText={streamText}
+						streamTextPath={streamTextPath}
 						errorCount={errorCount}
 						endReason={endReason}
 						isStreaming={isStreaming}

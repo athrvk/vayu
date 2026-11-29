@@ -24,6 +24,7 @@ The engine refuses a path outside the JSONPath subset, or one beside a buffered 
 Turning Event stream off empties the field (`streamPatch`) so a save never pairs a path with a buffered request.
 What the path reads comes back as `text` on each relayed `message` frame and each stored item, and as `streamText` on the stored `events` node, joined over every stored event (past the stored-items cap) and present only when a path was declared; a captured load sample carries both the same way.
 The renderer joins live `text` itself in `execution-events-store` (`streamText`), and `restore-response.ts` carries the stored string, which wins at the swap.
+The stored node's `streamTextPath` rides the same way (`ResponseState.streamTextPath`, and `RunResultStreamEvents.streamTextPath` for a sampled capture); the live pane has no node yet, so it reads the request's own trimmed path (`streamTextPathOf`), and both reach `ResponseEvents` as its `streamTextPath` prop.
 
 **An in-band error** (issue #3996) rides each relayed `message` frame and each stored item as `isError: true`, judged by the engine ([the rule](../../engine/api-reference/execute.md)) and never re-derived here.
 `parseMessageFrame` copies it only when it is `true`, `eventsFromTrace` passes items through, and `events-funnels.test.ts` holds the two agreeing.

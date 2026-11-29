@@ -71,6 +71,11 @@ export interface ResponseEventsProps {
 	 */
 	streamText?: string;
 	/**
+	 * The stream text path the run was sent with: the stored node's for a stored run, the
+	 * request's own while live (#4017). Absent when the request declared none.
+	 */
+	streamTextPath?: string;
+	/**
 	 * How many of `events` carry the engine's `isError` flag. The live caller passes the store's
 	 * running count, so a 100,000-event list is not re-walked per batch; absent, it is counted from
 	 * `events`, which for a stored list is the kept ones.
