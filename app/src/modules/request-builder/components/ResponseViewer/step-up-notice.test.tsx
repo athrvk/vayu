@@ -15,11 +15,17 @@
  * An inherited OAuth 2.0 config steps up too, and the widened scope is written
  * to the collection that owns it (#4031).
  *
- * Mutation checks: reading only the request's own `auth.config` fails "steps up
- * an inherited config"; writing an inherited config through
- * `updateField("auth")` fails it too; building the write from the config the
- * callout first rendered with (`useRef(config).current`) fails "writes the
- * owner's config as it stands when the sign-in lands".
+ * Mutation checks, each run and reverted: reading only the request's own
+ * `auth.config` fails "steps up an inherited config"; writing an inherited
+ * config through `updateField("auth")` fails it too; building the write from the
+ * config the callout first rendered with (`useRef(config).current`) fails
+ * "writes the owner's config as it stands when the sign-in lands"; dropping
+ * `markTyped` from `store` fails both "types the widened scope" cases; dropping
+ * the `withDiscoveredValues` branch fails "writes what a discovered start
+ * filled"; rendering the Re-authorize button for every grant fails "names the
+ * scopes without a sign-in"; removing the toast `.catch` fails "says so when the
+ * collection write fails"; keeping the callout mounted once the owner leaves
+ * OAuth 2.0 fails "writes nothing once the owner is no longer on OAuth 2.0".
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -184,6 +190,30 @@ describe("a 403 the engine classifies as a step-up", () => {
 		});
 	});
 
+	it("types the widened scope, so Discover again keeps it", async () => {
+		classify.mockResolvedValue(STEP_UP);
+		authorize.mockResolvedValue({ cacheKey: "k" });
+		renderWith(
+			{},
+			{
+				mode: "oauth2",
+				config: { ...CONFIG, discoveredFields: ["scope", "accessTokenUrl"] },
+			}
+		);
+
+		fireEvent.click(await screen.findByRole("button", { name: "Re-authorize" }));
+
+		await waitFor(() => expect(updateField).toHaveBeenCalledTimes(1));
+		expect(updateField).toHaveBeenCalledWith("auth", {
+			mode: "oauth2",
+			config: {
+				...CONFIG,
+				scope: "mcp:read mcp:write",
+				discoveredFields: ["accessTokenUrl"],
+			},
+		});
+	});
+
 	it("stores nothing when the sign-in fails", async () => {
 		classify.mockResolvedValue(STEP_UP);
 		authorize.mockRejectedValue(new Error("access_denied"));
@@ -277,6 +307,66 @@ describe("a step-up on a config inherited from a collection", () => {
 			auth: { mode: "oauth2", config: WIDENED },
 		});
 		expect(updateField).not.toHaveBeenCalled();
+	});
+
+	it("types the widened scope, so Discover again keeps it", async () => {
+		classify.mockResolvedValue(STEP_UP);
+		authorize.mockResolvedValue({ cacheKey: "k" });
+		mutateAsync.mockResolvedValue({});
+		renderInherited({
+			mode: "oauth2",
+			config: { ...CONFIG, discoveredFields: ["scope", "accessTokenUrl"] },
+		});
+
+		fireEvent.click(await screen.findByRole("button", { name: "Re-authorize" }));
+
+		await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1));
+		expect(mutateAsync).toHaveBeenCalledWith({
+			id: "col_root",
+			auth: { mode: "oauth2", config: { ...WIDENED, discoveredFields: ["accessTokenUrl"] } },
+		});
+	});
+
+	it("writes what a discovered start filled, naming it in discoveredFields", async () => {
+		classify.mockResolvedValue(STEP_UP);
+		authorize.mockResolvedValue({
+			cacheKey: "k",
+			resolved: {
+				authorizationUrl: "https://found.example.com/authorize",
+				accessTokenUrl: "https://found.example.com/token",
+				clientId: "registered",
+				resource: "",
+				scope: "",
+				issuer: "https://found.example.com",
+			},
+		});
+		mutateAsync.mockResolvedValue({});
+		const blank: OAuth2Config = {
+			...CONFIG,
+			authorizationUrl: "",
+			accessTokenUrl: "",
+			clientId: "",
+			discoverUrl: "https://found.example.com",
+		};
+		renderInherited({ mode: "oauth2", config: blank });
+
+		fireEvent.click(await screen.findByRole("button", { name: "Re-authorize" }));
+
+		await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1));
+		expect(mutateAsync).toHaveBeenCalledWith({
+			id: "col_root",
+			auth: {
+				mode: "oauth2",
+				config: {
+					...blank,
+					scope: "mcp:read mcp:write",
+					authorizationUrl: "https://found.example.com/authorize",
+					accessTokenUrl: "https://found.example.com/token",
+					clientId: "registered",
+					discoveredFields: ["authorizationUrl", "accessTokenUrl", "clientId"],
+				},
+			},
+		});
 	});
 
 	it("points a grant with no sign-in at the owning collection's Auth tab", async () => {

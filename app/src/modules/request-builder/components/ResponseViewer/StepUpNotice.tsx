@@ -26,7 +26,7 @@ import {
 } from "@/components/shared/OAuth2Form/useOAuth2SignIn";
 import { useCollectionAncestors, useUpdateCollectionMutation } from "@/queries";
 import { useOAuth2StepUpQuery } from "@/queries/oauth";
-import { discoveredValues, withDiscoveredValues } from "@/services/oauth/discovery";
+import { discoveredValues, markTyped, withDiscoveredValues } from "@/services/oauth/discovery";
 import { useToastStore } from "@/stores";
 import type { Collection, OAuth2Config, OAuth2StepUpResponse, RequestAuth } from "@/types";
 import { useRequestBuilderContext } from "../../context";
@@ -132,12 +132,14 @@ function StepUpCallout({
 	const updateCollection = useUpdateCollectionMutation();
 	const showToast = useToastStore((s) => s.showToast);
 
-	// The scope written is the one signed in with; a discovered start's filled members are written
-	// as the Auth tab's sign-in writes them. `useOAuth2SignIn` calls the latest render's `store`, so
-	// an owner's `config` is the one it holds when the sign-in lands, minutes after it began; an
-	// owner no longer on OAuth 2.0 unmounts this callout, which ends the sign-in unwritten.
+	// The scope written is the one signed in with, so it is typed from here on: left in
+	// `discoveredFields`, Discover again would clear it and the next sign-in would ask for the
+	// server's default scope and meet this 403 again. A discovered start's filled members are
+	// written as the Auth tab's sign-in writes them. `useOAuth2SignIn` calls the latest render's
+	// `store`, so an owner's `config` is the one it holds when the sign-in lands, minutes after it
+	// began; an owner no longer on OAuth 2.0 unmounts this callout, which ends the sign-in unwritten.
 	const store: OAuth2SignedIn = (result, sent) => {
-		const scoped = { ...config, scope: sent.scope };
+		const scoped = markTyped({ ...config, scope: sent.scope }, "scope");
 		const next = result.resolved
 			? withDiscoveredValues(scoped, discoveredValues(sent, result.resolved))
 			: scoped;
