@@ -44,6 +44,10 @@
  * For a step's secret variables (#4016): pass `consoleSecretMasker([])` to `maskedExchange` in
  * `StepExchange` and "masks a secret variable in the stored request" fails; drop the
  * `?? runCollectionId` fallback there and "falls back to the run's collection" fails.
+ * For the title's URL (#4058): draw `row.url` unmasked in `StepTitle` and the "draws the marker"
+ * cases fail; match `row.url` unmasked in `searchableText` (`console-filter.ts`) and the "finds
+ * nothing when searching" cases fail; leave a scope out of `useStepSecretMasker` and its own
+ * case of each fails.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -57,12 +61,19 @@ import type { ResponseState } from "@/modules/request-builder/types";
 import { makeScrollable, stubRowLayout } from "@/test/row-layout.testkit";
 import { stubSentinelObserver } from "@/test/sentinel-observer.testkit";
 import { modelScroller, placeInViewport, stubResizeObserver } from "@/test/scroller-model.testkit";
+import { WITHHELD_MARKER } from "@/lib/withheld-value";
 import { sendConsoleRows } from "./console-rows";
 import { ConsoleTab } from "./ConsoleTab";
 
 vi.mock("@/components/ui/code-editor", () => ({
 	CodeEditor: ({ value }: { value: string }) => <pre data-testid="code-editor">{value}</pre>,
 }));
+
+interface StoredVariable {
+	value: unknown;
+	secret?: boolean;
+	enabled?: boolean;
+}
 
 interface ReportAnswer {
 	data?: RunReport;
@@ -93,20 +104,31 @@ const scope = vi.hoisted(() => ({
 	request: undefined as { collectionId: string } | undefined,
 	variables: {} as Record<string, { value: string; secret?: boolean }>,
 	resolvedFor: [] as (string | undefined)[],
+	/** What the globals and the active environment define on their own, for the title's masker. */
+	globals: {} as Record<string, { value: string; secret?: boolean }>,
+	environment: {} as Record<string, { value: string; secret?: boolean }>,
+	/** The collection list: every collection's variables reach the title's masker. */
+	collections: [] as { id: string; variables: Record<string, StoredVariable> }[],
 }));
 
 vi.mock("@/queries/collections", () => ({
 	useRequestQuery: (requestId: string | null) => ({
 		data: requestId ? scope.request : undefined,
 	}),
+	useCollectionsQuery: () => ({ data: scope.collections }),
 }));
 
-vi.mock("@/hooks/useVariableResolver", () => ({
-	useVariableResolver: (options?: { collectionId?: string }) => {
-		scope.resolvedFor.push(options?.collectionId);
-		return { getAllVariables: () => ({ ...scope.variables }) };
-	},
-}));
+vi.mock("@/hooks/useVariableResolver", () => {
+	// One identity across renders, as the real hook's `useCallback` gives.
+	const getScopeVariables = (which: "global" | "environment" | "collection") =>
+		which === "collection" ? {} : { ...scope[which === "global" ? "globals" : "environment"] };
+	return {
+		useVariableResolver: (options?: { collectionId?: string }) => {
+			scope.resolvedFor.push(options?.collectionId);
+			return { getAllVariables: () => ({ ...scope.variables }), getScopeVariables };
+		},
+	};
+});
 
 /** An observer that never reports the sentinel, so the window keeps its first slice. */
 class NeverIntersecting {
@@ -190,6 +212,9 @@ beforeEach(() => {
 	scope.request = undefined;
 	scope.variables = {};
 	scope.resolvedFor = [];
+	scope.globals = {};
+	scope.environment = {};
+	scope.collections = [];
 });
 
 afterEach(() => {
@@ -703,7 +728,79 @@ describe("a collection-run step's row", () => {
 		it("falls back to the run's collection when the step's request is not known", () => {
 			open();
 
-			expect(scope.resolvedFor).toEqual(["col_run"]);
+			// The list's own masker asks for no collection (`useStepSecretMasker`), so it is left out.
+			expect(scope.resolvedFor.filter((id) => id !== undefined)).toEqual(["col_run"]);
+		});
+	});
+
+	describe("a secret variable in the title's URL (#4058)", () => {
+		const SECRET = "tenant-s3cr3t";
+		const PLAIN = "plain-value";
+		const urlWith = (value: string) => `https://api.test/orders?key=${value}`;
+		const search = () => screen.getByRole("textbox", { name: "Search the console" });
+
+		/** Where the secret is defined: each scope the title's masker reads. */
+		const DEFINED_IN: [string, () => void][] = [
+			["the globals", () => (scope.globals = { tenant: { value: SECRET, secret: true } })],
+			[
+				"the active environment",
+				() => (scope.environment = { tenant: { value: SECRET, secret: true } }),
+			],
+			[
+				"a collection the step's request is not in",
+				() =>
+					(scope.collections = [
+						{ id: "col_other", variables: { tenant: { value: SECRET, secret: true } } },
+					]),
+			],
+		];
+
+		it.each(DEFINED_IN)("draws the marker for a secret defined in %s", (_name, define) => {
+			define();
+			append([step({ url: urlWith(SECRET) })]);
+			render(<ConsoleTab />);
+
+			expect(listedRows()[0]).toHaveTextContent(urlWith(WITHHELD_MARKER));
+			expect(listedRows()[0]).not.toHaveTextContent(SECRET);
+		});
+
+		it.each(DEFINED_IN)(
+			"finds nothing when searching the value of a secret in %s",
+			(_n, define) => {
+				define();
+				append([step({ url: urlWith(SECRET) })]);
+				render(<ConsoleTab />);
+
+				fireEvent.change(search(), { target: { value: SECRET } });
+				expect(screen.getByText("No rows match these filters.")).toBeInTheDocument();
+
+				fireEvent.change(search(), { target: { value: "api.test/orders" } });
+				expect(listedRows()).toHaveLength(1);
+			}
+		);
+
+		it("draws a variable that is not secret as sent, and finds it", () => {
+			scope.globals = { tenant: { value: PLAIN, secret: false } };
+			scope.collections = [{ id: "col_a", variables: { tenant: { value: PLAIN } } }];
+			append([step({ url: urlWith(PLAIN) })]);
+			render(<ConsoleTab />);
+			expect(listedRows()[0]).toHaveTextContent(urlWith(PLAIN));
+
+			fireEvent.change(search(), { target: { value: PLAIN } });
+			expect(listedRows()).toHaveLength(1);
+		});
+
+		it("does not hide the value of a secret row that is disabled", () => {
+			scope.collections = [
+				{
+					id: "col_a",
+					variables: { tenant: { value: SECRET, secret: true, enabled: false } },
+				},
+			];
+			append([step({ url: urlWith(SECRET) })]);
+			render(<ConsoleTab />);
+
+			expect(listedRows()[0]).toHaveTextContent(urlWith(SECRET));
 		});
 	});
 
