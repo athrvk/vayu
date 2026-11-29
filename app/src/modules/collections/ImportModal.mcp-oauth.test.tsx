@@ -17,7 +17,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, screen, fireEvent, waitFor } from "@testing-library/react";
 import type { OAuth2AuthorizeResolved, OAuth2Config, OAuth2TokenResponse } from "@/types";
 import type { InteractiveAuthResult } from "@/services/oauth/authorize";
 
@@ -39,6 +39,7 @@ import { apiService } from "@/services/api";
 import { InteractiveAuthError } from "@/services/oauth/authorize";
 import {
 	SERVER,
+	cancelButton,
 	connectButton,
 	lastPayload,
 	openMcpTab,
@@ -247,6 +248,33 @@ describe("ImportModal MCP server tab: OAuth sign-in", () => {
 		await screen.findByLabelText("Server URL");
 		expect(screen.queryByText(/cancelled/)).toBeNull();
 		expect(importMcp).not.toHaveBeenCalled();
+	});
+
+	it("cancels the sign-in on Cancel and returns to the form with OAuth still chosen (#4033)", async () => {
+		const pending = pendingSignIn();
+		openMcpTab();
+		typeUrl();
+		chooseOAuth();
+		fireEvent.click(connectButton());
+		await waitFor(() => expect(signIn.run).toHaveBeenCalledTimes(1));
+
+		fireEvent.click(cancelButton());
+
+		await waitFor(() => expect(connectButton()).toBeEnabled());
+		expect(pending.signal().aborted).toBe(true);
+		expect(useOAuthSigninStore.getState().active.size).toBe(0);
+		expect(urlInput().value).toBe(SERVER);
+		expect(oauthChoice()).toHaveAttribute("data-state", "on");
+		expect(screen.queryByRole("alert")).toBeNull();
+		expect(useImportModalStore.getState().isOpen).toBe(true);
+
+		// A sign-in that finishes after the cancel (the browser's tab was already open) changes nothing.
+		pending.resolve({ cacheKey: "key", resolved: RESOLVED });
+		await act(() => new Promise<void>((done) => setTimeout(done, 0)));
+		expect(fetchToken).not.toHaveBeenCalled();
+		expect(importMcp).not.toHaveBeenCalled();
+		expect(screen.queryByText("search_docs")).toBeNull();
+		expect(oauthChoice()).toHaveAttribute("data-state", "on");
 	});
 
 	it("starts no second sign-in to a server another surface is signing in to", async () => {

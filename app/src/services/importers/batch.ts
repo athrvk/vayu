@@ -137,7 +137,7 @@ export interface BatchEntry {
 	 * The request the connect sent, which `existingMcp` was computed from (#3994). An update sends
 	 * it again, so it writes against the listing the user was shown rather than whatever the form
 	 * holds by then. It carries a static bearer token, so it lives and dies with the entry, which
-	 * `resetTab` drops when the preview is dismissed or the dialog closes.
+	 * the dialog drops when the preview is dismissed or the dialog closes.
 	 */
 	mcpRequest?: ImportMcpRequest;
 	/**

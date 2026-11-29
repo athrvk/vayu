@@ -66,6 +66,7 @@ import { ImportMcpForm } from "./ImportMcpForm";
 import {
 	canConnectMcp,
 	emptyMcpForm,
+	withoutSecrets,
 	existingMcpImports,
 	mcpImportRequest,
 	mcpOAuthBearer,
@@ -260,18 +261,42 @@ export function ImportModal() {
 	const updatableMatch = single?.existingMcp?.length === 1 ? single.existingMcp[0] : undefined;
 
 	/**
-	 * Put one tab back to empty and abandon its work: the preview's Dismiss and the dialog closing.
+	 * Stop a tab's work and show it idle: a late write from the abandoned run is dropped. Leaves
+	 * the tab's inputs alone, so a Cancel returns to the form as the user left it.
 	 * **Not** a tab switch, which must leave a running fetch and the URL it is fetching in place.
 	 */
-	const resetTab = (t: Tab) => {
-		const at = supersede(t);
+	const abandonTab = (t: Tab) => {
+		patchTab(t, supersede(t), IDLE_TAB);
+	};
+
+	/** Empty what a tab was given to work on. The MCP form's token goes with it. */
+	const clearInputs = (t: Tab) => {
 		if (t === "url") setUrl("");
 		if (t === "mcp") setMcpForm(emptyMcpForm());
 		if (t === "paste") {
 			setPasteText("");
 			setPastedCommand(null);
 		}
-		patchTab(t, at, IDLE_TAB);
+	};
+
+	/** The dialog closing: every tab abandoned and emptied, so a reopened dialog starts clean. */
+	const resetTab = (t: Tab) => {
+		abandonTab(t);
+		clearInputs(t);
+	};
+
+	/**
+	 * The preview's Dismiss. The MCP form comes back as the connect left it minus its secrets, as
+	 * the preview was the answer to a form worth correcting; the other tabs are emptied.
+	 * The result is read before the tab goes idle, which drops the entry.
+	 */
+	const dismissPreview = (t: Tab) => {
+		if (t !== "mcp") {
+			resetTab(t);
+			return;
+		}
+		setMcpForm((form) => withoutSecrets(form, single?.result));
+		abandonTab(t);
 	};
 
 	const handleClose = () => {
@@ -617,6 +642,8 @@ export function ImportModal() {
 		let request = mcpImportRequest(mcpForm);
 		try {
 			const oauth = signsIn ? await signInToMcpServer(request.url, abort.signal) : undefined;
+			// A sign-in that finished as it was cancelled must not go on to fetch a token.
+			abort.signal.throwIfAborted();
 			if (oauth) {
 				request = { ...request, auth: await mcpOAuthBearer(oauth) };
 				patchTab("mcp", at, { progress: { stage: "connecting" } });
@@ -847,13 +874,13 @@ export function ImportModal() {
 							onUpdate={(collectionId) =>
 								void finishMcpUpdate(mcpReimport.update(collectionId))
 							}
-							onDismiss={() => resetTab(tab)}
+							onDismiss={() => dismissPreview(tab)}
 						/>
 					) : (
 						<BatchLedger
 							entries={entries}
 							onToggle={toggleEntry}
-							onDismiss={() => resetTab(tab)}
+							onDismiss={() => dismissPreview(tab)}
 						/>
 					)}
 					<FieldError icon={AlertTriangle} className="mt-3">
@@ -1040,6 +1067,19 @@ export function ImportModal() {
 					{isBusy && (
 						<div className="mt-4">
 							<ImportProgressView progress={progress ?? { stage: "reading" }} />
+							{/*
+							 * Beside the progress line, not in place of Connect: a double-click on
+							 * Connect would land its second press on a Cancel drawn at the same spot.
+							 * The other tabs' work is not cancellable from here.
+							 */}
+							{tab === "mcp" && (
+								<div className="mt-3 flex justify-end">
+									<DialogCancelButton
+										size="sm"
+										onClick={() => abandonTab("mcp")}
+									/>
+								</div>
+							)}
 						</div>
 					)}
 					{phase === "error" && <FieldError className="mt-3">{error}</FieldError>}
