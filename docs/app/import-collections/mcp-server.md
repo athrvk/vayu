@@ -28,6 +28,7 @@ It sends the engine a URL and gets the parsed tree back, so the preview and the 
 **OAuth sign-in** is off outside the desktop app and says *OAuth sign-in needs the Vayu desktop app.* on hover or focus, because the sign-in opens the system browser through it.
 A token typed before switching to it is kept in the form and not sent.
 While the call runs every field is held and the progress bar reads *Asking the server*, after *Signing in to the server* for an OAuth connect; there are no figures to report, because it is one engine call that makes several to the server.
+**Cancel**, under the bar, stops the call and puts the form back as it was typed ([Cancel](#cancel)).
 A tab switch keeps what was typed and leaves a running connect to land on its own tab.
 
 ## The preview
@@ -37,6 +38,7 @@ A legacy-era server's tree also holds its handshake as requests on the root, lis
 Run the collection with **Include nested collections** on, or `initialize` first: a request sent on its own before that has no session to send, and a run of the root alone sends only the handshake and `Close session`, no tool.
 **Nothing is stored at this point.** The route reads only, and the dialog holds the answer in memory until **Import** writes it through [`POST /import/apply`](../../engine/api-reference/import.md#post-importapply), as one new root collection.
 Dismissing the preview, or closing the dialog, discards the tree.
+**Dismiss** returns to the form with the URL, the header rows, the authentication choice and the ticks as the connect left them, minus the secrets ([Credentials](#credentials)); closing the dialog empties the form.
 
 ### A server imported before
 
@@ -80,7 +82,9 @@ A tool's output schema is kept with the request, so adding "Assert JSON Schema" 
 
 **The token is never stored.** A static token lives in the dialog's state for the length of the form and in the requests to the engine, and nowhere else: not a store, not a query key, not a log.
 The requests are the connect, the comparison and an update, which sends the connect's request again from where the preview keeps it.
-Dismissing the preview or closing the dialog clears it with the rest of the form.
+Closing the dialog clears it with the rest of the form.
+**Dismissing the preview clears the token and the credential headers' values only**: the URL, the other headers and the ticks stay, so a changed mind costs one edit.
+A Cancel leaves the form untouched, token included, because nothing was answered.
 
 What the collection holds in its place is a **secret `mcpToken` collection variable left empty**, which the route's tree reads.
 The preview says so (*The token is not stored in the collection - set the mcpToken variable before you send*), and the line follows what the engine returned, not the form, so it appears exactly when the variable does.
@@ -89,6 +93,8 @@ Until the user sets `mcpToken`, the requests send no token.
 A header the user typed whose name is a credential's arrives on each request **blank and disabled**, so its value never reaches the collection.
 The preview says so (*1 header holds a credential and arrives blank and disabled - fill it in before you send*), counting distinct header names, and the line follows the rows the engine returned.
 Which names count is the engine's rule, in [`POST /import/mcp`](../../engine/api-reference/import.md#post-importmcp).
+A Dismiss gives those rows back blank too, matched by name, so the value typed into the form does not outlive the preview.
+A row switched off was never sent and is left as it was.
 
 Both lines are kept after the dialog closes: **Import** records them in the collection's import report like any other notice, so *Review import notes* and the toast's *things to finish* count them.
 
@@ -105,8 +111,11 @@ A run keys the cached token from that config and refreshes it without a browser;
 
 ## Cancel
 
-Closing the dialog while a connect runs aborts the wait and drops the answer: a reply that lands later is not written into the dialog the next time it opens, and no error is shown for the abort.
-Closing it during an OAuth sign-in cancels the sign-in the same way; the browser tab it opened stays for the user to close.
+**Cancel** is drawn under the progress bar while a connect or a sign-in runs.
+It aborts the wait and returns to the form with every field as typed, the token included, and shows no error.
+A reply that lands later is dropped.
+Cancelling an OAuth sign-in cancels the sign-in the same way and the authentication choice stays on OAuth; the browser tab it opened stays for the user to close.
+Closing the dialog while a connect runs does the same and empties the form, so the dialog reopens blank.
 The engine does not stop on the abort: it goes on talking to the server until its own bound, but nothing acts on what it gets and nothing is stored.
 `apiService.importMcp` waits for that bound plus the transport grace the other proxied imports get, rather than the `defaultTimeout` setting, so the engine's own error for an overrun arrives before the client gives up.
 

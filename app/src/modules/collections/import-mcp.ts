@@ -28,6 +28,8 @@ import {
 	withDiscoveredValues,
 } from "@/services/oauth/discovery";
 import { oauthSignin } from "@/stores/oauth-signin-store";
+import type { ImportResult } from "@/services/importers/types";
+import { blankedHeaderNames } from "./import-notices";
 import type { ImportMcpDiffMatch, ImportMcpRequest, KeyValueItem, OAuth2Config } from "@/types";
 
 export type McpPrimitive = "tools" | "resources" | "prompts";
@@ -52,6 +54,25 @@ export function emptyMcpForm(): McpFormState {
 		token: "",
 		auth: "token",
 		include: { tools: true, resources: false, prompts: false },
+	};
+}
+
+/**
+ * The form a Dismissed preview returns to: everything the connect sent stays, so a changed mind
+ * costs one edit and not a retype, except the secrets. The token is cleared whatever the auth
+ * choice. A header row whose name the engine blanked in @p result (a credential-named one such as
+ * `Authorization`) loses its value too, so the secret does not outlive the preview in the form.
+ * Rows the connect never sent (disabled, or blank) are untouched. @p result is absent when the tab
+ * holds no single result, which blanks no header.
+ */
+export function withoutSecrets(form: McpFormState, result?: ImportResult | null): McpFormState {
+	const blanked = result ? blankedHeaderNames(result) : new Set<string>();
+	return {
+		...form,
+		token: "",
+		headers: form.headers.map((row) =>
+			row.enabled && blanked.has(row.key.trim().toLowerCase()) ? { ...row, value: "" } : row
+		),
 	};
 }
 

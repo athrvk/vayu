@@ -17,7 +17,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { act, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { QueryClient } from "@tanstack/react-query";
 import type { ImportMcpApplyRequest, ImportMcpDiffMatch } from "@/types";
 import type { ImportResult } from "@/services/importers/types";
@@ -38,6 +38,7 @@ import { apiService } from "@/services/api";
 import { ApiError } from "@/services/http-client";
 import {
 	SERVER,
+	cancelButton,
 	connectButton,
 	lastPayload,
 	openMcpTab,
@@ -45,6 +46,7 @@ import {
 	selectTab,
 	serverTree,
 	tokenInput,
+	typeHeader,
 	typeUrl,
 	urlInput,
 } from "./import-mcp-tab.testkit";
@@ -106,6 +108,12 @@ function deferredAnswer() {
 	});
 	return { promise, resolve, reject };
 }
+
+/**
+ * Lets everything an abandoned connect still has queued run. Its continuation is promise
+ * microtasks only, so one macrotask turn drains it; no clock is being waited on.
+ */
+const drainAbandonedConnect = () => act(() => new Promise<void>((done) => setTimeout(done, 0)));
 
 describe("ImportModal MCP server tab", () => {
 	beforeEach(() => {
@@ -490,8 +498,125 @@ describe("ImportModal MCP server tab", () => {
 		});
 	});
 
+	describe("Cancel (#4033)", () => {
+		it("stops the connect and returns to the form as it was typed, saying nothing", async () => {
+			const answer = deferredAnswer();
+			const importMcp = vi.spyOn(apiService, "importMcp").mockReturnValue(answer.promise);
+			openMcpTab();
+			typeUrl();
+			typeHeader("X-Tenant", "acme");
+			fireEvent.change(tokenInput(), { target: { value: "s3cret" } });
+			fireEvent.click(connectButton());
+			await waitFor(() => expect(importMcp).toHaveBeenCalledTimes(1));
+			const signal = importMcp.mock.calls[0][1]?.signal as AbortSignal;
+			expect(urlInput().disabled).toBe(true);
+
+			fireEvent.click(cancelButton());
+
+			await waitFor(() => expect(urlInput().disabled).toBe(false));
+			expect(signal.aborted).toBe(true);
+			expect(urlInput().value).toBe(SERVER);
+			expect(screen.getByDisplayValue("X-Tenant")).toBeInTheDocument();
+			expect(screen.getByDisplayValue("acme")).toBeInTheDocument();
+			expect(tokenInput().value).toBe("s3cret");
+			expect(connectButton().disabled).toBe(false);
+			expect(screen.queryByRole("alert")).toBeNull();
+			expect(screen.getByRole("dialog")).toBeInTheDocument();
+			expect(useImportModalStore.getState().isOpen).toBe(true);
+
+			// The reply the abandoned connect gets later writes no preview.
+			answer.resolve(serverTree());
+			await drainAbandonedConnect();
+			expect(screen.queryByText("search_docs")).toBeNull();
+			expect(screen.queryByRole("button", { name: /^Import →$/ })).toBeNull();
+			expect(urlInput().value).toBe(SERVER);
+		});
+
+		it("is offered on the MCP tab alone, and only while a connect is running", async () => {
+			const answer = deferredAnswer();
+			const importMcp = vi.spyOn(apiService, "importMcp").mockReturnValue(answer.promise);
+			openMcpTab();
+			typeUrl();
+			expect(screen.queryByRole("button", { name: /^Cancel$/ })).toBeNull();
+			fireEvent.click(connectButton());
+			await waitFor(() => expect(importMcp).toHaveBeenCalledTimes(1));
+			expect(cancelButton()).toBeEnabled();
+
+			selectTab(/^File$/);
+			expect(screen.queryByRole("button", { name: /^Cancel$/ })).toBeNull();
+			selectTab(/^MCP server$/);
+			expect(cancelButton()).toBeEnabled();
+		});
+
+		it("lets the next connect run, with nothing of the cancelled one left over", async () => {
+			const first = deferredAnswer();
+			const importMcp = vi
+				.spyOn(apiService, "importMcp")
+				.mockReturnValueOnce(first.promise)
+				.mockResolvedValueOnce(serverTree());
+			openMcpTab();
+			typeUrl();
+			fireEvent.click(connectButton());
+			await waitFor(() => expect(importMcp).toHaveBeenCalledTimes(1));
+			fireEvent.click(cancelButton());
+			await waitFor(() => expect(connectButton().disabled).toBe(false));
+
+			fireEvent.click(connectButton());
+			expect(await screen.findByText("search_docs")).toBeInTheDocument();
+			first.reject(new Error("late failure of the cancelled connect"));
+			await drainAbandonedConnect();
+			expect(screen.queryByText(/late failure/)).toBeNull();
+		});
+	});
+
+	describe("Dismiss keeps the form but the secrets (#4033)", () => {
+		it("returns the URL, the plain header and the ticks; blanks the token and the credential header", async () => {
+			vi.spyOn(apiService, "importMcp").mockResolvedValue(
+				serverTree({ withToken: true, blankedHeaders: ["Authorization"] })
+			);
+			openMcpTab();
+			typeUrl();
+			typeHeader("X-Tenant", "acme");
+			typeHeader("Authorization", "Bearer typed-secret");
+			fireEvent.change(tokenInput(), { target: { value: "s3cret" } });
+			fireEvent.click(screen.getByRole("checkbox", { name: "Prompts" }));
+			fireEvent.click(connectButton());
+			await screen.findByText("search_docs");
+
+			fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+
+			await screen.findByLabelText("Server URL");
+			expect(urlInput().value).toBe(SERVER);
+			expect(screen.getByDisplayValue("X-Tenant")).toBeInTheDocument();
+			expect(screen.getByDisplayValue("acme")).toBeInTheDocument();
+			expect(tokenInput().value).toBe("");
+			expect(screen.getByDisplayValue("Authorization")).toBeInTheDocument();
+			expect(screen.queryByDisplayValue("Bearer typed-secret")).toBeNull();
+			expect(screen.getByRole("checkbox", { name: "Tools" })).toBeChecked();
+			expect(screen.getByRole("checkbox", { name: "Resources" })).not.toBeChecked();
+			expect(screen.getByRole("checkbox", { name: "Prompts" })).toBeChecked();
+		});
+
+		it("is emptied by closing the dialog, header rows and URL with it", async () => {
+			vi.spyOn(apiService, "importMcp").mockResolvedValue(serverTree());
+			openMcpTab();
+			typeUrl();
+			typeHeader("X-Tenant", "acme");
+			fireEvent.click(connectButton());
+			await screen.findByText("search_docs");
+
+			fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+			await waitFor(() => expect(useImportModalStore.getState().isOpen).toBe(false));
+			useImportModalStore.setState({ isOpen: true });
+
+			await screen.findByLabelText("Server URL");
+			expect(urlInput().value).toBe("");
+			expect(screen.queryByDisplayValue("X-Tenant")).toBeNull();
+		});
+	});
+
 	describe("the token stays in the form", () => {
-		it("is gone after the preview is dismissed", async () => {
+		it("is gone after the preview is dismissed, and the rest of the form is back", async () => {
 			vi.spyOn(apiService, "importMcp").mockResolvedValue(serverTree({ withToken: true }));
 			openMcpTab();
 			typeUrl();
@@ -503,7 +628,7 @@ describe("ImportModal MCP server tab", () => {
 
 			await screen.findByLabelText("Server URL");
 			expect(tokenInput().value).toBe("");
-			expect(urlInput().value).toBe("");
+			expect(urlInput().value).toBe(SERVER);
 		});
 
 		it("is gone after the dialog is closed and reopened", async () => {
@@ -782,7 +907,7 @@ describe("ImportModal MCP server tab", () => {
 			await waitFor(() => expect(useImportModalStore.getState().isOpen).toBe(false));
 		});
 
-		it("starts the next connect from the defaults and with that connect's request", async () => {
+		it("starts the next connect with that connect's request, not the dismissed one's", async () => {
 			importMcpApply.mockRejectedValue(new ApiError(409, "CONFLICT", "stale"));
 			await connectTo([renamedToolMatch()], { token: "first-token" });
 			fireEvent.click(box("a.txt (resource)"));
@@ -795,11 +920,11 @@ describe("ImportModal MCP server tab", () => {
 			);
 			await screen.findByText(/Couldn't update the collection/);
 
-			// Dismissing drops the form and the entry, token and request with them.
+			// Dismissing drops the entry, request included, and the token; the URL stays.
 			fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
 			await screen.findByLabelText("Server URL");
 			expect(tokenInput().value).toBe("");
-			typeUrl();
+			expect(urlInput().value).toBe(SERVER);
 			fireEvent.change(tokenInput(), { target: { value: "second-token" } });
 			fireEvent.click(connectButton());
 			await screen.findByText("search_docs");

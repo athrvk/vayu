@@ -23,7 +23,9 @@ import { collection, request, result } from "./import-preview.testkit";
 export const SERVER = "https://mcp.example.com/mcp";
 
 /** What the engine builds for a server with one tool, as `POST /import/mcp` answers. */
-export function serverTree(opts: { withToken?: boolean } = {}): ImportResult {
+export function serverTree(
+	opts: { withToken?: boolean; blankedHeaders?: string[] } = {}
+): ImportResult {
 	return result({
 		collections: [
 			collection({
@@ -34,7 +36,19 @@ export function serverTree(opts: { withToken?: boolean } = {}): ImportResult {
 				children: [
 					collection({
 						name: "Tools",
-						requests: [request({ name: "search_docs", method: "POST", url: SERVER })],
+						requests: [
+							request({
+								name: "search_docs",
+								method: "POST",
+								url: SERVER,
+								// How the engine carries a credential-named header the form sent.
+								headers: (opts.blankedHeaders ?? []).map((key) => ({
+									key,
+									value: "",
+									enabled: false,
+								})),
+							}),
+						],
 					}),
 				],
 			}),
@@ -68,6 +82,18 @@ export function tokenInput(): HTMLInputElement {
 
 export function connectButton(): HTMLButtonElement {
 	return screen.getByRole("button", { name: /^Connect$/ }) as HTMLButtonElement;
+}
+
+export function cancelButton(): HTMLButtonElement {
+	return screen.getByRole("button", { name: /^Cancel$/ }) as HTMLButtonElement;
+}
+
+/** Type one header into the next empty row of the form's table. */
+export function typeHeader(name: string, value: string) {
+	const names = screen.getAllByPlaceholderText("Name");
+	const values = screen.getAllByPlaceholderText("Value");
+	fireEvent.change(names[names.length - 1], { target: { value: name } });
+	fireEvent.change(values[values.length - 1], { target: { value } });
 }
 
 export function openMcpTab(client?: QueryClient) {
