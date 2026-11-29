@@ -25,7 +25,7 @@ import { Button } from "@/components/ui";
 import { useCopy } from "@/hooks/useCopy";
 import { cn } from "@/lib/utils";
 import type { LogEntry, LogFileRecord } from "@/types/electron";
-import { entryLine, fieldsText, isUnparsedEntry, recordJson } from "./log-entry";
+import { entryKey, entryLine, fieldsText, isUnparsedEntry, recordJson } from "./log-entry";
 import { LOG_COLUMNS } from "./log-columns";
 
 /** The marker a line that is not a record carries where a record's component would be. */
@@ -107,7 +107,7 @@ export const LogRow = memo(function LogRow({ entry, expanded, onToggle }: LogRow
 		<RecordCells entry={entry} />
 	);
 	return (
-		<li className="skip-offscreen">
+		<li data-log-key={entryKey(entry)} className="skip-offscreen">
 			<button
 				type="button"
 				aria-expanded={expanded}

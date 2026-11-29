@@ -28,7 +28,12 @@
  * drop the `isExpanded`
  * gate on the report query in `StepRow` and "asks for the report only once the
  * row is open" fails; drop `scriptMs=` from the `SampledExchange` in `StepRow` or
- * `RequestRow` and that row's "script time" cases fail.
+ * `RequestRow` and that row's "script time" cases fail. For the row a reader opens while the
+ * list follows (#4006): drop `setFollowing(false)` from `toggle` in `ConsoleList` and the three
+ * cases that name the follow state (the pin after a resize, a row appended, the reveal's own
+ * scroll) fail; drop the `scrollWithin` call in `useRevealOpened` and "scrolls the opened row into
+ * view" fails; call `scrollWithin` there without `scrollOwn` and the case where the reveal lands
+ * at the end turns Follow back on.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -41,6 +46,7 @@ import type { RunReport } from "@/types";
 import type { ResponseState } from "@/modules/request-builder/types";
 import { makeScrollable, stubRowLayout } from "@/test/row-layout.testkit";
 import { stubSentinelObserver } from "@/test/sentinel-observer.testkit";
+import { modelScroller, placeInViewport, stubResizeObserver } from "@/test/scroller-model.testkit";
 import { sendConsoleRows } from "./console-rows";
 import { ConsoleTab } from "./ConsoleTab";
 
@@ -626,5 +632,99 @@ describe("a collection-run step's row", () => {
 
 		fireEvent.click(screen.getByRole("button", { name: "Open run" }));
 		expect(openTab).toHaveBeenCalledWith({ type: "run", entityId: "run_7" });
+	});
+});
+
+describe("a row the reader opens while the list follows", () => {
+	const VIEWPORT = 100;
+
+	/** Two Sends in a list pinned to the end of 1000px of content; the newer one is the one clicked. */
+	function followingList() {
+		const resize = stubResizeObserver();
+		append([send("https://api.test/older"), send("https://api.test/newer")]);
+		render(<ConsoleTab />);
+		const scroller = screen.getByRole("list", { name: "Console rows" }).parentElement!;
+		const model = modelScroller(scroller, { height: 1000, viewport: VIEWPORT });
+		append([line("tick")]);
+		expect(model.top()).toBe(900);
+		return { scroller, model, resize };
+	}
+
+	/**
+	 * Click the newer Send. It sits low in the box and opens taller: the content grows by
+	 * @p growth, and its bottom edge is below the viewport's by @p overflow once opened.
+	 */
+	function openNewer(model: ReturnType<typeof modelScroller>, growth: number, overflow: number) {
+		model.setHeight(1000 + growth);
+		placeInViewport(listedRows()[1], { top: VIEWPORT - 20, height: 20 + overflow });
+		fireEvent.click(screen.getByRole("button", { name: /api\.test\/newer/ }));
+	}
+
+	it("scrolls the opened row into view inside the list's own scroller", () => {
+		const { scroller, model } = followingList();
+
+		openNewer(model, 60, 60);
+
+		// The row's bottom is at 900 + 80 + 80 = 1060 in a viewport that ends at 1000.
+		expect(model.scrollTo).toHaveBeenCalledTimes(1);
+		expect(model.scrollTo.mock.contexts[0]).toBe(scroller);
+		expect(model.scrollTo).toHaveBeenCalledWith({ top: 960 });
+		expect(model.top()).toBe(960);
+	});
+
+	it("does not pin to the end when the list resizes under the opened row", () => {
+		const { model, resize } = followingList();
+		openNewer(model, 60, 60);
+
+		// The rows below settle to their real height a frame later.
+		model.setHeight(1500);
+		resize.fire();
+
+		expect(model.top()).toBe(960);
+	});
+
+	it("stops following, so a row appended below the opened one leaves the reader where they are", () => {
+		const { model } = followingList();
+		openNewer(model, 60, 60);
+
+		model.setHeight(1500);
+		append([line("later")]);
+
+		expect(model.top()).toBe(960);
+	});
+
+	it("stays off when the reveal itself lands at the end", () => {
+		const { scroller, model } = followingList();
+		// The row only just overflows, so the reveal ends at the end of the content.
+		openNewer(model, 40, 40);
+		expect(model.top()).toBe(940);
+		fireEvent.scroll(scroller);
+
+		model.setHeight(1500);
+		append([line("later")]);
+
+		expect(model.top()).toBe(940);
+	});
+
+	it("leaves the list where it is when the row closes", () => {
+		const { model } = followingList();
+		openNewer(model, 60, 60);
+		model.scrollTo.mockClear();
+
+		fireEvent.click(screen.getByRole("button", { name: /api\.test\/newer/ }));
+
+		expect(model.scrollTo).not.toHaveBeenCalled();
+	});
+
+	it("keeps following the newest row when no row is opened", () => {
+		const { model, resize } = followingList();
+
+		model.setHeight(1500);
+		resize.fire();
+		expect(model.top()).toBe(1400);
+
+		model.setHeight(1600);
+		append([line("later")]);
+		expect(model.top()).toBe(1500);
 	});
 });

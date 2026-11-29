@@ -31,7 +31,11 @@
  * `NOTHING_LOADED` and the case that reloads after a jump keeps its marker;
  * call `scrollWithin` in `LogList.tsx` without `scrollOwn` and the case where
  * the jump's own scroll lands at the end of a list that reached the tail turns
- * Follow on.
+ * Follow on. For the row a reader opens while Follow is on (#4006): drop `setFollow(false)`
+ * from `toggle` in `LogList.tsx` and the Follow switch case, the window case and the two pin cases
+ * (a resize, the reveal's own scroll) fail; drop the `scrollWithin` call in
+ * `useRevealOpened.ts` and "scrolls the opened row into view" fails; call it without `scrollOwn`
+ * and the case where the reveal lands at the end turns Follow back on.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -47,6 +51,7 @@ import { LogsTab } from "./LogsTab";
 import { LOG_MAX_BYTES, useLogsStore } from "./logs-store";
 import { makeScrollable, stubRowLayout } from "@/test/row-layout.testkit";
 import { stubSentinelObserver } from "@/test/sentinel-observer.testkit";
+import { modelScroller, stubResizeObserver } from "@/test/scroller-model.testkit";
 import { scrollWithin } from "@/lib/scroll-within";
 import { LOG_WINDOW_MAX_ROWS, LOG_WINDOW_STEP } from "./useLogWindow";
 
@@ -337,6 +342,101 @@ describe("follow", () => {
 
 		expect(bridge.logs.tailStart).not.toHaveBeenCalled();
 		expect(follow()).not.toBeChecked();
+	});
+});
+
+describe("a row the reader opens while Follow is on", () => {
+	const VIEWPORT = 200;
+	const follow = () => screen.getByRole("switch", { name: "Follow" });
+	const rowButton = (n: number) =>
+		screen.getByText(`line ${n}`).closest("button") as HTMLButtonElement;
+
+	/** Mount over @p records, pinned to the end of 1000px of content. */
+	async function followingList(records: LogEntry[] = lines(0, 10)) {
+		const resize = stubResizeObserver();
+		await openTab(records);
+		const scroller = screen.getByRole("list").parentElement as HTMLElement;
+		const model = modelScroller(scroller, { height: 1000, viewport: VIEWPORT });
+		act(() => bridge.push([logRecord(500)]));
+		expect(model.top()).toBe(800);
+		return { scroller, model, resize };
+	}
+
+	it("turns Follow off and leaves the row open", async () => {
+		await followingList();
+
+		fireEvent.click(rowButton(3));
+
+		expect(follow()).not.toBeChecked();
+		expect(rowButton(3)).toHaveAttribute("aria-expanded", "true");
+	});
+
+	it("keeps the opened row mounted in a window that was following the newest lines", async () => {
+		stubSentinelObserver();
+		await followingList(lines(0, LOG_WINDOW_STEP + 50));
+		const before = mountedRows();
+		expect(screen.queryByText("line 49")).toBeNull();
+
+		fireEvent.click(rowButton(100));
+
+		expect(follow()).not.toBeChecked();
+		expect(rowButton(100)).toHaveAttribute("aria-expanded", "true");
+		expect(mountedRows()).toBe(before);
+		expect(screen.queryByText("line 49")).toBeNull();
+		expect(screen.getByText("line 500")).toBeInTheDocument();
+	});
+
+	it("scrolls the opened row into view inside the list's own scroller, and not on closing", async () => {
+		const { scroller } = await followingList();
+
+		fireEvent.click(rowButton(3));
+
+		const row = rowButton(3).closest("li");
+		expect(scrollWithin).toHaveBeenCalledTimes(1);
+		expect(scrollWithin).toHaveBeenCalledWith(scroller, row, { block: "nearest" });
+
+		fireEvent.click(rowButton(3));
+		expect(scrollWithin).toHaveBeenCalledTimes(1);
+	});
+
+	it("does not pin to the end when the list resizes under the opened row", async () => {
+		const { model, resize } = await followingList();
+		model.setHeight(1060);
+		vi.mocked(scrollWithin).mockImplementation((container) => container.scrollTo({ top: 850 }));
+		fireEvent.click(rowButton(3));
+		expect(model.top()).toBe(850);
+
+		// The rows below settle to their real height a frame later.
+		model.setHeight(1500);
+		resize.fire();
+
+		expect(model.top()).toBe(850);
+	});
+
+	it("stays off when the reveal itself lands at the end", async () => {
+		const { scroller, model } = await followingList();
+		model.setHeight(1040);
+		vi.mocked(scrollWithin).mockImplementation((container) => container.scrollTo({ top: 840 }));
+
+		fireEvent.click(rowButton(3));
+		expect(model.top()).toBe(840);
+		fireEvent.scroll(scroller);
+
+		expect(follow()).not.toBeChecked();
+	});
+
+	it("keeps following the newest line when no row is opened", async () => {
+		const { model, resize } = await followingList();
+
+		model.setHeight(1500);
+		resize.fire();
+		expect(model.top()).toBe(1300);
+
+		model.setHeight(1600);
+		act(() => bridge.push([logRecord(501)]));
+		expect(model.top()).toBe(1400);
+		expect(follow()).toBeChecked();
+		expect(scrollWithin).not.toHaveBeenCalled();
 	});
 });
 
