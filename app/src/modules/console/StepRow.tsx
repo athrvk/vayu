@@ -19,7 +19,8 @@
  * The exchange's request half hides the secret variables in scope now (#4016), as a Send row's
  * does. The row has no builder above it, so the scope is read here: the step's request's collection
  * chain, or the run's collection while that request is loading or gone, plus the active environment
- * and the globals.
+ * and the globals. The title's URL is masked by the list's wider masker (`useStepSecretMasker`,
+ * #4058), the one the Console's search matches against.
  */
 
 import { memo, useMemo, type ReactNode } from "react";
@@ -53,7 +54,7 @@ import {
 } from "@/modules/request-builder/components/ResponseViewer/console/ScriptSection";
 import { responseFromRunResult } from "@/modules/request-builder/utils/restore-response";
 import type { ResponseState } from "@/modules/request-builder/types";
-import { secretValues } from "@/modules/request-builder/utils/secret-display";
+import { secretValues, type SecretMasker } from "@/modules/request-builder/utils/secret-display";
 import { consoleSecretMasker, maskedExchange } from "./console-rows";
 import { ExchangeView, SummedPhasesNote } from "./ExchangeView";
 import { OpenRunButton } from "./RowActions";
@@ -143,7 +144,8 @@ function StepExchange({
 	return <ExchangeView exchange={exchange} runId={runId} />;
 }
 
-function StepTitle({ row }: { row: StepRowData }) {
+/** The title's URL is the frame's, masked by name only, so @p masker hides the secret values (#4058). */
+function StepTitle({ row, masker }: { row: StepRowData; masker: SecretMasker }) {
 	return (
 		<span className="flex min-w-0 items-center gap-2">
 			<TruncatedText className="min-w-0 text-sm text-foreground">{row.name}</TruncatedText>
@@ -153,7 +155,7 @@ function StepTitle({ row }: { row: StepRowData }) {
 			{row.method && <MethodBadge method={row.method} />}
 			{row.url && (
 				<TruncatedText className="min-w-0 font-mono text-xs text-foreground">
-					{row.url}
+					{masker.apply(row.url)}
 				</TruncatedText>
 			)}
 		</span>
@@ -164,9 +166,11 @@ interface StepRowProps {
 	row: StepRowData;
 	isExpanded: boolean;
 	onToggle: (id: number) => void;
+	/** Memoized by the list, so a row re-renders for a change in what it hides, not on every render. */
+	masker: SecretMasker;
 }
 
-export const StepRow = memo(function StepRow({ row, isExpanded, onToggle }: StepRowProps) {
+export const StepRow = memo(function StepRow({ row, isExpanded, onToggle, masker }: StepRowProps) {
 	const report = useRunReportQuery(isExpanded ? row.runId : null);
 	const stored = useMemo(() => storedStep(report.data, row), [report.data, row]);
 	const result = stored?.result;
@@ -182,7 +186,7 @@ export const StepRow = memo(function StepRow({ row, isExpanded, onToggle }: Step
 	return (
 		<SampledExchange
 			label={row.id}
-			title={<StepTitle row={row} />}
+			title={<StepTitle row={row} masker={masker} />}
 			state={STEP_OUTCOME_STATE[row.outcome]}
 			statusCode={answered ? row.status : undefined}
 			latencyMs={answered ? row.timeMs : undefined}

@@ -33,6 +33,11 @@ import { useConsoleStore } from "@/stores/console-store";
 import { BottomPanel } from "./BottomPanel";
 
 vi.mock("@/queries", () => ({ useConfigQuery: () => ({ data: undefined }) }));
+// The Console list masks a step's URL from the variables in scope (`useStepSecretMasker`).
+vi.mock("@/queries/collections", () => ({ useCollectionsQuery: () => ({ data: [] }) }));
+vi.mock("@/hooks/useVariableResolver", () => ({
+	useVariableResolver: () => ({ getScopeVariables: () => ({}) }),
+}));
 vi.mock("@/components/ui/code-editor", () => ({ CodeEditor: () => <div /> }));
 
 beforeEach(() => {
