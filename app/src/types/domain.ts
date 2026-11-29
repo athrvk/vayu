@@ -1189,6 +1189,11 @@ export interface RunResultStreamEvents {
 	 * The whole reply unless `eventsTruncated` marks a cut body.
 	 */
 	streamText?: string;
+	/**
+	 * The `streamTextPath` the run declared, as stored (#4017); present exactly when the request
+	 * declared one, absent otherwise. Names the path a stream that matched nothing was read with.
+	 */
+	streamTextPath?: string;
 }
 
 /**

@@ -692,6 +692,10 @@ describe("streamTextPathOf", () => {
 		expect(streamTextPathOf(request)).toEqual({});
 	});
 
+	it("reads no path from a request that does not stream, even one without the field", () => {
+		expect(streamTextPathOf({ stream: false } as never)).toEqual({});
+	});
+
 	it("states nothing for an empty or blank field, and trims a padded one", () => {
 		expect(streamTextPathOf({ stream: true, streamTextPath: "" })).toEqual({});
 		expect(streamTextPathOf({ stream: true, streamTextPath: "   " })).toEqual({});

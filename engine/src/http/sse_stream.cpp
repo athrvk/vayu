@@ -530,6 +530,10 @@ const nlohmann::json& stored) {
     if (const auto started_at = stored.find ("startedAt"); started_at != stored.end ()) {
         node["startedAt"] = *started_at;
     }
+    if (const auto path = stored.find ("streamTextPath");
+    path != stored.end () && path->is_string ()) {
+        node["streamTextPath"] = *path;
+    }
     return node;
 }
 

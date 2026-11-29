@@ -275,6 +275,7 @@ Not defensive tidiness: the relay replays its retained ring on connect, so a fra
 
 `streamText` is the live reply the Events tab's Text view shows: `addEvents` appends each batch's event `text` (what the request's declared stream text path read, issue #3773) as it lands, so a long stream is not re-walked per render.
 It is the live half only - once the run is stored the node's own `streamText` wins, because it is joined over events the stored list has capped.
+The Events tab treats `""` as no text on both sides, so a path that matched nothing opens on Rows live and stored alike.
 
 `totalEvents` is set only from the `complete` frame (falling back to what arrived, so it is never left null once a stream has ended).
 While the stream runs, the arrived-so-far count is `events.length`; reporting anything else would be a total nothing had counted.

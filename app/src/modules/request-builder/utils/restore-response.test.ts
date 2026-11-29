@@ -704,6 +704,27 @@ describe("eventsFromTrace", () => {
 		).not.toHaveProperty("streamText");
 	});
 
+	it("carries the declared stream text path beside the text (#4017)", () => {
+		// Mutation check: drop the `streamTextPath` spread in `eventsFromTrace` and the first
+		// assertion reddens; read it without the `typeof` and the non-string one does.
+		const node = {
+			items: [],
+			totalEvents: 0,
+			eventsTruncated: false,
+			endReason: "completed" as const,
+		};
+		expect(
+			eventsFromTrace({ events: { ...node, streamText: "", streamTextPath: "$.t" } })
+				.streamTextPath
+		).toBe("$.t");
+		expect(eventsFromTrace({ events: node })).not.toHaveProperty("streamTextPath");
+		expect(
+			eventsFromTrace({
+				events: { ...node, streamTextPath: 7 as unknown as string },
+			})
+		).not.toHaveProperty("streamTextPath");
+	});
+
 	it("restores an empty-but-real timeline as an empty list", () => {
 		const restored = eventsFromTrace({
 			events: { items: [], totalEvents: 0, eventsTruncated: false, endReason: "completed" },

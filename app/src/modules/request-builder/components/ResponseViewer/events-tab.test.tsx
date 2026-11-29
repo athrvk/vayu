@@ -41,7 +41,11 @@ vi.mock("@/components/ui", async (importOriginal) => ({
 	CodeEditor: ({ value }: { value?: string }) => <div data-testid="body-content">{value}</div>,
 }));
 
-const state: { response: ResponseState | null; isExecuting: boolean; request: { id: string } } = {
+const state: {
+	response: ResponseState | null;
+	isExecuting: boolean;
+	request: { id: string; stream?: boolean; streamTextPath?: string };
+} = {
 	response: null,
 	isExecuting: false,
 	request: { id: "req_1" },
@@ -321,6 +325,36 @@ describe("the Events tab", () => {
 			// The type is code, not prose.
 			expect(panel.querySelector("code")?.textContent).toBe("application/json");
 			expect(screen.queryByText(/no events received/i)).toBeNull();
+		});
+
+		it("says so beside a declared path that matched nothing, and skips the closed-by-server note", () => {
+			state.response = {
+				...jsonError({ "content-type": "application/json" }),
+				streamText: "",
+				streamTextPath: "$.choices[0].delta.content",
+			};
+			renderViewer();
+			openEventsTab();
+
+			const panel = screen.getByRole("tabpanel", { name: /events/i });
+			expect(panel.textContent).toContain("not an event stream - see Body");
+			// The sentence explains the empty list; a path note beside it would blame the path.
+			expect(panel.textContent).not.toContain("matched no event");
+			// A non-stream reply has no text, so there is no Text view to be on.
+			expect(screen.queryByRole("radio", { name: /text/i })).toBeNull();
+			expect(screen.queryByText("Stream closed by the server")).toBeNull();
+		});
+
+		it("still names a limit this side applied on a reply that was not a stream", () => {
+			state.response = {
+				...jsonError({ "content-type": "application/json" }),
+				streamEndReason: "idleTimeout",
+			};
+			renderViewer();
+			openEventsTab();
+
+			expect(screen.getByText("Stream went quiet")).toBeTruthy();
+			expect(screen.getByText(/not an event stream - see Body/)).toBeTruthy();
 		});
 
 		it("names it from the live open frame while the stream is still open", () => {
@@ -751,21 +785,6 @@ describe("the Events tab's Text view", () => {
 		expect(screen.getByText(/stops where they do/i)).toBeTruthy();
 	});
 
-	it("says no text matched when the path was declared and found nothing", () => {
-		state.response = okResponse({
-			events: [event('{"other":1}')],
-			totalEvents: 1,
-			eventsTruncated: false,
-			streamEndReason: "completed",
-			streamText: "",
-		});
-		renderViewer();
-		openEventsTab();
-
-		expect(screen.getByText(/No event matched the stream text path/i)).toBeTruthy();
-		expect(screen.queryByTestId("stream-text")).toBeNull();
-	});
-
 	it("calls out an error event, in the Text view only, beside the end-reason note", () => {
 		state.response = okResponse({
 			events: [token("Hel"), flagged(event('{"message":"Overloaded"}', "error"))],
@@ -800,6 +819,142 @@ describe("the Events tab's Text view", () => {
 
 		expect(screen.getAllByText("The server sent an error event")).toHaveLength(3);
 		expect(screen.getByText(/2 more error events in Rows/)).toBeTruthy();
+	});
+});
+
+/**
+ * A declared stream text path that matched nothing (issue #4017): `""` is no text, live and stored
+ * alike, so the pane stays on the rows and names the path rather than opening an empty Text view.
+ */
+describe("the Events tab when the stream text path matched nothing", () => {
+	const PATH = "$.choices[0].delta.content";
+	const plainEvent = event('{"other":1}');
+	const textEvent = (text: string): StreamEvent => ({ event: "message", data: '{"x":1}', text });
+	const toggle = () => screen.queryByRole("radio", { name: /text/i });
+	const note = () => screen.queryByText(/matched no event/);
+
+	const stored = (overrides: Partial<ResponseState> = {}) =>
+		okResponse({
+			events: [plainEvent],
+			totalEvents: 1,
+			eventsTruncated: false,
+			streamEndReason: "completed",
+			streamTextPath: PATH,
+			streamText: "",
+			...overrides,
+		});
+
+	function startLive() {
+		useExecutionEventsStore.getState().startStream({
+			requestId: "req_1",
+			runId: "run_1",
+			eventsUrl: "/runs/run_1/events",
+		});
+	}
+
+	beforeEach(() => {
+		cleanup();
+		useExecutionEventsStore.getState().clear();
+		state.response = null;
+		state.isExecuting = false;
+		state.request = { id: "req_1", stream: true, streamTextPath: PATH };
+	});
+
+	it("opens a stored stream on its rows, with the note naming the path and no Text toggle", () => {
+		state.response = stored();
+		renderViewer();
+		openEventsTab();
+
+		expect(screen.getByText('{"other":1}')).toBeTruthy();
+		const panel = screen.getByRole("tabpanel", { name: /events/i });
+		expect(panel.textContent).toContain(`Stream text path ${PATH} matched no event.`);
+		// The path is code, not prose.
+		expect(panel.querySelector("code")?.textContent).toBe(PATH);
+		expect(toggle()).toBeNull();
+		expect(screen.queryByTestId("stream-text")).toBeNull();
+		expect(screen.queryByText(/No event matched the stream text path/)).toBeNull();
+	});
+
+	it("reads the same on a live stream that has ended, before its record lands", () => {
+		state.response = okResponse();
+		startLive();
+		useExecutionEventsStore.getState().addEvents("run_1", [plainEvent]);
+		useExecutionEventsStore.getState().endStream("run_1", "completed", 1);
+		renderViewer();
+		openEventsTab();
+
+		expect(screen.getByText('{"other":1}')).toBeTruthy();
+		expect(note()).not.toBeNull();
+		expect(toggle()).toBeNull();
+	});
+
+	it("keeps its view when the stored record replaces the live feed", () => {
+		state.response = okResponse();
+		startLive();
+		useExecutionEventsStore.getState().addEvents("run_1", [plainEvent]);
+		useExecutionEventsStore.getState().endStream("run_1", "completed", 1);
+		const { rerender } = renderViewer();
+		openEventsTab();
+		expect(note()).not.toBeNull();
+
+		state.response = stored();
+		rerender(
+			<TooltipProvider>
+				<ResponseViewer />
+			</TooltipProvider>
+		);
+
+		expect(screen.getByText('{"other":1}')).toBeTruthy();
+		expect(note()).not.toBeNull();
+		expect(toggle()).toBeNull();
+		expect(screen.queryByTestId("stream-text")).toBeNull();
+	});
+
+	it("says nothing while the stream is still open: a match may yet arrive", () => {
+		state.response = okResponse();
+		startLive();
+		useExecutionEventsStore.getState().addEvents("run_1", [plainEvent]);
+		renderViewer();
+		openEventsTab();
+
+		expect(screen.getByText('{"other":1}')).toBeTruthy();
+		expect(note()).toBeNull();
+	});
+
+	it("says nothing when the request declared no path", () => {
+		state.request = { id: "req_1", stream: true, streamTextPath: "" };
+		state.response = stored({ streamTextPath: undefined, streamText: undefined });
+		renderViewer();
+		openEventsTab();
+
+		expect(screen.getByText('{"other":1}')).toBeTruthy();
+		expect(note()).toBeNull();
+	});
+
+	it("still opens on Text when the path matched, live and stored", () => {
+		state.response = okResponse();
+		startLive();
+		useExecutionEventsStore.getState().addEvents("run_1", [textEvent("Hel"), textEvent("lo")]);
+		useExecutionEventsStore.getState().endStream("run_1", "completed", 2);
+		const { rerender } = renderViewer();
+		openEventsTab();
+		expect(screen.getByTestId("stream-text").textContent).toBe("Hello");
+		expect(note()).toBeNull();
+
+		state.response = stored({
+			events: [textEvent("Hel"), textEvent("lo")],
+			totalEvents: 2,
+			streamText: "Hello",
+		});
+		rerender(
+			<TooltipProvider>
+				<ResponseViewer />
+			</TooltipProvider>
+		);
+
+		expect(screen.getByTestId("stream-text").textContent).toBe("Hello");
+		expect(note()).toBeNull();
+		expect(toggle()).not.toBeNull();
 	});
 });
 

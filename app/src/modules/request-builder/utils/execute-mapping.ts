@@ -250,8 +250,9 @@ export function disabledDefaults(request: Pick<RequestState, "disabledDefaultHea
 export function streamTextPathOf(request: Pick<RequestState, "stream" | "streamTextPath">): {
 	streamTextPath?: string;
 } {
+	if (!request.stream) return {};
 	const path = request.streamTextPath.trim();
-	return request.stream && path ? { streamTextPath: path } : {};
+	return path ? { streamTextPath: path } : {};
 }
 
 /**
