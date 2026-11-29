@@ -21,6 +21,7 @@ import {
 	isDeclaredCustomBudget,
 	type BudgetDraft,
 	type BudgetKey,
+	type BudgetScope,
 	type CustomBudgetDraft,
 } from "./budgets";
 
@@ -61,13 +62,13 @@ export function isUnsentSeed(
 }
 
 /**
- * The carried set limited to fields this run can declare. The memo is global, so a stream budget
- * from a streaming request returns on one that does not stream, where it is neither shown nor sent;
- * it is not carried, and the notice must not name a budget the run will not judge.
+ * The carried set limited to fields this run can declare. The memo is global, so a stream or MCP
+ * budget from a streaming or `mcp` request returns on one that is neither, where it is not shown or
+ * sent; it is not carried, and the notice must not name a budget the run will not judge.
  */
-export function carriedForRun(carried: CarriedBudgets, streaming: boolean): CarriedBudgets {
+export function carriedForRun(carried: CarriedBudgets, scope: BudgetScope): CarriedBudgets {
 	const fixed: CarriedBudgets["fixed"] = {};
-	for (const { key } of budgetFieldsFor(streaming)) {
+	for (const { key } of budgetFieldsFor(scope)) {
 		const source = carried.fixed[key];
 		if (source) fixed[key] = source;
 	}

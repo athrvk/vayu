@@ -63,13 +63,33 @@ describe("carriedForRun (issue #3234)", () => {
 	};
 
 	it("keeps a carried stream budget for a streaming request", () => {
-		expect(carriedForRun(carried, true)).toEqual(carried);
+		expect(carriedForRun(carried, { streaming: true, mcp: false })).toEqual(carried);
 	});
 
 	it("drops it for a request that does not stream, and keeps the rest", () => {
-		expect(carriedForRun(carried, false)).toEqual({
+		expect(carriedForRun(carried, { streaming: false, mcp: true })).toEqual({
 			fixed: { latencyP99Ms: "memo" },
 			customIds: ["c1"],
+		});
+	});
+
+	describe("an MCP error-class budget (#4034)", () => {
+		const fromMcpRequest: CarriedBudgets = {
+			fixed: { latencyP99Ms: "memo", maxTransportErrors: "memo" },
+			customIds: ["c1"],
+		};
+
+		it("is carried onto an mcp request", () => {
+			expect(carriedForRun(fromMcpRequest, { streaming: false, mcp: true })).toEqual(
+				fromMcpRequest
+			);
+		});
+
+		it("is dropped from a request with no mcp step, so the notice does not name it", () => {
+			expect(carriedForRun(fromMcpRequest, { streaming: true, mcp: false })).toEqual({
+				fixed: { latencyP99Ms: "memo" },
+				customIds: ["c1"],
+			});
 		});
 	});
 });

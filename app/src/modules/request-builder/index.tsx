@@ -1063,6 +1063,7 @@ export default function RequestBuilder() {
 					oauth2Config={pendingOAuth2Config ?? undefined}
 					oauth2DeferredNames={pendingOAuth2DeferredNames}
 					isStreamingRequest={!!pendingLoadTestRequest?.stream}
+					isMcpRequest={pendingLoadTestRequest?.bodyMode === "mcp"}
 					collectionId={fetchedRequest?.collectionId}
 					request={pendingLoadTestAuditRequest}
 					referenceOwner={thresholdOwner}

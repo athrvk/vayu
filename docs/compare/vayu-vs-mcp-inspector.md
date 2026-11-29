@@ -132,7 +132,8 @@ The verdict is the [thresholds block](../engine/api-reference/load-runs.md#the-t
 Beside the latency, error-rate and throughput budgets it holds six on the MCP failure classes:
 `maxToolErrors`, `maxProtocolErrors` and `maxTransportErrors`, and the same three as a
 percentage of the run's requests (`maxToolErrorRatePct` and its two kin). `0` is a legal
-ceiling, so "no tool call may fail" is a budget, and the load test dialog offers all six. A failed
+ceiling, so "no tool call may fail" is a budget, and the load test and collection run dialogs offer all six
+when the run has an `mcp` request. A failed
 MCP reply also counts toward `maxErrorRatePct` like any other error. The command line does not
 turn a verdict into an exit code ([CLI](../engine/cli.md#error-handling)).
 
