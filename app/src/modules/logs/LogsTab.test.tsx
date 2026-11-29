@@ -16,7 +16,7 @@
  * effect's cleanup and the unmount case reds; drop the `setControls` call in
  * `Filters`' debounce and the `cat:oauth` case reds; drop the `trimToBound` in
  * `logs-store.ts` and the bound cases in `logs-store.test.ts` red; widen the
- * window in `useLogWindow.ts` by every line appended below it, unbounded, and
+ * window in `useTwoEndedWindow.ts` by every line appended below it, unbounded, and
  * the tail and Search newer window cases mount past the cap; drop `!hasBelow`
  * from `LogList.tsx`'s scroll handler and the tail window case follows from the
  * end of the window; export with `entryLine` in `LogsToolbar.tsx` and the cut
@@ -24,7 +24,7 @@
  * `logs-store.ts` and the case past the bound offers no Search older; draw
  * `OlderBar` regardless of `hasAbove` and the older bar cases show it above a
  * window that is not at the oldest line held; drop the `beforeGrowUp` call in
- * `useLogWindow.ts` and the reader's place case reads a `scrollTop` of 0; drop
+ * `useTwoEndedWindow.ts` and the reader's place case reads a `scrollTop` of 0; drop
  * the `scrollWithin` call in `LogList.tsx` and the jump cases that name the
  * scrolled element red; draw `JumpMarker` at the end of the list whatever
  * `jumpAt` says and the marker-between-lines case reds; drop `jumpTarget` from
