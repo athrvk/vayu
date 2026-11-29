@@ -301,8 +301,9 @@ It is optional - a stream, an auth-failure reply and rows stored before the key 
 
 `timing.scriptMs` is the other half of what `engineMs` leaves out: the time the pre-request and test scripts took, `pm.sendRequest` inside them included (issue #3676).
 It is **not** folded into `totalMs`, `wireMs` or `engineMs`.
-`0` means a send with no script, and it is absent in the same cases as `engineMs`.
-The stored trace holds it flat as `trace.scriptMs` (a collection run's step trace too), and `timingFromTrace` copies it across like `engineMs`.
+`0` means a send with no script, and it is absent from an auth-failure reply and from rows stored before the key existed.
+A stream carries it where it carries no `engineMs` (issue #4007): its `202` has no `timing`, so the figure arrives only in the stored trace, both script halves summed.
+The stored trace holds it flat as `trace.scriptMs` (a stream's and a collection run's step trace too), and `timingFromTrace` copies it across like `engineMs`.
 The Timing tab always shows it as its **Scripts** stat when reported, a zero included; `ResponseStatusBar` draws "in scripts" beside the elapsed time only when `scriptMs` exceeds `wireMs` (both reported, so a response with no `wireMs` shows none), because that is when the user's code, not the network, is what made the send slow.
 
 `bodyCapped` says the engine stopped **reading** this response at `maxDesignResponseBodyBytes` (Settings → Limits, default 32MB), so `body`, `bodyRaw` and `bodySize` describe the prefix it read rather than what the server sent (issue #1157).

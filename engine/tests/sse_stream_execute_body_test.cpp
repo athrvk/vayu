@@ -556,7 +556,11 @@ TEST_F (StreamExecuteTest, AnAuthFailureReplyCarriesNoEngineMs) {
 // red; write a different value to the trace than to the body in
 // `run_buffered_execution` and the parity case reds; drop the `scriptMs` key
 // from the body or from `record_design_result` and the presence and parity
-// cases red.
+// cases red. A stream (#4007) sums its two halves across the handler and the
+// worker thread: pass `std::nullopt` for `script_ms` at the stream's
+// `record_design_result` call and the three stream cases red; drop the stream's
+// pre-request `timed_script` and both delay cases red, its post-request one and
+// the summing case reds.
 // ---------------------------------------------------------------------------
 
 /// The share of an injected script delay `scriptMs` must show: the script
@@ -607,9 +611,10 @@ TEST_F (StreamExecuteTest, TheStoredTraceCarriesTheScriptMsTheLiveBodyReturned) 
     EXPECT_TRUE (trace.contains ("engineMs")) << trace.dump (2);
 }
 
-// A streaming send answers 202 with no exchange finished, and the auth-failure
-// reply returns before any ran: neither has a figure, so neither stores one.
-TEST_F (StreamExecuteTest, AStreamingSendCarriesNoScriptMs) {
+// A streaming send answers 202 before either script half has finished, so the
+// figure reaches the app only through the stored trace; with no script it is
+// the buffered send's `0`, not an absence.
+TEST_F (StreamExecuteTest, AStreamingSendStoresAScriptMsOfZeroWithNoScript) {
     serve (1);
     json payload = { { "method", "GET" }, { "url", origin_->url ("/scripted") },
         { "stream", true } };
@@ -622,9 +627,61 @@ TEST_F (StreamExecuteTest, AStreamingSendCarriesNoScriptMs) {
     EXPECT_FALSE (accepted.contains ("timing")) << accepted.dump (2);
 
     const auto trace = trace_for (accepted.value ("runId", std::string ()));
-    EXPECT_FALSE (trace.contains ("scriptMs")) << trace.dump (2);
+    ASSERT_TRUE (trace.contains ("scriptMs")) << trace.dump (2);
+    ASSERT_TRUE (trace["scriptMs"].is_number ()) << trace.dump (2);
+    EXPECT_EQ (trace["scriptMs"].get<double> (), 0.0) << trace.dump (2);
 }
 
+/// What `/aside` holds a streamed send's script for. Only a lower bound is
+/// asserted against it, so its size buys nothing but test time.
+constexpr int STREAM_ASIDE_DELAY_MS = 300;
+
+/// A payload whose pre-request script waits on the delayed `/aside`, and whose
+/// post-request script is @p post.
+json aside_waiting_payload (const StreamServer& origin, const std::string& post = "") {
+    const std::string pre = "pm.sendRequest('" + origin.url ("/aside") + "', function () {});";
+    return { { "elements", script_elements (pre, post) }, { "allowScriptRequests", true } };
+}
+
+// The shape that hid the gap: a token fetch in the pre-request script, on the
+// handler thread before the stream opens. `scriptMs` is at least the wait the
+// origin injected; `engineMs` stays absent, as a stream has no handler-scoped
+// elapsed time to take it from.
+TEST_F (StreamExecuteTest, AStreamedSendStoresItsPreRequestScriptRequestWait) {
+    serve (1);
+    origin_->delay_aside (STREAM_ASIDE_DELAY_MS);
+    const auto run_id = start (aside_waiting_payload (*origin_));
+    ASSERT_FALSE (run_id.empty ());
+
+    const auto trace = trace_for (run_id);
+    ASSERT_EQ (origin_->aside_requests (), 1);
+    ASSERT_TRUE (trace.contains ("scriptMs")) << trace.dump (2);
+    EXPECT_GE (trace["scriptMs"].get<double> (), static_cast<double> (STREAM_ASIDE_DELAY_MS))
+    << trace.dump (2);
+    EXPECT_FALSE (trace.contains ("engineMs")) << trace.dump (2);
+}
+
+// The post-request half runs on the worker thread once the stream ends and is
+// added to the pre-request half the callback carried, so the stored figure is
+// one total of both: either half alone stays under the floor.
+TEST_F (StreamExecuteTest, AStreamedSendSumsBothScriptHalvesIntoOneScriptMs) {
+    serve (1);
+    origin_->delay_aside (STREAM_ASIDE_DELAY_MS);
+    const auto run_id =
+    start (aside_waiting_payload (*origin_, busy_script (STREAM_ASIDE_DELAY_MS)));
+    ASSERT_FALSE (run_id.empty ());
+
+    const auto trace = trace_for (run_id);
+    ASSERT_EQ (origin_->aside_requests (), 1);
+    ASSERT_TRUE (trace.contains ("scriptMs")) << trace.dump (2);
+    // `busy_script` spins on `Date.now ()`, whose millisecond ticks can lose
+    // one against the steady clock that times it; the aside wait cannot.
+    EXPECT_GE (trace["scriptMs"].get<double> (), (2.0 * STREAM_ASIDE_DELAY_MS) - 1.0)
+    << trace.dump (2);
+}
+
+// The auth-failure reply returns before any script ran: no figure, so none is
+// stored.
 TEST_F (StreamExecuteTest, AnAuthFailureReplyCarriesNoScriptMs) {
     serve (1);
     const auto body = send_buffered (json{ { "auth",
