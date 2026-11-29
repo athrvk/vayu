@@ -37,6 +37,7 @@ The bottom panel's Console tab (#3634): everything this window sent, newest last
   Its scope is deliberately wider than the expansion's: the globals, the active environment and every collection's enabled secret variables.
   The filter runs over every ring row with no per-row scope, and one run's steps can sit in different collections, so a value secret in a collection a step never read is withheld too.
   A value that is secret nowhere is drawn as sent.
+  The scope is the one in force now, not the one the step ran under: after the active environment changes or a secret is rotated or deleted, a row already in the ring no longer hides the old value.
 - `LineRow.tsx` - a console line (a script's thrown error is one, at level `error`): the time, `LogGutter` with `LEVEL_TONE`, the message as written, and the script and level that wrote it (`ScopeTag`).
 - `ExchangeView.tsx` - a row's exchange in `UnifiedResponseViewer`: the response body, the request body on the viewer's Request tab, and both header lists, every value as the row holds it. A body the ring cut at 256 KiB (`CONSOLE_BODY_MAX_CHARS`) says so above the viewer. A redirected exchange lists its hops above the viewer through the shared `RedirectHops` (#4009).
 - `SummedPhasesNote` (in `ExchangeView.tsx`) - what a redirected exchange's timing tiles carry (#4009): `summedPhasesNote` (`response-viewer/summed-phases-note.ts`) prints through `SampledExchange`'s `timingNote` slot, since each phase sums the hops and the final request. A row with no hop draws neither.
