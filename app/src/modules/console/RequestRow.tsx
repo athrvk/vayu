@@ -34,18 +34,20 @@ function failureText(row: RequestRowData): string | undefined {
 /**
  * The request's name when it had one, the method and URL, and for a script request the script that
  * made it. The name is what was saved when the row was recorded (#4008), so two requests sharing a
- * URL tell apart.
+ * URL tell apart. A narrow row takes the room from the URL first (its `shrink` weight dwarfs the
+ * name's) and the name keeps a floor and a share of the row, so a short name is never squeezed to
+ * an ellipsis beside a long URL.
  */
 function RequestTitle({ row }: { row: RequestRowData }) {
 	return (
 		<span className="flex min-w-0 items-center gap-2">
 			{row.requestName && (
-				<TruncatedText className="min-w-0 text-sm text-foreground">
+				<TruncatedText className="max-w-[40%] min-w-16 text-sm text-foreground">
 					{row.requestName}
 				</TruncatedText>
 			)}
 			<MethodBadge method={row.method || "GET"} />
-			<TruncatedText className="min-w-0 font-mono text-xs text-foreground">
+			<TruncatedText className="min-w-0 shrink-[100] font-mono text-xs text-foreground">
 				{row.url}
 			</TruncatedText>
 			{row.kind === "scriptRequest" && (
