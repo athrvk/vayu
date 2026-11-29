@@ -12,8 +12,9 @@
  *
  * What differs per account (the host, the key, the model) is `{{baseUrl}}`, `{{apiKey}}` and
  * `{{model}}`, so a template runs once the user defines those variables and carries no secret or
- * model name of its own. No price table or model list: a catalogue goes stale, and cost is a recipe
- * (`docs/app/testing-an-llm-api.md`).
+ * model name of its own. `{{baseUrl}}` is the host alone in both, and the API path (`/v1/...`) is
+ * the template's, so one value serves either template. No price table or model list: a catalogue
+ * goes stale, and cost is a recipe (`docs/app/testing-an-llm-api.md`).
  *
  * Headers are stored rows marked with the setting that owns them (`stream` for `Accept`,
  * `body-mode` for `Content-Type`), the markers `auto-header.ts` writes, so turning Event stream off
@@ -23,7 +24,12 @@
  */
 
 import type { RequestPreset } from "@/hooks/useNewRequest";
-import { ACCEPT_HEADER, SSE_ACCEPT, STREAM_TEXT_PATH_PRESETS } from "@/constants/request";
+import {
+	ACCEPT_HEADER,
+	SSE_ACCEPT,
+	STREAM_FIRST_CONTENT_MARKER_PRESETS,
+	STREAM_TEXT_PATH_PRESETS,
+} from "@/constants/request";
 import type { ElementDef, KeyValueEntry } from "@/types";
 
 const JSON_CONTENT_TYPE: KeyValueEntry = {
@@ -57,12 +63,14 @@ const HELLO_MESSAGE = [{ role: "user", content: "Say hello in one sentence." }];
 
 /**
  * `stream_options.include_usage` makes the last event carry the token counts
- * that `metric.record`'s `eventJsonpath` source reads.
+ * that `metric.record`'s `eventJsonpath` source reads. No first content marker: the OpenAI preset
+ * (`"delta":{"content":"`) depends on the server's JSON spacing, and a marker that never matches
+ * fails a first-match budget.
  */
 export const OPENAI_CHAT_COMPLETION_PRESET: RequestPreset = {
 	name: "Chat completion (OpenAI-compatible)",
 	method: "POST",
-	url: "{{baseUrl}}/chat/completions",
+	url: "{{baseUrl}}/v1/chat/completions",
 	auth: { mode: "bearer", token: "{{apiKey}}" },
 	headers: [JSON_CONTENT_TYPE, EVENT_STREAM_ACCEPT],
 	body: jsonBody({
@@ -77,7 +85,11 @@ export const OPENAI_CHAT_COMPLETION_PRESET: RequestPreset = {
 	elements: [bodyContains("el_llm_stream_done", "[DONE]")],
 };
 
-/** Anthropic closes with a `message_stop` event, and sends no `[DONE]`. */
+/**
+ * Anthropic closes with a `message_stop` event, and sends no `[DONE]`. Its stream opens with
+ * `message_start` and `content_block_start` before any text, so the first content marker is what
+ * makes a load run's first-match time the first token.
+ */
 export const ANTHROPIC_MESSAGES_PRESET: RequestPreset = {
 	name: "Messages (Anthropic-style)",
 	method: "POST",
@@ -97,6 +109,7 @@ export const ANTHROPIC_MESSAGES_PRESET: RequestPreset = {
 	bodyType: "json",
 	stream: true,
 	streamTextPath: STREAM_TEXT_PATH_PRESETS[1].path,
+	streamFirstContentMarker: STREAM_FIRST_CONTENT_MARKER_PRESETS[0],
 	elements: [bodyContains("el_llm_stream_stop", "message_stop")],
 };
 

@@ -27,16 +27,18 @@ request.
 
 | | Chat completion (OpenAI-compatible) | Messages (Anthropic-style) |
 |---|---|---|
-| Request | `POST {{baseUrl}}/chat/completions` | `POST {{baseUrl}}/v1/messages` |
+| Request | `POST {{baseUrl}}/v1/chat/completions` | `POST {{baseUrl}}/v1/messages` |
 | Auth | Bearer token `{{apiKey}}` | API key in the `x-api-key` header, `{{apiKey}}` |
 | Other headers | `Content-Type: application/json`, `Accept: text/event-stream` | `anthropic-version: 2023-06-01`, `Content-Type: application/json`, `Accept: text/event-stream` |
 | Body | `model`, `stream: true`, `stream_options.include_usage`, `messages` | `model`, `max_tokens`, `stream: true`, `messages` |
 | Event stream | on | on |
 | Stream text path | `$.choices[0].delta.content` | `$.delta.text` |
+| First content marker | none | `content_block_delta` |
 | Assertion | the body contains `[DONE]` | the body contains `message_stop` (Anthropic sends no `[DONE]`) |
 
 A template carries no host, key or model name. Anything provider-specific
-beyond the table, such as a `system` prompt or a different `max_tokens`, is an
+beyond the table, such as a `system` prompt, a different `max_tokens`, or an
+OpenAI-compatible server that mounts its API somewhere other than `/v1`, is an
 edit to the request.
 
 ## 2. Set the variables
@@ -46,13 +48,16 @@ environment (see [Variables](variable-resolution.md)):
 
 | Variable | Example |
 |---|---|
-| `baseUrl` | `https://api.openai.com/v1`, or `https://api.anthropic.com` for the messages template, or the address of a local OpenAI-compatible server |
+| `baseUrl` | the host alone: `https://api.openai.com`, `https://api.anthropic.com`, or the address of a local server. The `/v1/...` path is the template's |
 | `apiKey` | your key |
 | `model` | a model your account can call |
 
 Without them the URL, the auth and the body show `{{baseUrl}}`, `{{apiKey}}` and
 `{{model}}` unresolved. Pointing `baseUrl` at a local or mock server is a way to
 build a test without spending anything.
+
+Both templates read the same three names, so two providers in one collection want
+an environment each, with `baseUrl`, `apiKey` and `model` defined in both.
 
 ## 3. Send and read the reply
 
@@ -135,6 +140,12 @@ it:
 |---|---|---|
 | `content_block_delta` | `content_block_delta` | Anthropic-style streams, where that event carries the first text |
 | `"delta":{"content":"` | `"delta":{"content":"` | OpenAI-compatible streams |
+
+The messages template sets `content_block_delta`, so a load run of a request
+created from it reports a **first match** row. The chat completion template
+leaves the field empty: the OpenAI-compatible preset depends on the server's JSON
+spacing, and a marker that never matches fails the budget. Set it on that request
+once you have seen your server's stream.
 
 Pick the string that first appears with the first token of the provider you
 call. The **Stream text path** field above it has its own two presets,

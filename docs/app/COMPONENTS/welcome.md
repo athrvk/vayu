@@ -27,7 +27,15 @@ It is **not** a resume screen: `openTabs`/`activeTabId` are persisted and restor
   "press this chord to send it". Shown only while `runs.length === 0`; retires the moment a run
   exists, with no dismiss of its own. Opens `demo-request.ts`'s preset through the same
   `useNewRequest` targeting as every other "New request" entry point.
-- `llm-request-presets.ts` - the two LLM request templates (#3778), module constants of `useNewRequest`'s `RequestPreset` shape: auth, headers marked with the setting that owns them (`stream`, `body-mode`, as `auto-header.ts` writes them), JSON body, `streamTextPath` taken from `STREAM_TEXT_PATH_PRESETS`, and a closing `assert.contains`. Host, key and model are the `{{baseUrl}}`, `{{apiKey}}` and `{{model}}` variables; there is no price table or model list. Offered from the Collections sidebar's template menu and the palette, not from this screen. `llm-request-presets.test.ts` holds each element to the engine's kind schema.
+- `llm-request-presets.ts` - the two LLM request templates (#3778), module constants of
+  `useNewRequest`'s `RequestPreset` shape: auth, headers marked with the setting that owns them
+  (`stream`, `body-mode`, as `auto-header.ts` writes them), JSON body, `streamTextPath` taken from
+  `STREAM_TEXT_PATH_PRESETS`, a closing `assert.contains`, and, on the Anthropic one only,
+  `streamFirstContentMarker` from `STREAM_FIRST_CONTENT_MARKER_PRESETS`. Host, key and model are the
+  `{{baseUrl}}`, `{{apiKey}}` and `{{model}}` variables, `{{baseUrl}}` being the host alone (each URL
+  carries its own `/v1/...` path); there is no price table or model list. Offered from the Collections
+  sidebar's template menu and the palette, not from this screen. `llm-request-presets.test.ts` holds
+  each element to the engine's kind schema.
 - `LauncherSkeleton.tsx` - one skeleton tile per real tile. It has drifted a tile behind the
   Launcher before; `WelcomeScreen.test.tsx` now asserts both grids against one constant.
 
