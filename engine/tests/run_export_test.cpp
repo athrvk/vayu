@@ -979,6 +979,26 @@ TEST (RunExportBuilder, AMissedErrorClassBudgetFailsTheVerdictInItsOwnWords) {
     << detail;
 }
 
+/// A warning's `hint` reaches the report text between its message and its code,
+/// so an export keeps the advice the engine split out of `message` (#4022).
+/// Mutation check: drop "hint" from WARNING_KEYS, or the `hint` read in
+/// `warning_line` (`run_export_view.cpp`), and this fails.
+TEST (RunExportBuilder, AWarningsHintReachesTheReportTextBeforeItsCode) {
+    const json warnings = json::array ({ { { "code", "rate_limited_dominant" },
+    { "message", "3 of 4 responses were 429 Too Many Requests." },
+    { "hint", "Set retryAfterBackoff to wait out Retry-After." },
+    { "backoffApplies", true }, { "count", 3 } } });
+    RunExportInput input;
+    input.run = judged_run ("completed", json (), 0.0, { { "warnings", warnings } });
+    vayu::core::RunExportNotes notes;
+    const auto document = vayu::core::build_run_export_document (input, notes);
+    const auto view     = vayu::core::build_run_report_view (document);
+    ASSERT_EQ (view.warnings.size (), 1u);
+    EXPECT_EQ (view.warnings.front ().flat (),
+    "3 of 4 responses were 429 Too Many Requests. "
+    "Set retryAfterBackoff to wait out Retry-After. (rate_limited_dominant)");
+}
+
 /// The export carries the report's `assertions` block member by member, and
 /// only what the report holds (#3537).
 TEST (RunExportBuilder, CarriesTheAssertionBlock) {

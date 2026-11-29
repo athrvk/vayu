@@ -2621,7 +2621,8 @@ export interface RunReport {
 		 * `unresolved_tokens`: requests affected; `connection_replayed`: requests re-sent;
 		 * `cookies_dropped`: `Set-Cookie` headers dropped (the message states the count, never a
 		 * name); `rate_limited_dominant` (#3782): the 429s; `retry_after_backoff`: the waited-out
-		 * responses.
+		 * responses. `rate_limited_dominant`'s `message` is the fact alone; its advice is `hint`,
+		 * for API readers, and the app words its own.
 		 */
 		count?: number;
 		names?: string[];
@@ -2631,6 +2632,14 @@ export interface RunReport {
 		effective?: number;
 		/** `think_timer_skipped_open_loop` (#3541): the enabled timers skipped. */
 		timers?: number;
+		/**
+		 * `rate_limited_dominant` (#4022): advice in the engine's API vocabulary
+		 * (`retryAfterBackoff`), for a reader of the HTTP or MCP response. The app never renders
+		 * it. Absent on an older engine.
+		 */
+		hint?: string;
+		/** `rate_limited_dominant` (#4022): whether the run's mode can wait out Retry-After. */
+		backoffApplies?: boolean;
 	}>;
 	metadata?: {
 		runId: string;

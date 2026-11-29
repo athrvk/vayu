@@ -13,6 +13,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { ProfileFields } from "./ProfileFields";
 import { MonitoringSection } from "./MonitoringSection";
 import { RecordingSection } from "./RecordingSection";
+import { RetryAfterFields } from "./RetryAfterFields";
 import { SCENARIO_PROFILE_DEFAULTS } from "./scenarioProfile";
 import { emptyMonitorDraft } from "./monitor";
 import { LOAD_TEST_LIMITS } from "@/constants/load-test";
@@ -50,7 +51,6 @@ describe("clearing a number field in the load-test dialog", () => {
 
 	it("RecordingSection does not commit 0", () => {
 		const onSlowThresholdChange = vi.fn();
-		const onRetryAfterMaxMsChange = vi.fn();
 		render(
 			<RecordingSection
 				mode="ramp_up"
@@ -63,10 +63,6 @@ describe("clearing a number field in the load-test dialog", () => {
 				onMaxInFlightChange={vi.fn()}
 				saveTimingBreakdown={false}
 				onSaveTimingBreakdownChange={vi.fn()}
-				retryAfterBackoff
-				onRetryAfterBackoffChange={vi.fn()}
-				retryAfterMaxMs={30_000}
-				onRetryAfterMaxMsChange={onRetryAfterMaxMsChange}
 			/>
 		);
 		fireEvent.click(screen.getByText("Recording & limits"));
@@ -74,10 +70,24 @@ describe("clearing a number field in the load-test dialog", () => {
 			target: { value: "" },
 		});
 		expect(onSlowThresholdChange).not.toHaveBeenCalled();
+	});
 
+	it("RetryAfterFields does not commit 0", () => {
+		const onMaxMsChange = vi.fn();
+		render(
+			<RetryAfterFields
+				mode="ramp_up"
+				limits={LOAD_TEST_LIMITS}
+				idPrefix="x"
+				backoff
+				onBackoffChange={vi.fn()}
+				maxMs={30_000}
+				onMaxMsChange={onMaxMsChange}
+			/>
+		);
 		fireEvent.change(screen.getByLabelText("Longest Retry-After wait"), {
 			target: { value: "" },
 		});
-		expect(onRetryAfterMaxMsChange).not.toHaveBeenCalled();
+		expect(onMaxMsChange).not.toHaveBeenCalled();
 	});
 });

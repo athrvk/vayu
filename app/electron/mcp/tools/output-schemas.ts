@@ -235,7 +235,7 @@ export const runReportSchema = z.looseObject({
 		})
 		.optional(),
 	warnings: anyList.describe(
-		"`{code, message, ...counts}`: what can skew even clean numbers, e.g. an unresolved `{{token}}`."
+		"`{code, message, ...counts}`: what can skew even clean numbers, e.g. an unresolved `{{token}}`. `rate_limited_dominant` adds `hint` (advice, names `retryAfterBackoff`) and `backoffApplies`."
 	),
 	slowRequests: z
 		.looseObject({

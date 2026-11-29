@@ -1120,7 +1120,7 @@ describe("the load profile of a sequence", () => {
 			openLoad();
 			fireEvent.click(toggle());
 			enableLoadTest();
-			expect(screen.queryByRole("switch", { name: /wait out retry-after/i })).toBeNull();
+			expect(screen.queryByText(/wait out retry-after/i)).toBeNull();
 			run();
 
 			const payload = mutate.mock.calls[0][0];

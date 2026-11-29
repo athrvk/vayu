@@ -135,7 +135,8 @@ Its `message` is "A think timer does not apply to a constant-rate run: requests 
 A closed-loop mode runs the timer and raises nothing.
 Three are about [Retry-After back-off](load-runs.md#retry-after-back-off-retryafterbackoff) ([#3782](https://github.com/athrvk/vayu/issues/3782)), at most one per run.
 `rate_limited_dominant` is raised with `retryAfterBackoff` off when more than half of the responses that carried a status (a transport failure carries none) were `429`: the report describes the target's rate limit more than the target.
-On a closed-loop run the `message` names the option; on a `constant_rps` run, which never backs off, it says so instead and does not advise the option.
+The `message` is that measured fact alone ("N of M responses were 429 Too Many Requests, so this report describes the target's rate limit more than the target.").
+The advice rides in two more members, so a client can word its own: `backoffApplies` is `true` on a closed-loop run, where back-off can apply, and `false` on a `constant_rps` run, which never backs off; `hint` is the engine's sentence for it, naming `retryAfterBackoff` on a closed-loop run and saying the option does not apply on a constant-rate one.
 `count` is the `429`s.
 With the option on, `retry_after_backoff` carries `count`, the responses whose `Retry-After` a virtual user waited out, so a reader knows the run's rate is the one the target allowed;
 and `retry_after_skipped_open_loop` is raised instead by a `constant_rps` run that sent anything, with the `message` "Retry-After back-off does not apply to a constant-rate run: requests are sent on a schedule, not one after another".
