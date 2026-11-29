@@ -32,7 +32,7 @@ const state: {
 	request: { id: string | null };
 } = { response: null, isExecuting: false, request: { id: "req-1" } };
 vi.mock("../../context", () => ({
-	useRequestBuilderContext: () => state,
+	useRequestBuilderContext: () => ({ ...state, getAllVariables: () => ({}) }),
 }));
 
 const response = (overrides: Partial<ResponseState> = {}): ResponseState => ({

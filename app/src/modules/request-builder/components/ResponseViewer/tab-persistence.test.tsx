@@ -50,7 +50,7 @@ const state: {
 	request: { id: null },
 };
 vi.mock("../../context", () => ({
-	useRequestBuilderContext: () => state,
+	useRequestBuilderContext: () => ({ ...state, getAllVariables: () => ({}) }),
 }));
 
 function aResponse(): ResponseState {

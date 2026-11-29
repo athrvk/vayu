@@ -19,8 +19,8 @@
 
 import { useMemo } from "react";
 import type { VariableSupport } from "@/types";
-import { SECRET_UI_MASK, collectSecrets, createSecretMasker } from "@/services/codegen";
 import { useRequestBuilderContext } from "../context/RequestBuilderContext";
+import { uiSecretMasker } from "../utils/secret-display";
 
 export function useVariableSupport(): VariableSupport {
 	const {
@@ -41,13 +41,7 @@ export function useVariableSupport(): VariableSupport {
 			writableScopes,
 			dataColumns,
 			deferredVariables,
-			maskSecrets: (text: string) =>
-				createSecretMasker(
-					collectSecrets(getAllVariables(), undefined),
-					true,
-					undefined,
-					SECRET_UI_MASK
-				).apply(text),
+			maskSecrets: (text: string) => uiSecretMasker(getAllVariables()).apply(text),
 		}),
 		[
 			resolveField,

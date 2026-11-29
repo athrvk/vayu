@@ -40,7 +40,6 @@ import {
 	McpResultView,
 	ResponseStatusBar,
 	ResponseActions,
-	ResponseHeadersPanel,
 	ResponseEvents,
 	elapsedBetween,
 } from "@/components/shared/response-viewer";
@@ -52,7 +51,7 @@ import { consoleRowCount } from "./console/console-rows";
 import SchemaValidation from "./SchemaValidation";
 import ElementOutcomes from "./ElementOutcomes";
 import TestResults from "./TestResults";
-import RawRequestResponse from "./RawRequestResponse";
+import { MaskedHeadersPanel, MaskedRawRequestResponse } from "./MaskedSentRequest";
 import ClientErrorView from "./ClientErrorView";
 import SaveAsExampleDialog from "./SaveAsExampleDialog";
 import SendingWave from "./SendingWave";
@@ -761,7 +760,7 @@ export default function ResponseViewer() {
 					)}
 				</TabsContent>
 				<TabsContent value="headers" className="mt-0 flex-1 overflow-hidden">
-					<ResponseHeadersPanel
+					<MaskedHeadersPanel
 						requestHeaders={shown.requestHeaders}
 						requestHeaderLines={shown.requestHeaderLines}
 						wireRequestHeaders={shown.wireRequestHeaders}
@@ -848,7 +847,10 @@ export default function ResponseViewer() {
 					/>
 				</TabsContent>
 				<TabsContent value="raw-request" className="mt-0 flex-1 overflow-hidden">
-					<RawRequestResponse rawRequest={shown.rawRequest || ""} response={shown} />
+					<MaskedRawRequestResponse
+						rawRequest={shown.rawRequest || ""}
+						response={shown}
+					/>
 				</TabsContent>
 			</Tabs>
 
