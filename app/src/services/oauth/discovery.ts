@@ -15,7 +15,9 @@
  * holds ordinary endpoints and a client id, so the cache key, a refresh and a
  * run read it like any other config and need no discovery. `discoveredFields`
  * records which members were written, so the form can show them as found
- * rather than typed and Discover again can clear exactly those.
+ * rather than typed and Discover again can clear exactly those. Typing over a
+ * member takes it out of the list (`markTyped`); Scope is the one member the
+ * form leaves editable while it is found.
  */
 
 import type { OAuth2AuthorizeResolved, OAuth2Config, OAuth2DiscoveredField } from "@/types";
@@ -100,6 +102,20 @@ export function withDiscoveredValues(
 		...values,
 		discoveredFields: DISCOVERED_FIELDS.filter((field) => named.has(field)),
 	};
+}
+
+/**
+ * @p config with @p field no longer named in `discoveredFields`: a member the
+ * user typed over is theirs, so Discover again keeps it and the "found" line
+ * stops listing it. The list is dropped when it empties, as every other writer
+ * leaves a config with no discovered member. The same object when @p field was
+ * not named.
+ */
+export function markTyped(config: OAuth2Config, field: OAuth2DiscoveredField): OAuth2Config {
+	if (!config.discoveredFields?.includes(field)) return config;
+	const { discoveredFields, ...rest } = config;
+	const remaining = discoveredFields.filter((name) => name !== field);
+	return remaining.length === 0 ? rest : { ...rest, discoveredFields: remaining };
 }
 
 /**

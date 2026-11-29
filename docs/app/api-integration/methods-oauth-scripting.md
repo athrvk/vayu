@@ -58,6 +58,7 @@ a Send and a run read it like any other and need no discovery (while `discoverUr
 A config with discovery on and no cache key yet (`awaitsDiscovery`) has no token to look up: the token row offers the sign-in under `oauth2SignInKey` (`discover:<url>`), and the load-test guards say to sign in first.
 `missingOAuth2Fields` asks such a config for the server URL only.
 `clearDiscovered` (the form's Discover again) removes what discovery wrote and keeps what was typed, so the next sign-in discovers, and registers, again.
+Scope is the one found member the form leaves editable: typing in it drops `scope` from `discoveredFields` (`markTyped`; the list itself is dropped when it empties), so Discover again keeps the typed scope.
 
 `runInteractiveAuthorization(config, signal?)` resolves with `{ cacheKey, resolved? }`, `resolved` only for a discovered start; the embedded window's partition and a fallback `cacheKey` are computed from the config with the discovered values filled in, the values the engine exchanged the code with.
 It stops on an `AbortSignal`: the poll delay and the embedded-window wait both end at once, every engine call is preceded by a check, and it rejects with `InteractiveAuthCancelledError` (a subclass of `InteractiveAuthError` that callers skip reporting).
