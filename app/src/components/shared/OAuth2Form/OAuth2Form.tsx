@@ -107,18 +107,15 @@ export default function OAuth2Form({
 	const discovering = isAuthCode && value.discoverUrl !== undefined;
 	const discovered = new Set(value.discoveredFields ?? []);
 
-	// The grant has no client secret, so a stored one is dropped with the field:
-	// hidden, it would still be sent as client authentication beside the assertion.
 	// Discovery is offered for the authorization code grant only, and a stored
 	// `discoverUrl` holds every token request of the config to the engine's
 	// local-host rule (#3800): hidden under another grant, with no switch to turn
-	// it off, it would refuse a typed loopback token endpoint unexplained.
+	// it off, it would refuse a typed loopback token endpoint unexplained. The
+	// client secret is kept under every grant: JWT bearer shows it as optional, and
+	// the engine sends it as client authentication beside the assertion (#4018).
 	const selectGrant = (next: OAuth2GrantType) => {
 		const { discoverUrl: _url, discoveredFields: _found, ...kept } = value;
-		const base = next === "authorization_code" ? value : kept;
-		if (next !== "jwt_bearer") return onChange({ ...base, grantType: next });
-		const { clientSecret: _secret, ...rest } = base;
-		onChange({ ...rest, grantType: next });
+		onChange({ ...(next === "authorization_code" ? value : kept), grantType: next });
 	};
 	const setFallbackExpiry = (seconds: number | undefined) => {
 		const { fallbackExpiresIn: _previous, ...rest } = value;
@@ -224,8 +221,9 @@ export default function OAuth2Form({
 					(c) => discoverable("clientId", c, "client id or {{var}}"),
 					isJwtBearer ? "The assertion's iss claim." : undefined
 				)}
-				{!isJwtBearer &&
-					field("Client secret", (c) => (
+				{field(
+					isJwtBearer ? "Client secret (optional)" : "Client secret",
+					(c) => (
 						<TextInput
 							{...c}
 							value={value.clientSecret ?? ""}
@@ -233,7 +231,11 @@ export default function OAuth2Form({
 							placeholder="client secret or {{var}}"
 							type="password"
 						/>
-					))}
+					),
+					isJwtBearer
+						? "Sent as client authentication beside the assertion. Leave blank when the assertion alone authenticates the client."
+						: undefined
+				)}
 			</div>
 
 			{isJwtBearer && (
@@ -294,25 +296,24 @@ export default function OAuth2Form({
 				</CollapsibleTrigger>
 				<CollapsibleContent className="pt-4 px-1 pb-1 space-y-4">
 					<div className="grid grid-cols-2 gap-4">
-						{!isJwtBearer &&
-							field("Client authentication", (c) => (
-								<Select
-									value={value.credentialsPlacement ?? "basic_auth_header"}
-									onValueChange={(v: "basic_auth_header" | "body") =>
-										set("credentialsPlacement", v)
-									}
-								>
-									<SelectTrigger id={c.id}>
-										<SelectValue />
-									</SelectTrigger>
-									<SelectContent>
-										<SelectItem value="basic_auth_header">
-											Send as Basic auth header
-										</SelectItem>
-										<SelectItem value="body">Send in body</SelectItem>
-									</SelectContent>
-								</Select>
-							))}
+						{field("Client authentication", (c) => (
+							<Select
+								value={value.credentialsPlacement ?? "basic_auth_header"}
+								onValueChange={(v: "basic_auth_header" | "body") =>
+									set("credentialsPlacement", v)
+								}
+							>
+								<SelectTrigger id={c.id}>
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="basic_auth_header">
+										Send as Basic auth header
+									</SelectItem>
+									<SelectItem value="body">Send in body</SelectItem>
+								</SelectContent>
+							</Select>
+						))}
 						{field("Token placement", (c) => (
 							<Select
 								value={value.tokenPlacement ?? "header"}
