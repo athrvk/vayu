@@ -252,6 +252,60 @@ describe("tokenizeCommand - shell variables (#3777)", () => {
 		});
 	});
 
+	test.each([
+		["$env:NAME in double quotes", '"Bearer $env:OPENAI_API_KEY"', "Bearer {{OPENAI_API_KEY}}"],
+		["unquoted $env:NAME", "$env:HOST", "{{HOST}}"],
+		["${env:NAME}", '"https://${env:HOST}/v1"', "https://{{HOST}}/v1"],
+		["a mixed-case drive", "$Env:NAME", "{{NAME}}"],
+		["an upper-case drive", '"${ENV:NAME}"', "{{NAME}}"],
+		["a name ending where the text goes on", '"$env:A-b"', "{{A}}-b"],
+	])("reads PowerShell's %s as a variable", (_name, written, expected) => {
+		const { arg, variables } = read(written);
+
+		expect(arg).toBe(expected);
+		expect(variables).toEqual([expected.match(/\{\{(\w+)\}\}/)![1]]);
+	});
+
+	test("reports a PowerShell env variable once with the same name in a shell form", () => {
+		expect(read('"$env:KEY ${KEY} ${env:KEY}"')).toEqual({
+			arg: "{{KEY}} {{KEY}} {{KEY}}",
+			variables: ["KEY"],
+		});
+	});
+
+	test.each([
+		["an empty env drive", '"a $env: b"', "a $env: b"],
+		["an env drive closing the string", '"$env:"', "$env:"],
+		["an env drive before a digit", '"$env:1"', "$env:1"],
+		["an unterminated env brace form", '"${env:NAME"', "${env:NAME"],
+		["an empty env brace form", '"${env:}"', "${env:}"],
+		["the script drive", "$script:x", "$script:x"],
+		["the global drive", '"$global:x"', "$global:x"],
+		["the using drive", '"$Using:x"', "$Using:x"],
+		["the script drive in braces", '"${script:x}"', "${script:x}"],
+		["single quotes around $env:NAME", "'$env:NAME'", "$env:NAME"],
+		["single quotes around ${env:NAME}", "'${env:NAME}'", "${env:NAME}"],
+	])("leaves %s as written", (_name, written, expected) => {
+		const { arg, variables } = read(written);
+
+		expect(arg).toBe(expected);
+		expect(variables).toEqual([]);
+	});
+
+	test.each([
+		["$env alone", '"$env"', "{{env}}", ["env"]],
+		["$env before text", '"$env-x"', "{{env}}-x", ["env"]],
+		["a name before a port", '"$HOST:8080"', "{{HOST}}:8080", ["HOST"]],
+		[
+			"a name that merely starts with env",
+			'"$environment:x"',
+			"{{environment}}:x",
+			["environment"],
+		],
+	])("keeps %s a plain shell variable", (_name, written, expected, variables) => {
+		expect(read(written)).toEqual({ arg: expected, variables });
+	});
+
 	test("lists each variable once, in the order first seen", () => {
 		const { tokens, variables } = tokenizeCommand(
 			`curl https://$HOST/$PATH_ID -H "A: $KEY" -H "B: \${KEY}-$HOST" -d $ZED`

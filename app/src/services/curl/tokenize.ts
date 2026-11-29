@@ -19,10 +19,11 @@
  *   - leading prompt noise      → "$ " / "> " stripped per line
  *
  * `{{variables}}` pass through as plain text. A shell variable (`$NAME`,
- * `${NAME}`) outside single quotes becomes `{{NAME}}` and is reported in
- * `variables` (#3777): the command was written for a shell that fills it in,
- * and the request would otherwise carry the literal text `$NAME`. Everything
- * else a shell would expand (`$(cmd)`, `$1`, `${NAME:-x}`) stays as written.
+ * `${NAME}`, and PowerShell's `$env:NAME`, `${env:NAME}`) outside single quotes
+ * becomes `{{NAME}}` and is reported in `variables` (#3777, #4023): the command
+ * was written for a shell that fills it in, and the request would otherwise
+ * carry the literal text `$NAME`. Everything else a shell would expand
+ * (`$(cmd)`, `$1`, `${NAME:-x}`, `$script:x`) stays as written.
  *
  * Throws on an unterminated quote so the caller can fall back to a no-op.
  */
@@ -201,8 +202,16 @@ export interface TokenizedCommand {
 	variables: string[];
 }
 
-/** `$NAME` or the plain `${NAME}`; any other `${...}` form is a shell expansion left alone. */
-const SHELL_VARIABLE = /\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)\})/y;
+/**
+ * `$NAME`, the plain `${NAME}`, or PowerShell's environment drive `$env:NAME` /
+ * `${env:NAME}` (drive name case-insensitive); each alternative captures NAME in
+ * its own group. Any other `${...}` form is a shell expansion left alone, and so
+ * is every other PowerShell scope drive (`$script:x`): the lookahead keeps
+ * `$env:` or `$script:` from reading as the variable `env` or `script` followed
+ * by a colon, while `$env` and `$HOST:8080` stay ordinary variables.
+ */
+const SHELL_VARIABLE =
+	/\$(?:env:([A-Za-z_]\w*)|\{env:([A-Za-z_]\w*)\}|(?!(?:env|script|global|local|private|using):)([A-Za-z_]\w*)|\{([A-Za-z_]\w*)\})/iy;
 
 /** Marks every index inside a `{{ ... }}` span, so `{{$guid}}` is not read as a shell variable. */
 function templateSpanMask(src: string): Uint8Array {
@@ -235,7 +244,7 @@ function dollarReader(src: string, enabled: boolean, variables: string[]): Dolla
 		SHELL_VARIABLE.lastIndex = at;
 		const match = SHELL_VARIABLE.exec(src);
 		if (!match) return null;
-		const name = match[1] ?? match[2];
+		const name = match.slice(1).find((group) => group !== undefined)!;
 		if (!variables.includes(name)) variables.push(name);
 		return { text: `{{${name}}}`, next: at + match[0].length };
 	};
