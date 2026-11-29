@@ -67,8 +67,8 @@ The renderer cannot close the embedded window or the system browser tab, so an a
 
 **Step-up (#3766).**
 A 403 whose `WWW-Authenticate` the engine classifies as `insufficient_scope` is a step-up.
-The response pane sends each received `WWW-Authenticate` line (`stepUpChallenges`, `ResponseViewer/step-up.ts`; a 403 only, and nothing is asked about any other status) with the scope the request's own OAuth 2.0 config requests, through `useOAuth2StepUpQuery`.
-The answer's `scope` is the held scopes plus the required ones, and that is what the callout's Re-authorize signs in with (`useOAuth2SignIn`, the token row's path) and then writes into the config's `scope`.
+The response pane sends each received `WWW-Authenticate` line (`stepUpChallenges`, `ResponseViewer/step-up.ts`; a 403 only, and nothing is asked about any other status) with the scope the request's effective OAuth 2.0 config requests (its own, or the one it inherits from a collection), through `useOAuth2StepUpQuery`.
+The answer's `scope` is the held scopes plus the required ones, and that is what the callout's Re-authorize signs in with (`useOAuth2SignIn`, the token row's path) and then writes into the config's `scope`: the request's own config, or the owning collection's auth (`PUT /collections/:id`) when the config is inherited.
 The engine retries and re-authorizes nothing, and neither does the app on its own; a load run cannot take a browser step at all.
 
 > **`HttpClient.delete`** takes an optional `params` argument so the token-clear
