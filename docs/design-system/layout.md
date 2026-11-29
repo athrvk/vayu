@@ -142,6 +142,7 @@ A surface a tab paints inside it declares its own (`surface-card`, `surface-sunk
 It is a stop in the F6 cycle, between the context rail and the Dock.
 Its tabs are Console, first and the one a fresh install opens on, then Logs; in UI text the panel is named for the first, "Console" (`BOTTOM_PANEL_LABEL`), and never "drawer" (`docs/ux-writing.md`).
 The Console tab's rows are `SampledExchange` rows, the same row History's samples and steps draw, in a flat `divide-y divide-rule` list on the panel's surface; a console line between them is a dense mono row with the `LogGutter` the response pane's Console and the Logs tab draw.
+A Send's title leads with the name the request had when it was sent, truncating in `TruncatedText` rather than shrinking to nothing, and the row's actions carry a ghost **Open request** button, the step card's control.
 
 ## Drawer
 

@@ -60,3 +60,31 @@ export function OpenRunButton({ runId }: { runId: string }) {
 		</Button>
 	);
 }
+
+/**
+ * The stored request in its own tab, as the step card's "Open request". The name is only the
+ * control's accessible name: it is the row's record, so a request since renamed or trashed still
+ * opens by id, whatever the tab then shows.
+ */
+export function OpenRequestButton({
+	requestId,
+	requestName,
+}: {
+	requestId: string;
+	requestName?: string;
+}) {
+	const openTab = useTabsStore((s) => s.openTab);
+	return (
+		<Button
+			type="button"
+			variant="ghost"
+			size="sm"
+			className="h-control-sm gap-1.5 px-2 text-xs"
+			aria-label={requestName ? `Open the request ${requestName}` : undefined}
+			onClick={() => openTab({ type: "request", entityId: requestId })}
+		>
+			<ExternalLink aria-hidden="true" className="size-icon-sm" />
+			Open request
+		</Button>
+	);
+}

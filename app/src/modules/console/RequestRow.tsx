@@ -21,7 +21,7 @@ import type { ConsoleScriptRequestRow, ConsoleSendRow, ConsoleRow } from "@/stor
 import ScopeTag from "@/modules/request-builder/components/ResponseViewer/ScopeTag";
 import { SCRIPT_SECTIONS } from "@/modules/request-builder/components/ResponseViewer/console/script-sections";
 import { ExchangeView, SummedPhasesNote } from "./ExchangeView";
-import { CopyCurlButton, OpenRunButton } from "./RowActions";
+import { CopyCurlButton, OpenRequestButton, OpenRunButton } from "./RowActions";
 
 type RequestRowData = ConsoleRow & (ConsoleSendRow | ConsoleScriptRequestRow);
 
@@ -31,10 +31,19 @@ function failureText(row: RequestRowData): string | undefined {
 	return text || undefined;
 }
 
-/** The method and URL, and for a script request the script that made it. */
+/**
+ * The request's name when it had one, the method and URL, and for a script request the script that
+ * made it. The name is what was saved when the row was recorded (#4008), so two requests sharing a
+ * URL tell apart.
+ */
 function RequestTitle({ row }: { row: RequestRowData }) {
 	return (
 		<span className="flex min-w-0 items-center gap-2">
+			{row.requestName && (
+				<TruncatedText className="min-w-0 text-sm text-foreground">
+					{row.requestName}
+				</TruncatedText>
+			)}
 			<MethodBadge method={row.method || "GET"} />
 			<TruncatedText className="min-w-0 font-mono text-xs text-foreground">
 				{row.url}
@@ -80,6 +89,12 @@ export const RequestRow = memo(function RequestRow({ row, isExpanded, onToggle }
 			actions={
 				<>
 					<CopyCurlButton row={row} />
+					{row.requestId && (
+						<OpenRequestButton
+							requestId={row.requestId}
+							requestName={row.requestName}
+						/>
+					)}
 					{runId && <OpenRunButton runId={runId} />}
 				</>
 			}

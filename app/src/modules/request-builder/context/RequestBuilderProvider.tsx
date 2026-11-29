@@ -1220,6 +1220,7 @@ export default function RequestBuilderProvider({
 						eventsUrl: started.eventsUrl,
 						leftOut: started.leftOut,
 						sent,
+						requestName: executingRequest.name,
 					});
 				} catch (error) {
 					console.error("Request execution failed:", error);

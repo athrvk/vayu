@@ -652,7 +652,14 @@ describe("the streaming send branch", () => {
 		it("forgets the record when that request sends without a stream", async () => {
 			useExecutionEventsStore.setState({
 				replacedFeeds: {
-					B: { runId: "run_B", sent: null, sentAt: null, leftOut: [], finalized: false },
+					B: {
+						runId: "run_B",
+						sent: null,
+						requestName: null,
+						sentAt: null,
+						leftOut: [],
+						finalized: false,
+					},
 				},
 			});
 			const answered: ResponseState = {
@@ -854,6 +861,7 @@ describe("the streaming send branch", () => {
 						B: {
 							runId: "run_B",
 							sent: null,
+							requestName: null,
 							sentAt: null,
 							leftOut: [],
 							finalized: false,

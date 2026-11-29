@@ -46,6 +46,11 @@ import type { ExampleSentRequest, StreamEndReason, StreamEvent, StreamOpen } fro
 
 /** What a stream's Send knew that its stored run cannot say. */
 interface SendSnapshot {
+	/**
+	 * The saved name of the request that was sent (#4008), for the Console row its finalisation
+	 * appends; null for an unnamed one. A record of the Send, so it is not re-read at the end.
+	 */
+	requestName: string | null;
 	/** The request as sent, for save-as-example (#1763); null for an unsaved one. */
 	sent: ExampleSentRequest | null;
 	/** The draft elements the Send left out of its payload (#3066). */
@@ -124,6 +129,8 @@ interface ExecutionEventsState {
 	leftOut: LeftOutElement[];
 	/** This stream's Send snapshot (#1763), attached to its stored response. */
 	sent: ExampleSentRequest | null;
+	/** The sent request's name; see {@link SendSnapshot.requestName}. */
+	requestName: string | null;
 	/** When the stream started, epoch ms; see {@link SendSnapshot.sentAt}. */
 	sentAt: number | null;
 	/**
@@ -184,6 +191,7 @@ interface ExecutionEventsState {
 		eventsUrl: string;
 		leftOut?: LeftOutElement[];
 		sent?: ExampleSentRequest;
+		requestName?: string;
 	}) => void;
 	/**
 	 * Hand `runId` to its finalisation, once: the held stream once it has ended,
@@ -235,6 +243,7 @@ const EMPTY = {
 	error: null,
 	leftOut: [],
 	sent: null,
+	requestName: null,
 	sentAt: null,
 	pressedAt: null,
 	finalized: false,
@@ -261,6 +270,7 @@ function displacedByHandOver(
 		requestId: s.requestId,
 		runId: s.runId,
 		sent: s.sent,
+		requestName: s.requestName,
 		sentAt: s.sentAt,
 		leftOut: s.leftOut,
 	};
@@ -277,8 +287,11 @@ function feedsAfterStart(
 	requestId: string | null
 ): ExecutionEventsState["replacedFeeds"] {
 	if (!s.displaced || s.displaced.requestId === requestId) return s.replacedFeeds;
-	const { requestId: owner, runId, sent, sentAt, leftOut } = s.displaced;
-	return { ...s.replacedFeeds, [owner]: { runId, sent, sentAt, leftOut, finalized: false } };
+	const { requestId: owner, runId, sent, requestName, sentAt, leftOut } = s.displaced;
+	return {
+		...s.replacedFeeds,
+		[owner]: { runId, sent, requestName, sentAt, leftOut, finalized: false },
+	};
 }
 
 /** The request whose replaced feed is `runId`, if one is. */
@@ -299,6 +312,7 @@ function claimableRun(
 			requestId: s.requestId,
 			runId,
 			sent: s.sent,
+			requestName: s.requestName,
 			sentAt: s.sentAt,
 			leftOut: s.leftOut,
 		};
@@ -306,7 +320,14 @@ function claimableRun(
 	const owner = replacedOwnerOf(s, runId);
 	const feed = owner ? s.replacedFeeds[owner] : undefined;
 	if (!owner || !feed || feed.finalized) return null;
-	return { requestId: owner, runId, sent: feed.sent, sentAt: feed.sentAt, leftOut: feed.leftOut };
+	return {
+		requestId: owner,
+		runId,
+		sent: feed.sent,
+		requestName: feed.requestName,
+		sentAt: feed.sentAt,
+		leftOut: feed.leftOut,
+	};
 }
 
 /** The state with `runId`'s finalisation claim set or given back, wherever it is held. */
@@ -341,7 +362,7 @@ export const useExecutionEventsStore = create<ExecutionEventsState>((set, get) =
 			return { replacedFeeds, sendCounts, presses };
 		}),
 
-	startStream: ({ requestId, runId, eventsUrl, leftOut = [], sent }) =>
+	startStream: ({ requestId, runId, eventsUrl, leftOut = [], sent, requestName }) =>
 		set((s) => {
 			const sentAt = Date.now();
 			return {
@@ -351,6 +372,7 @@ export const useExecutionEventsStore = create<ExecutionEventsState>((set, get) =
 				eventsUrl,
 				leftOut,
 				sent: sent ?? null,
+				requestName: requestName || null,
 				sentAt,
 				pressedAt: pressOf(s, requestId) ?? sentAt,
 				isStreaming: true,
