@@ -163,9 +163,10 @@ export default function DesignRunView({ run }: DesignRunViewProps) {
 	const seed = useMemo(() => seedFromRun(run, liveRequest ?? null), [run, liveRequest]);
 	const liveCollectionId = liveRequest?.collectionId;
 	/*
-	 * What the Raw and Headers tabs mask secrets against (#4016): the live request's collection, or
-	 * for a deleted one the collection the run composed against. Given to the masker alone; the
-	 * provider keeps `collectionId={null}` below.
+	 * What the Raw and Headers tabs, the Params SENDS line and the Body Resolved view mask secrets
+	 * against (#4016, #4059): the live request's collection, or for a deleted one the collection the
+	 * run composed against. Given to the maskers alone; the provider keeps `collectionId={null}`
+	 * below.
 	 */
 	const maskingCollectionId = liveCollectionId ?? run.configSnapshot?.collectionId;
 

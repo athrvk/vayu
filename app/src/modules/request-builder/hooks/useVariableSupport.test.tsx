@@ -21,8 +21,10 @@
 
 import { describe, it, expect, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
+import type { ReactNode } from "react";
 import type { DataContractScope } from "@/types";
 import { SECRET_UI_MASK } from "@/services/codegen";
+import { SentRequestScopeContext } from "../context/sent-request-scope";
 
 const contract: DataContractScope = {
 	collectionId: "col-checkout",
@@ -84,6 +86,51 @@ describe("useVariableSupport", () => {
 
 			variables = { token: { value: "hunter2", scope: "environment", secret: true } };
 			expect(result.current.maskSecrets?.("hunter2")).toBe(SECRET_UI_MASK);
+		});
+
+		describe("under a SentRequestScope (#4059)", () => {
+			const scoped = {
+				tenant: { value: "tenant-s3cr3t", scope: "collection" as const, secret: true },
+			};
+			// Stable, as `useVariableResolver`'s `useCallback` gives.
+			const getScoped = () => scoped;
+			const inScope = ({ children }: { children: ReactNode }) => (
+				<SentRequestScopeContext.Provider value={getScoped}>
+					{children}
+				</SentRequestScopeContext.Provider>
+			);
+
+			it("masks what the scope marks secret, not what the builder's own scope does", () => {
+				variables = { token: { value: "hunter2", scope: "environment", secret: true } };
+				const { result } = renderHook(() => useVariableSupport(), { wrapper: inScope });
+				expect(result.current.maskSecrets?.("t=tenant-s3cr3t&a=hunter2")).toBe(
+					`t=${SECRET_UI_MASK}&a=hunter2`
+				);
+			});
+
+			it("leaves every other member on the builder's context", () => {
+				variables = {};
+				const { result } = renderHook(() => useVariableSupport(), { wrapper: inScope });
+				expect(result.current.getAllVariables).toBe(contextValue.getAllVariables);
+				expect(result.current.getAllVariables()).not.toBe(scoped);
+			});
+
+			it("keeps its identity across renders", () => {
+				const { result, rerender } = renderHook(() => useVariableSupport(), {
+					wrapper: inScope,
+				});
+				const first = result.current;
+				rerender();
+				expect(result.current).toBe(first);
+			});
+
+			it("masks against the builder's own scope again once the scope is gone", () => {
+				variables = { token: { value: "hunter2", scope: "environment", secret: true } };
+				const { result } = renderHook(() => useVariableSupport());
+				expect(result.current.maskSecrets?.("t=tenant-s3cr3t&a=hunter2")).toBe(
+					`t=tenant-s3cr3t&a=${SECRET_UI_MASK}`
+				);
+			});
 		});
 	});
 });
