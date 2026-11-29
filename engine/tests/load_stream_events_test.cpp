@@ -1,8 +1,9 @@
 /**
  * @file tests/load_stream_events_test.cpp
  * @brief A streamed load sample's events (issue #657): parsed back from the
- *        buffered body, read by the deferred script replay, and served beside
- *        the stored capture.
+ *        buffered body, read by the deferred script replay and a single-request
+ *        run's inline script and `metric.record` (#4020, with the response
+ *        sources beside `eventJsonpath`), and served beside the stored capture.
  *
  * The asymmetry this closes: the design path records events as they arrive and
  * hands the post-request script `pm.response.events`, while a load run buffered
@@ -41,6 +42,7 @@
 #include "step_elements_test_helper.hpp"
 #include "task_queue.hpp"
 #include "temp_database.hpp"
+#include "vayu/core/constants.hpp"
 #include "vayu/core/metrics_collector.hpp"
 #include "vayu/core/run_manager.hpp"
 #include "vayu/db/database.hpp"
@@ -390,13 +392,45 @@ TEST_F (LoadReplayEventsTest, TheStoredEventsSettingBoundsWhatAReplayedScriptSee
 /// How long `/preamble` holds its content event after its preamble.
 constexpr std::chrono::milliseconds PREAMBLE_CONTENT_DELAY{ 300 };
 
+/// `/usage`'s JSON body, and the `X-Tokens` header it answers beside it.
+constexpr const char* USAGE_BODY       = R"({"usage":{"total_tokens":7}})";
+constexpr const char* USAGE_HEADER_VAL = "5";
+
+/// The `data` of `/oversized`'s second event: past `MIN_EVENT_BYTES` (256),
+/// under the default `sseMaxEventBytes`.
+std::string oversized_event_data () {
+    return R"({"n":2,"pad":")" + std::string (300, 'x') + R"("})";
+}
+
+/// Writes @p body to @p sink as one chunk and ends the response.
+bool write_whole_stream (httplib::DataSink& sink, const std::string& body) {
+    if (!sink.write (body.data (), body.size ())) {
+        return false;
+    }
+    sink.done ();
+    return true;
+}
+
 /// Serves `THREE_EVENTS` as one `text/event-stream` response and closes, and
 /// at `/preamble` an Anthropic-style stream (#3774): a `message_start` at once
-/// and its `content_block_delta` `PREAMBLE_CONTENT_DELAY` later.
+/// and its `content_block_delta` `PREAMBLE_CONTENT_DELAY` later. `/oversized`
+/// streams `{"n":1}` and then `oversized_event_data ()`; `/usage` answers
+/// `USAGE_BODY` as plain JSON.
 class ThreeEventServer {
     public:
     ThreeEventServer () {
         svr_.new_task_queue = vayu::tests::pooled_task_queue (4);
+        svr_.Get ("/usage", [] (const httplib::Request&, httplib::Response& res) {
+            res.set_header ("X-Tokens", USAGE_HEADER_VAL);
+            res.set_content (USAGE_BODY, "application/json");
+        });
+        svr_.Get ("/oversized", [] (const httplib::Request&, httplib::Response& res) {
+            res.set_chunked_content_provider (
+            "text/event-stream", [] (size_t, httplib::DataSink& sink) {
+                return write_whole_stream (sink,
+                "data: {\"n\":1}\n\ndata: " + oversized_event_data () + "\n\n");
+            });
+        });
         svr_.Get ("/preamble", [] (const httplib::Request&, httplib::Response& res) {
             res.set_chunked_content_provider (
             "text/event-stream", [] (size_t, httplib::DataSink& sink) {
@@ -620,6 +654,129 @@ TEST_F (LoadInlineEventsTest, TheStoredEventsSettingBoundsWhatAnInlineScriptSees
     1);
     EXPECT_EQ (tally.value ("passed", 0u), 1u) << tally.dump ();
     EXPECT_EQ (tally.value ("failed", 0u), 0u) << tally.dump ();
+}
+
+// ---------------------------------------------------------------------------
+// `metric.record` on a single-request load run (#4020)
+// ---------------------------------------------------------------------------
+
+/// An enabled `metric.record` element @p id recording @p name as @p type from
+/// @p source.
+json metric_element (const std::string& id,
+const std::string& name,
+const std::string& type,
+const json& source) {
+    return json{ { "id", id }, { "kind", "metric.record" },
+        { "config", { { "name", name }, { "type", type }, { "source", source } } } };
+}
+
+/// The `summary["elements"]` row of element @p id, or an empty object.
+json element_tally (const json& summary, const std::string& id) {
+    for (const auto& entry : summary.value ("elements", json::array ())) {
+        if (entry.value ("id", "") == id) {
+            return entry;
+        }
+    }
+    return json::object ();
+}
+
+/// A single-request run of @p iterations against @p url carrying @p elements.
+json metric_run_config (const std::string& url, size_t iterations, const json& elements) {
+    return json{ { "method", "GET" }, { "url", url }, { "mode", "iterations" },
+        { "iterations", iterations }, { "concurrency", 1 }, { "timeout", 5000 },
+        { "requestElements", elements } };
+}
+
+/// The threshold row for @p metric in @p summary, or an empty object.
+json threshold_check (const json& summary, const std::string& metric) {
+    const auto thresholds = summary.value ("thresholds", json::object ());
+    for (const auto& check : thresholds.value ("checks", json::array ())) {
+        if (check.value ("metric", "") == metric) {
+            return check;
+        }
+    }
+    return json::object ();
+}
+
+// A stream's token count is one value per stream, read off its buffered events,
+// and a budget on it is judged. Mutation check: set `.record_metric = nullptr`
+// in `run_request_elements_after_submission` and the summary carries no
+// `customMetrics`.
+TEST_F (LoadInlineEventsTest, AStreamingRunRecordsOneEventJsonpathValuePerStream) {
+    constexpr size_t ITERATIONS = 3;
+    json config          = metric_run_config (server_->url (), ITERATIONS,
+    json::array ({ metric_element ("el_n", "n", "trend", { { "eventJsonpath", "$.n" } }) }));
+    config["stream"]     = true;
+    config["thresholds"] = { { "custom.n.p95", 10 } };
+
+    const auto summary = run_to_summary (config);
+
+    ASSERT_TRUE (summary.contains ("customMetrics")) << summary.dump ();
+    const auto& metric = summary["customMetrics"]["n"];
+    EXPECT_EQ (metric.value ("type", ""), "trend") << metric.dump ();
+    EXPECT_EQ (metric.value ("count", size_t{ 0 }), ITERATIONS) << metric.dump ();
+    // THREE_EVENTS' only JSON event is `{"n":1}`.
+    EXPECT_NEAR (metric.value ("p50", 0.0), 1.0, 0.01) << metric.dump ();
+    EXPECT_EQ (element_tally (summary, "el_n").value ("passed", size_t{ 0 }), ITERATIONS)
+    << summary.dump ();
+    const auto check = threshold_check (summary, "custom.n.p95");
+    EXPECT_TRUE (check.value ("evaluated", false)) << summary.dump ();
+    EXPECT_TRUE (check.value ("passed", false)) << summary.dump ();
+}
+
+// Every response-field source records on this path, and a counter's budget is
+// judged against its running total. Mutation check: as above.
+TEST_F (LoadInlineEventsTest, EveryResponseSourceRecordsOnASingleRequestRun) {
+    constexpr size_t ITERATIONS = 2;
+    json config = metric_run_config (server_->url ("/usage"), ITERATIONS,
+    json::array ({ metric_element ("el_tokens", "tokens", "counter",
+                   { { "jsonpath", "$.usage.total_tokens" } }),
+    metric_element ("el_header", "header_tokens", "counter", { { "header", "X-Tokens" } }),
+    metric_element ("el_latency", "latency", "trend", { { "latency", true } }),
+    metric_element ("el_status", "status", "trend", { { "status", true } }),
+    metric_element ("el_size", "size", "counter", { { "size", true } }),
+    metric_element ("el_ok", "ok", "rate",
+    { { "condition", { { "field", "status" }, { "operator", "eq" }, { "value", 200 } } } }) }));
+    config["thresholds"] = { { "custom.tokens.value", 100 } };
+
+    const auto summary = run_to_summary (config);
+
+    ASSERT_TRUE (summary.contains ("customMetrics")) << summary.dump ();
+    const auto& metrics = summary["customMetrics"];
+    for (const char* name :
+    { "tokens", "header_tokens", "latency", "status", "size", "ok" }) {
+        ASSERT_TRUE (metrics.contains (name)) << name << ": " << metrics.dump ();
+        EXPECT_EQ (metrics[name].value ("count", size_t{ 0 }), ITERATIONS)
+        << name << ": " << metrics.dump ();
+    }
+    EXPECT_DOUBLE_EQ (metrics["tokens"].value ("value", 0.0), 7.0 * ITERATIONS);
+    EXPECT_DOUBLE_EQ (metrics["header_tokens"].value ("value", 0.0), 5.0 * ITERATIONS);
+    EXPECT_NEAR (metrics["status"].value ("p50", 0.0), 200.0, 0.5) << metrics.dump ();
+    EXPECT_DOUBLE_EQ (metrics["size"].value ("value", 0.0),
+    static_cast<double> (std::string (USAGE_BODY).size () * ITERATIONS));
+    EXPECT_DOUBLE_EQ (metrics["ok"].value ("value", 0.0), 100.0);
+    const auto check = threshold_check (summary, "custom.tokens.value");
+    EXPECT_TRUE (check.value ("evaluated", false)) << summary.dump ();
+    EXPECT_TRUE (check.value ("passed", false)) << summary.dump ();
+}
+
+// `eventJsonpath` reads events under the run's own `sseMaxEventBytes`, as
+// `pm.response.events` does: an event cut at the cap might have held the match,
+// so nothing is recorded. Mutation check: drop the `.max_event_bytes` binding in
+// `run_request_elements_after_submission` and the uncut event records 2.
+TEST_F (LoadInlineEventsTest, EventJsonpathReadsUnderTheRunsEventByteCap) {
+    set_config ("sseMaxEventBytes",
+    std::to_string (vayu::core::constants::sse::MIN_EVENT_BYTES));
+    ASSERT_GT (oversized_event_data ().size (), vayu::core::constants::sse::MIN_EVENT_BYTES);
+    json config      = metric_run_config (server_->url ("/oversized"), 1,
+    json::array ({ metric_element ("el_n", "n", "trend", { { "eventJsonpath", "$.n" } }) }));
+    config["stream"] = true;
+
+    const auto summary = run_to_summary (config);
+
+    EXPECT_FALSE (summary.contains ("customMetrics")) << summary.dump ();
+    EXPECT_EQ (element_tally (summary, "el_n").value ("missing", size_t{ 0 }), 1u)
+    << summary.dump ();
 }
 
 // ---------------------------------------------------------------------------
