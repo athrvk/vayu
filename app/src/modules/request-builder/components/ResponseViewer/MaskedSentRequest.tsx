@@ -10,10 +10,10 @@
  * the Headers tab's request list and the Raw tab's `>` half. The request line's URL, the header
  * lines and the body all sit inside `rawRequest`, so masking that text covers the three.
  *
- * Masked at render, from the secrets in scope now: `ResponseState` keeps the true text, so save
- * as example, the baseline actions and a replay send what was sent. The response half and the
- * Body tab are the server's text and are not masked. One tab each, so a pane that never opens
- * them builds no masker.
+ * Masked at render, from the secrets in scope now (the builder's, or a `SentRequestScope` above
+ * it): `ResponseState` keeps the true text, so save as example, the baseline actions and a replay
+ * send what was sent. The response half and the Body tab are the server's text and are not masked.
+ * One tab each, so a pane that never opens them builds no masker.
  */
 
 import { useMemo } from "react";
@@ -22,11 +22,18 @@ import {
 	type ResponseHeadersPanelProps,
 } from "@/components/shared/response-viewer";
 import { useRequestBuilderContext } from "../../context";
+import { useSentRequestScope } from "../../context/sent-request-scope";
 import { maskSentHeaders, uiSecretMasker } from "../../utils/secret-display";
 import RawRequestResponse, { type RawRequestResponseProps } from "./RawRequestResponse";
 
-export function MaskedHeadersPanel(props: ResponseHeadersPanelProps) {
+/** The variables the sent request is masked against. */
+function useSentRequestVariables() {
 	const { getAllVariables } = useRequestBuilderContext();
+	return useSentRequestScope() ?? getAllVariables;
+}
+
+export function MaskedHeadersPanel(props: ResponseHeadersPanelProps) {
+	const getAllVariables = useSentRequestVariables();
 	const { requestHeaders, requestHeaderLines, wireRequestHeaders } = props;
 	const masked = useMemo(
 		() =>
@@ -41,7 +48,7 @@ export function MaskedHeadersPanel(props: ResponseHeadersPanelProps) {
 }
 
 export function MaskedRawRequestResponse({ rawRequest, response }: RawRequestResponseProps) {
-	const { getAllVariables } = useRequestBuilderContext();
+	const getAllVariables = useSentRequestVariables();
 	// `getAllVariables` changes with any variable, so a secret marked or rotated redraws the tab.
 	const shownRequest = useMemo(
 		() => uiSecretMasker(getAllVariables()).apply(rawRequest),

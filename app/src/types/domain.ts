@@ -967,6 +967,11 @@ export interface RunConfigSnapshot {
 	retryAfterBackoff?: boolean;
 	retryAfterMaxMs?: number;
 	/**
+	 * The collection scope the send composed against (`POST /compose`'s answer, #3461), as sent.
+	 * Absent when the send had none.
+	 */
+	collectionId?: string;
+	/**
 	 * A load run's data file (#2051): name and SHA-256, never a path. A collection run keeps the
 	 * pair in its `scenario` block; read both through `dataFileFromSnapshot`.
 	 */
