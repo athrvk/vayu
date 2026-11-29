@@ -32,6 +32,11 @@
  * and the matching case fails, the body one beside "leaves no prefix of a secret"; from
  * `scriptRequestRow`'s URL, headers, body or line and "a script request" fails; build the masker
  * with `SECRET_UI_MASK` in `consoleSecretMasker` and every case reads `••••`, not the marker.
+ *
+ * Mutation check for a binary response body (#4011): return `undefined` for a `rawBytes` response
+ * in `sendResponseBody` and "marks a binary body as not kept" fails; drop the `bytes` from the
+ * marker and its size assertion fails; mark a response with no `rawBytes` and "keeps a text body"
+ * and "keeps no marker for an empty body" fail.
  */
 
 import { beforeEach, describe, expect, it } from "vitest";
@@ -519,6 +524,40 @@ describe("sendConsoleRows", () => {
 		const failed = rows[0] as ConsoleSendRow;
 		expect(failed).toMatchObject({ status: 0, errorCode: "CONNECTION_FAILED" });
 		expect(failed.exchange.responseBody).toBeUndefined();
+	});
+});
+
+describe("a binary response body (#4011)", () => {
+	const png = (): ResponseState =>
+		response({
+			headers: { "content-type": "image/png" },
+			body: "",
+			bodyRaw: undefined,
+			size: 70,
+			rawBytes: { data: new Uint8Array(70), isText: false },
+		});
+	const bodyOfSend = (overrides: Partial<ResponseState>) =>
+		(sendConsoleRows(send({ response: { ...png(), ...overrides } }))[0] as ConsoleSendRow)
+			.exchange.responseBody;
+
+	it("marks a binary body as not kept, with its size and no text", () => {
+		expect(bodyOfSend({})).toEqual({ text: "", omitted: { reason: "binary", bytes: 70 } });
+	});
+
+	it("keeps a text body whole, with no marker", () => {
+		expect(
+			bodyOfSend({ rawBytes: undefined, body: "hello", bodyRaw: "hello", size: 5 })
+		).toEqual({ text: "hello" });
+	});
+
+	it("keeps no marker for an empty body", () => {
+		expect(bodyOfSend({ rawBytes: undefined, body: "", size: 0 })).toBeUndefined();
+	});
+
+	it("stays unmarked on a failure that received no header block", () => {
+		expect(
+			bodyOfSend({ headers: {}, status: 0, errorCode: "CONNECTION_FAILED" })
+		).toBeUndefined();
 	});
 });
 

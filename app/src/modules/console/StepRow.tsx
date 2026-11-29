@@ -124,10 +124,12 @@ function PendingDetail({
 function StepExchange({
 	response,
 	requestId,
+	runId,
 	runCollectionId,
 }: {
 	response: ResponseState;
 	requestId: string | undefined;
+	runId: string;
 	runCollectionId: string | undefined;
 }) {
 	const { data: request } = useRequestQuery(requestId ?? null);
@@ -138,7 +140,7 @@ function StepExchange({
 		() => maskedExchange(response, consoleSecretMasker(secretValues(getAllVariables()))),
 		[response, getAllVariables]
 	);
-	return <ExchangeView exchange={exchange} />;
+	return <ExchangeView exchange={exchange} runId={runId} />;
 }
 
 function StepTitle({ row }: { row: StepRowData }) {
@@ -222,6 +224,7 @@ export const StepRow = memo(function StepRow({ row, isExpanded, onToggle }: Step
 				<StepExchange
 					response={response}
 					requestId={row.requestId}
+					runId={row.runId}
 					runCollectionId={report.data?.metadata?.scenario?.collectionId}
 				/>
 			)}

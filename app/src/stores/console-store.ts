@@ -46,6 +46,11 @@ export interface ConsoleBody {
 	cut?: true;
 	/** `text` is the bytes in base64, as the engine recorded a binary body. */
 	base64?: true;
+	/**
+	 * Set on a response body the ring was never handed: `text` is empty, and `bytes` is the size the
+	 * body had. The row's reader says so instead of reading the empty text as an empty body.
+	 */
+	omitted?: { reason: "binary"; bytes: number };
 }
 
 /**

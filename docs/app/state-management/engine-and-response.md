@@ -195,6 +195,7 @@ The bottom panel's Console tab (`modules/console/ConsoleTab.tsx`) and nothing el
 `CONSOLE_MAX_ROWS` (5,000) and `CONSOLE_MAX_BYTES` (32 MiB) of retained text, whichever is reached first, oldest out first; the row just appended is never the victim, even when it alone is over the budget.
 Text is measured as `estimateResponseBytes` measures a response, two bytes per UTF-16 code unit, over every string a row holds (URL, message, header names and values, bodies, and a redirected exchange's hop URLs, status texts and header lines).
 A body kept on a row is cut at `CONSOLE_BODY_MAX_CHARS` (256 Ki code units, 256 KiB of ASCII text), never inside a surrogate pair, and flagged `cut`; the store applies the cut, so no writer can store more.
+A binary response body is never handed over: the body is `{ text: "", omitted: { reason: "binary", bytes } }`, which the row's expansion reads as "not kept" (the ring's budget is text), and which is not an empty body.
 `evictedCount` is what lets the list say once that older rows were dropped.
 
 **Once per run.**

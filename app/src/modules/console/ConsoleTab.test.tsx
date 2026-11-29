@@ -44,6 +44,11 @@
  * For a step's secret variables (#4016): pass `consoleSecretMasker([])` to `maskedExchange` in
  * `StepExchange` and "masks a secret variable in the stored request" fails; drop the
  * `?? runCollectionId` fallback there and "falls back to the run's collection" fails.
+ * For a binary response body (#4011): return `undefined` for a `rawBytes` response in
+ * `sendResponseBody` (`console-rows.ts`) and "says the console does not keep it" fails, the viewer
+ * printing "No response body"; drop the `emptyBody=` from `ExchangeView` and the same case fails;
+ * drop the `runId ?` gate in `UnkeptBody` and "stops at the size" fails; drop the `runId=` from
+ * `RequestRow` and "says the console does not keep it" fails.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -460,6 +465,60 @@ describe("a Send row", () => {
 	it("offers History only for a Send that knows its run", () => {
 		render(<ConsoleTab />);
 		expect(screen.queryByRole("button", { name: "Open run" })).toBeNull();
+	});
+});
+
+describe("a Send answered with a binary body (#4011)", () => {
+	const png = (): ResponseState => ({
+		...liveResponse(),
+		headers: { "content-type": "image/png" },
+		body: "",
+		bodyRaw: undefined,
+		size: 70,
+		rawBytes: { data: new Uint8Array(70), isText: false },
+	});
+
+	function expand(response: ResponseState, runId?: string) {
+		append(
+			sendConsoleRows({
+				method: "GET",
+				url: "https://api.test/logo.png",
+				response,
+				...(runId && { runId }),
+				secrets: [],
+			})
+		);
+		render(<ConsoleTab />);
+		fireEvent.click(screen.getByRole("button", { name: /api\.test\/logo\.png/ }));
+	}
+
+	it("says the console does not keep it, and points at Open run when the row has one", () => {
+		expand(png(), "run_42");
+		expect(
+			screen.getByText(
+				"The console does not keep a binary body (70 B). Open the run to see it."
+			)
+		).toBeInTheDocument();
+		expect(screen.queryByText("No response body")).toBeNull();
+		expect(screen.getByRole("button", { name: "Open run" })).toBeInTheDocument();
+	});
+
+	it("stops at the size when the row has no run", () => {
+		expand(png());
+		expect(
+			screen.getByText("The console does not keep a binary body (70 B).")
+		).toBeInTheDocument();
+		expect(screen.queryByText(/Open the run/)).toBeNull();
+		expect(screen.queryByText("No response body")).toBeNull();
+	});
+
+	it.each([
+		["a 204", { status: 204, statusText: "No Content", size: 0 }],
+		["an empty 200", { size: 0 }],
+	])("still says a body that is empty is: %s", (_name, overrides) => {
+		expand({ ...liveResponse(), body: "", bodyRaw: "", ...overrides });
+		expect(screen.getByText("No response body")).toBeInTheDocument();
+		expect(screen.queryByText(/does not keep/)).toBeNull();
 	});
 });
 
