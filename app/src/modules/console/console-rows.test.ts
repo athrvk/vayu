@@ -37,6 +37,12 @@
  * in `sendResponseBody` and "marks a binary body as not kept" fails; drop the `bytes` from the
  * marker and its size assertion fails; mark a response with no `rawBytes` and "keeps a text body"
  * and "keeps no marker for an empty body" fail.
+ *
+ * Mutation check for the request name (#4008): drop `...requestOrigin(send)` from `sendRow` and the
+ * Send row of "carries the request's name" fails; pass `{}` for the origin of `scriptRow`, the
+ * pre or post `scriptErrorRow` call, and the line, script-request or error-line expectation of
+ * that case fails; return the name for an empty string in `requestOrigin` and "draws nothing for
+ * an unnamed request" fails.
  */
 
 import { beforeEach, describe, expect, it } from "vitest";
@@ -143,6 +149,47 @@ describe("sendConsoleRows", () => {
 		expect(pre.exchange.requestHeaders).toEqual({ Authorization: "<redacted>" });
 		expect(pre.exchange.requestBody).toEqual({ text: "client_id=x" });
 		expect(pre.exchange.timing).toMatchObject({ totalMs: 9, dnsMs: 1 });
+	});
+
+	describe("the request's name (#4008)", () => {
+		const scripted = (overrides: Partial<ResponseState> = {}) =>
+			response({
+				consoleLogs: logs,
+				scriptRequests: [
+					record("pre", "http://localhost:4000/t"),
+					record("test", "http://localhost:4000/c"),
+				],
+				preScriptError: "pre boom",
+				postScriptError: "post boom",
+				...overrides,
+			});
+
+		it("is carried by every row a Send contributes", () => {
+			const rows = sendConsoleRows(
+				send({ requestName: "Create order", response: scripted() })
+			);
+
+			// Two script requests, two console lines, two error lines and the Send itself.
+			expect(rows.map((row) => row.kind).sort()).toEqual([
+				"line",
+				"line",
+				"line",
+				"line",
+				"scriptRequest",
+				"scriptRequest",
+				"send",
+			]);
+			for (const row of rows) {
+				expect(row).toMatchObject({ requestId: "req_1", requestName: "Create order" });
+			}
+		});
+
+		it.each([undefined, ""])("draws nothing for an unnamed request (%j)", (requestName) => {
+			const rows = sendConsoleRows(send({ requestName, response: scripted() }));
+
+			expect(rows).toHaveLength(7);
+			for (const row of rows) expect(row).not.toHaveProperty("requestName");
+		});
 	});
 
 	describe("a script request's time (#3680)", () => {

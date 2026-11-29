@@ -316,6 +316,28 @@ describe("the streaming send branch", () => {
 		expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["runs", "last", "A"] });
 	});
 
+	it("records the sent request's name, and the stream's Console row carries it (#4008)", async () => {
+		getRunReport.mockResolvedValue(reportWithEvents("ignored"));
+		render(renderFor("A", started));
+		await act(async () => {
+			await ctx().executeRequest();
+		});
+
+		// Mutation check: drop `requestName:` from the provider's `startStream` call and neither
+		// the store nor the row has the name.
+		expect(useExecutionEventsStore.getState().requestName).toBe("A");
+		act(() => {
+			useExecutionEventsStore.getState().endStream("run_1", "completed", 9);
+		});
+
+		await waitFor(() => expect(useConsoleStore.getState().rows).toHaveLength(1));
+		expect(useConsoleStore.getState().rows[0]).toMatchObject({
+			kind: "send",
+			requestId: "A",
+			requestName: "A",
+		});
+	});
+
 	it("masks the builder's secret variables on the stream's Console row (#4016)", async () => {
 		scope.variables = { tenant: { value: "tenant-s3cr3t", secret: true } };
 		const report = reportWithEvents("ignored");
@@ -837,6 +859,11 @@ describe("the streaming send branch", () => {
 			// Mutation check: drop `sentAt` from `withSendSnapshot` and the stored
 			// stream has no zero for its first event and its row offsets (#3775).
 			expect(storedB?.sentAt).toBeTypeOf("number");
+			// Mutation check: drop `requestName` from `displacedByHandOver` or from
+			// `feedsAfterStart` and B's row, appended once its run ends, has no name (#4008).
+			expect(useConsoleStore.getState().rows).toEqual([
+				expect.objectContaining({ kind: "send", requestId: "B", requestName: "B" }),
+			]);
 			// A's live feed is untouched, and so is the pane on screen.
 			expect(useExecutionEventsStore.getState()).toMatchObject({
 				requestId: "A",

@@ -276,6 +276,27 @@ describe("execution events store", () => {
 		expect(useExecutionEventsStore.getState().leftOut).toEqual([]);
 	});
 
+	it("holds the sent request's name for the stream, and none for an unnamed one (#4008)", () => {
+		useExecutionEventsStore.getState().startStream({
+			requestId: "req_1",
+			runId: "run_1",
+			eventsUrl: "/runs/run_1/events",
+			requestName: "Create order",
+		});
+		expect(useExecutionEventsStore.getState().requestName).toBe("Create order");
+
+		// The next stream is another Send; an empty name is no name.
+		useExecutionEventsStore.getState().startStream({
+			requestId: "req_1",
+			runId: "run_2",
+			eventsUrl: "/runs/run_2/events",
+			requestName: "",
+		});
+		expect(useExecutionEventsStore.getState().requestName).toBeNull();
+		start("run_3");
+		expect(useExecutionEventsStore.getState().requestName).toBeNull();
+	});
+
 	it("keeps the engine's own total, which is not the row count once capped", () => {
 		start("run_1");
 		useExecutionEventsStore.getState().addEvents("run_1", [event("a")]);
@@ -378,21 +399,26 @@ describe("execution events store", () => {
 				eventsUrl: "/runs/run_B/events",
 				leftOut: LEFT_OUT,
 				sent,
+				requestName: "Create order",
 			});
 			useExecutionEventsStore.getState().handOver("req_A");
 			start("run_A", "req_A");
 
 			// Mutation check: build the displaced feed from the ids alone and the
-			// run's stored response loses what its Send knew.
+			// run's stored response loses what its Send knew; drop `requestName` from
+			// `displacedByHandOver` or `feedsAfterStart` and the Console row loses
+			// the request's name (#4008).
 			expect(useExecutionEventsStore.getState().replacedFeeds.req_B).toEqual({
 				runId: "run_B",
 				sent,
+				requestName: "Create order",
 				sentAt: SENT_AT,
 				leftOut: LEFT_OUT,
 				finalized: false,
 			});
 			// The new stream starts with a snapshot of its own, or none.
 			expect(useExecutionEventsStore.getState().sent).toBeNull();
+			expect(useExecutionEventsStore.getState().requestName).toBeNull();
 		});
 
 		it("clear() forgets a displaced feed too", () => {
@@ -409,7 +435,12 @@ describe("execution events store", () => {
 			useExecutionEventsStore.getState().claimFinalization(runId);
 		/** B streams, then A's stream takes the feed over: run_B is a replaced feed. */
 		const replaceB = () => {
-			start("run_B", "req_B");
+			useExecutionEventsStore.getState().startStream({
+				requestId: "req_B",
+				runId: "run_B",
+				eventsUrl: "/runs/run_B/events",
+				requestName: "Bee",
+			});
 			useExecutionEventsStore.getState().handOver("req_A");
 			start("run_A", "req_A");
 		};
@@ -422,6 +453,7 @@ describe("execution events store", () => {
 				eventsUrl: "/runs/run_1/events",
 				leftOut: LEFT_OUT,
 				sent,
+				requestName: "Create order",
 			});
 			useExecutionEventsStore.getState().beginSend("req_1");
 			expect(claim("run_1")).toBeNull();
@@ -431,6 +463,7 @@ describe("execution events store", () => {
 				requestId: "req_1",
 				runId: "run_1",
 				sent,
+				requestName: "Create order",
 				sentAt: SENT_AT,
 				leftOut: LEFT_OUT,
 				sends: 1,
@@ -443,7 +476,12 @@ describe("execution events store", () => {
 
 		it("hands a replaced feed over once, and again after a release", () => {
 			replaceB();
-			expect(claim("run_B")).toMatchObject({ requestId: "req_B", runId: "run_B" });
+			// The replaced feed's claim carries the name its stream recorded (#4008).
+			expect(claim("run_B")).toMatchObject({
+				requestId: "req_B",
+				runId: "run_B",
+				requestName: "Bee",
+			});
 			expect(claim("run_B")).toBeNull();
 
 			// Mutation check: make `releaseFinalization` a no-op and a report that
