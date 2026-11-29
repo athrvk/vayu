@@ -44,6 +44,7 @@ import { formatNumber } from "@/lib/format-number";
 import { useDataFileStatus } from "@/hooks/useDataFileStatus";
 import { scenarioFromSnapshot } from "@/components/layout/context-bar/run-scenario";
 import { useScenarioRunStore } from "@/stores";
+import { SentRequestScope } from "@/modules/request-builder/context";
 import { Badge, Input } from "@/components/ui";
 import {
 	ContractCoverage,
@@ -113,7 +114,21 @@ function showsCountChip(outcome: StepOutcome, count: number, isActive: boolean):
 	return outcome !== "stopped" || count > 0 || isActive;
 }
 
+/**
+ * A step's script requests and the setup / teardown card draw the request a script wrote, which
+ * holds any secret variable it spliced in (#4057). The run's collection is the scope they mask
+ * against; the run has no builder above it to supply one.
+ */
 export default function ScenarioRunView({ run }: ScenarioRunViewProps) {
+	const collectionId = useMemo(() => scenarioFromSnapshot(run)?.collectionId, [run]);
+	return (
+		<SentRequestScope collectionId={collectionId}>
+			<ScenarioRunBody run={run} />
+		</SentRequestScope>
+	);
+}
+
+function ScenarioRunBody({ run }: ScenarioRunViewProps) {
 	const { data: report, isLoading } = useRunReportQuery(run.id);
 
 	// The live steps belong to this run only: the store holds one run at a time, so an older run's

@@ -12,7 +12,8 @@
  * token for text and the bare one for tints (the three-token rule). A *line*'s colour is the other
  * axis, the `console.*` method, which is state and takes the status tokens for real (`LEVEL_TONE`,
  * `components/shared/console-level.ts`). A row may be a script request (#3633, `console-rows.ts`),
- * drawn as the expandable `ScriptRequestRow` in the same window.
+ * drawn as the expandable `ScriptRequestRow` in the same window, masked against the secret variables
+ * in scope (#4057).
  */
 
 import { useState } from "react";
@@ -25,6 +26,8 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { cn } from "@/lib/utils";
 import { Heading } from "@/components/ui/heading";
 import { ScriptRequestRow } from "@/components/shared/response-viewer/ScriptRequestRow";
+import { useSentRequestMasker } from "../../../hooks/useSentRequestMasker";
+import type { SecretMasker } from "../../../utils/secret-display";
 import { isScriptRequestRow, type ConsoleRow, type ScriptRequestConsoleRow } from "./console-rows";
 import { SCRIPT_SECTIONS, type ScriptKey } from "./script-sections";
 import ScopeTag from "../ScopeTag";
@@ -45,12 +48,18 @@ export function ScriptError({ which, message }: { which: ScriptKey; message: str
 }
 
 /** A request row, where the line it stands in for (if any) would have been. */
-function ScriptRequestLine({ row }: { row: ScriptRequestConsoleRow }) {
+function ScriptRequestLine({
+	row,
+	masker,
+}: {
+	row: ScriptRequestConsoleRow;
+	masker: SecretMasker | undefined;
+}) {
 	return (
 		<div className="skip-offscreen flex gap-2 py-px">
 			<LogGutter label="" labelClassName={LEVEL_TONE.info.label} />
 			<ScopeTag scope={row.scope} className="leading-5" />
-			<ScriptRequestRow record={row.record} className="flex-1" />
+			<ScriptRequestRow record={row.record} masker={masker} className="flex-1" />
 		</div>
 	);
 }
@@ -59,6 +68,7 @@ export function ScriptLogs({ which, logs }: { which: ScriptKey; logs: ConsoleRow
 	const [open, setOpen] = useState(true);
 	const { label, tone } = SCRIPT_SECTIONS[which];
 	const { visible, sentinelRef, hasMore } = useGrowingWindow(logs.length);
+	const masker = useSentRequestMasker();
 
 	if (logs.length === 0) return null;
 
@@ -120,7 +130,8 @@ export function ScriptLogs({ which, logs }: { which: ScriptKey; logs: ConsoleRow
 					 * loop built one SVG per line.
 					 */}
 					{logs.slice(0, visible).map((log, i) => {
-						if (isScriptRequestRow(log)) return <ScriptRequestLine key={i} row={log} />;
+						if (isScriptRequestRow(log))
+							return <ScriptRequestLine key={i} row={log} masker={masker} />;
 						const tone = LEVEL_TONE[log.level];
 						return (
 							<div key={i} className="skip-offscreen flex gap-2 py-px">

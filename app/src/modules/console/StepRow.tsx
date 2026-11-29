@@ -30,7 +30,6 @@ import { TruncatedText } from "@/components/shared/TruncatedText";
 import { SampledExchange, phasesFromTrace } from "@/components/shared/response-viewer";
 import { formatBytes } from "@/lib/format-number";
 import { cn } from "@/lib/utils";
-import { useVariableResolver } from "@/hooks/useVariableResolver";
 import { useRequestQuery } from "@/queries/collections";
 import { useRunReportQuery } from "@/queries/runs";
 import { useScenarioRunStore } from "@/stores";
@@ -51,6 +50,8 @@ import {
 	ScriptError,
 	ScriptLogs,
 } from "@/modules/request-builder/components/ResponseViewer/console/ScriptSection";
+import { SentRequestScope } from "@/modules/request-builder/context";
+import { useSentRequestScope } from "@/modules/request-builder/context/sent-request-scope";
 import { responseFromRunResult } from "@/modules/request-builder/utils/restore-response";
 import type { ResponseState } from "@/modules/request-builder/types";
 import { secretValues } from "@/modules/request-builder/utils/secret-display";
@@ -120,22 +121,33 @@ function PendingDetail({
 	return <Note>History has no stored copy of this step.</Note>;
 }
 
-/** The stored exchange, masked against the secret variables of the step's own scope. */
-function StepExchange({
-	response,
+/**
+ * What a step's script requests are masked against (#4057): the step's own collection, else the
+ * run's. Mounted only inside an open row's content, so a collapsed row builds no resolver.
+ */
+function StepScope({
 	requestId,
 	runCollectionId,
+	children,
 }: {
-	response: ResponseState;
 	requestId: string | undefined;
 	runCollectionId: string | undefined;
+	children: ReactNode;
 }) {
 	const { data: request } = useRequestQuery(requestId ?? null);
-	const { getAllVariables } = useVariableResolver({
-		collectionId: request?.collectionId ?? runCollectionId,
-	});
+	return (
+		<SentRequestScope collectionId={request?.collectionId ?? runCollectionId}>
+			{children}
+		</SentRequestScope>
+	);
+}
+
+/** The stored exchange, masked against the secret variables of the enclosing `StepScope`. */
+function StepExchange({ response }: { response: ResponseState }) {
+	const getAllVariables = useSentRequestScope();
 	const exchange = useMemo(
-		() => maskedExchange(response, consoleSecretMasker(secretValues(getAllVariables()))),
+		() =>
+			maskedExchange(response, consoleSecretMasker(secretValues(getAllVariables?.() ?? {}))),
 		[response, getAllVariables]
 	);
 	return <ExchangeView exchange={exchange} />;
@@ -175,6 +187,7 @@ export const StepRow = memo(function StepRow({ row, isExpanded, onToggle }: Step
 	const halves = useScriptHalves(response);
 	const answered = stepWasAnswered(row.outcome);
 
+	const runCollectionId = report.data?.metadata?.scenario?.collectionId;
 	const preScriptRan = !!response?.preScriptError || (halves?.pre.length ?? 0) > 0;
 
 	return (
@@ -194,12 +207,12 @@ export const StepRow = memo(function StepRow({ row, isExpanded, onToggle }: Step
 			error={row.outcome === "stopped" ? undefined : result?.error}
 			details={
 				preScriptRan && (
-					<>
+					<StepScope requestId={row.requestId} runCollectionId={runCollectionId}>
 						{response?.preScriptError && (
 							<ScriptError which="pre" message={response.preScriptError} />
 						)}
 						{halves && <ScriptLogs which="pre" logs={halves.pre} />}
-					</>
+					</StepScope>
 				)
 			}
 			phases={phasesFromTrace(result?.trace)}
@@ -208,26 +221,22 @@ export const StepRow = memo(function StepRow({ row, isExpanded, onToggle }: Step
 			onToggle={() => onToggle(row.id)}
 			actions={<OpenRunButton runId={row.runId} />}
 		>
-			{!stored && (
-				<PendingDetail
-					runId={row.runId}
-					isLoading={report.isLoading}
-					error={report.error}
-					retry={() => void report.refetch()}
-				/>
-			)}
-			{stored && !response && <Note>This step recorded no exchange.</Note>}
-			{response && (
-				<StepExchange
-					response={response}
-					requestId={row.requestId}
-					runCollectionId={report.data?.metadata?.scenario?.collectionId}
-				/>
-			)}
-			{response?.postScriptError && (
-				<ScriptError which="test" message={response.postScriptError} />
-			)}
-			{halves && <ScriptLogs which="test" logs={halves.test} />}
+			<StepScope requestId={row.requestId} runCollectionId={runCollectionId}>
+				{!stored && (
+					<PendingDetail
+						runId={row.runId}
+						isLoading={report.isLoading}
+						error={report.error}
+						retry={() => void report.refetch()}
+					/>
+				)}
+				{stored && !response && <Note>This step recorded no exchange.</Note>}
+				{response && <StepExchange response={response} />}
+				{response?.postScriptError && (
+					<ScriptError which="test" message={response.postScriptError} />
+				)}
+				{halves && <ScriptLogs which="test" logs={halves.test} />}
+			</StepScope>
 		</SampledExchange>
 	);
 });

@@ -11,8 +11,11 @@
  * Built from the per-concern primitives, not `UnifiedResponseViewer`, which tabs each body and
  * header list apart, never shows sent header lines and pins panels at 500px, where a script request
  * wants both bodies, both header lists and the timing in one short stack. The engine masks the
- * record where it builds it, so values are drawn as written: a `<redacted>` header is the engine's
- * word.
+ * record by header name and auth parameter where it builds it (a `<redacted>` header is its word);
+ * a secret *variable* spliced into the URL, a header value or the body is still in the text, so the
+ * request half is drawn through the `masker` the host passes (#4057). The row holds no provider, so
+ * the host owns which variables are in scope. The response half is the server's text and is not
+ * masked.
  */
 
 import { useMemo, useState } from "react";
@@ -22,6 +25,7 @@ import { Button, Card, Collapsible, CollapsibleContent, Eyebrow } from "@/compon
 import { formatBytes, formatLatency } from "@/lib/format-number";
 import { cn } from "@/lib/utils";
 import { responseHeadFromTrace } from "@/modules/request-builder/utils/restore-response";
+import { maskSentHeaders, type SecretMasker } from "@/modules/request-builder/utils/secret-display";
 import type { ResponseBytes } from "@/modules/request-builder/utils/response-bytes";
 import type { RedirectHop, ScriptRequestRecord } from "@/types/domain";
 
@@ -41,14 +45,16 @@ function scriptRequestError(record: ScriptRequestRecord): string {
 
 export interface ScriptRequestRowProps {
 	record: ScriptRequestRecord;
+	/** Hides the secret variables in the request's URL, header values and body; absent draws them as stored. */
+	masker?: SecretMasker;
 	className?: string;
 }
 
-export function ScriptRequestRow({ record, className }: ScriptRequestRowProps) {
+export function ScriptRequestRow({ record, masker, className }: ScriptRequestRowProps) {
 	const [open, setOpen] = useState(false);
 	const Chevron = open ? ChevronDown : ChevronRight;
 	const method = record.request.method || "GET";
-	const url = record.request.url || "";
+	const url = masker ? masker.apply(record.request.url || "") : record.request.url || "";
 	const error = scriptRequestError(record);
 
 	return (
@@ -74,7 +80,7 @@ export function ScriptRequestRow({ record, className }: ScriptRequestRowProps) {
 				</span>
 			</Button>
 			<CollapsibleContent className="mt-1 mb-2">
-				<ScriptRequestDetail record={record} url={url} error={error} />
+				<ScriptRequestDetail record={record} url={url} error={error} masker={masker} />
 			</CollapsibleContent>
 		</Collapsible>
 	);
@@ -88,13 +94,23 @@ function ScriptRequestDetail({
 	record,
 	url,
 	error,
+	masker,
 }: {
 	record: ScriptRequestRecord;
+	/** Already masked, as the summary row draws it. */
 	url: string;
 	error: string;
+	masker?: SecretMasker;
 }) {
 	const { request } = record;
-	const requestHeaders = request.sentHeaders || request.headers || {};
+	const sentHeaders = {
+		requestHeaders: request.sentHeaders || request.headers || {},
+		requestHeaderLines: request.sentHeaderLines,
+	};
+	const { requestHeaders = {}, requestHeaderLines } = masker
+		? maskSentHeaders(masker, sentHeaders)
+		: sentHeaders;
+	const requestBody = masker ? masker.apply(request.body ?? "") : request.body;
 	// Memoized: a base64 body decodes to fresh bytes each call, and an image preview keyed on them
 	// would mint an object URL per render.
 	const response = useMemo(
@@ -114,13 +130,13 @@ function ScriptRequestDetail({
 
 			<CompactHeadersViewer
 				headers={requestHeaders}
-				headerLines={request.sentHeaderLines}
+				headerLines={requestHeaderLines}
 				title="Request headers"
 			/>
-			{request.body ? (
+			{requestBody ? (
 				<BodySection
 					title="Request body"
-					body={request.body}
+					body={requestBody}
 					headers={requestHeaders}
 					truncatedFrom={request.bodyTruncated ? request.bodyBytes : undefined}
 				/>

@@ -27,6 +27,7 @@ import { Search } from "lucide-react";
 import { Button, Input } from "@/components/ui";
 import { EmptyState } from "@/components/shared";
 import type { ConsoleLogEntry, ScriptRequestRecord } from "@/types";
+import { useSentRequestMasker } from "../../hooks/useSentRequestMasker";
 import { consoleRows, rowMatches } from "./console/console-rows";
 import { parseConsoleLogs, splitBySource } from "./console/parse-logs";
 import { ScriptError, ScriptLogs } from "./console/ScriptSection";
@@ -55,10 +56,11 @@ export default function ConsoleOutput({ logs, scriptRequests, errors }: ConsoleO
 		() => consoleRows(parseConsoleLogs(logs), scriptRequests),
 		[logs, scriptRequests]
 	);
+	const masker = useSentRequestMasker();
 	const bySource = useMemo(() => {
 		const needle = filter.trim().toLowerCase();
-		return splitBySource(needle ? rows.filter((row) => rowMatches(row, needle)) : rows);
-	}, [rows, filter]);
+		return splitBySource(needle ? rows.filter((row) => rowMatches(row, needle, masker)) : rows);
+	}, [rows, filter, masker]);
 
 	const matched = bySource.pre.length + bySource.test.length;
 	const filtering = filter.trim().length > 0;

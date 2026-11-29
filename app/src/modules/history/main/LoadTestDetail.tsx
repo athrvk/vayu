@@ -47,6 +47,7 @@ import { p99AtPeak } from "@/modules/dashboard/utils/p99AtPeak";
 import { buildRampOverlay } from "@/modules/dashboard/utils/metricsTransforms";
 import { pluralize } from "@/modules/dashboard/utils/format";
 import { detectAnomalies } from "@/modules/dashboard/utils/detectAnomalies";
+import { SentRequestScope } from "@/modules/request-builder/context";
 import { useCollectionName } from "@/queries/collections";
 import { useRunMonitorSeriesQuery, useRunQuery, useRunTimeSeriesQuery } from "@/queries/runs";
 import { useClientSettingsStore, useLayoutStore, useTabsStore } from "@/stores";
@@ -408,13 +409,16 @@ export default function LoadTestDetail({ report, runId }: LoadTestDetailProps) {
 							<div className="@container flex flex-col gap-4 p-6">
 								{runContext}
 								<TabsContent value="overview" className="mt-0 space-y-4">
-									<OverviewTab
-										report={report}
-										runId={runId}
-										derived={derived}
-										anomalies={anomalies}
-										onOpenSample={openSample}
-									/>
+									{/* The setup / teardown card masks script requests against the run's collection (#4057). */}
+									<SentRequestScope collectionId={scenarioIdentity?.collectionId}>
+										<OverviewTab
+											report={report}
+											runId={runId}
+											derived={derived}
+											anomalies={anomalies}
+											onOpenSample={openSample}
+										/>
+									</SentRequestScope>
 								</TabsContent>
 
 								<TabsContent value="performance" className="mt-0 space-y-4">
