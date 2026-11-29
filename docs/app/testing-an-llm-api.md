@@ -65,7 +65,9 @@ The path is a JSONPath read on each event's JSON data, in the same subset
 `assert.jsonpath` reads (see [Elements](../engine/elements.md)). The two presets in the Settings tab are the two templates' paths. An event the
 path does not match, such as a role-only chunk, a ping or the `[DONE]` sentinel,
 is skipped. For a provider that streams a different shape, set the path to
-wherever the text sits in one event; leave it empty to see rows only.
+wherever the text sits in one event; leave it empty to see rows only. A path that
+matches no event leaves the Events tab on its rows, with a note naming the path
+once the stream has ended.
 
 A server that fails partway through a reply often says so inside the stream, as
 an `event: error` frame or as a data object carrying an `error` member, with a

@@ -393,9 +393,9 @@ export default function ResponseViewer() {
 	const events = storedEvents ?? (streamIsMine ? liveEvents : []);
 	const totalEvents = storedEvents ? shown.totalEvents : (liveTotalEvents ?? undefined);
 	const eventsTruncated = storedEvents ? shown.eventsTruncated : false;
-	// The stored string wins as the stored list does, and outlives the stored-items cap. Live, `""`
-	// is "nothing matched yet", reading as no path declared until an event with text.
-	const streamText = storedEvents ? shown.streamText : liveStreamText || undefined;
+	// The stored string wins as the stored list does, and outlives the stored-items cap. `""` is no
+	// text in both sources, so a path that matched nothing reads the same live and once stored.
+	const streamText = storedEvents ? shown.streamText : liveStreamText;
 	// The path the run was sent with: the stored node's once stored, this request's own while its
 	// feed is live.
 	const streamTextPath = storedEvents

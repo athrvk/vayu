@@ -66,8 +66,8 @@ export interface ResponseEventsProps {
 	/**
 	 * The reply the stream text path read, joined over every event: the engine's string for a
 	 * stored run, the store's running one live. It beats joining `events`, which the stored-items
-	 * cap can cut short. Absent without a path (or, live, before a match), when the Text view shows
-	 * only if an event carries `text`.
+	 * cap can cut short. `""` and absent both mean no text, live and stored alike (no path, or a
+	 * path that matched nothing), when the Text view shows only if an event carries `text`.
 	 */
 	streamText?: string;
 	/**
@@ -193,14 +193,21 @@ const MAX_ERROR_CALLOUTS = 3;
 /** Longest stretch of an error event's data shown in its callout. */
 const ERROR_DATA_PREVIEW = 400;
 
+/** `""` is no text, as an absent string is: a path that matched nothing joins to it. */
+function hasJoinedText(streamText: string | undefined): streamText is string {
+	return streamText !== undefined && streamText !== "";
+}
+
 /** Whether the Text view has anything to be about: a joined string or an event's `text`. */
 function hasStreamText(events: readonly StreamEvent[], streamText: string | undefined): boolean {
-	return streamText !== undefined || events.some((event) => event.text !== undefined);
+	return hasJoinedText(streamText) || events.some((event) => event.text !== undefined);
 }
 
 /** The reply as the Text view shows it: the engine's joined string, else the kept events'. */
 function replyText(events: readonly StreamEvent[], streamText: string | undefined): string {
-	return streamText ?? events.map((event) => event.text ?? "").join("");
+	return hasJoinedText(streamText)
+		? streamText
+		: events.map((event) => event.text ?? "").join("");
 }
 
 /** The events the engine flagged `isError`: a mid-stream failure, judged without a provider's shape. */
@@ -381,6 +388,7 @@ export default function ResponseEvents({
 	totalEvents,
 	eventsTruncated,
 	streamText,
+	streamTextPath,
 	errorCount,
 	endReason,
 	isStreaming = false,
@@ -425,13 +433,22 @@ export default function ResponseEvents({
 		);
 	}
 
-	const note = endReason ? END_REASON_NOTE[endReason] : null;
 	// The received total, which the header counts; the engine's `totalEvents` beats the row count.
 	const received = totalEvents ?? events.length;
 	const otherMediaType = nonEventStreamType(contentType);
+	// "Closed by the server, everything it sent is here" would sit beside the media-type sentence
+	// that says what it sent was not a stream; the other reasons are facts about this side.
+	const note =
+		endReason && !(endReason === "completed" && otherMediaType)
+			? END_REASON_NOTE[endReason]
+			: null;
+	// A declared path that read nothing off a finished stream. A reply that was not a stream is
+	// explained by the media-type sentence instead.
+	const pathMatchedNothing = !!streamTextPath && !isStreaming && !hasText && !otherMediaType;
 	// The engine joins `streamText` over every stored event, so a capped list does not shorten it;
 	// without one, the text is only as long as the list.
-	const showCutNotice = !!eventsTruncated && !(showText && streamText !== undefined);
+	const showCutNotice = !!eventsTruncated && !(showText && hasJoinedText(streamText));
+	const hasNotices = !!error || !!note || showCutNotice || pathMatchedNothing;
 
 	return (
 		<div className="flex h-full flex-col">
@@ -477,7 +494,7 @@ export default function ResponseEvents({
 			</div>
 
 			<div className="min-h-0 flex-1 overflow-auto">
-				{(error || note || showCutNotice) && (
+				{hasNotices && (
 					<div className="space-y-2 p-4 pb-0">
 						{error && (
 							<Callout severity="warning" title="Lost the live stream">
@@ -490,6 +507,12 @@ export default function ResponseEvents({
 								title={note.title}
 							>
 								{note.detail}
+							</Callout>
+						)}
+						{pathMatchedNothing && (
+							<Callout severity="info">
+								Stream text path <code className="font-mono">{streamTextPath}</code>{" "}
+								matched no event.
 							</Callout>
 						)}
 						{showCutNotice && (
@@ -509,7 +532,7 @@ export default function ResponseEvents({
 				) : events.length === 0 ? (
 					<EmptyState variant="inline" title={emptyTitle(isStreaming, otherMediaType)} />
 				) : (
-					<div className={cn(error || note || showCutNotice ? "pt-2" : undefined)}>
+					<div className={cn(hasNotices ? "pt-2" : undefined)}>
 						{events.slice(0, visible).map((event, i) => (
 							// Index-keyed deliberately: the list only grows at the end, and an
 							// event has no unique id (`sourceId` is its origin's and repeats).
