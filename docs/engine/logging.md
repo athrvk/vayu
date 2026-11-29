@@ -284,8 +284,8 @@ matches a line whose text holds it as typed, so `localhost:47813` finds the
 lines a free-text search for it would), **Follow** (on by default,
 off when you scroll up or open a row, on again by its switch or by scrolling
 to the end), a
-**Jump to time** control (the platform's own date-time input, landing on the
-lines either side of it, with a rule between them naming the time, scrolled to
+**Jump to time** control (the platform's own date-time input, to the second,
+landing on the lines either side of it, with a rule between them naming the time, scrolled to
 the middle of the table), **Export** (the lines held in the table, as JSON
 lines, through the save dialog, with the count it wrote) and the logs folder
 button; a line's **Copy line** is in its opened row. Copy and Export write the
@@ -304,7 +304,9 @@ line without one). The table, the opened row's JSON, Copy line, Export and
 free-text search leave it out, as they leave out `$raw`; the 16 MiB bound
 counts it. The filters are
 evaluated in the main process: a change restarts the tail and reads again,
-replacing what the table held.
+replacing what the table held; after a jump, the read is around the same time
+again under the new filter, so the table stays at the time, marked, with Follow
+off.
 
 The tab holds at most 10,000 lines or 16 MiB, whichever comes first, and
 mounts at most 600 of them at a time, whatever it holds: the rows you are

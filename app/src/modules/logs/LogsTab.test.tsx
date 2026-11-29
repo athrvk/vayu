@@ -591,6 +591,59 @@ describe("jump to time", () => {
 		expect(screen.getByRole("switch", { name: "Follow" })).not.toBeChecked();
 	});
 
+	it("takes seconds, in a field wide enough for a 12-hour value with them", async () => {
+		await openTab();
+		const field = screen.getByLabelText("Jump to time");
+
+		expect(field).toHaveAttribute("step", "1");
+		// jsdom has no layout: the class is the width, and w-48 clipped it.
+		expect(field).toHaveClass("w-64");
+		expect(field).not.toHaveClass("w-48");
+
+		fireEvent.change(field, { target: { value: "2026-11-18T10:30:45" } });
+		fireEvent.click(screen.getByRole("button", { name: "Jump" }));
+
+		await waitFor(() =>
+			expect(bridge.logs.read).toHaveBeenLastCalledWith({
+				around: new Date("2026-11-18T10:30:45").toISOString(),
+				filter: {},
+				limit: 1000,
+			})
+		);
+	});
+
+	it("gives the Component filter the Level filter's width, so All components reads in full", async () => {
+		await openTab();
+
+		for (const name of ["Level", "Source", "Component"]) {
+			const trigger = screen.getByRole("combobox", { name });
+			expect(trigger).toHaveClass("w-40");
+			expect(trigger).not.toHaveClass("w-36");
+		}
+	});
+
+	it("keeps the time through a filter change: the same read around it, Follow still off", async () => {
+		await openTab();
+		bridge.answer({ records: [logRecord(40)], more: true });
+		fireEvent.change(screen.getByLabelText("Jump to time"), {
+			target: { value: "2026-11-18T10:30" },
+		});
+		fireEvent.click(screen.getByRole("button", { name: "Jump" }));
+		await waitFor(() => expect(useLogsStore.getState().jumpTarget).not.toBeNull());
+		bridge.logs.read.mockClear();
+
+		choose("Level", "Errors only");
+
+		await waitFor(() =>
+			expect(bridge.logs.read).toHaveBeenCalledWith({
+				around: new Date("2026-11-18T10:30").toISOString(),
+				filter: { minLevel: "error" },
+				limit: 1000,
+			})
+		);
+		expect(screen.getByRole("switch", { name: "Follow" })).not.toBeChecked();
+	});
+
 	it("waits for a time", async () => {
 		await openTab();
 

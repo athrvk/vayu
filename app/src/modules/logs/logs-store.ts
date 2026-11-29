@@ -16,7 +16,7 @@
  *
  * **Filters are evaluated in main.** Changing one re-issues the read and restarts the tail on the
  * new filter (`logs:tail-start` replaces the running one), and the fresh read replaces the held
- * lines. This store never filters a line itself.
+ * lines, around the jump's time while one is in effect. This store never filters a line itself.
  *
  * **The bound** is `LOG_MAX_RECORDS` lines or `LOG_MAX_BYTES`, whichever comes first. Following
  * drops the oldest; paging older drops the newest, and the list is then `detached` from the tail,
@@ -26,11 +26,13 @@
  * trim overtakes is read again from there.
  *
  * **Jump to time** is detached too, and pages newer from the time it landed on: one page at once,
- * then one per "Search newer". It records the time as `jumpTarget`, which every other replacement
- * of the list clears, so the list can open on it, and holds `jumpPaging` until that first page
- * newer has landed, so the list does not settle on rows the page is about to change. Paging newer
- * drops the oldest, as following does; the page that reaches the end of the logs attaches the tail
- * again, which it restarted before reading so that nothing written in between is lost.
+ * then one per "Search newer". It records the time as `jumpTarget`, which every replacement of the
+ * list but another jump clears, so the list can open on it; a filter change jumps to it again
+ * under the new filter (`setControls`) rather than reading the newest lines. It holds `jumpPaging`
+ * until that first page newer has landed, so the list does not settle on rows the page is about to
+ * change. Paging newer drops the oldest, as following does; the page that reaches the end of the
+ * logs attaches the tail again, which it restarted before reading so that nothing written in
+ * between is lost.
  *
  * **A tail started before a read can repeat it.** The tail delivers what is appended after it
  * started and the read runs to the files' ends after that, so the read's newest lines can arrive
@@ -622,7 +624,11 @@ export const useLogsStore = create<LogsState>()((set, get) => {
 			const before = JSON.stringify(buildLogFilter(get().controls));
 			const controls = { ...get().controls, ...patch };
 			set({ controls });
-			if (active && JSON.stringify(buildLogFilter(controls)) !== before) void reloadFresh();
+			if (!active || JSON.stringify(buildLogFilter(controls)) === before) return;
+			// A jump survives a filter change: read around the same time again, never
+			// the newest lines, which would turn Follow on and lose the place.
+			const { jumpTarget } = get();
+			void (jumpTarget === null ? reloadFresh() : jumpTo(jumpTarget));
 		},
 
 		setFollow: (follow) => {

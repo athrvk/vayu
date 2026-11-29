@@ -42,7 +42,9 @@
  * jumped to. Jump paging (#3674): leave `jumpPaging` set in `show` and the
  * "no page newer" case reds; clear it nowhere in `pageNewer` and the first
  * case's `false` reds; leave it out of `NOTHING_LOADED` and the replacement
- * case reds.
+ * case reds. A jump across a filter change (#4013): call `reloadFresh` instead
+ * of `jumpTo` in `setControls` and the "reads around the same time again" case
+ * reds.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -1100,6 +1102,33 @@ describe("filters", () => {
 		const filter = { minLevel: "error", sources: ["engine"], categories: ["oauth"] };
 		expect(bridge.logs.tailStart).toHaveBeenCalledWith(filter);
 		expect(bridge.logs.read).toHaveBeenCalledWith({ filter, limit: 1000 });
+	});
+
+	it("reads around the same time again under the new filter after a jump, and stays off Follow", async () => {
+		bridge.answer({ records: span(0, 2) });
+		await state().start();
+		bridge.answerReads({ around: { records: span(8, 3) } });
+		await state().jumpTo(logRecord(10).ts);
+		const generation = state().generation;
+		bridge.logs.read.mockClear();
+		bridge.logs.tailStart.mockClear();
+		bridge.answerReads({ around: { records: [logRecord(10, { level: "error" })] } });
+
+		state().setControls({ minLevel: "error" });
+
+		await waitFor(() => expect(state().generation).toBe(generation + 1));
+		expect(bridge.logs.read).toHaveBeenCalledTimes(1);
+		expect(bridge.logs.read).toHaveBeenCalledWith({
+			around: logRecord(10).ts,
+			filter: { minLevel: "error" },
+			limit: 1000,
+		});
+		expect(state()).toMatchObject({
+			jumpTarget: logRecord(10).ts,
+			follow: false,
+			detached: true,
+		});
+		expect(state().records).toHaveLength(1);
 	});
 
 	it("sends cat:oauth as a term, not as the component filter", async () => {
