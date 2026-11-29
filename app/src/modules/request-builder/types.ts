@@ -464,6 +464,12 @@ export interface ResponseState {
 	 * (#3773); absent without a path.
 	 */
 	streamText?: string;
+	/**
+	 * The stream text path the run declared, as the engine stored it beside `streamText` (#4017);
+	 * absent when the request declared none. Live, the pane reads the request's own path
+	 * (`streamTextPathOf`), so this is the stored half of the pair.
+	 */
+	streamTextPath?: string;
 	/** Why the stream ended. Named, always, rather than left to be inferred. */
 	streamEndReason?: StreamEndReason;
 }

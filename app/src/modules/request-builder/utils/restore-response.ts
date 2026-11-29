@@ -72,7 +72,13 @@ export function eventsFromTrace(
 	trace: NonNullable<RunResultSample["trace"]>
 ): Pick<
 	ResponseState,
-	"events" | "totalEvents" | "eventsTruncated" | "streamEndReason" | "streamText" | "sentAt"
+	| "events"
+	| "totalEvents"
+	| "eventsTruncated"
+	| "streamEndReason"
+	| "streamText"
+	| "streamTextPath"
+	| "sentAt"
 > {
 	const node = trace.events;
 	if (!node) return {};
@@ -91,6 +97,8 @@ export function eventsFromTrace(
 		// The engine joins it over every stored event, past the item cap, so it beats joining
 		// `items`, which stops at the cap.
 		...(typeof node.streamText === "string" && { streamText: node.streamText }),
+		// The declared path as stored; live, the pane reads the request's own (`streamTextPathOf`).
+		...(typeof node.streamTextPath === "string" && { streamTextPath: node.streamTextPath }),
 	};
 }
 

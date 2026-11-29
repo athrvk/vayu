@@ -275,12 +275,15 @@ the time in your zone (UTC and the zone on hover), the level, `src`, `cat`, the
 message and the record's remaining fields as `key=value`, the text rendering's
 shape above. A row opens to the whole record as formatted JSON, and a line that
 is not a record (a crash's stack, a half-written line) is shown raw with an
-"unparsed" marker. Above the table: level, source and component filters, a
+"unparsed" marker. Opening a row stops Follow and scrolls the row into view in
+the table, so a row opened at the bottom is not pushed out of sight as it
+grows. Above the table: level, source and component filters, a
 search box (free text, or `field:value`, where a quoted value is exact and a
 bare one a substring: `cat:oauth`, `status:"500"`; a bare `field:value` also
 matches a line whose text holds it as typed, so `localhost:47813` finds the
 lines a free-text search for it would), **Follow** (on by default,
-off when you scroll up, on again by its switch or by scrolling to the end), a
+off when you scroll up or open a row, on again by its switch or by scrolling
+to the end), a
 **Jump to time** control (the platform's own date-time input, landing on the
 lines either side of it, with a rule between them naming the time, scrolled to
 the middle of the table), **Export** (the lines held in the table, as JSON

@@ -1190,6 +1190,17 @@ describe("parseCommand - shell variables (#3777)", () => {
 		expect(imported.variables).toEqual(["KEY"]);
 	});
 
+	test("a PowerShell $env:NAME in a header becomes {{NAME}} and is named", () => {
+		const imported = importCommand(
+			'curl.exe https://api.example.test/v1/models -H "Authorization: Bearer $env:OPENAI_API_KEY"'
+		)!;
+
+		expect(imported.request.headers).toEqual(
+			kv([{ key: "Authorization", value: "Bearer {{OPENAI_API_KEY}}" }])
+		);
+		expect(imported.variables).toEqual(["OPENAI_API_KEY"]);
+	});
+
 	test("a wget command reads its variables the same way", () => {
 		const imported = importCommand(
 			`wget --header="Authorization: Bearer $TOKEN" https://x.test/$PATH_PART`

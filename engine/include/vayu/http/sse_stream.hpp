@@ -339,7 +339,8 @@ class SseStreamContext {
  * parse back cuts an event where the live one did whatever the setting says by
  * then. `streamTextPath` is the declared path (#3773), so the parse back derives
  * each `text` and the joined `streamText` from the bytes rather than from a
- * stored copy.
+ * stored copy, and serves the path itself so a reader can name the one that
+ * matched nothing.
  */
 [[nodiscard]] nlohmann::json stream_trace_node (const SseStreamContext& context);
 
@@ -435,13 +436,15 @@ const std::vector<vayu::core::detail::JsonPathStep>* text_path = nullptr);
  * @brief The `events` node a design stream's reader sees: the list parsed from
  *        @p body, paired with what @p stored (a `stream_trace_node`) recorded.
  *
- * `{items, totalEvents, eventsTruncated, endReason, streamText?, startedAt?}`,
- * each item carrying its `receivedAt`, and its `text` when @p stored names a
- * `streamTextPath`; `startedAt` is copied from @p stored when it has one, so a
- * row stored without it is served without it. The completion pass binds it for
- * the post-request script and `expand_stored_stream_events` builds it again from
- * the stored trace, so the script and every later reader parse one set of bytes
- * by one rule.
+ * `{items, totalEvents, eventsTruncated, endReason, streamText?, startedAt?,
+ * streamTextPath?}`, each item carrying its `receivedAt`, and its `text` when
+ * @p stored names a `streamTextPath`; `startedAt` and `streamTextPath` are
+ * copied from @p stored when it has them (a path only when it is a string), so a
+ * row stored without one is served without it and a reader can name the path
+ * that matched nothing. The completion pass binds it for the post-request
+ * script and `expand_stored_stream_events` builds it again from the stored
+ * trace, so the script and every later reader parse one set of bytes by one
+ * rule.
  */
 [[nodiscard]] nlohmann::json stream_events_node (std::string_view body,
 bool body_complete,

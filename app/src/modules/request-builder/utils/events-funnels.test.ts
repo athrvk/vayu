@@ -6,7 +6,8 @@
  */
 
 /**
- * Both stream-event funnels carry the engine's error mark (issue #3996).
+ * Both stream-event funnels carry the engine's error mark (issue #3996) and the stream text path
+ * (#4017).
  *
  * A streamed event reaches the Events tab twice: live, through the relay's frame parser
  * (`parseMessageFrame`, which whitelists member by member), and stored, through the trace's
@@ -18,6 +19,7 @@
 import { describe, expect, it } from "vitest";
 
 import { parseMessageFrame } from "../hooks/useExecutionEvents";
+import { streamTextPathOf } from "./execute-mapping";
 import { eventsFromTrace, responseFromRunResult, type RunResultSample } from "./restore-response";
 
 /** One event as the engine writes it on the relay and in the stored node: the same object. */
@@ -30,7 +32,10 @@ const WIRE = {
 
 const PLAIN = { event: "message", data: "hello", receivedAt: 1_750_000_000_001 };
 
-const traceWith = (items: unknown[]): NonNullable<RunResultSample["trace"]> =>
+const traceWith = (
+	items: unknown[],
+	extra: Record<string, unknown> = {}
+): NonNullable<RunResultSample["trace"]> =>
 	({
 		request: { method: "GET", url: "https://api.example.com/stream", headers: {} },
 		response: { status: 200, headers: { "content-type": "text/event-stream" }, body: "" },
@@ -39,6 +44,7 @@ const traceWith = (items: unknown[]): NonNullable<RunResultSample["trace"]> =>
 			totalEvents: items.length,
 			eventsTruncated: false,
 			endReason: "completed",
+			...extra,
 		},
 	}) as unknown as NonNullable<RunResultSample["trace"]>;
 
@@ -81,5 +87,39 @@ describe("funnel parity", () => {
 		const live = parseMessageFrame(wire);
 		const restored = eventsFromTrace(traceWith([wire])).events?.[0];
 		expect(live).toEqual(restored);
+	});
+});
+
+describe("the stream text path", () => {
+	// The live pane has no `ResponseState.events` until the stream ends: it reads the request's own
+	// field through `streamTextPathOf`, the same function that put it on the wire, and the engine
+	// stores what the wire carried. The two readings of one declared path must be one string.
+	it.each([
+		["a plain path", "$.choices[0].delta.content"],
+		["a padded one, which the wire carries trimmed", "  $.delta.text \n"],
+	])("is the same string live and restored for %s", (_name, declared) => {
+		// Remove the `streamTextPath` spread from `eventsFromTrace` and this fails.
+		const live = streamTextPathOf({ stream: true, streamTextPath: declared }).streamTextPath;
+		const restored = eventsFromTrace(
+			traceWith([PLAIN], { streamTextPath: live })
+		).streamTextPath;
+		expect(live).toBe(declared.trim());
+		expect(restored).toBe(live);
+	});
+
+	it("is absent on both sides when none was declared", () => {
+		expect(streamTextPathOf({ stream: true, streamTextPath: "  " })).toEqual({});
+		expect(eventsFromTrace(traceWith([PLAIN]))).not.toHaveProperty("streamTextPath");
+	});
+
+	it("reaches the response the pane renders", () => {
+		const sample = {
+			timestamp: 1_700_000_000_000,
+			statusCode: 200,
+			statusText: "OK",
+			latencyMs: 12,
+			trace: traceWith([PLAIN], { streamTextPath: "$.t" }),
+		} as unknown as RunResultSample;
+		expect(responseFromRunResult(sample)?.streamTextPath).toBe("$.t");
 	});
 });

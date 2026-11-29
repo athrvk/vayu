@@ -17,7 +17,9 @@
  *
  * **It follows the newest while scrolled to the end**, as a console does: a new row brings the list
  * down only when the reader was already at the bottom. Scrolling up stops following and scrolling
- * back to the end resumes it (`useStickToEnd`, #3671).
+ * back to the end resumes it (`useStickToEnd`, #3671). Opening or closing a row is the reader's
+ * act too: it stops following, so the list does not pin to its end as the row grows, and an opened
+ * row is scrolled into view inside this scroller (`useRevealOpened`, #4006).
  */
 
 import { useCallback, useMemo, useRef, useState } from "react";
@@ -25,6 +27,7 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { Button } from "@/components/ui";
 import { GROWING_WINDOW_STEP, useGrowingWindow } from "@/hooks/useGrowingWindow";
 import { useHoldPlace } from "@/hooks/useHoldPlace";
+import { useRevealOpened } from "@/hooks/useRevealOpened";
 import { useStickToEnd } from "@/hooks/useStickToEnd";
 import { formatBytes, formatNumber } from "@/lib/format-number";
 import { pluralize } from "@/modules/dashboard/utils/format";
@@ -71,6 +74,9 @@ function RowItem({ row, expanded, onToggle }: RowItemProps) {
 	}
 }
 
+/** The row's `<li>`, named by the ring's row id. */
+const rowSelector = (id: number) => `[data-row-id="${id}"]`;
+
 interface ConsoleListProps {
 	filter: ConsoleFilter;
 	onClearFilter: () => void;
@@ -91,19 +97,27 @@ export function ConsoleList({ filter, onClearFilter }: ConsoleListProps) {
 	);
 	const [following, setFollowing] = useState(true);
 	const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set());
-	const { onScroll, listRef } = useStickToEnd(scroller, {
+	const { onScroll, listRef, scrollOwn } = useStickToEnd(scroller, {
 		following,
 		onFollowingChange: setFollowing,
 		rows: listed,
 	});
+	const revealOnOpen = useRevealOpened(scroller, expanded, scrollOwn, rowSelector);
 
-	const toggle = useCallback((id: number) => {
-		setExpanded((current) => {
-			const next = new Set(current);
-			if (!next.delete(id)) next.add(id);
-			return next;
-		});
-	}, []);
+	const toggle = useCallback(
+		(id: number) => {
+			// Before the row changes: an opened row grows the list, and a list that is still
+			// following would pin to its end and take the row the reader clicked out of view.
+			setFollowing(false);
+			revealOnOpen(id);
+			setExpanded((current) => {
+				const next = new Set(current);
+				if (!next.delete(id)) next.add(id);
+				return next;
+			});
+		},
+		[revealOnOpen]
+	);
 
 	if (rows.length === 0) {
 		return (
@@ -132,7 +146,7 @@ export function ConsoleList({ filter, onClearFilter }: ConsoleListProps) {
 			) : (
 				<ul ref={listRef} aria-label="Console rows" className="divide-y divide-rule">
 					{listed.slice(-visible).map((row) => (
-						<li key={row.id} className="skip-offscreen">
+						<li key={row.id} data-row-id={row.id} className="skip-offscreen">
 							<RowItem row={row} expanded={expanded.has(row.id)} onToggle={toggle} />
 						</li>
 					))}

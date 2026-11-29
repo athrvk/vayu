@@ -88,7 +88,7 @@ afterEach(() => {
 });
 
 describe("the jwt_bearer grant's fields", () => {
-	it("shows the assertion's fields and no client secret", () => {
+	it("shows the assertion's fields and the client secret as optional", () => {
 		renderForm(JWT);
 
 		for (const label of [
@@ -103,7 +103,8 @@ describe("the jwt_bearer grant's fields", () => {
 		]) {
 			expect(screen.getByLabelText(label), label).toBeInTheDocument();
 		}
-		expect(screen.queryByLabelText("Client secret")).toBeNull();
+		expect(screen.getByLabelText("Client secret (optional)")).toBeInTheDocument();
+		expect(screen.queryByLabelText("Client secret", { exact: true })).toBeNull();
 		expect(screen.queryByLabelText("Username")).toBeNull();
 		expect(screen.queryByLabelText("Authorization URL")).toBeNull();
 	});
@@ -115,6 +116,7 @@ describe("the jwt_bearer grant's fields", () => {
 			expect(screen.queryByLabelText(label), label).toBeNull();
 		}
 		expect(screen.getByLabelText("Client secret")).toBeInTheDocument();
+		expect(screen.queryByText(/beside the assertion/)).toBeNull();
 	});
 
 	it("offers the claims table with no per-row Send in select", () => {
@@ -137,7 +139,22 @@ describe("the jwt_bearer grant's fields", () => {
 		expect(latest.value.tokenParams).toBeUndefined();
 	});
 
-	it("drops a stored client secret when the grant is chosen, since no field would show it", () => {
+	it("describes the client secret as optional client authentication beside the assertion", () => {
+		renderForm(JWT);
+
+		expect(
+			screen.getByText(/Sent as client authentication beside the assertion\. Leave blank/)
+		).toBeInTheDocument();
+	});
+
+	it("offers where the client secret travels, since the engine sends it beside the assertion", () => {
+		renderForm(JWT);
+		fireEvent.click(screen.getByText("Advanced"));
+
+		expect(screen.getByRole("combobox", { name: "Client authentication" })).toBeInTheDocument();
+	});
+
+	it("keeps a stored client secret through the grant switching to jwt_bearer and back, and shows it", () => {
 		const { latest } = renderForm({
 			...JWT,
 			grantType: "client_credentials",
@@ -148,7 +165,15 @@ describe("the jwt_bearer grant's fields", () => {
 		fireEvent.click(screen.getByRole("option", { name: "JWT bearer" }));
 
 		expect(latest.value.grantType).toBe("jwt_bearer");
-		expect("clientSecret" in latest.value).toBe(false);
+		expect(latest.value.clientSecret).toBe("hunter2");
+		expect(screen.getByLabelText("Client secret (optional)")).toHaveValue("hunter2");
+
+		fireEvent.click(screen.getByRole("combobox", { name: "Grant type" }));
+		fireEvent.click(screen.getByRole("option", { name: "Client credentials" }));
+
+		expect(latest.value.grantType).toBe("client_credentials");
+		expect(latest.value.clientSecret).toBe("hunter2");
+		expect(screen.getByLabelText("Client secret")).toHaveValue("hunter2");
 	});
 
 	it("leaves the signing algorithm to the engine's default until one is chosen", () => {

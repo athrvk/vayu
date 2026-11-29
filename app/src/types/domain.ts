@@ -135,9 +135,13 @@ export interface FileRoot {
 /**
  * The tool an `mcp` body's `tools/call` names (#3762). The engine sends each argument an
  * `x-mcp-header` in `inputSchema` marks as an `Mcp-Param-*` header; `name` must be non-empty and
- * `inputSchema` an object, or the write is refused.
+ * `inputSchema` an object, or the write is refused. A stored tool may carry members the app does
+ * not edit (`title`, `description`, `annotations` as `tools/list` states them, or what a later
+ * protocol revision adds) and may state a schema as `null`: write it back whole, replacing only
+ * what was edited.
  */
 export interface McpTool {
+	[member: string]: unknown;
 	name: string;
 	inputSchema?: Record<string, unknown>;
 	/**
@@ -1185,6 +1189,11 @@ export interface RunResultStreamEvents {
 	 * The whole reply unless `eventsTruncated` marks a cut body.
 	 */
 	streamText?: string;
+	/**
+	 * The `streamTextPath` the run declared, as stored (#4017); present exactly when the request
+	 * declared one, absent otherwise. Names the path a stream that matched nothing was read with.
+	 */
+	streamTextPath?: string;
 }
 
 /**

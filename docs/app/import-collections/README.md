@@ -98,8 +98,9 @@ answer would be "Unrecognized format". The dialog offers **Open as new request**
 instead, which hands `presetFromCommand` (`curl-request-preset.ts`, the stored
 shapes the builder's save sends) to `useNewRequest`, closes, and toasts
 `pasteNotices` as the URL bar's paste does: one toast for the shell variables
-(`$API_KEY`, `${API_KEY}`, unquoted or in double quotes) the import turned into
-`{{API_KEY}}` and that reached the request (#3777), and one for the flags the
+(`$API_KEY`, `${API_KEY}`, and PowerShell's `$env:API_KEY` / `${env:API_KEY}`,
+unquoted or in double quotes) the import turned into `{{API_KEY}}` and that
+reached the request (#3777, #4023), and one for the flags the
 command carried that Vayu cannot - each a single sentence.
 
 `detectBatch(documents, opts, intake)` returns one `BatchEntry` per picked file,

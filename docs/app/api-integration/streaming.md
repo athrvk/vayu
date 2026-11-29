@@ -14,6 +14,7 @@ A request whose **Event stream** setting is on takes the same composition and a 
    Frames land in `execution-events-store`; the Events tab renders them live.
 6. **Swap to stored truth**: on the relay's `complete` frame the provider fetches `GET /runs/:id/report` and `restore-response.ts` maps the trace's `events` node and its `response.body` - the stream's bytes, stored once and read back into that list by the engine (#3770) - onto the response, which is the record from then on.
    The node also carries `startedAt` (epoch ms, the clock of each item's `receivedAt`, #3805) when the engine knew when the transfer began; a row stored before it, or a stream refused before it began, has none.
+   It also carries `streamTextPath` (#4017) - the declared path, as stored - when the request declared one, so the app can name the path that matched nothing; a row stored without one has none.
    One fetch is enough: the engine sends `complete` only after the post-request script has run and the run row and trace are stored (#3239).
 
 **The stream text path** (issue #3773) is the request's declared JSONPath for the reply inside each event's JSON `data` (`$.choices[0].delta.content`, `$.delta.text`).
@@ -27,6 +28,7 @@ A load run is gated the same way for both fields (`streamLoadRefusal`): the dial
 Turning Event stream off empties the field (`streamPatch`) so a save never pairs a path with a buffered request.
 What the path reads comes back as `text` on each relayed `message` frame and each stored item, and as `streamText` on the stored `events` node, joined over every stored event (past the stored-items cap) and present only when a path was declared; a captured load sample carries both the same way.
 The renderer joins live `text` itself in `execution-events-store` (`streamText`), and `restore-response.ts` carries the stored string, which wins at the swap.
+The stored node's `streamTextPath` rides the same way (`ResponseState.streamTextPath`, and `RunResultStreamEvents.streamTextPath` for a sampled capture); the live pane has no node yet, so it reads the request's own trimmed path (`streamTextPathOf`), and both reach `ResponseEvents` as its `streamTextPath` prop.
 
 **An in-band error** (issue #3996) rides each relayed `message` frame and each stored item as `isError: true`, judged by the engine ([the rule](../../engine/api-reference/execute.md)) and never re-derived here.
 `parseMessageFrame` copies it only when it is `true`, `eventsFromTrace` passes items through, and `events-funnels.test.ts` holds the two agreeing.

@@ -78,6 +78,15 @@ function reversedMembers(tool: McpTool | undefined): McpTool | undefined {
 	return tool && (reversed(tool) as McpTool);
 }
 
+/** Stored tools the fields do not write themselves; each looped the resync (#4030). */
+const UNWRITTEN_TOOLS: Array<[string, unknown]> = [
+	["an extra member", { name: "search", description: "Finds things" }],
+	["a name with trailing space", { name: "search " }],
+	["a blank name", { name: " " }],
+	["a null input schema", { name: "search", inputSchema: null }],
+	["a null output schema", { name: "search", outputSchema: null }],
+];
+
 const SCHEMA = '{"type":"object","properties":{"region":{"x-mcp-header":"Region"}}}';
 const OUTPUT = '{"type":"object","properties":{"rows":{"type":"array"}}}';
 
@@ -249,5 +258,66 @@ describe("McpToolFields", () => {
 
 		expect(screen.getByLabelText("MCP tool")).toHaveValue("from_agent");
 		expect(writes).toEqual([]);
+	});
+
+	it.each(UNWRITTEN_TOOLS)(
+		"opens a stored tool with %s, showing it and writing nothing",
+		(_, stored) => {
+			const writes: Array<McpTool | undefined> = [];
+			render(<Harness writes={writes} initial={stored as McpTool} />);
+
+			expect(screen.getByLabelText("MCP tool")).toHaveValue((stored as McpTool).name);
+			expect(writes).toEqual([]);
+		}
+	);
+
+	it("keeps the members it does not draw through an edit of the name", () => {
+		const writes: Array<McpTool | undefined> = [];
+		const stored = {
+			name: "search",
+			title: "Search",
+			annotations: { readOnlyHint: true },
+			inputSchema: { type: "object" },
+		};
+		render(<Harness writes={writes} initial={stored} />);
+
+		setName("search2");
+
+		expect(writes).toEqual([{ ...stored, name: "search2" }]);
+	});
+
+	it("drops a schema from a stored tool only when its field is emptied", () => {
+		const writes: Array<McpTool | undefined> = [];
+		const stored = { name: "t", title: "T", inputSchema: { type: "object" } };
+		render(<Harness writes={writes} initial={stored} />);
+
+		setSchema("");
+
+		expect(writes).toEqual([{ name: "t", title: "T" }]);
+		expect(writes[0]).not.toHaveProperty("inputSchema");
+	});
+
+	it("adopts a tool written from outside once, and keeps what is typed after it", () => {
+		const writes: Array<McpTool | undefined> = [];
+		const { rerender } = render(
+			<McpToolFields
+				tool={{ name: "a", title: "A" }}
+				requestId="req_1"
+				onToolChange={(t) => writes.push(t)}
+			/>
+		);
+
+		rerender(
+			<McpToolFields
+				tool={{ name: "b", description: "from the agent" }}
+				requestId="req_1"
+				onToolChange={(t) => writes.push(t)}
+			/>
+		);
+		expect(screen.getByLabelText("MCP tool")).toHaveValue("b");
+
+		setName("typed");
+		expect(screen.getByLabelText("MCP tool")).toHaveValue("typed");
+		expect(writes).toEqual([{ name: "typed", description: "from the agent" }]);
 	});
 });

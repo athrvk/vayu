@@ -65,9 +65,11 @@ The path is a JSONPath read on each event's JSON data, in the same subset
 `assert.jsonpath` reads (see [Elements](../engine/elements.md)). The two presets in the Settings tab are the two templates' paths. An event the
 path does not match, such as a role-only chunk, a ping or the `[DONE]` sentinel,
 is skipped. For a provider that streams a different shape, set the path to
-wherever the text sits in one event; leave it empty to see rows only. A path outside
-that subset, such as one with no leading `$`, is flagged under the field and left out
-of the save until it is fixed; the rest of the request still saves.
+wherever the text sits in one event; leave it empty to see rows only. A path that
+matches no event leaves the Events tab on its rows, with a note naming the path
+once the stream has ended. A path outside the subset, such as one with no leading `$`,
+is flagged under the field and left out of the save until it is fixed; the rest of the
+request still saves.
 
 A server that fails partway through a reply often says so inside the stream, as
 an `event: error` frame or as a data object carrying an `error` member, with a
@@ -112,10 +114,63 @@ the stored list was cut.
 ## 5. Load test
 
 The **Load Test** button next to Send runs the request under load. A streaming
-request gets two stream-only budgets in the dialog's **Pass/fail budgets**,
-**Time to first event p95 at most** and **Events per second at least**, which
-are the numbers that matter for an LLM: how long until the first token, and how
-fast tokens arrive. The dialog also sets the caps a stream ends at.
+request gets three stream-only budgets in the dialog's **Pass/fail budgets**,
+which are the numbers that matter for an LLM: how long until the first token,
+and how fast tokens arrive. The dialog also sets the caps a stream ends at.
+
+| Budget | What it measures |
+|---|---|
+| **Time to first event p95 at most** | From sending to the first frame. A preamble event (Anthropic's `message_start`, an OpenAI role-only chunk) makes it near zero, so it is not time to first token. |
+| **Time to first match p95 at most** | From sending to the first appearance of the request's first content marker, which is the first token. It needs the marker set on the request; a run with no marker has no figure, and the budget fails. |
+| **Events per second at least** | How fast events arrive once the stream is flowing. |
+
+### Set the first content marker
+
+The marker is the request's **First content marker** field, in the Settings tab
+under **Event stream** (shown when Event stream is on). It is a literal string,
+matched against the raw stream bytes, not against parsed JSON. Two presets fill
+it:
+
+| Preset | Marker | For |
+|---|---|---|
+| `content_block_delta` | `content_block_delta` | Anthropic-style streams, where that event carries the first text |
+| `"delta":{"content":"` | `"delta":{"content":"` | OpenAI-compatible streams |
+
+Pick the string that first appears with the first token of the provider you
+call. The **Stream text path** field above it has its own two presets,
+**OpenAI-compatible** (`$.choices[0].delta.content`) and **Anthropic**
+(`$.delta.text`), and a different job: it reads the reply text, where the
+marker only timestamps its first byte.
+
+### Read the stream card
+
+The report's stream card opens with three tiles, **events/sec**, **events** and
+**streams**, then rows of the percentiles p50, p95, p99 and max across the run's
+streams: **first event**, **first match**, **max gap** (the longest pause
+between two events inside one stream) and **events/s**. A row appears only when
+the run measured it, so **first match** is missing for a request with no first
+content marker. The fields and their units are in the
+[load runs reference](../engine/api-reference/load-runs.md#streaming-under-load-stream).
+
+### Wait out Retry-After
+
+A provider under load answers `429` or `503`, usually with a `Retry-After`
+header naming how long to back off. The **Wait out Retry-After** switch, in the
+Load test dialog and the collection run dialog, makes a virtual user wait that
+long before its next request. The response that carried the header still counts
+as a response. It applies in every mode except Constant RPS, whose schedule
+does not wait on a response. **Longest Retry-After wait** (ms) caps one wait.
+The [reference](../engine/api-reference/load-runs.md#retry-after-back-off-retryafterbackoff)
+has the field names and the cap.
+
+The report says which case a run was in, by warning title:
+
+- **Most responses were rate limited**: back-off was off and over half of the
+  responses were `429`. The run measured the provider's limit, not its speed.
+- **Virtual users waited out Retry-After**: back-off was on and waits happened,
+  so the run's rate is lower than the one you set.
+- **Retry-After back-off skipped on a constant-rate run**: the switch was on in
+  Constant RPS mode, where it has no effect.
 
 Every request in a load test is a real call to the provider. It is billed, and
 it counts against your rate limit, so start with a short run and a low rate, and
@@ -127,14 +182,19 @@ Vayu has no price table and no model list. Prices change and differ by account,
 so cost is something you compute from the usage the API reports, with the price
 as a variable you own.
 
-Both recipes record a custom metric, and a custom metric belongs to a run: use
-a load run of the request, or put it in a collection and use **Run collection**.
-A single Send has no run to record into.
+Both recipes record a custom metric, and a custom metric belongs to a run: put
+the request in a collection and use **Run collection**, sequential or load. A
+single Send has no run to record into, and a single-request load run refuses a
+`metric.record` element: the Load test dialog blocks Start with "A single-request
+load test can't run ... Disable or remove it, or run the collection instead."
+A `pm.metrics` call in a post-request script works on a single-request load run
+only when the script runs inline ([Record cost](#record-cost)).
 
 ### Record token counts
 
 Add a **Record a custom metric** element (`metric.record`) to the request, with
-the counter type so the run reports a total:
+the counter type so the run reports a total, and run the collection that holds
+it:
 
 | Reply | Source | Path |
 |---|---|---|
@@ -191,11 +251,14 @@ if (usage && !pm.response.eventsTruncated) {
 }
 ```
 
-Under a **scenario load run** a script runs after the run, on a sample, unless
-the element's **Run inline** switch is on, and `pm.metrics` throws there. Turn
-**Run inline** on for a script that records a metric. See
-[Custom metrics](../engine/scripting/execution-metrics-data.md#custom-metrics-pmmetrics) for where
-`pm.metrics` is available.
+A script runs after the run, on a sample, unless it is marked to run inline,
+and `pm.metrics` throws in that deferred replay. That holds for a load run of a
+single request as well as a scenario load run. For a single-request load run,
+turn the element's **Run inline** switch on, or set the dialog's **Scripts**
+toggle to **All inline**; an unmarked script is deferred and throws. See
+[Custom metrics](../engine/scripting/execution-metrics-data.md#custom-metrics-pmmetrics)
+and [where it throws](../engine/scripting/execution-metrics-data.md#where-it-throws_1)
+for where `pm.metrics` is available.
 
 ### Budget the cost
 
@@ -204,3 +267,7 @@ dialog or the collection run dialog, **Pass/fail budgets** has a **Custom metric
 budgets** list: add `cost_microusd`, the stat `value` and a ceiling, which is
 the threshold `custom.cost_microusd.value`. A run that spent more than the
 ceiling fails that budget.
+
+The metric has to be recorded for the budget to judge it: from a `metric.record`
+element that means a collection run, and from a script on a single-request load
+run it means the script runs inline (see [Record cost](#record-cost)).

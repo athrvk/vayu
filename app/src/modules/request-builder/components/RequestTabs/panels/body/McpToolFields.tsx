@@ -48,19 +48,24 @@ const OUTPUT_ERROR_ID = "mcp-tool-output-schema-error";
 
 export default function McpToolFields({ tool, onToolChange, requestId }: McpToolFieldsProps) {
 	const [fields, setFields] = useState<Fields>(() => fieldsOf(tool));
+	const [seenTool, setSeenTool] = useState(tool);
 
 	/*
-	 * A request switch or external write moved the stored tool from what the fields commit: take
-	 * it. Typing never trips this, and a field the engine would refuse commits nothing, so it is
-	 * held.
+	 * A request switch or external write moved the stored tool: take it unless the fields already
+	 * describe it. Typing does not trip this, and a field the engine would refuse commits nothing,
+	 * so it is held. The tool last seen is state, so a second render finds nothing new whatever
+	 * shape was stored, and a stored tool the fields never describe cannot loop.
 	 */
-	if (!describes(fields, tool)) setFields(fieldsOf(tool));
+	if (tool !== seenTool) {
+		setSeenTool(tool);
+		if (!describes(fields, tool)) setFields(fieldsOf(tool));
+	}
 
-	const { nameError, schemaError, outputSchemaError } = readFields(fields);
+	const { nameError, schemaError, outputSchemaError } = readFields(fields, tool);
 
 	const edit = (next: Fields) => {
 		setFields(next);
-		const { tool: committed } = readFields(next);
+		const { tool: committed } = readFields(next, tool);
 		// Only a change the engine would accept is stored; the fields keep the rest.
 		if (!describes(next, tool)) onToolChange(committed);
 	};
