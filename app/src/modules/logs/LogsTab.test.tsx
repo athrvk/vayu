@@ -596,9 +596,10 @@ describe("jump to time", () => {
 		const field = screen.getByLabelText("Jump to time");
 
 		expect(field).toHaveAttribute("step", "1");
-		// jsdom has no layout: the class is the width, and w-48 clipped it.
-		expect(field).toHaveClass("w-64");
-		expect(field).not.toHaveClass("w-48");
+		// jsdom has no layout: the class is the width. Compact scales rem to 12 px, where w-48 and
+		// w-64 both clipped the calendar button; 21rem holds the value and the button there.
+		expect(field).toHaveClass("w-[21rem]");
+		expect(field).not.toHaveClass("w-64");
 
 		fireEvent.change(field, { target: { value: "2026-11-18T10:30:45" } });
 		fireEvent.click(screen.getByRole("button", { name: "Jump" }));
@@ -612,13 +613,14 @@ describe("jump to time", () => {
 		);
 	});
 
-	it("gives the Component filter the Level filter's width, so All components reads in full", async () => {
+	it("sizes the Source and Component triggers so All components reads in full", async () => {
 		await openTab();
 
-		for (const name of ["Level", "Source", "Component"]) {
+		// Compact renders w-40 at 120 px and "All components" needs about 132.
+		for (const name of ["Source", "Component"]) {
 			const trigger = screen.getByRole("combobox", { name });
-			expect(trigger).toHaveClass("w-40");
-			expect(trigger).not.toHaveClass("w-36");
+			expect(trigger).toHaveClass("w-48");
+			expect(trigger).not.toHaveClass("w-40");
 		}
 	});
 
