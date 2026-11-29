@@ -15,6 +15,11 @@
  * only while the row is open; a run still streaming has stored nothing, which the row says rather
  * than opening onto an empty box, and the run service invalidates the report when the run ends, so
  * an open row fills in then.
+ *
+ * The exchange's request half hides the secret variables in scope now (#4016), as a Send row's
+ * does. The row has no builder above it, so the scope is read here: the step's request's collection
+ * chain, or the run's collection while that request is loading or gone, plus the active environment
+ * and the globals.
  */
 
 import { memo, useMemo, type ReactNode } from "react";
@@ -25,6 +30,8 @@ import { TruncatedText } from "@/components/shared/TruncatedText";
 import { SampledExchange, phasesFromTrace } from "@/components/shared/response-viewer";
 import { formatBytes } from "@/lib/format-number";
 import { cn } from "@/lib/utils";
+import { useVariableResolver } from "@/hooks/useVariableResolver";
+import { useRequestQuery } from "@/queries/collections";
 import { useRunReportQuery } from "@/queries/runs";
 import { useScenarioRunStore } from "@/stores";
 import type { ConsoleRow, ConsoleStepRow } from "@/stores/console-store";
@@ -46,7 +53,8 @@ import {
 } from "@/modules/request-builder/components/ResponseViewer/console/ScriptSection";
 import { responseFromRunResult } from "@/modules/request-builder/utils/restore-response";
 import type { ResponseState } from "@/modules/request-builder/types";
-import { maskedExchange } from "./console-rows";
+import { secretValues } from "@/modules/request-builder/utils/secret-display";
+import { consoleSecretMasker, maskedExchange } from "./console-rows";
 import { ExchangeView } from "./ExchangeView";
 import { OpenRunButton } from "./RowActions";
 
@@ -112,6 +120,27 @@ function PendingDetail({
 	return <Note>History has no stored copy of this step.</Note>;
 }
 
+/** The stored exchange, masked against the secret variables of the step's own scope. */
+function StepExchange({
+	response,
+	requestId,
+	runCollectionId,
+}: {
+	response: ResponseState;
+	requestId: string | undefined;
+	runCollectionId: string | undefined;
+}) {
+	const { data: request } = useRequestQuery(requestId ?? null);
+	const { getAllVariables } = useVariableResolver({
+		collectionId: request?.collectionId ?? runCollectionId,
+	});
+	const exchange = useMemo(
+		() => maskedExchange(response, consoleSecretMasker(secretValues(getAllVariables()))),
+		[response, getAllVariables]
+	);
+	return <ExchangeView exchange={exchange} />;
+}
+
 function StepTitle({ row }: { row: StepRowData }) {
 	return (
 		<span className="flex min-w-0 items-center gap-2">
@@ -144,7 +173,6 @@ export const StepRow = memo(function StepRow({ row, isExpanded, onToggle }: Step
 		[result, row.runId]
 	);
 	const halves = useScriptHalves(response);
-	const exchange = useMemo(() => (response ? maskedExchange(response) : null), [response]);
 	const answered = stepWasAnswered(row.outcome);
 
 	const preScriptRan = !!response?.preScriptError || (halves?.pre.length ?? 0) > 0;
@@ -188,8 +216,14 @@ export const StepRow = memo(function StepRow({ row, isExpanded, onToggle }: Step
 					retry={() => void report.refetch()}
 				/>
 			)}
-			{stored && !exchange && <Note>This step recorded no exchange.</Note>}
-			{exchange && <ExchangeView exchange={exchange} />}
+			{stored && !response && <Note>This step recorded no exchange.</Note>}
+			{response && (
+				<StepExchange
+					response={response}
+					requestId={row.requestId}
+					runCollectionId={report.data?.metadata?.scenario?.collectionId}
+				/>
+			)}
 			{response?.postScriptError && (
 				<ScriptError which="test" message={response.postScriptError} />
 			)}

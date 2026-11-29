@@ -20,8 +20,14 @@
  * header values by the engine's logger name set (less the challenge headers) plus the `authHeaders`
  * the response carries, the URL by `maskUrlCredentials` plus `authQueryParam`, in the
  * `user:<redacted>@host` form the engine writes on a script request's row (#3672). Script requests
- * arrive masked by the engine (#3633) and are kept as written. Bodies are not judged, as in an
- * export.
+ * arrive masked by name by the engine (#3633) and keep that. No body is judged by name.
+ *
+ * On top of that, every secret variable's value in the Send's scope is {@link WITHHELD_MARKER}
+ * wherever a request half holds it (#4016): the URL, the request headers and the request body of
+ * the Send and of its script requests, and the script request's summary line. Masked here, before
+ * the ring cuts a body, so a secret straddling the cut leaves no prefix, and Copy as cURL, which
+ * reads the row, copies none of it. The marker is the row's own, so the copy stays text. The
+ * response half is the server's and is kept as received.
  */
 
 import type { ScriptRequestRecord, ScriptSource } from "@/types";
@@ -37,7 +43,9 @@ import { isSecretHeaderName } from "@/lib/secret-header-name";
 import { maskSensitiveHeaders } from "@/lib/sensitive-headers";
 import { maskUrlCredentials } from "@/lib/url-credentials";
 import { WITHHELD_MARKER } from "@/lib/withheld-value";
+import { createSecretMasker } from "@/services/codegen";
 import type { ResponseState } from "@/modules/request-builder/types";
+import type { SecretMasker } from "@/modules/request-builder/utils/secret-display";
 import { timingFromTrace } from "@/modules/request-builder/utils/restore-response";
 import {
 	consoleRows,
@@ -54,6 +62,30 @@ export interface CompletedSend {
 	response: ResponseState;
 	requestId?: string;
 	runId?: string;
+	/** The secret variables' values in the Send's scope (`secretValues`), masked on every row. */
+	secrets: readonly string[];
+}
+
+/** A masker over @p secrets that writes the row's marker, the one Copy as cURL's tooltip names. */
+export function consoleSecretMasker(secrets: readonly string[]): SecretMasker {
+	return createSecretMasker([...secrets], true, undefined, WITHHELD_MARKER);
+}
+
+/** @p headers with each secret value masked, by value alone; the by-name rules run apart. */
+function secretMaskedValues(
+	headers: Readonly<Record<string, string>>,
+	masker: SecretMasker
+): Record<string, string> {
+	return Object.fromEntries(
+		Object.entries(headers).map(([name, value]) => [name, masker.apply(value)])
+	);
+}
+
+function secretMaskedBody(
+	body: ConsoleBody | undefined,
+	masker: SecretMasker
+): ConsoleBody | undefined {
+	return body && { ...body, text: masker.apply(body.text) };
 }
 
 /** A body as a row keeps it, or nothing for an absent or empty one. */
@@ -100,26 +132,31 @@ function maskedHeaders(
 
 /**
  * A response's exchange as a row keeps it, its header values masked by name and
- * by the `authHeaders` it carries: a Send's, and a collection-run step's when
- * its stored row is read back for the Console's expansion.
+ * by the `authHeaders` it carries, and its request half by @p masker: a Send's,
+ * and a collection-run step's when its stored row is read back for the
+ * Console's expansion.
  */
-export function maskedExchange(response: ResponseState): ConsoleExchange {
+export function maskedExchange(response: ResponseState, masker: SecretMasker): ConsoleExchange {
 	const authHeaders = response.authHeaders ?? [];
 	return {
-		requestHeaders: maskedHeaders(response.requestHeaders ?? {}, authHeaders),
-		requestBody: rawRequestBody(response.rawRequest),
+		requestHeaders: secretMaskedValues(
+			maskedHeaders(response.requestHeaders ?? {}, authHeaders),
+			masker
+		),
+		requestBody: secretMaskedBody(rawRequestBody(response.rawRequest), masker),
 		responseHeaders: maskedHeaders(response.headers, authHeaders),
 		responseBody: sendResponseBody(response),
 		timing: response.timing,
 	};
 }
 
-function sendRow(send: CompletedSend): ConsoleSendRow {
+function sendRow(send: CompletedSend, masker: SecretMasker): ConsoleSendRow {
 	const { response } = send;
+	const authParams = response.authQueryParam ? [response.authQueryParam] : [];
 	return {
 		kind: "send",
 		method: send.method,
-		url: maskUrlCredentials(send.url, response.authQueryParam ? [response.authQueryParam] : []),
+		url: masker.apply(maskUrlCredentials(send.url, authParams)),
 		status: response.status,
 		statusText: response.statusText,
 		timeMs: response.time,
@@ -128,7 +165,7 @@ function sendRow(send: CompletedSend): ConsoleSendRow {
 		...(response.errorMessage && { errorMessage: response.errorMessage }),
 		...(send.requestId && { requestId: send.requestId }),
 		...(send.runId && { runId: send.runId }),
-		exchange: maskedExchange(response),
+		exchange: maskedExchange(response, masker),
 	};
 }
 
@@ -142,7 +179,8 @@ function recordSize(record: ScriptRequestRecord): number {
 
 function scriptRequestRow(
 	row: Extract<ResponseConsoleRow, { record: ScriptRequestRecord }>,
-	requestId: string | undefined
+	requestId: string | undefined,
+	masker: SecretMasker
 ): ConsoleScriptRequestRow {
 	const { record } = row;
 	return {
@@ -153,9 +191,9 @@ function scriptRequestRow(
 		source: row.source,
 		...(row.scope && { scope: row.scope }),
 		...(requestId && { requestId }),
-		...(row.line && { line: row.line.message }),
+		...(row.line && { line: masker.apply(row.line.message) }),
 		method: record.request.method ?? "",
-		url: record.request.url ?? "",
+		url: masker.apply(record.request.url ?? ""),
 		status: record.status,
 		...(record.statusText && { statusText: record.statusText }),
 		timeMs: record.totalMs ?? 0,
@@ -163,8 +201,11 @@ function scriptRequestRow(
 		...(record.error_type && { errorCode: record.error_type }),
 		...(record.error_message && { errorMessage: record.error_message }),
 		exchange: {
-			requestHeaders: record.request.sentHeaders ?? record.request.headers ?? {},
-			requestBody: bodyOf(record.request.body),
+			requestHeaders: secretMaskedValues(
+				record.request.sentHeaders ?? record.request.headers ?? {},
+				masker
+			),
+			requestBody: secretMaskedBody(bodyOf(record.request.body), masker),
 			responseHeaders: record.response?.headers ?? {},
 			responseBody: bodyOf(record.response?.body, record.response?.bodyEncoding),
 			timing: timingFromTrace(record, record.totalMs),
@@ -172,8 +213,12 @@ function scriptRequestRow(
 	};
 }
 
-function scriptRow(row: ResponseConsoleRow, requestId: string | undefined): ConsoleRowInput {
-	if (isScriptRequestRow(row)) return scriptRequestRow(row, requestId);
+function scriptRow(
+	row: ResponseConsoleRow,
+	requestId: string | undefined,
+	masker: SecretMasker
+): ConsoleRowInput {
+	if (isScriptRequestRow(row)) return scriptRequestRow(row, requestId, masker);
 	return {
 		kind: "line",
 		source: row.source,
@@ -202,14 +247,15 @@ function scriptErrorRow(
 /** A completed Send as Console rows, in the order it ran. */
 export function sendConsoleRows(send: CompletedSend): ConsoleRowInput[] {
 	const { response, requestId } = send;
+	const masker = consoleSecretMasker(send.secrets);
 	const scripted = consoleRows(
 		parseConsoleLogs(response.consoleLogs ?? []),
 		response.scriptRequests
-	).map((row) => ({ source: row.source, row: scriptRow(row, requestId) }));
+	).map((row) => ({ source: row.source, row: scriptRow(row, requestId, masker) }));
 	return [
 		...scripted.filter((entry) => entry.source === "pre").map((entry) => entry.row),
 		...scriptErrorRow("pre", response.preScriptError, requestId),
-		sendRow(send),
+		sendRow(send, masker),
 		...scripted.filter((entry) => entry.source !== "pre").map((entry) => entry.row),
 		...scriptErrorRow("test", response.postScriptError, requestId),
 	];

@@ -80,6 +80,7 @@ import { scenarioOnlyElements } from "./components/LoadTestConfigDialog/scenario
 import { buildComposeBody, withLeftOut } from "./utils/compose-body";
 import { snapshotListOf } from "./utils/list-snapshot-baseline";
 import { appendSendToConsole } from "@/modules/console";
+import { secretValues } from "./utils/secret-display";
 import {
 	disabledDefaults,
 	streamFirstContentMarkerOf,
@@ -318,7 +319,7 @@ export default function RequestBuilder() {
 	// The variable resolver, preview-only (#226): execution resolves engine-side (POST /compose).
 	// `resolveObject` still backs the load dialog's OAuth expiry guard, which previews without
 	// sending.
-	const { resolveObject, resolveString } = useVariableResolver({
+	const { resolveObject, resolveString, getAllVariables } = useVariableResolver({
 		collectionId: fetchedRequest?.collectionId || undefined,
 	});
 
@@ -603,6 +604,7 @@ export default function RequestBuilder() {
 					response,
 					requestId: fetchedRequest.id,
 					runId: result.runId,
+					secrets: secretValues(getAllVariables()),
 				});
 				return withLeftOut(response, leftOut);
 			} catch (error) {
@@ -628,6 +630,7 @@ export default function RequestBuilder() {
 					url: request.url,
 					response: failed,
 					requestId: fetchedRequest.id,
+					secrets: secretValues(getAllVariables()),
 				});
 				return withLeftOut(failed, leftOut);
 			}
@@ -640,6 +643,7 @@ export default function RequestBuilder() {
 			activeEnvironmentId,
 			queryClient,
 			showToast,
+			getAllVariables,
 		]
 	);
 
@@ -720,6 +724,7 @@ export default function RequestBuilder() {
 					url: request.url,
 					response: failed,
 					requestId: fetchedRequest.id,
+					secrets: secretValues(getAllVariables()),
 				});
 				return { ok: false, response: withLeftOut(failed, leftOut) };
 			}
@@ -731,6 +736,7 @@ export default function RequestBuilder() {
 			activeEnvironmentId,
 			queryClient,
 			showToast,
+			getAllVariables,
 		]
 	);
 

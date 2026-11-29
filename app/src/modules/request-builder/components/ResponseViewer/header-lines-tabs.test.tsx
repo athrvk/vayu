@@ -44,7 +44,7 @@ const state: { response: ResponseState | null; isExecuting: boolean; request: { 
 	request: { id: null },
 };
 vi.mock("../../context", () => ({
-	useRequestBuilderContext: () => state,
+	useRequestBuilderContext: () => ({ ...state, getAllVariables: () => ({}) }),
 }));
 
 const LINES = [

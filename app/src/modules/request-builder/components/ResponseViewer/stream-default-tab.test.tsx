@@ -47,7 +47,7 @@ const state: {
 	request: { id: string };
 } = { response: null, isExecuting: false, request: { id: "req_1" } };
 vi.mock("../../context", () => ({
-	useRequestBuilderContext: () => state,
+	useRequestBuilderContext: () => ({ ...state, getAllVariables: () => ({}) }),
 }));
 
 const STREAM_ORDER = ["Body", "Events", "Headers", "Cookies", "Timing", "Console", "Tests", "Raw"];

@@ -101,9 +101,8 @@ tier existed.
 
 The Variables pane's info banners (`EDITOR_CONFIGS` in
 `app/src/modules/variables/main/VariableTableEditor.tsx`) state this ladder for
-each scope, and the sidebar's section order (Globals, Environments,
-Collections) is not precedence; check an edit to either against the other
-(issue #1880).
+each scope, and the sidebar's section order (Globals, Environments, Collections)
+is not precedence; check an edit to either against the other (issue #1880).
 
 ### `data.*` is reserved, and sits outside this order
 
@@ -399,15 +398,20 @@ does not reroll.
 The title then shows only the path, through `pathLabel`, which decodes it, so
 `a%20b` still reads `a b`.
 
+A secret variable is hidden wherever the app draws a resolved request (this
+line, the Body tab's Resolved view, the Response pane's Raw and Headers tabs,
+the Console's rows, there as `<redacted>`) by one masker over `collectSecrets`
+(`utils/secret-display.ts`, #4016); `ResponseState` and a stored trace keep the
+true text. A stored run's since-rotated value is not masked, nor a response body.
+
 The row crosses that boundary through `bound-row-store.ts`: one slot, holding
 the row the open builder is bound to **and the id of the request it is bound
-for**. One slot rather than a map because the builder binds a row for the
-request it is showing, so that is the only request an on-screen preview can be
-bound for; publishing a row per remembered index would be publishing rows out of
-a file that is no longer the one loaded. The id is what makes a reader check
-rather than assume, so a slot left standing cannot relabel the next tab. It is
-never persisted and is cleared when the builder unmounts, on the rule the rows
-have carried since #601: they must not outlive the send that uses them.
+for**. One slot, not a map: the builder binds a row only for the request it is
+showing, and publishing a row per remembered index would publish rows out of a
+file that is no longer the one loaded. The id makes a reader check rather than
+assume, so a slot left standing cannot relabel the next tab. It is never
+persisted and is cleared when the builder unmounts: rows must not outlive the
+send that uses them (#601).
 
 `resolveString` takes the row as an optional second argument for this one
 caller. Every other caller names its row once, as `useVariableResolver`'s
@@ -652,9 +656,7 @@ it is carried.
 `engine/src/http/request_composer.cpp` is the execution-time implementation of
 this page (`build_variable_values` + `resolve_template`), reached through
 `POST /compose`. It has no `getVariableOrigins` analogue - the origins list is
-display metadata, and execution has no use for losers. MCP no longer carries a
-copy at all: it composes via the engine and its old `resolve.ts` port is
-deleted (#226).
+display metadata, and execution has no use for losers. MCP has no copy (#226).
 
 The resolved map is then used by `resolveString(input)` (preview) and
 `resolve_template` (engine) which replace all `{{name}}` occurrences.
@@ -687,8 +689,7 @@ again, after the pre-request script and before the send, against the scopes as
 the script left them - so a token only the script can answer (a freshly fetched
 auth token, typically), and a value the script replaced, reach the wire. It
 reads the request, not composition's decisions, so a value composition
-substituted is not touched a second time, and it costs nothing on the
-ordinary request that has nothing left to resolve. A scripted request's header
+substituted is not touched a second time. A scripted request's header
 text is checked on this pass by the rule composition uses (the next sections),
 before anything is rewritten. The renderer's previews resolve against the stored
 scopes and cannot know what a script will set, so a preview can show a value
@@ -715,11 +716,10 @@ So a header is the one place `POST /compose` rejects a payload over a *value*
 rather than over its shape - a header row, and a credential the engine writes
 into a header line as it stands (a bearer token, an api key sent in a header;
 basic auth and a query api key are encoded first) - with a `400` with code
-`unsendable_header`, whose message
-names the variable - composition is the last layer that still knows which one
-carried the byte. A NUL is refused with it, because the engine hands the header
-line to `curl_slist_append`, which reads to the first NUL and would send the
-rest of it missing.
+`unsendable_header`, whose message names the variable - composition is the last
+layer that still knows which one carried the byte. A NUL is refused with it,
+because the engine hands the header line to `curl_slist_append`, which reads to
+the first NUL and would send the rest of it missing.
 
 Refusal rather than repair, for the same reason a `-->` in an XML comment is
 refused: there is no encoding for a line break in a header, so stripping the
@@ -1400,6 +1400,6 @@ the two lists never appear together.
 The variables table's "Copy for agent" line (`variableReference`) names the scope the resolver would pick for editing that definition - the environment, collection or globals the row is stored in, the one a commit targets by `sourceId` - not the resolved value, which is never in the line.
 
 `VariableOrigin.scope` is wider - a `VariableOriginScope` (`VariableScope |
-"row"`) - because the origins list can also carry a bound row. It has no row in
-this table: nobody wrote a row's cell and nothing can edit it, so it is never a
-value `ResolvedVariable.scope` reports or a target `updateVariable` writes to.
+"row"`), as the origins list can carry a bound row. Nothing can edit a row's
+cell, so it is never a value `ResolvedVariable.scope` reports or a target
+`updateVariable` writes to.

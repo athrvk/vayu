@@ -43,7 +43,7 @@ const state: {
 	request: { id: string | null };
 } = { response: null, isExecuting: false, request: { id: null } };
 vi.mock("../../context", () => ({
-	useRequestBuilderContext: () => state,
+	useRequestBuilderContext: () => ({ ...state, getAllVariables: () => ({}) }),
 }));
 
 const ALL_LABELS = ["Body", "Headers", "Cookies", "Timing", "Console", "Tests", "Events", "Raw"];

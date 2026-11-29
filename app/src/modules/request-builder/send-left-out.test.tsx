@@ -69,6 +69,7 @@ vi.mock("@/hooks", () => ({
 	useVariableResolver: () => ({
 		resolveObject: <T,>(value: T) => value,
 		resolveString: (value: string) => value,
+		getAllVariables: () => ({}),
 	}),
 	useCopy: () => vi.fn(),
 }));

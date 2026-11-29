@@ -34,7 +34,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Save, Pin, PinOff, Loader2 } from "lucide-react";
-import { RequestBuilderProvider } from "@/modules/request-builder/context";
+import { RequestBuilderProvider, SentRequestScope } from "@/modules/request-builder/context";
 import RequestBuilderLayout from "@/modules/request-builder/components/RequestBuilderLayout";
 import {
 	useRequestQuery,
@@ -162,6 +162,12 @@ export default function DesignRunView({ run }: DesignRunViewProps) {
 
 	const seed = useMemo(() => seedFromRun(run, liveRequest ?? null), [run, liveRequest]);
 	const liveCollectionId = liveRequest?.collectionId;
+	/*
+	 * What the Raw and Headers tabs mask secrets against (#4016): the live request's collection, or
+	 * for a deleted one the collection the run composed against. Given to the masker alone; the
+	 * provider keeps `collectionId={null}` below.
+	 */
+	const maskingCollectionId = liveCollectionId ?? run.configSnapshot?.collectionId;
 
 	/*
 	 * Memoized: the provider reads it in an effect, not only in a `useState` initialiser, so a
@@ -385,26 +391,28 @@ export default function DesignRunView({ run }: DesignRunViewProps) {
 			    withheld a secret from; sending the copy sends it literally. */}
 			<WithheldValuesNotice withheld={seed.withheld} className="mx-4 mt-2 shrink-0" />
 			<div className="flex-1 min-h-0">
-				<RequestBuilderProvider
-					initialRequest={seed.request}
-					/* The copy has no request id and must not grow one - that null
-					   is one of the two gates detaching it - but the provider still
-					   has to tell two open run tabs apart when it files what a
-					   setting changed. The run id is the identity it files under
-					   (issue #1272); it names this tab, so the same open-tab sweep
-					   bounds it. */
-					memoryKey={run.id}
-					initialResponse={initialResponse}
-					inheritedElements={seed.inheritedElements}
-					legacyPreScript={seed.legacyPreScript}
-					legacyPostScript={seed.legacyPostScript}
-					collectionId={null}
-					onExecute={handleExecute}
-					/* No `onSave`. See the note at the top of this file - that
-					   absence is one of the two things detaching the copy. */
-				>
-					<RequestBuilderLayout />
-				</RequestBuilderProvider>
+				<SentRequestScope collectionId={maskingCollectionId}>
+					<RequestBuilderProvider
+						initialRequest={seed.request}
+						/* The copy has no request id and must not grow one - that null
+						   is one of the two gates detaching it - but the provider still
+						   has to tell two open run tabs apart when it files what a
+						   setting changed. The run id is the identity it files under
+						   (issue #1272); it names this tab, so the same open-tab sweep
+						   bounds it. */
+						memoryKey={run.id}
+						initialResponse={initialResponse}
+						inheritedElements={seed.inheritedElements}
+						legacyPreScript={seed.legacyPreScript}
+						legacyPostScript={seed.legacyPostScript}
+						collectionId={null}
+						onExecute={handleExecute}
+						/* No `onSave`. See the note at the top of this file - that
+						   absence is one of the two things detaching the copy. */
+					>
+						<RequestBuilderLayout />
+					</RequestBuilderProvider>
+				</SentRequestScope>
 			</div>
 
 			{/* Mounted only while open: the dialog computes the diff on render,
