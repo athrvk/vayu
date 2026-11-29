@@ -35,21 +35,30 @@ export function isSensitiveHeaderName(name: string, apiKeyHeaderName?: string): 
 }
 
 /**
- * @p headers with the value of each credential header reading
- * {@link WITHHELD_MARKER}: a name {@link isSensitiveHeaderName} matches, or one
- * of @p authHeaderNames (what the request's auth wrote, `authHeaders`). A value
- * sent empty stays empty, as in the engine's script-request records (#3633).
+ * @p value as a header named @p name sends it: {@link WITHHELD_MARKER} when the name is one
+ * {@link isSensitiveHeaderName} matches or one of @p authHeaderNames (what the request's auth
+ * wrote, `authHeaders`); a value sent empty stays empty, as in the engine's script-request
+ * records (#3633).
  */
+export function maskSensitiveHeaderValue(
+	name: string,
+	value: string,
+	authHeaderNames: readonly string[] = []
+): string {
+	const sensitive =
+		isSensitiveHeaderName(name) ||
+		authHeaderNames.some((auth) => isSensitiveHeaderName(name, auth));
+	return sensitive && value !== "" ? WITHHELD_MARKER : value;
+}
+
+/** @p headers with every value through {@link maskSensitiveHeaderValue}. */
 export function maskSensitiveHeaders(
 	headers: Readonly<Record<string, string>>,
 	authHeaderNames: readonly string[] = []
 ): Record<string, string> {
 	const masked: Record<string, string> = {};
 	for (const [name, value] of Object.entries(headers)) {
-		const sensitive =
-			isSensitiveHeaderName(name) ||
-			authHeaderNames.some((auth) => isSensitiveHeaderName(name, auth));
-		masked[name] = sensitive && value !== "" ? WITHHELD_MARKER : value;
+		masked[name] = maskSensitiveHeaderValue(name, value, authHeaderNames);
 	}
 	return masked;
 }

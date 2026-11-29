@@ -27,10 +27,10 @@ import {
 	formatPhaseDuration,
 	isReportedMs,
 } from "@/components/shared/response-viewer/utils";
+import { summedPhasesNote } from "@/components/shared/response-viewer/summed-phases-note";
 import { phaseColor, phasesFromTrace } from "@/components/shared/response-viewer/timing-phases";
 import { Eyebrow, InfoChip } from "@/components/ui";
 import { formatFixed } from "@/lib/format-number";
-import { pluralize } from "@/modules/dashboard/utils/format";
 import type { RedirectHop } from "@/types/domain";
 import type { ResponseTiming } from "../../types";
 
@@ -61,11 +61,6 @@ export interface ResponseTimingTabProps {
 	 * time. A stream's TTFB is when headers arrived, saying nothing about the first token.
 	 */
 	firstEventMs?: number;
-}
-
-/** One request per followed redirect, plus the one that answered finally. */
-function summedPhasesNote(redirectCount: number): string {
-	return `Phases are summed over ${redirectCount + 1} requests: ${redirectCount} ${pluralize(redirectCount, "redirect")} and the final response.`;
 }
 
 export default function ResponseTimingTab({

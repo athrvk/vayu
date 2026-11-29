@@ -34,7 +34,12 @@
  * scroll) fail; drop the `scrollWithin` call in `useRevealOpened` and "scrolls the opened row into
  * view" fails; call `scrollWithin` there without `scrollOwn` and the case where the reveal lands
  * at the end turns Follow back on; reveal the whole row where it is taller than the list (the
- * `isTallerThan` branch of `useRevealOpened`) and the two "taller than the list" cases fail.
+ * `isTallerThan` branch of `useRevealOpened`) and the two "taller than the list" cases fail. For a
+ * redirected exchange (#4009): drop `redirects:` from `maskedExchange` in `console-rows.ts` and the
+ * Send row's and the step's hop cases fail; drop `<RedirectHops>` from `ExchangeView` and all three
+ * hop cases fail; drop `timingNote=` from `RequestRow` or `StepRow` and that row's note case
+ * fails; print the note whatever the hop count in `SummedPhasesNote` and "a row that followed no
+ * redirect" fails.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -665,6 +670,96 @@ describe("a collection-run step's row", () => {
 
 		fireEvent.click(screen.getByRole("button", { name: "Open run" }));
 		expect(openTab).toHaveBeenCalledWith({ type: "run", entityId: "run_7" });
+	});
+});
+
+describe("a redirected exchange (#4009)", () => {
+	const HOPS = [
+		{
+			status: 302,
+			statusText: "Found",
+			url: "https://alice:hop-pass@api.test/start?page=1",
+			headerLines: [
+				{ name: "Location", value: "https://api.test/final" },
+				{ name: "Set-Cookie", value: "sid=hop-cookie; Path=/" },
+			],
+		},
+	];
+	const NOTE = "Phases are summed over 2 requests: 1 redirect and the final response.";
+	const timing = { totalMs: 12, dnsMs: 1, connectMs: 1, tlsMs: 1, firstByteMs: 1, downloadMs: 1 };
+
+	const expectHopsDrawn = () => {
+		expect(screen.getByText("Redirects")).toBeInTheDocument();
+		expect(screen.getByText("302 Found")).toBeInTheDocument();
+		expect(
+			screen.getByText("https://alice:<redacted>@api.test/start?page=1")
+		).toBeInTheDocument();
+		expect(screen.getByText("https://api.test/final")).toBeInTheDocument();
+		expect(document.body).not.toHaveTextContent(/hop-pass|hop-cookie/);
+		expect(screen.getByText(NOTE)).toBeInTheDocument();
+	};
+
+	it("lists a Send's hops, masked, and says the phases are summed", () => {
+		append(
+			sendConsoleRows({
+				method: "GET",
+				url: "https://api.test/start",
+				response: { ...liveResponse(), timing, redirects: HOPS },
+			})
+		);
+		render(<ConsoleTab />);
+		fireEvent.click(screen.getByRole("button", { name: /api\.test\/start/ }));
+
+		expectHopsDrawn();
+	});
+
+	it("lists a script request's hops as the engine masked them", () => {
+		const hop = { ...HOPS[0], url: "https://alice:<redacted>@api.test/start?page=1" };
+		hop.headerLines = [{ name: "Set-Cookie", value: "<redacted>" }, HOPS[0].headerLines[0]];
+		append([
+			{
+				...(scriptRequest("https://api.test/start") as Extract<
+					ConsoleRowInput,
+					{ kind: "scriptRequest" }
+				>),
+				exchange: { requestHeaders: {}, responseHeaders: {}, timing, redirects: [hop] },
+			},
+		]);
+		render(<ConsoleTab />);
+		fireEvent.click(screen.getByRole("button", { name: /api\.test\/start/ }));
+
+		expectHopsDrawn();
+	});
+
+	it("lists a step's stored hops, masked, and says the phases are summed", () => {
+		const stored = storedReport();
+		const trace = stored.results![0].trace as unknown as {
+			response: Record<string, unknown>;
+		} & Record<string, unknown>;
+		trace.scriptMs = 5;
+		trace.response = { ...trace.response, redirects: HOPS };
+		report.answer = { data: stored };
+		append([step()]);
+		render(<ConsoleTab />);
+		fireEvent.click(screen.getByRole("button", { name: /Get token/ }));
+
+		expectHopsDrawn();
+	});
+
+	it("leaves a row that followed no redirect without a list or a note", () => {
+		append(
+			sendConsoleRows({
+				method: "GET",
+				url: "https://api.test/start",
+				response: { ...liveResponse(), timing },
+			})
+		);
+		render(<ConsoleTab />);
+		fireEvent.click(screen.getByRole("button", { name: /api\.test\/start/ }));
+
+		expect(screen.getByText("Timing breakdown")).toBeInTheDocument();
+		expect(screen.queryByText("Redirects")).toBeNull();
+		expect(screen.queryByText(/Phases are summed/)).toBeNull();
 	});
 });
 

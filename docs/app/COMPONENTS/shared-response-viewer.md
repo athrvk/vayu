@@ -35,6 +35,7 @@ Response-rendering primitives reused outside the request builder (e.g. history d
 - `TimingPhaseTiles.tsx` - the dense tile grid (one labelled box per phase), rendered inside the sampled-exchange shell; an optional `scriptMs` adds a "Scripts" tile after the phases when reported (`isReportedMs`: `0` draws, absent does not, #3739)
 - `ScriptRequestRow.tsx` - one `pm.sendRequest` a script made (#3633): a summary row (`MethodBadge`, URL, `StatusCodeBadge` with `ERR` for a call that never connected, the error code, total time) that expands into the request's headers (the sent lines when recorded) and body, the redirect hops, the response's headers and body, and `TimingPhaseTiles`. Composed from `CompactHeadersViewer`, `ResponseBody` and the tiles rather than `UnifiedResponseViewer`, which lists no sent lines and pins its panels at 500px. The response node is read through `responseHeadFromTrace` (`restore-response.ts`), so a base64 body decodes as the main exchange's does. Drawn by the Console tab (`console/ScriptSection.tsx`) and under a lifecycle row in `ScriptLifecycleSummary`. Values render as the engine masked them; the app adds no masking
 - `RedirectHops.tsx` - the hops a response followed (#2461): each one's `StatusCodeBadge`, URL and header lines (`CompactHeadersViewer`) under a "Redirects" eyebrow, nothing for an absent or empty list. Shared by `ScriptRequestRow` and the Console's `ExchangeView`; it draws what it is handed, so a caller holding unmasked hops masks them first.
+- `summed-phases-note.ts` - `summedPhasesNote(redirectCount)`, the sentence saying a breakdown's phases are summed over the hops and the final request (#4009): printed by the request builder's `ResponseTimingTab` and, through `SampledExchange`'s `timingNote` slot, by the session Console's rows.
 - `SampledExchange.tsx` - the sampled-exchange shell: summary row, expansion, error block and timing tiles
 
 > **One shell for a sample row.** The dashboard's live sample list and the
@@ -51,7 +52,8 @@ Response-rendering primitives reused outside the request builder (e.g. history d
 > `SampledExchange` is **presentational over already-shaped data**: a status
 > code, a latency, a pre-resolved phase list. Expansion stays the parent's
 > state; the history detail holds a single open row. What the caller adds
-> arrives as slots (`details` before the timing tiles, `children` after, and
+> arrives as slots (`details` before the timing tiles, `timingNote` between the
+> breakdown's heading and its tiles, `children` after, and
 > `actions` beside the summary, outside its button), not as
 > boolean flags; the caller keeps its own chrome and its own timestamp
 > formatting, because a stored row dating a run wants the day where a row

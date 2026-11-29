@@ -21,6 +21,7 @@ import { create } from "zustand";
 import type {
 	ConsoleLevel,
 	ElementScope,
+	RedirectHop,
 	ResponseTiming,
 	ScriptSource,
 	StepOutcome,
@@ -47,13 +48,18 @@ export interface ConsoleBody {
 	base64?: true;
 }
 
-/** What a request row expands to. Header values are masked before they get here. */
+/**
+ * What a request row expands to. Header values and hop URLs and header lines are masked before they
+ * get here.
+ */
 export interface ConsoleExchange {
 	requestHeaders: Record<string, string>;
 	requestBody?: ConsoleBody;
 	responseHeaders: Record<string, string>;
 	responseBody?: ConsoleBody;
 	timing?: ResponseTiming;
+	/** The hops followed before the answer; `timing`'s phases are summed over them and the final request. */
+	redirects?: RedirectHop[];
 }
 
 /** The summary line every request row draws. */
@@ -175,12 +181,22 @@ function headerBytes(headers: Readonly<Record<string, string>>): number {
 	return bytes;
 }
 
+function redirectBytes(hops: readonly RedirectHop[] | undefined): number {
+	let bytes = 0;
+	for (const hop of hops ?? []) {
+		bytes += textBytes(hop.url) + textBytes(hop.statusText);
+		for (const line of hop.headerLines) bytes += textBytes(line.name) + textBytes(line.value);
+	}
+	return bytes;
+}
+
 function exchangeBytes(exchange: ConsoleExchange): number {
 	return (
 		headerBytes(exchange.requestHeaders) +
 		headerBytes(exchange.responseHeaders) +
 		textBytes(exchange.requestBody?.text) +
-		textBytes(exchange.responseBody?.text)
+		textBytes(exchange.responseBody?.text) +
+		redirectBytes(exchange.redirects)
 	);
 }
 

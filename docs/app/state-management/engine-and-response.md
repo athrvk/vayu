@@ -176,7 +176,8 @@ header values by the engine's logger name set (`isSecretHeaderName`, `lib/secret
 the challenge headers (`WWW-Authenticate`, `Proxy-Authenticate`, `Authentication-Info`) are the server's scheme and realm and are shown.
 The snippet list in `lib/sensitive-headers.ts` is narrower and unchanged.
 The URL is masked by `maskUrlCredentials` (`lib/url-credentials.ts`: the userinfo password and a credential query or fragment value read `<redacted>`, as `user:<redacted>@host`, with `authQueryParam` as an extra name; the engine's names, pinned by `url-credentials.conformance.test.ts`), the form the engine writes on a script-request row, so the two rows of one Send copy the same cURL.
-Script requests arrive masked by the engine (#3633, #3672: header values by the same name set, a URL's userinfo and credential query values as `<redacted>`) and a step's URL is the engine's masked one, so both are kept as written.
+Script requests arrive masked by the engine (#3633, #3672: header values by the same name set, a URL's userinfo and credential query values as `<redacted>`, a followed hop's URL and header lines included) and a step's URL is the engine's masked one, so both are kept as written.
+The exchange's `redirects` (the hops a Send followed, #4009) are masked as the row is: each hop URL by `maskUrlCredentials` with `authQueryParam`, each header line's value as a response header is, by name and `authHeaders`, so a hop's `Set-Cookie` never reaches the ring.
 Bodies are not judged.
 A step's exchange, read back from its stored row when the Console expands it, goes through the same `maskedExchange` before it is drawn, and is never put in the ring.
 
@@ -185,7 +186,7 @@ The bottom panel's Console tab (`modules/console/ConsoleTab.tsx`) and nothing el
 
 **Bounded twice, newest kept.**
 `CONSOLE_MAX_ROWS` (5,000) and `CONSOLE_MAX_BYTES` (32 MiB) of retained text, whichever is reached first, oldest out first; the row just appended is never the victim, even when it alone is over the budget.
-Text is measured as `estimateResponseBytes` measures a response, two bytes per UTF-16 code unit, over every string a row holds (URL, message, header names and values, bodies).
+Text is measured as `estimateResponseBytes` measures a response, two bytes per UTF-16 code unit, over every string a row holds (URL, message, header names and values, bodies, and a redirected exchange's hop URLs, status texts and header lines).
 A body kept on a row is cut at `CONSOLE_BODY_MAX_CHARS` (256 Ki code units, 256 KiB of ASCII text), never inside a surrogate pair, and flagged `cut`; the store applies the cut, so no writer can store more.
 `evictedCount` is what lets the list say once that older rows were dropped.
 
