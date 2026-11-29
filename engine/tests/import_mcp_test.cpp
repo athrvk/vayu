@@ -117,6 +117,10 @@ std::string message_of (const json& body) {
     return vayu::http::routes::error_message_of (body);
 }
 
+std::string code_of (const json& body) {
+    return body.at ("error").at ("code").get<std::string> ();
+}
+
 const json& root_of (const json& result) {
     return result.at ("collections").at (0);
 }
@@ -592,6 +596,42 @@ TEST (ImportMcpRoute, ARefusedTokenAtDiscoveryFailsTheImport) {
     EXPECT_EQ (status, 502) << body.dump ();
     EXPECT_EQ (message_of (body),
     "server/discover failed: insufficient_scope: needs \"db:read db:write\"");
+    EXPECT_EQ (code_of (body), "bad_gateway");
+}
+
+// A `401` or a `403` that is not an `insufficient_scope` is the server asking
+// for a credential: the status and the sentence stay, and the code lets a client
+// point at where a credential goes.
+// Mutation check: drop the code argument in `call_refusal` and both assertions
+// on `code_of` fail.
+TEST (ImportMcpRoute, AnUnauthorizedDiscoveryIsAnAuthRefusalWithTheReadersMessage) {
+    McpFixtureServer server;
+    server.reply_with (McpReplyShape::Json, McpReplyOutcome::Unauthorized);
+    const auto [status, body] = import_from (body_for (server));
+    EXPECT_EQ (status, 502) << body.dump ();
+    EXPECT_EQ (message_of (body), "server/discover failed: HTTP 401 with no JSON-RPC response");
+    EXPECT_EQ (code_of (body), vayu::core::MCP_AUTH_REQUIRED_CODE);
+    EXPECT_EQ (server.methods (), std::vector<std::string>{ "server/discover" });
+}
+
+TEST (ImportMcpRoute, AForbiddenDiscoveryWithNoScopeToNameIsAnAuthRefusal) {
+    McpFixtureServer server;
+    server.reply_with (McpReplyShape::Json, McpReplyOutcome::Forbidden);
+    const auto [status, body] = import_from (body_for (server));
+    EXPECT_EQ (status, 502) << body.dump ();
+    EXPECT_EQ (message_of (body), "server/discover failed: HTTP 403 with no JSON-RPC response");
+    EXPECT_EQ (code_of (body), vayu::core::MCP_AUTH_REQUIRED_CODE);
+}
+
+// Mutation check: widen `is_auth_refusal` to any non-2xx and this `500` carries
+// the code.
+TEST (ImportMcpRoute, AServerErrorAtDiscoveryIsNotAnAuthRefusal) {
+    McpFixtureServer server;
+    server.reply_with (McpReplyShape::Json, McpReplyOutcome::ServerError);
+    const auto [status, body] = import_from (body_for (server));
+    EXPECT_EQ (status, 502) << body.dump ();
+    EXPECT_EQ (message_of (body), "server/discover failed: HTTP 500 with no JSON-RPC response");
+    EXPECT_EQ (code_of (body), "bad_gateway");
 }
 
 // ---------------------------------------------------------------------------

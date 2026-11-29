@@ -77,6 +77,11 @@ inline constexpr std::string_view MCP_BASE_URL_VARIABLE = "mcpBaseUrl";
 /// `meta.format` of an MCP import.
 inline constexpr std::string_view MCP_IMPORT_FORMAT = "MCP server";
 
+/// The `error.code` of an import's `502` when the server refused for want of a
+/// credential (a `401`, or a `403` that is not `insufficient_scope`), so a
+/// client can point at the credential controls instead of the sentence.
+inline constexpr std::string_view MCP_AUTH_REQUIRED_CODE = "mcp_auth_required";
+
 /// The revision `initialize` offers a legacy-era server: the newest one that
 /// has the handshake. The server answers the one it speaks.
 inline constexpr std::string_view MCP_LEGACY_PROTOCOL_VERSION = "2025-11-25";

@@ -399,6 +399,8 @@ Header and token values are never logged.
   - `insufficient_scope: needs "<scopes>"` for a `403` naming them;
   - `HTTP 400 with no JSON-RPC error: the server looks legacy-era ...` for a call the handshake did not satisfy;
   - a transfer's own error (a refused connection, a timeout, a reserved port).
+- The `502` for a server that refused for want of a credential, a `401` or a `403` that is not an `insufficient_scope`, carries `error.code` `mcp_auth_required` (`HTTP 401 with no JSON-RPC response` is the common one).
+  The message is the one above, so a client that ignores the code reads what it always did; every other `502` and `413` carries the default code.
 - `502` `initialize answered with no result` or `initialize answered with no protocolVersion`.
 - `502` `<method> answered with no '<key>' list`, `<method> repeated a cursor it had already been sent, so the list would never end`, or `<method> still had a nextCursor after 100 pages, the most one import follows`.
 - `502` `The import ran past its 120000 ms total at <method>, the longest one import takes`: a timeout is a `502` here, as it is on `POST /import/fetch`.

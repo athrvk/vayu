@@ -24,7 +24,8 @@
  * response, that stream cut before the response, or progress notifications
  * that never end - and what it says: the result, a tool error, a JSON-RPC
  * error, a `-32022` version refusal, the plain `400` a legacy-era server
- * answers a modern request with, or a `403` naming the scope the token lacks.
+ * answers a modern request with, a `403` naming the scope the token lacks, a
+ * `401` with a `Bearer` challenge, a `403` with none, or a `500`.
  * `reply_in_turn` gives each call its own outcome from a list, for a run that
  * has to mix them, and `delay_tool` holds every call of one tool back, for a
  * run whose tools have to differ in latency.
@@ -106,6 +107,13 @@ enum class McpReplyOutcome : std::uint8_t {
     LegacyBadRequest,
     /// A `403` whose `WWW-Authenticate` asks for `INSUFFICIENT_SCOPES` (#3795).
     InsufficientScope,
+    /// A `401` carrying a bare `Bearer` challenge, as a protected server answers
+    /// a call with no credential.
+    Unauthorized,
+    /// A `403` with no challenge: refused, and no scope to name.
+    Forbidden,
+    /// A plain `500`.
+    ServerError,
 };
 
 /// The scopes the fixture's `403 insufficient_scope` challenge names.
@@ -538,6 +546,9 @@ class McpFixtureServer {
         case McpReplyOutcome::Result:
         case McpReplyOutcome::LegacyBadRequest:
         case McpReplyOutcome::InsufficientScope:
+        case McpReplyOutcome::Unauthorized:
+        case McpReplyOutcome::Forbidden:
+        case McpReplyOutcome::ServerError:
             frame["result"] = { { "content",
                                 { { { "type", "text" }, { "text", MCP_RESULT_TEXT } } } },
                 { "isError", false } };
@@ -729,7 +740,27 @@ class McpFixtureServer {
             res.set_content ("Forbidden", "text/plain");
             return true;
         }
-        return false;
+        return refuse_with_status (res, outcome);
+    }
+
+    /// Answers the `401`, plain `403` and `500` outcomes, which say nothing in JSON-RPC.
+    static bool refuse_with_status (httplib::Response& res, McpReplyOutcome outcome) {
+        switch (outcome) {
+        case McpReplyOutcome::Unauthorized:
+            res.status = 401;
+            res.set_header ("WWW-Authenticate", "Bearer realm=\"mcp\"");
+            res.set_content ("Unauthorized", "text/plain");
+            return true;
+        case McpReplyOutcome::Forbidden:
+            res.status = 403;
+            res.set_content ("Forbidden", "text/plain");
+            return true;
+        case McpReplyOutcome::ServerError:
+            res.status = 500;
+            res.set_content ("Internal Server Error", "text/plain");
+            return true;
+        default: return false;
+        }
     }
 
     /// Answers `server/discover` as a legacy server would; false when the

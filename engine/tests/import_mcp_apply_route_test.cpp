@@ -36,6 +36,7 @@
 #include "optional_assert.hpp"
 #include "temp_database.hpp"
 #include "vayu/core/import_document.hpp"
+#include "vayu/core/mcp_import.hpp"
 #include "vayu/db/database.hpp"
 #include "vayu/http/routes.hpp"
 #include "vayu/http/transport_policy.hpp"
@@ -518,6 +519,27 @@ TEST_F (ImportMcpApplyRouteTest, ACollectionNoImportOfTheUrlBuiltIsRefused) {
     EXPECT_EQ (
     apply (json{ { "url", server.url () } }, tools_folder, json::object ()).first, 409)
     << "a folder is no root";
+}
+
+// A token revoked since the diff: the apply's own re-read is refused, nothing
+// is written, and the refusal carries the code the connect does.
+// Mutation check: drop the code argument in `call_refusal` and the code is
+// `bad_gateway`.
+TEST_F (ImportMcpApplyRouteTest, ATokenRefusedAtTheListIsAnAuthRefusalAndWritesNothing) {
+    McpFixtureServer server;
+    server.set_tools (json::array ({ tool ("alpha", { "x" }) }));
+    const json read{ { "url", server.url () } };
+    const std::string root = import_and_apply (read);
+    const auto before      = every_row ();
+
+    server.reply_in_turn (vayu::tests::McpReplyShape::Json,
+    { vayu::tests::McpReplyOutcome::Result, vayu::tests::McpReplyOutcome::Unauthorized });
+    const auto [status, answer] = apply (read, root, json::object ());
+    EXPECT_EQ (status, 502) << answer.dump ();
+    EXPECT_EQ (answer.at ("error").at ("message"),
+    "tools/list failed: HTTP 401 with no JSON-RPC response");
+    EXPECT_EQ (answer.at ("error").at ("code"), vayu::core::MCP_AUTH_REQUIRED_CODE);
+    EXPECT_EQ (every_row (), before);
 }
 
 TEST_F (ImportMcpApplyRouteTest, AMalformedSelectionIsRefusedBeforeAnyCall) {
