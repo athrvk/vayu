@@ -26,13 +26,24 @@
  * hop's `url` unmasked and the two URL cases fail; return the line's `value` unmasked and "masks a
  * Set-Cookie line" fails; drop `redirects:` from `scriptRequestRow` and "copies the hops the
  * engine masked" fails.
+ *
+ * Mutation check for secret variables (#4016): drop the masker from the Send row's URL in
+ * `sendRow` and "a query parameter" fails; from `maskedExchange`'s request headers or request body
+ * and the matching case fails, the body one beside "leaves no prefix of a secret"; from
+ * `scriptRequestRow`'s URL, headers, body or line and "a script request" fails; build the masker
+ * with `SECRET_UI_MASK` in `consoleSecretMasker` and every case reads `••••`, not the marker.
  */
 
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import type { ConsoleLogEntry, RedirectHop, ScenarioStepEvent, ScriptRequestRecord } from "@/types";
 import type { ResponseState } from "@/modules/request-builder/types";
-import type { ConsoleScriptRequestRow, ConsoleSendRow } from "@/stores/console-store";
-import { sendConsoleRows, type CompletedSend } from "./console-rows";
+import {
+	CONSOLE_BODY_MAX_CHARS,
+	useConsoleStore,
+	type ConsoleScriptRequestRow,
+	type ConsoleSendRow,
+} from "@/stores/console-store";
+import { appendSendToConsole, sendConsoleRows, type CompletedSend } from "./console-rows";
 import { stepConsoleRow } from "./step-row";
 import { consoleRowCurl } from "./console-curl";
 import { ENGINE_READING_GUARDS, fromRepoRoot } from "@/lib/routed-inputs.testkit";
@@ -66,6 +77,7 @@ const send = (overrides: Partial<CompletedSend> = {}): CompletedSend => ({
 	url: "https://alice:pw@api.test/token?access_token=AT&page=2",
 	response: response({ authQueryParam: "access_token" }),
 	requestId: "req_1",
+	secrets: [],
 	...overrides,
 });
 
@@ -507,6 +519,105 @@ describe("sendConsoleRows", () => {
 		const failed = rows[0] as ConsoleSendRow;
 		expect(failed).toMatchObject({ status: 0, errorCode: "CONNECTION_FAILED" });
 		expect(failed.exchange.responseBody).toBeUndefined();
+	});
+});
+
+describe("a secret variable's value (#4016)", () => {
+	const SECRET = "s3cr3t/key";
+	// The query-component spelling of it, as a URL the engine dialled carries it.
+	const ENCODED = "s3cr3t%2Fkey";
+	const withSecret = (overrides: Partial<CompletedSend> = {}) =>
+		send({
+			url: `https://api.test/v1/acct?tenant=${ENCODED}&page=2`,
+			response: response({
+				requestHeaders: { "X-Trace": `id-${SECRET}`, Accept: "application/json" },
+				rawRequest: `POST /v1/acct HTTP/1.1\r\nHost: api.test\r\n\r\n{"key":"${SECRET}"}`,
+				bodyRaw: `{"echo":"${SECRET}"}`,
+				authHeaders: [],
+			}),
+			secrets: [SECRET],
+			...overrides,
+		});
+	const sendOf = (rows: ReturnType<typeof sendConsoleRows>) =>
+		rows.find((row) => row.kind === "send") as ConsoleSendRow;
+
+	it("is the marker in a query parameter auth did not write", () => {
+		expect(sendOf(sendConsoleRows(withSecret())).url).toBe(
+			"https://api.test/v1/acct?tenant=<redacted>&page=2"
+		);
+	});
+
+	it("is the marker inside a header no name rule masks", () => {
+		const { requestHeaders } = sendOf(sendConsoleRows(withSecret())).exchange;
+		expect(requestHeaders).toEqual({ "X-Trace": "id-<redacted>", Accept: "application/json" });
+	});
+
+	it("is the marker in the request body, and the server's response body is kept", () => {
+		const { exchange } = sendOf(sendConsoleRows(withSecret()));
+		expect(exchange.requestBody).toEqual({ text: '{"key":"<redacted>"}' });
+		expect(exchange.responseBody).toEqual({ text: `{"echo":"${SECRET}"}` });
+	});
+
+	it("is the marker on a script request of that Send: URL, headers, body and line", () => {
+		const scripted: ScriptRequestRecord = {
+			...record("pre", `http://localhost:4000/t?k=${ENCODED}`),
+			request: {
+				method: "POST",
+				url: `http://localhost:4000/t?k=${ENCODED}`,
+				sentHeaders: { "X-Key": SECRET },
+				body: `client_secret=${SECRET}`,
+			},
+		};
+		const rows = sendConsoleRows(
+			withSecret({
+				response: response({
+					consoleLogs: [
+						{
+							source: "pre",
+							level: "info",
+							message: `POST http://localhost:4000/t?k=${ENCODED} 201`,
+							scriptRequest: 0,
+						},
+					],
+					scriptRequests: [scripted],
+				}),
+			})
+		);
+		const row = rows.find((r) => r.kind === "scriptRequest") as ConsoleScriptRequestRow;
+		expect(row.url).toBe("http://localhost:4000/t?k=<redacted>");
+		expect(row.line).toBe("POST http://localhost:4000/t?k=<redacted> 201");
+		expect(row.exchange.requestHeaders).toEqual({ "X-Key": "<redacted>" });
+		expect(row.exchange.requestBody).toEqual({ text: "client_secret=<redacted>" });
+	});
+
+	it("is drawn as sent when the variable is not secret", () => {
+		const { url, exchange } = sendOf(sendConsoleRows(withSecret({ secrets: [] })));
+		expect(url).toBe(`https://api.test/v1/acct?tenant=${ENCODED}&page=2`);
+		expect(exchange.requestHeaders["X-Trace"]).toBe(`id-${SECRET}`);
+		expect(exchange.requestBody).toEqual({ text: `{"key":"${SECRET}"}` });
+	});
+
+	describe("at the ring's body cut", () => {
+		beforeEach(() => useConsoleStore.getState().clear());
+
+		it("leaves no prefix of a secret the cut would split", () => {
+			// The secret starts three characters before the cut, so a mask applied after the cut
+			// would find only `s3c` and keep it.
+			const head = "x".repeat(CONSOLE_BODY_MAX_CHARS - 3);
+			appendSendToConsole(
+				withSecret({
+					response: response({
+						rawRequest: `POST / HTTP/1.1\r\n\r\n${head}${SECRET}tail`,
+						authHeaders: [],
+					}),
+				})
+			);
+			const [row] = useConsoleStore.getState().rows as readonly ConsoleSendRow[];
+			const body = row.exchange.requestBody;
+			expect(body?.cut).toBe(true);
+			expect(body?.text.startsWith(head)).toBe(true);
+			expect(body?.text.slice(head.length)).toBe("<re");
+		});
 	});
 });
 

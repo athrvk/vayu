@@ -40,6 +40,12 @@
  * Mutation check for a refused stream (#3693): drop the `appendSendToConsole`
  * call from `handleExecuteStream`'s catch and "a stream the engine refused is
  * listed" fails.
+ *
+ * Mutation check for secret variables (#4016): pass `secrets: []` in place of
+ * `secretValues(getAllVariables())` at any one of `index.tsx`'s three
+ * `appendSendToConsole` calls and that path's "masks a secret variable" case fails;
+ * do the same in `finalizeStreamRun`'s append and the streamed one does.
+ * The provider's hand-off to `useStreamFinalization` is `execute-stream-branch.test.tsx`'s.
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -94,11 +100,17 @@ vi.mock("@/queries", async (importOriginal) => {
 	};
 });
 
+/** What the builder's resolver answers; a case marks a variable secret, `beforeEach` empties it. */
+const scope = vi.hoisted(() => ({
+	variables: {} as Record<string, { value: string; secret?: boolean }>,
+}));
+
 vi.mock("@/hooks", () => ({
 	useEngine: () => ({ composeRequest, executeRequest }),
 	useVariableResolver: () => ({
 		resolveObject: <T,>(value: T) => value,
 		resolveString: (value: string) => value,
+		getAllVariables: () => ({ ...scope.variables }),
 	}),
 }));
 
@@ -247,6 +259,7 @@ beforeEach(() => {
 	getRunReport.mockReset().mockResolvedValue(storedReport);
 	executeStreamRequest.mockReset();
 	providerProps = {};
+	scope.variables = {};
 	useConsoleStore.getState().clear();
 	useExecutionEventsStore.getState().clear();
 	useTabsStore.setState({
@@ -359,7 +372,7 @@ describe("the session Console's two send paths", () => {
 
 	it("a finished stream appends its rows, under its run", async () => {
 		streamEnded("run_1");
-		await finalizeStreamRun("run_1", vi.fn());
+		await finalizeStreamRun("run_1", vi.fn(), []);
 
 		const rows = useConsoleStore.getState().rows;
 		expect(rows).toHaveLength(1);
@@ -372,7 +385,7 @@ describe("the session Console's two send paths", () => {
 
 		useConsoleStore.getState().clear();
 		streamEnded("run_1");
-		await finalizeStreamRun("run_1", vi.fn());
+		await finalizeStreamRun("run_1", vi.fn(), []);
 
 		expect(buffered).toHaveLength(1);
 		expect(comparable()).toEqual(buffered);
@@ -413,7 +426,7 @@ describe("the session Console's two send paths", () => {
 			],
 		});
 		streamEnded("run_1");
-		await finalizeStreamRun("run_1", vi.fn());
+		await finalizeStreamRun("run_1", vi.fn(), []);
 
 		expect(scriptErrorShape(useConsoleStore.getState().rows)).toEqual(SCRIPT_ERROR_ROWS);
 	});
@@ -425,7 +438,7 @@ describe("the session Console's two send paths", () => {
 			return storedReport;
 		});
 		const land = vi.fn();
-		await finalizeStreamRun("run_1", land);
+		await finalizeStreamRun("run_1", land, []);
 
 		expect(land).not.toHaveBeenCalled();
 		expect(useConsoleStore.getState().rows).toHaveLength(1);
@@ -433,8 +446,8 @@ describe("the session Console's two send paths", () => {
 
 	it("appends one stream once, however often it is finalized", async () => {
 		streamEnded("run_1");
-		await finalizeStreamRun("run_1", vi.fn());
-		await finalizeStreamRun("run_1", vi.fn());
+		await finalizeStreamRun("run_1", vi.fn(), []);
+		await finalizeStreamRun("run_1", vi.fn(), []);
 
 		expect(useConsoleStore.getState().rows).toHaveLength(1);
 	});
@@ -442,5 +455,106 @@ describe("the session Console's two send paths", () => {
 	it("mapping an answer alone appends nothing, so a History replay is not listed", () => {
 		responseFromExecuteResult(executeAnswer);
 		expect(useConsoleStore.getState().rows).toEqual([]);
+	});
+});
+
+describe("a secret variable on the Console's send paths (#4016)", () => {
+	const SECRET = "tenant-s3cr3t";
+	const SENT_URL = `https://api.test/token?tenant=${SECRET}`;
+	const SENT_RAW = `POST /token HTTP/1.1\r\nX-Trace: ${SECRET}\r\n\r\n{"k":"${SECRET}"}`;
+	const SENT_HEADERS = { "X-Trace": SECRET };
+	const markSecret = (secret: boolean) => {
+		scope.variables = { tenant: { value: SECRET, secret } };
+	};
+
+	/** The Send row's URL, request headers and request body, the halves a secret can be in. */
+	const sentHalves = () => {
+		const row = useConsoleStore.getState().rows.find((r) => r.kind === "send");
+		if (row?.kind !== "send") throw new Error("no Send row");
+		return {
+			url: row.url,
+			headers: row.exchange.requestHeaders,
+			body: row.exchange.requestBody?.text,
+		};
+	};
+
+	const MASKED = {
+		url: "https://api.test/token?tenant=<redacted>",
+		headers: { "X-Trace": "<redacted>" },
+		body: '{"k":"<redacted>"}',
+	};
+
+	const answerWithSecret = () =>
+		executeRequest.mockResolvedValue({
+			...executeAnswer,
+			url: SENT_URL,
+			requestHeaders: SENT_HEADERS,
+			rawRequest: SENT_RAW,
+		});
+
+	it("masks a secret variable on the buffered Send's row", async () => {
+		markSecret(true);
+		answerWithSecret();
+
+		await sendBuffered();
+
+		expect(sentHalves()).toEqual(MASKED);
+	});
+
+	it("draws a variable that is not secret as sent", async () => {
+		markSecret(false);
+		answerWithSecret();
+
+		await sendBuffered();
+
+		expect(sentHalves()).toEqual({
+			url: SENT_URL,
+			headers: SENT_HEADERS,
+			body: `{"k":"${SECRET}"}`,
+		});
+	});
+
+	// The failed paths list the request as written; its URL holds `token`, marked secret here.
+	it("masks a secret variable on a Send that got no answer", async () => {
+		scope.variables = { path: { value: "token", secret: true } };
+		executeRequest.mockReset().mockRejectedValue(new Error("engine is down"));
+
+		await sendBuffered();
+
+		expect(sentHalves().url).toBe("https://api.test/<redacted>");
+	});
+
+	it("masks a secret variable on a stream the engine refused", async () => {
+		scope.variables = { path: { value: "token", secret: true } };
+		executeStreamRequest.mockRejectedValue(new ApiError(400, "unsendable_file", "no file"));
+
+		await sendStream();
+
+		expect(sentHalves().url).toBe("https://api.test/<redacted>");
+	});
+
+	it("masks the secrets it is handed on a finished stream's row", async () => {
+		const [stored] = storedReport.results ?? [];
+		getRunReport.mockResolvedValue({
+			results: [
+				{
+					...stored,
+					trace: {
+						...stored?.trace,
+						request: {
+							method: METHOD,
+							url: SENT_URL,
+							headers: SENT_HEADERS,
+							rawRequest: SENT_RAW,
+						},
+					},
+				},
+			],
+		});
+		streamEnded("run_1");
+
+		await finalizeStreamRun("run_1", vi.fn(), [SECRET]);
+
+		expect(sentHalves()).toEqual(MASKED);
 	});
 });

@@ -30,13 +30,17 @@
  * The events hook is stubbed: it opens an `EventSource`, which jsdom has none
  * of, and what is under test is the branch around it - the store is driven
  * directly, exactly as the relay would.
+ *
+ * Mutation check for secret variables (#4016): pass `() => []` for `secrets` at the provider's
+ * `useStreamFinalization` call and "masks the builder's secret variables on the stream's Console
+ * row" fails.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { TestQueryClient } from "@/test/TestQueryClient";
 import { useEffect } from "react";
 import { render, act, waitFor, screen } from "@testing-library/react";
-import { useResponseStore, useExecutionEventsStore } from "@/stores";
+import { useConsoleStore, useResponseStore, useExecutionEventsStore } from "@/stores";
 import { ExchangeWarnings } from "@/components/shared/ExchangeWarnings";
 import type {
 	RequestBuilderContextValue,
@@ -46,6 +50,11 @@ import type {
 } from "../types";
 
 /** What `useLastDesignRunQuery` answers; a case seeds it, `beforeEach` empties it. */
+/** The builder's variables; a case marks one secret, `beforeEach` empties them. */
+const scope = vi.hoisted(() => ({
+	variables: {} as Record<string, { value: string; secret?: boolean }>,
+}));
+
 const lastDesign = vi.hoisted(() => ({
 	run: undefined as { id: string } | undefined,
 	report: undefined as unknown,
@@ -56,7 +65,7 @@ vi.mock("@/hooks", () => ({
 	useVariableResolver: () => ({
 		resolveString: (s: string) => s,
 		getVariable: () => null,
-		getAllVariables: () => ({}),
+		getAllVariables: () => ({ ...scope.variables }),
 	}),
 	useVariableWriter: () => ({ updateVariable: vi.fn(), writableScopes: [] }),
 	useSaveManager: () => ({ forceSave: vi.fn(), status: "idle", isSaving: false }),
@@ -183,6 +192,8 @@ describe("the streaming send branch", () => {
 	beforeEach(() => {
 		useResponseStore.getState().clearAll();
 		useExecutionEventsStore.getState().clear();
+		useConsoleStore.getState().clear();
+		scope.variables = {};
 		lastDesign.run = undefined;
 		lastDesign.report = undefined;
 		lastDesign.isLoading = false;
@@ -303,6 +314,27 @@ describe("the streaming send branch", () => {
 		expect(stored?.totalEvents).toBe(9);
 		// The cold-start restore reads this query, so a finished run must reach it.
 		expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["runs", "last", "A"] });
+	});
+
+	it("masks the builder's secret variables on the stream's Console row (#4016)", async () => {
+		scope.variables = { tenant: { value: "tenant-s3cr3t", secret: true } };
+		const report = reportWithEvents("ignored");
+		report.results[0].trace.request.url = "https://api.example.test/sse?tenant=tenant-s3cr3t";
+		getRunReport.mockResolvedValue(report);
+		render(renderFor("A", started));
+		await act(async () => {
+			await ctx().executeRequest();
+		});
+
+		act(() => {
+			useExecutionEventsStore.getState().endStream("run_1", "completed", 9);
+		});
+
+		await waitFor(() => expect(useConsoleStore.getState().rows).toHaveLength(1));
+		expect(useConsoleStore.getState().rows[0]).toMatchObject({
+			kind: "send",
+			url: "https://api.example.test/sse?tenant=<redacted>",
+		});
 	});
 
 	it("draws the warnings on the stored trace when the stream ends, and not before (#3315)", async () => {
@@ -835,7 +867,7 @@ describe("the streaming send branch", () => {
 
 				// Mutation check: drop the `sentAt` spread in `eventsFromTrace` and the
 				// landed response has no start.
-				await finalizeStreamRun("run_B", land);
+				await finalizeStreamRun("run_B", land, []);
 
 				expect(land).toHaveBeenCalledTimes(1);
 				expect((land.mock.calls[0][1] as ResponseState).sentAt).toBe(STORED_START);

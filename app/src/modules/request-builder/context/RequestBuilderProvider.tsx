@@ -77,6 +77,7 @@ import { requestHasTokens } from "../utils/request-tokens";
 import { leaveDeferredField } from "../utils/sends-url";
 import { createDefaultRequestState } from "../utils/request-state";
 import { responseFromRunResult } from "../utils/restore-response";
+import { secretValues } from "../utils/secret-display";
 import {
 	sentRequestOf,
 	streamFirstContentMarkerError,
@@ -1126,7 +1127,9 @@ export default function RequestBuilderProvider({
 		},
 		[storeSetResponse]
 	);
-	useStreamFinalization(!!onExecuteStream, landStreamResponse);
+	// A getter, so no memo holds secret text (#1810).
+	const secretsInScope = useCallback(() => secretValues(getAllVariables()), [getAllVariables]);
+	useStreamFinalization(!!onExecuteStream, landStreamResponse, secretsInScope);
 
 	/** Stop the stream this builder started, at the engine. */
 	const stopStream = useCallback(async () => {

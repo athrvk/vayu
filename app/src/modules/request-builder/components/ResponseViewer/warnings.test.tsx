@@ -30,7 +30,12 @@ vi.mock("@/components/ui/code-editor", () => ({
 
 let response: ResponseState | null = null;
 vi.mock("../../context", () => ({
-	useRequestBuilderContext: () => ({ response, isExecuting: false, request: { id: null } }),
+	useRequestBuilderContext: () => ({
+		response,
+		isExecuting: false,
+		request: { id: null },
+		getAllVariables: () => ({}),
+	}),
 }));
 
 const { default: ResponseViewer } = await import("./index");

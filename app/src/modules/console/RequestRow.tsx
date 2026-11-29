@@ -74,7 +74,7 @@ export const RequestRow = memo(function RequestRow({ row, isExpanded, onToggle }
 			error={failureText(row)}
 			phases={phasesFromTrace(row.exchange.timing)}
 			scriptMs={row.exchange.timing?.scriptMs}
-			timingNote={<SummedPhasesNote exchange={row.exchange} />}
+			timingNote={<SummedPhasesNote redirects={row.exchange.redirects} />}
 			isExpanded={isExpanded}
 			onToggle={() => onToggle(row.id)}
 			actions={

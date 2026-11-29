@@ -18,6 +18,7 @@ import { useMemo } from "react";
 import { UnifiedResponseViewer } from "@/components/shared/response-viewer";
 import { RedirectHops } from "@/components/shared/response-viewer/RedirectHops";
 import { summedPhasesNote } from "@/components/shared/response-viewer/summed-phases-note";
+import type { RedirectHop } from "@/types";
 import { CONSOLE_BODY_MAX_CHARS, type ConsoleExchange } from "@/stores/console-store";
 import { formatBytes } from "@/lib/format-number";
 import { decodeResponseBody } from "@/modules/request-builder/utils/response-bytes";
@@ -55,8 +56,8 @@ function CutNotice({ exchange }: { exchange: ConsoleExchange }) {
 }
 
 /** What the timing tiles of a redirected exchange sum over; nothing for one that followed no hop. */
-export function SummedPhasesNote({ exchange }: { exchange: ConsoleExchange | null }) {
-	const hops = exchange?.redirects?.length ?? 0;
+export function SummedPhasesNote({ redirects }: { redirects?: readonly RedirectHop[] }) {
+	const hops = redirects?.length ?? 0;
 	if (hops === 0) return null;
 	return <p className="text-xs text-muted-foreground">{summedPhasesNote(hops)}</p>;
 }

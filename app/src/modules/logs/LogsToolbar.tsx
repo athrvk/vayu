@@ -61,7 +61,7 @@ function FilterSelect({ label, allLabel, value, options, onChange }: FilterSelec
 	const items = value !== null && !options.includes(value) ? [...options, value] : options;
 	return (
 		<Select value={value ?? ANY} onValueChange={(next) => onChange(next === ANY ? null : next)}>
-			<SelectTrigger aria-label={label} className="w-36 shrink-0">
+			<SelectTrigger aria-label={label} className="w-48 shrink-0">
 				<SelectValue />
 			</SelectTrigger>
 			<SelectContent>
@@ -156,10 +156,11 @@ function JumpToTime() {
 		<div className="flex shrink-0 items-center gap-1">
 			<Input
 				type="datetime-local"
+				step="1"
 				value={local}
 				onChange={(event) => setLocal(event.target.value)}
 				aria-label="Jump to time"
-				className="w-48"
+				className="w-[15rem]"
 			/>
 			<Button
 				type="button"

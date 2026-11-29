@@ -15,7 +15,8 @@
  * every row; an observer that never fires is stubbed in, so the window stays
  * at its first slice and a filter case can name a row that is not drawn until
  * the filter finds it. The report query is mocked at its module, the one the
- * step row reads.
+ * step row reads, and so are the request query and the variable resolver its
+ * expansion masks secret variables from.
  *
  * Mutation checks: take the window before the filter in `ConsoleList` (filter
  * `listed.slice(-visible)` instead of the ring) and the three "not yet drawn"
@@ -34,12 +35,15 @@
  * scroll) fail; drop the `scrollWithin` call in `useRevealOpened` and "scrolls the opened row into
  * view" fails; call `scrollWithin` there without `scrollOwn` and the case where the reveal lands
  * at the end turns Follow back on; reveal the whole row where it is taller than the list (the
- * `isTallerThan` branch of `useRevealOpened`) and the two "taller than the list" cases fail. For a
- * redirected exchange (#4009): drop `redirects:` from `maskedExchange` in `console-rows.ts` and the
+ * `isTallerThan` branch of `useRevealOpened`) and the two "taller than the list" cases fail.
+ * For a redirected exchange (#4009): drop `redirects:` from `maskedExchange` in `console-rows.ts` and the
  * Send row's and the step's hop cases fail; drop `<RedirectHops>` from `ExchangeView` and all three
  * hop cases fail; drop `timingNote=` from `RequestRow` or `StepRow` and that row's note case
  * fails; print the note whatever the hop count in `SummedPhasesNote` and "a row that followed no
  * redirect" fails.
+ * For a step's secret variables (#4016): pass `consoleSecretMasker([])` to `maskedExchange` in
+ * `StepExchange` and "masks a secret variable in the stored request" fails; drop the
+ * `?? runCollectionId` fallback there and "falls back to the run's collection" fails.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -81,6 +85,26 @@ vi.mock("@/queries/runs", () => ({
 			error: runId ? (report.answer.error ?? null) : null,
 			refetch: report.refetch,
 		};
+	},
+}));
+
+/** The step's request and the variables in scope; a case seeds them, `beforeEach` empties them. */
+const scope = vi.hoisted(() => ({
+	request: undefined as { collectionId: string } | undefined,
+	variables: {} as Record<string, { value: string; secret?: boolean }>,
+	resolvedFor: [] as (string | undefined)[],
+}));
+
+vi.mock("@/queries/collections", () => ({
+	useRequestQuery: (requestId: string | null) => ({
+		data: requestId ? scope.request : undefined,
+	}),
+}));
+
+vi.mock("@/hooks/useVariableResolver", () => ({
+	useVariableResolver: (options?: { collectionId?: string }) => {
+		scope.resolvedFor.push(options?.collectionId);
+		return { getAllVariables: () => ({ ...scope.variables }) };
 	},
 }));
 
@@ -163,6 +187,9 @@ beforeEach(() => {
 	report.answer = {};
 	report.asked = [];
 	report.refetch.mockReset();
+	scope.request = undefined;
+	scope.variables = {};
+	scope.resolvedFor = [];
 });
 
 afterEach(() => {
@@ -374,6 +401,7 @@ describe("a Send row", () => {
 				method: "POST",
 				url: "https://api.test/orders?access_token=query-secret",
 				response: liveResponse(),
+				secrets: [],
 			})
 		);
 	});
@@ -443,6 +471,7 @@ describe("a streamed Send's row", () => {
 				url: "https://api.test/events",
 				response: liveResponse(),
 				runId: "run_42",
+				secrets: [],
 			})
 		);
 		const openTab = vi.fn();
@@ -620,6 +649,64 @@ describe("a collection-run step's row", () => {
 		});
 	});
 
+	describe("a secret variable in the stored request (#4016)", () => {
+		const SECRET = "tenant-s3cr3t";
+		/** The stored step sent the secret in a header and its body, from collection `col_run`. */
+		const reportWithSecret = (): RunReport => {
+			const stored = storedReport();
+			const trace = stored.results![0].trace!;
+			stored.results![0].trace = {
+				...trace,
+				request: {
+					...trace.request,
+					sentHeaders: { "X-Trace": SECRET },
+					rawRequest: `POST /token HTTP/1.1\r\nX-Trace: ${SECRET}\r\n\r\n{"k":"${SECRET}"}`,
+				},
+			};
+			stored.metadata = { scenario: { collectionId: "col_run" } } as RunReport["metadata"];
+			return stored;
+		};
+		const open = (requestId?: string) => {
+			report.answer = { data: reportWithSecret() };
+			append([step({ requestId })]);
+			render(<ConsoleTab />);
+			fireEvent.click(summary());
+		};
+		const requestHalf = () => {
+			fireEvent.mouseDown(screen.getByRole("tab", { name: "Headers" }));
+			const headers = screen.getByRole("tabpanel").textContent;
+			fireEvent.mouseDown(screen.getByRole("tab", { name: "Request" }));
+			return { headers, body: editorJson() };
+		};
+
+		it("masks a secret variable in the stored request, scoped to the step's request", () => {
+			scope.request = { collectionId: "col_step" };
+			scope.variables = { tenant: { value: SECRET, secret: true } };
+			open("req_7");
+
+			const { headers, body } = requestHalf();
+			expect(headers).toContain("<redacted>");
+			expect(headers).not.toContain(SECRET);
+			expect(body).toEqual({ k: "<redacted>" });
+			expect(scope.resolvedFor).toContain("col_step");
+		});
+
+		it("draws a variable that is not secret as sent", () => {
+			scope.variables = { tenant: { value: SECRET, secret: false } };
+			open("req_7");
+
+			const { headers, body } = requestHalf();
+			expect(headers).toContain(SECRET);
+			expect(body).toEqual({ k: SECRET });
+		});
+
+		it("falls back to the run's collection when the step's request is not known", () => {
+			open();
+
+			expect(scope.resolvedFor).toEqual(["col_run"]);
+		});
+	});
+
 	it("matches the stored row on iteration and position, not on name", () => {
 		report.answer = { data: storedReport() };
 		append([step({ iteration: 1 })]);
@@ -705,6 +792,7 @@ describe("a redirected exchange (#4009)", () => {
 				method: "GET",
 				url: "https://api.test/start",
 				response: { ...liveResponse(), timing, redirects: HOPS },
+				secrets: [],
 			})
 		);
 		render(<ConsoleTab />);
@@ -752,6 +840,7 @@ describe("a redirected exchange (#4009)", () => {
 				method: "GET",
 				url: "https://api.test/start",
 				response: { ...liveResponse(), timing },
+				secrets: [],
 			})
 		);
 		render(<ConsoleTab />);
