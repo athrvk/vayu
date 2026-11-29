@@ -478,6 +478,38 @@ const storedReport = (): RunReport =>
 describe("a collection-run step's row", () => {
 	const summary = () => screen.getByRole("button", { name: /Get token/ });
 
+	describe("the name in the title", () => {
+		const nameOf = (name: string) => screen.getByText(name);
+
+		// jsdom has no layout, so the guard reads the class list: `shrink-0` on the name is what
+		// let a long one overprint the status, time and Open run beside it.
+		it("truncates a long name instead of holding its width", () => {
+			const long = "Request ".repeat(16).trim();
+			append([step({ name: long })]);
+			render(<ConsoleTab />);
+
+			const name = nameOf(long);
+			expect(name).toHaveClass("min-w-0", "truncate");
+			expect(name).not.toHaveClass("shrink-0");
+		});
+
+		it("draws a short name the same way, whole", () => {
+			append([step()]);
+			render(<ConsoleTab />);
+
+			const name = nameOf("Get token");
+			expect(name).toHaveTextContent("Get token");
+			expect(name).toHaveClass("min-w-0", "truncate", "text-sm", "text-foreground");
+		});
+
+		it("keeps the outcome chip at its own width", () => {
+			append([step()]);
+			render(<ConsoleTab />);
+
+			expect(screen.getByText("passed")).toHaveClass("shrink-0");
+		});
+	});
+
 	it("asks for the report only once the row is open", () => {
 		append([step()]);
 		render(<ConsoleTab />);
