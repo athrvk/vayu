@@ -16,6 +16,9 @@
  * `sampled-exchange-adoption.test.tsx`. This file is about the shell itself -
  * the parts that used to be decided twice, differently, and that a caller now
  * gets for free.
+ *
+ * Mutation check: drop `{timingNote}` from the breakdown and "sits between the heading and the
+ * tiles" fails; move it out of the breakdown's guard and "is not drawn without a breakdown" fails.
  */
 
 import { describe, it, expect, vi } from "vitest";
@@ -111,6 +114,35 @@ describe("SampledExchange", () => {
 		);
 		expect(order.every((i) => i >= 0)).toBe(true);
 		expect([...order].sort((a, b) => a - b)).toEqual(order);
+	});
+
+	describe("the timing note", () => {
+		const withNote = (phases: ReturnType<typeof phasesFromTrace>) =>
+			render(
+				<TooltipProvider>
+					<SampledExchange
+						{...base}
+						isExpanded
+						phases={phases}
+						timingNote={<p>the-note</p>}
+					/>
+				</TooltipProvider>
+			);
+
+		it("sits between the heading and the tiles", () => {
+			withNote(phasesFromTrace({ dnsMs: 1 }));
+
+			const text = document.body.textContent ?? "";
+			const order = ["Timing breakdown", "the-note", "DNS"].map((t) => text.indexOf(t));
+			expect(order.every((i) => i >= 0)).toBe(true);
+			expect([...order].sort((a, b) => a - b)).toEqual(order);
+		});
+
+		it("is not drawn without a breakdown to describe", () => {
+			withNote(phasesFromTrace({}));
+
+			expect(screen.queryByText("the-note")).toBeNull();
+		});
 	});
 
 	it("previews only the first clause of an error on the collapsed row", () => {

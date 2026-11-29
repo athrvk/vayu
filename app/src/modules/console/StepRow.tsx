@@ -55,7 +55,7 @@ import { responseFromRunResult } from "@/modules/request-builder/utils/restore-r
 import type { ResponseState } from "@/modules/request-builder/types";
 import { secretValues } from "@/modules/request-builder/utils/secret-display";
 import { consoleSecretMasker, maskedExchange } from "./console-rows";
-import { ExchangeView } from "./ExchangeView";
+import { ExchangeView, SummedPhasesNote } from "./ExchangeView";
 import { OpenRunButton } from "./RowActions";
 
 type StepRowData = ConsoleRow & ConsoleStepRow;
@@ -204,6 +204,7 @@ export const StepRow = memo(function StepRow({ row, isExpanded, onToggle }: Step
 			}
 			phases={phasesFromTrace(result?.trace)}
 			scriptMs={result?.trace?.scriptMs}
+			timingNote={<SummedPhasesNote redirects={response?.redirects} />}
 			isExpanded={isExpanded}
 			onToggle={() => onToggle(row.id)}
 			actions={<OpenRunButton runId={row.runId} />}

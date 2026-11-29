@@ -9,7 +9,7 @@
  * What one Send hands the session Console (#3634): its rows in execution order,
  * masked before they are stored, bodies intact.
  *
- * Mutation check: mask with `maskSensitiveHeaders` alone in `maskedExchange`
+ * Mutation check: mask with `maskSensitiveHeaderValue` alone in `maskedExchange`
  * and "masks a header the engine's logger names" and every fixture-name case
  * but the seven snippet names store the value in clear; pass `[]` for
  * `authHeaders` in `sendRow` and "a custom
@@ -21,7 +21,11 @@
  * the rows in `consoleRows` order without the pre/post split and "lists a Send's
  * rows in execution order" fails; drop either `scriptErrorRow` call in
  * `sendConsoleRows` and the matching "a script that threw" case fails; drop
- * the `at` spread in `scriptRequestRow` and "is the time the call began" fails.
+ * the `at` spread in `scriptRequestRow` and "is the time the call began" fails. For the hops
+ * (#4009): drop `redirects:` from `maskedExchange` and every Send hop case fails; return the
+ * hop's `url` unmasked and the two URL cases fail; return the line's `value` unmasked and "masks a
+ * Set-Cookie line" fails; drop `redirects:` from `scriptRequestRow` and "copies the hops the
+ * engine masked" fails.
  *
  * Mutation check for secret variables (#4016): drop the masker from the Send row's URL in
  * `sendRow` and "a query parameter" fails; from `maskedExchange`'s request headers or request body
@@ -31,7 +35,7 @@
  */
 
 import { beforeEach, describe, expect, it } from "vitest";
-import type { ConsoleLogEntry, ScenarioStepEvent, ScriptRequestRecord } from "@/types";
+import type { ConsoleLogEntry, RedirectHop, ScenarioStepEvent, ScriptRequestRecord } from "@/types";
 import type { ResponseState } from "@/modules/request-builder/types";
 import {
 	CONSOLE_BODY_MAX_CHARS,
@@ -404,6 +408,98 @@ describe("sendConsoleRows", () => {
 				text: '{"grant":"password","password":"hunter2"}',
 			});
 			expect(row().exchange.responseBody).toEqual({ text: '{"token":"issued"}' });
+		});
+	});
+
+	describe("the hops a Send followed (#4009)", () => {
+		const hop = (overrides: Partial<RedirectHop> = {}): RedirectHop => ({
+			status: 302,
+			statusText: "Found",
+			url: "https://bob:hop-pass@api.test/start?access_token=AT&page=1",
+			headerLines: [
+				{ name: "Location", value: "https://api.test/next" },
+				{ name: "Set-Cookie", value: "sid=hop-cookie; Path=/" },
+				{ name: "Set-Cookie", value: "theme=dark" },
+				{ name: "X-Tenant-Key", value: "hop-tenant" },
+				{ name: "WWW-Authenticate", value: 'Bearer realm="api"' },
+			],
+			...overrides,
+		});
+		const hopsOf = (overrides: Partial<ResponseState>) => {
+			const sent = send({
+				response: response({ authQueryParam: "access_token", ...overrides }),
+			});
+			return (sendConsoleRows(sent)[0] as ConsoleSendRow).exchange.redirects;
+		};
+
+		it("keeps the hops, in order", () => {
+			const second = hop({ status: 301, statusText: "Moved", url: "https://api.test/b" });
+			const hops = hopsOf({ redirects: [hop(), second] });
+			expect(hops?.map((kept) => kept.status)).toEqual([302, 301]);
+			expect(hops?.[1].url).toBe("https://api.test/b");
+		});
+
+		it("masks a userinfo password and a credential query value in a hop's URL", () => {
+			expect(hopsOf({ redirects: [hop()] })?.[0].url).toBe(
+				"https://bob:<redacted>@api.test/start?access_token=<redacted>&page=1"
+			);
+		});
+
+		it("masks the query name only the send's auth claims, in a hop's URL as in the row's", () => {
+			const hops = hopsOf({
+				authQueryParam: "tenant",
+				redirects: [hop({ url: "https://api.test/s?tenant=T&page=1" })],
+			});
+			expect(hops?.[0].url).toBe("https://api.test/s?tenant=<redacted>&page=1");
+		});
+
+		it("masks a Set-Cookie line, each repeat on its own, and a name the send's auth wrote", () => {
+			const lines = hopsOf({ redirects: [hop()] })?.[0].headerLines;
+			expect(lines).toEqual([
+				{ name: "Location", value: "https://api.test/next" },
+				{ name: "Set-Cookie", value: "<redacted>" },
+				{ name: "Set-Cookie", value: "<redacted>" },
+				{ name: "X-Tenant-Key", value: "<redacted>" },
+				{ name: "WWW-Authenticate", value: 'Bearer realm="api"' },
+			]);
+		});
+
+		it("keeps a hop with no URL without inventing one", () => {
+			const bare = hop();
+			delete bare.url;
+			expect(hopsOf({ redirects: [bare] })?.[0]).not.toHaveProperty("url");
+		});
+
+		it("keeps no list for a Send that followed nothing", () => {
+			expect(hopsOf({ redirects: undefined })).toBeUndefined();
+			expect(hopsOf({ redirects: [] })).toBeUndefined();
+		});
+	});
+
+	describe("a script request's hops (#4009)", () => {
+		const masked: RedirectHop = {
+			status: 302,
+			statusText: "Found",
+			url: "https://bob:<redacted>@api.test/start?access_token=<redacted>",
+			headerLines: [{ name: "Set-Cookie", value: "<redacted>" }],
+		};
+
+		const exchangeOf = (redirects: RedirectHop[] | undefined) => {
+			const base = record("pre", "http://localhost:4000/t");
+			const called = { ...base, response: { ...base.response, redirects } };
+			const rows = sendConsoleRows(
+				send({ response: response({ scriptRequests: [called] }) })
+			);
+			return (rows[0] as ConsoleScriptRequestRow).exchange;
+		};
+
+		it("copies the hops the engine masked, as written", () => {
+			expect(exchangeOf([masked]).redirects).toEqual([masked]);
+		});
+
+		it("keeps no list for a call that followed nothing", () => {
+			expect(exchangeOf(undefined).redirects).toBeUndefined();
+			expect(exchangeOf([]).redirects).toBeUndefined();
 		});
 	});
 

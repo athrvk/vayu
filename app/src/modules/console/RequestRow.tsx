@@ -20,7 +20,7 @@ import { formatBytes } from "@/lib/format-number";
 import type { ConsoleScriptRequestRow, ConsoleSendRow, ConsoleRow } from "@/stores/console-store";
 import ScopeTag from "@/modules/request-builder/components/ResponseViewer/ScopeTag";
 import { SCRIPT_SECTIONS } from "@/modules/request-builder/components/ResponseViewer/console/script-sections";
-import { ExchangeView } from "./ExchangeView";
+import { ExchangeView, SummedPhasesNote } from "./ExchangeView";
 import { CopyCurlButton, OpenRunButton } from "./RowActions";
 
 type RequestRowData = ConsoleRow & (ConsoleSendRow | ConsoleScriptRequestRow);
@@ -74,6 +74,7 @@ export const RequestRow = memo(function RequestRow({ row, isExpanded, onToggle }
 			error={failureText(row)}
 			phases={phasesFromTrace(row.exchange.timing)}
 			scriptMs={row.exchange.timing?.scriptMs}
+			timingNote={<SummedPhasesNote redirects={row.exchange.redirects} />}
 			isExpanded={isExpanded}
 			onToggle={() => onToggle(row.id)}
 			actions={
