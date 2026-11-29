@@ -14,6 +14,7 @@
 
 import type { ConsoleLevel } from "@/types";
 import type { ConsoleRow } from "@/stores/console-store";
+import type { SecretMasker } from "@/modules/request-builder/utils/secret-display";
 
 /** A collection-run step is a request the run sent, so it is listed with the Sends. */
 export type ConsoleTypeFilter = "all" | "requests" | "scriptRequests" | "lines";
@@ -42,13 +43,22 @@ export function narrowsConsole(filter: ConsoleFilter): boolean {
 	return filter.type !== "all" || filter.level !== "all" || filter.query.trim() !== "";
 }
 
-/** The text a query is matched against: method, URL, status and message, and a step's name. */
-function searchableText(row: ConsoleRow): (string | undefined)[] {
+/**
+ * The text a query is matched against: method, URL, status and message, and a step's name. A
+ * step's URL is matched as drawn, with @p masker's secret values withheld, so a search never finds
+ * what the row hides (#4058); the other rows' text is masked where the row is built.
+ */
+function searchableText(row: ConsoleRow, masker?: SecretMasker): (string | undefined)[] {
 	switch (row.kind) {
 		case "line":
 			return [row.message];
 		case "step":
-			return [row.method, row.url, statusText(row.status), row.name];
+			return [
+				row.method,
+				row.url !== undefined && masker ? masker.apply(row.url) : row.url,
+				statusText(row.status),
+				row.name,
+			];
 		case "send":
 			return [row.method, row.url, statusText(row.status), row.errorCode];
 		case "scriptRequest":
@@ -62,22 +72,26 @@ function statusText(status: number): string | undefined {
 }
 
 /** The predicate @p filter describes, with the query folded once rather than per row. */
-export function consoleRowMatcher(filter: ConsoleFilter): (row: ConsoleRow) => boolean {
+export function consoleRowMatcher(
+	filter: ConsoleFilter,
+	masker?: SecretMasker
+): (row: ConsoleRow) => boolean {
 	const query = filter.query.trim().toLowerCase();
 	const { type, level } = filter;
 	return (row) => {
 		if (type !== "all" && TYPE_OF_KIND[row.kind] !== type) return false;
 		if (level !== "all" && (row.kind !== "line" || row.level !== level)) return false;
 		if (query === "") return true;
-		return searchableText(row).some((field) => field?.toLowerCase().includes(query));
+		return searchableText(row, masker).some((field) => field?.toLowerCase().includes(query));
 	};
 }
 
 /** The rows to list under @p filter: the same array when nothing narrows it. */
 export function filterConsoleRows(
 	rows: readonly ConsoleRow[],
-	filter: ConsoleFilter
+	filter: ConsoleFilter,
+	masker?: SecretMasker
 ): readonly ConsoleRow[] {
 	if (!narrowsConsole(filter)) return rows;
-	return rows.filter(consoleRowMatcher(filter));
+	return rows.filter(consoleRowMatcher(filter, masker));
 }
