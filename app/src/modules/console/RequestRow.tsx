@@ -84,7 +84,7 @@ export const RequestRow = memo(function RequestRow({ row, isExpanded, onToggle }
 				</>
 			}
 		>
-			<ExchangeView exchange={row.exchange} />
+			<ExchangeView exchange={row.exchange} runId={runId} />
 		</SampledExchange>
 	);
 });

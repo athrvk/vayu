@@ -106,13 +106,17 @@ function rawRequestBody(rawRequest: string | undefined): ConsoleBody | undefined
 }
 
 /**
- * The response body a Send row keeps: the received text. A binary body keeps
- * none (its size is on the row), and a failure that received no header block
- * keeps none either, since the pane's body is then the error message.
+ * The response body a Send row keeps: the received text. A binary body is kept as a marker with
+ * its size and no text (the ring's budget is text; History's trace holds the bytes), so the row
+ * can say it was not kept rather than read as an empty body. A failure that received no header
+ * block keeps none, since the pane's body is then the error message.
  */
 function sendResponseBody(response: ResponseState): ConsoleBody | undefined {
 	const answered = !response.errorCode || Object.keys(response.headers).length > 0;
-	if (!answered || response.rawBytes) return undefined;
+	if (!answered) return undefined;
+	if (response.rawBytes && !response.rawBytes.isText) {
+		return { text: "", omitted: { reason: "binary", bytes: response.size } };
+	}
 	return bodyOf(response.bodyRaw ?? response.body);
 }
 

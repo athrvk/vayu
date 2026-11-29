@@ -125,10 +125,12 @@ function PendingDetail({
 function StepExchange({
 	response,
 	requestId,
+	runId,
 	runCollectionId,
 }: {
 	response: ResponseState;
 	requestId: string | undefined;
+	runId: string;
 	runCollectionId: string | undefined;
 }) {
 	const { data: request } = useRequestQuery(requestId ?? null);
@@ -139,7 +141,7 @@ function StepExchange({
 		() => maskedExchange(response, consoleSecretMasker(secretValues(getAllVariables()))),
 		[response, getAllVariables]
 	);
-	return <ExchangeView exchange={exchange} />;
+	return <ExchangeView exchange={exchange} runId={runId} />;
 }
 
 /** The title's URL is the frame's, masked by name only, so @p masker hides the secret values (#4058). */
@@ -226,6 +228,7 @@ export const StepRow = memo(function StepRow({ row, isExpanded, onToggle, masker
 				<StepExchange
 					response={response}
 					requestId={row.requestId}
+					runId={row.runId}
 					runCollectionId={report.data?.metadata?.scenario?.collectionId}
 				/>
 			)}
