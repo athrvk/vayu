@@ -38,6 +38,7 @@ import { useHeldValue } from "@/hooks/useHeldValue";
 import {
 	ResponseBody as SharedResponseBody,
 	McpResultView,
+	ElapsedClock,
 	ResponseStatusBar,
 	ResponseActions,
 	ResponseEvents,
@@ -214,6 +215,8 @@ export default function ResponseViewer() {
 	const liveOpen = useExecutionEventsStore((s) => s.open);
 	const liveLeftOut = useExecutionEventsStore((s) => s.leftOut);
 	const liveSentAt = useExecutionEventsStore((s) => s.sentAt);
+	// Zero of the status bar's clock alone; the Events offsets and Timing tab stay on `sentAt`.
+	const livePressedAt = useExecutionEventsStore((s) => s.pressedAt);
 	const liveEvents = useExecutionEventsStore((s) => s.events);
 	const liveStreamText = useExecutionEventsStore((s) => s.streamText);
 	const liveErrorCount = useExecutionEventsStore((s) => s.errorCount);
@@ -319,6 +322,15 @@ export default function ResponseViewer() {
 					<Loader2 className="size-icon animate-spin mx-auto text-primary" />
 					<p className="text-xs text-muted-foreground">
 						{isStreaming ? "Opening the event stream…" : "Sending request…"}
+						{/* Accepted but no band yet: the clock still runs from the press. */}
+						{isStreaming && livePressedAt !== null && (
+							<>
+								{" "}
+								<span className="tabular-nums">
+									<ElapsedClock from={livePressedAt} />
+								</span>
+							</>
+						)}
 					</p>
 				</div>
 			</div>
@@ -551,7 +563,13 @@ export default function ResponseViewer() {
 				// Only while live: a finished stream's band shows the exchange it completed, and
 				// its count and end reason live in Events.
 				streaming={
-					isStreaming ? { events: events.length, sentAt: shown.sentAt } : undefined
+					isStreaming
+						? {
+								events: events.length,
+								sentAt: shown.sentAt,
+								...(livePressedAt !== null ? { pressedAt: livePressedAt } : {}),
+							}
+						: undefined
 				}
 			/>
 

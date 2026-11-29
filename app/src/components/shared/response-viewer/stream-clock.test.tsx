@@ -66,6 +66,27 @@ describe("the status bar's time while a stream is open", () => {
 		expect(screen.getByText("300 ms")).toBeTruthy();
 	});
 
+	it("counts from the press when it is known, not from the transfer's start (#4007)", () => {
+		// A script that ran 3 s: the press is 3.25 s back, the transfer 250 ms back.
+		render(
+			<ResponseStatusBar
+				status={200}
+				time={0}
+				streaming={{ events: 0, sentAt: SENT_AT - 250, pressedAt: SENT_AT - 3250 }}
+			/>
+		);
+
+		// Mutation check: read `streaming.sentAt` alone (drop `pressedAt` from the
+		// clock's zero) and this is "250 ms".
+		expect(screen.getByText("3.25 s")).toBeTruthy();
+		expect(screen.queryByText("250 ms")).toBeNull();
+
+		act(() => {
+			vi.advanceTimersByTime(TIMING.STREAM_CLOCK_TICK_MS * 5);
+		});
+		expect(screen.getByText("3.75 s")).toBeTruthy();
+	});
+
 	it("gives way to the run's own time once the stream has ended", () => {
 		const { rerender } = render(
 			<ResponseStatusBar

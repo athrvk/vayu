@@ -51,9 +51,11 @@ interface SendSnapshot {
 	/** The draft elements the Send left out of its payload (#3066). */
 	leftOut: LeftOutElement[];
 	/**
-	 * Epoch ms the stream was started at (#3775): the zero of the Events rows' offsets, the status
-	 * bar's clock and the Timing tab's first event. Null for a stream not started in this session,
-	 * whose stored trace's `startedAt` (#3805) stands in as `ResponseState.sentAt`.
+	 * Epoch ms the stream started at (#3775), when the `202` landed, after the pre-request script:
+	 * the zero of the Events rows' offsets and the Timing tab's first event, both measured from the
+	 * transfer. The status bar's clock is zeroed by `ExecutionEventsState.pressedAt` instead. Null
+	 * for a stream not started in this session, whose stored trace's `startedAt` (#3805) stands in
+	 * as `ResponseState.sentAt`.
 	 */
 	sentAt: number | null;
 }
@@ -124,6 +126,13 @@ interface ExecutionEventsState {
 	sent: ExampleSentRequest | null;
 	/** When the stream started, epoch ms; see {@link SendSnapshot.sentAt}. */
 	sentAt: number | null;
+	/**
+	 * When the Send that started this stream was pressed, epoch ms (#4007): the zero of the status
+	 * bar's live clock alone, so the clock includes the pre-request script that `sentAt` leaves out.
+	 * Never later than `sentAt`; equal to it when the press went unstamped (a request with no id).
+	 * Not part of the {@link SendSnapshot}: the clock only runs while the stream is held.
+	 */
+	pressedAt: number | null;
 	/** Claimed by this stream's finalisation: the report is being fetched or has landed. */
 	finalized: boolean;
 	/**
@@ -138,6 +147,13 @@ interface ExecutionEventsState {
 	 * report.
 	 */
 	sendCounts: Readonly<Record<string, number>>;
+	/**
+	 * When each request's latest Send was pressed, from `beginSend`, for `startStream` to carry
+	 * into `pressedAt` once the `202` lands. Per request, not one slot: another request's Send
+	 * pressed during this one's script wait must not move this one's zero. Outlives the stream
+	 * fields, like `sendCounts`.
+	 */
+	presses: Readonly<Record<string, number>>;
 
 	/**
 	 * A live stream another request's Send emptied the feed of, held until that Send's stream
@@ -152,13 +168,15 @@ interface ExecutionEventsState {
 	 */
 	handOver: (requestId: string | null) => void;
 	/**
-	 * A Send of `requestId` began, streaming or not. It supersedes the request's `replacedFeeds`
-	 * entry and counts against any finalisation of its earlier run still in flight.
+	 * A Send of `requestId` began, streaming or not: stamps the press time, supersedes the
+	 * request's `replacedFeeds` entry and counts against any finalisation of its earlier run still
+	 * in flight.
 	 */
 	beginSend: (requestId: string) => void;
 	/**
 	 * Begin a stream: clears any previous one's rows, then starts streaming, and
-	 * records the `displaced` feed unless this request is the one it belonged to.
+	 * records the `displaced` feed unless this request is the one it belonged to. `pressedAt` is
+	 * the request's `presses` stamp, or this call's own time for a request `beginSend` never saw.
 	 */
 	startStream: (params: {
 		requestId: string | null;
@@ -180,7 +198,7 @@ interface ExecutionEventsState {
 	addEvents: (runId: string, events: StreamEvent[]) => void;
 	endStream: (runId: string, reason: StreamEndReason, totalEvents: number | null) => void;
 	setError: (runId: string, error: string | null) => void;
-	/** Forget everything, `replacedFeeds`, `displaced` and `sendCounts` included. */
+	/** Forget everything, `replacedFeeds`, `displaced`, `sendCounts` and `presses` included. */
 	clear: () => void;
 }
 
@@ -189,6 +207,7 @@ type StreamFields = Omit<
 	ExecutionEventsState,
 	| "replacedFeeds"
 	| "sendCounts"
+	| "presses"
 	| "displaced"
 	| "handOver"
 	| "beginSend"
@@ -217,6 +236,7 @@ const EMPTY = {
 	leftOut: [],
 	sent: null,
 	sentAt: null,
+	pressedAt: null,
 	finalized: false,
 } satisfies StreamFields;
 
@@ -244,6 +264,11 @@ function displacedByHandOver(
 		sentAt: s.sentAt,
 		leftOut: s.leftOut,
 	};
+}
+
+/** When `requestId`'s latest Send was pressed, or null for a request `beginSend` never saw. */
+function pressOf(s: ExecutionEventsState, requestId: string | null): number | null {
+	return requestId ? (s.presses[requestId] ?? null) : null;
 }
 
 /** `replacedFeeds` once a stream for `requestId` has started over `s.displaced`. */
@@ -301,6 +326,7 @@ export const useExecutionEventsStore = create<ExecutionEventsState>((set, get) =
 	...EMPTY,
 	replacedFeeds: {},
 	sendCounts: {},
+	presses: {},
 	displaced: null,
 
 	handOver: (requestId) =>
@@ -309,24 +335,29 @@ export const useExecutionEventsStore = create<ExecutionEventsState>((set, get) =
 	beginSend: (requestId) =>
 		set((s) => {
 			const sendCounts = { ...s.sendCounts, [requestId]: (s.sendCounts[requestId] ?? 0) + 1 };
-			if (!(requestId in s.replacedFeeds)) return { sendCounts };
+			const presses = { ...s.presses, [requestId]: Date.now() };
+			if (!(requestId in s.replacedFeeds)) return { sendCounts, presses };
 			const { [requestId]: _superseded, ...replacedFeeds } = s.replacedFeeds;
-			return { replacedFeeds, sendCounts };
+			return { replacedFeeds, sendCounts, presses };
 		}),
 
 	startStream: ({ requestId, runId, eventsUrl, leftOut = [], sent }) =>
-		set((s) => ({
-			...EMPTY,
-			requestId,
-			runId,
-			eventsUrl,
-			leftOut,
-			sent: sent ?? null,
-			sentAt: Date.now(),
-			isStreaming: true,
-			displaced: null,
-			replacedFeeds: feedsAfterStart(s, requestId),
-		})),
+		set((s) => {
+			const sentAt = Date.now();
+			return {
+				...EMPTY,
+				requestId,
+				runId,
+				eventsUrl,
+				leftOut,
+				sent: sent ?? null,
+				sentAt,
+				pressedAt: pressOf(s, requestId) ?? sentAt,
+				isStreaming: true,
+				displaced: null,
+				replacedFeeds: feedsAfterStart(s, requestId),
+			};
+		}),
 
 	/*
 	 * Check and set in one call, read through `get()` rather than inside `set`,
@@ -384,5 +415,5 @@ export const useExecutionEventsStore = create<ExecutionEventsState>((set, get) =
 
 	setError: (runId, error) => set((s) => (s.runId === runId ? { error } : s)),
 
-	clear: () => set({ ...EMPTY, replacedFeeds: {}, sendCounts: {}, displaced: null }),
+	clear: () => set({ ...EMPTY, replacedFeeds: {}, sendCounts: {}, presses: {}, displaced: null }),
 }));

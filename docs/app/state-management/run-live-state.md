@@ -243,7 +243,7 @@ The response pane's Events tab reads the store, so the rows survive switching to
 It holds **one** stream: a second Send is what closes the first's feed, so two live feeds are not a state the builder can reach.
 It closes the feed and not the run: the engine's consumer worker keeps going until the stream's own end rule.
 So when the provider's stream branch empties the store (`handOver`) while another request's stream is live, that request's run is held as `displaced` and `startStream` records it in `replacedFeeds` (request id to run id, #3352) once the new stream has opened, so a Send whose stream is refused or never starts claims nothing;
-`replacedFeeds` outlives the stream fields; that request's response pane reads it to say its live feed was taken over, and the request's own next Send drops it (`beginSend`, which also counts the send in `sendCounts`).
+`replacedFeeds` outlives the stream fields; that request's response pane reads it to say its live feed was taken over, and the request's own next Send drops it (`beginSend`, which also counts the send in `sendCounts` and stamps its press in `presses`).
 It also holds the **request** the stream belongs to, not only the run - one `RequestBuilderProvider` serves every request tab, so "are these rows mine?" is a question about the request on screen and a run id alone cannot answer it.
 Both the provider and the viewer select against `requestId`, which is what stops a stream started elsewhere appearing under a request that never streamed.
 
@@ -262,10 +262,12 @@ Both the provider and the viewer select against `requestId`, which is what stops
   error: string | null          // A transport failure on the relay
   leftOut: LeftOutElement[]     // Draft elements this Send left out (#3066)
   sent: ExampleSentRequest | null // This Send's snapshot (#1763), put on the stored response
-  sentAt: number | null         // Epoch ms `startStream` ran (#3775): the zero of row offsets, the status clock and the first event. A stream reopened from History has none here; its stored `events.startedAt` fills `ResponseState.sentAt` instead (#3805)
+  sentAt: number | null         // Epoch ms `startStream` ran, after the pre-request script (#3775): the zero of row offsets and the first event. A stream reopened from History has none here; its stored `events.startedAt` fills `ResponseState.sentAt` instead (#3805)
+  pressedAt: number | null      // Epoch ms of the Send press, copied from `presses` by `startStream` (#4007): the zero of the status bar's clock alone. `sentAt` when the request has no id
   finalized: boolean            // Claimed by its finalisation: fetching or landed (#3382)
   replacedFeeds: Record<string, { runId; sent; sentAt; leftOut; finalized }> // Request id -> run whose live feed another request's stream took over
   sendCounts: Record<string, number> // Sends begun per request; a newer one overtakes a late finalisation
+  presses: Record<string, number> // Epoch ms of each request's latest Send press, stamped by `beginSend` (#4007)
   displaced: { requestId; runId; sent; sentAt; leftOut } | null // Live feed `handOver` emptied, recorded by the next `startStream`
 }
 ```
@@ -276,6 +278,11 @@ Not defensive tidiness: the relay replays its retained ring on connect, so a fra
 `streamText` is the live reply the Events tab's Text view shows: `addEvents` appends each batch's event `text` (what the request's declared stream text path read, issue #3773) as it lands, so a long stream is not re-walked per render.
 It is the live half only - once the run is stored the node's own `streamText` wins, because it is joined over events the stored list has capped.
 The Events tab treats `""` as no text on both sides, so a path that matched nothing opens on Rows live and stored alike.
+
+`pressedAt` and `sentAt` are two zeros for one stream (#4007): the status bar's live clock counts from the press, so the pre-request script is on it, while the Events offsets and the Timing tab's first event count from `sentAt`, when the `202` landed.
+`beginSend` stamps `presses[requestId]` and `startStream` copies it into `pressedAt`, falling back to `sentAt` for a request with no id (an unsaved one never reaches `beginSend`).
+The stamps are kept per request rather than in one slot, so another request's Send pressed during a script wait cannot move this stream's zero; they outlive the stream fields, so `handOver` leaves them and `clear` drops them with `sendCounts`.
+`pressedAt` is not in the Send snapshot: the clock runs only while the stream is held, and a displaced or finalised run reads the stored trace.
 
 `totalEvents` is set only from the `complete` frame (falling back to what arrived, so it is never left null once a stream has ended).
 While the stream runs, the arrived-so-far count is `events.length`; reporting anything else would be a total nothing had counted.

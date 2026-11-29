@@ -590,6 +590,59 @@ describe("the Events tab", () => {
 			expect(screen.getByText("2.60 s")).toBeTruthy();
 		});
 
+		/**
+		 * A Send pressed at SENT_AT whose pre-request script ran for 3 s: the `202` lands, and the
+		 * stream starts, at SENT_AT + 3000 (#4007).
+		 */
+		function pressThenStartAfterScript() {
+			const store = useExecutionEventsStore.getState();
+			store.beginSend("req_1");
+			vi.setSystemTime(SENT_AT + 3000);
+			store.startStream({
+				requestId: "req_1",
+				runId: "run_1",
+				eventsUrl: "/runs/run_1/events",
+			});
+		}
+
+		it("counts the band's clock from the press while the rows stay on the transfer's start (#4007)", () => {
+			vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+			vi.setSystemTime(SENT_AT);
+			state.response = null;
+			pressThenStartAfterScript();
+			const store = useExecutionEventsStore.getState();
+			store.noteOpen("run_1", { statusCode: 200, statusText: "OK", headers: {} });
+			// `at` is relative to SENT_AT, the press; the stream started 3 s later.
+			store.addEvents("run_1", [at(3000 + 800, "first token")]);
+			renderViewer();
+			openEventsTab();
+
+			// Mutation check: zero the rows on the press instead of `sentAt` and this reads
+			// "+3.80 s since the send".
+			expect(figures("Since the send")).toEqual(["+800 ms since the send"]);
+
+			act(() => {
+				vi.setSystemTime(SENT_AT + 3500); // plus the one tick advanced below
+				vi.advanceTimersByTime(TIMING.STREAM_CLOCK_TICK_MS);
+			});
+			// Mutation check: point the clock back at `sentAt` (drop `pressedAt` from the
+			// viewer's `streaming` prop) and it reads "600 ms", the script's 3 s missing.
+			expect(screen.getByText("3.60 s")).toBeTruthy();
+			expect(screen.queryByText("600 ms")).toBeNull();
+		});
+
+		it("runs the clock from the press in the placeholder shown before the open frame (#4007)", () => {
+			vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+			vi.setSystemTime(SENT_AT);
+			state.response = null;
+			pressThenStartAfterScript();
+			renderViewer();
+
+			// Mutation check: drop the `ElapsedClock` from the placeholder and the 3 s the
+			// script took are on no clock until the `open` frame.
+			expect(screen.getByText(/Opening the event stream/).textContent).toContain("3.00 s");
+		});
+
 		it("never reads a negative offset when an event beats the send's own stamp", () => {
 			state.response = storedStream({ sentAt: SENT_AT, events: [at(-4, "early")] });
 			renderViewer();

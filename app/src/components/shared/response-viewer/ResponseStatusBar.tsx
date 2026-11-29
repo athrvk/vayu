@@ -89,10 +89,12 @@ export interface ResponseStatusBarProps {
 	 * A stream is open on this response, with its event count (#574). On the bar, not only the
 	 * Events tab: a stream has no finished exchange, so `time` and `size` say nothing while it runs
 	 * and the band would announce a 200 and look done. Omitted on non-live responses: a chip on
-	 * every response is read by nobody. `sentAt` (epoch ms) is the stream's start: the time slot
-	 * counts up from it, rather than `time`, which a stream holds at 0 (#3775).
+	 * every response is read by nobody. The time slot counts up, rather than drawing `time`, which a
+	 * stream holds at 0 (#3775), from `pressedAt` (epoch ms), the Send press, so the pre-request
+	 * script is on the clock (#4007); `sentAt`, the transfer's start, stands in when it is absent.
+	 * Neither: the slot draws `time`.
 	 */
-	streaming?: { events: number; sentAt?: number };
+	streaming?: { events: number; sentAt?: number; pressedAt?: number };
 	/**
 	 * What schema checking found (#628); absent for a collection binding no OpenAPI document, when
 	 * the bar shows nothing.
@@ -107,16 +109,17 @@ function scriptsDominate(scriptMs?: number, wireMs?: number): scriptMs is number
 }
 
 /**
- * The time since @p sentAt, recomputed on its own interval so only this text re-renders per tick;
- * torn down with the component, when the stream ends and the bar reverts to `time`.
+ * The time since @p from, recomputed on its own interval so only this text re-renders per tick;
+ * torn down with the component, when the stream ends and the bar reverts to `time`. Exported for
+ * the pane's pre-`open` placeholder, which has no bar yet but must not hide the running clock.
  */
-function ElapsedClock({ sentAt }: { sentAt: number }) {
+export function ElapsedClock({ from }: { from: number }) {
 	const [now, setNow] = useState(() => Date.now());
 	useEffect(() => {
 		const id = setInterval(() => setNow(Date.now()), TIMING.STREAM_CLOCK_TICK_MS);
 		return () => clearInterval(id);
 	}, []);
-	return <>{formatResponseTime(elapsedBetween(sentAt, now) ?? 0)}</>;
+	return <>{formatResponseTime(elapsedBetween(from, now) ?? 0)}</>;
 }
 
 export function ResponseStatusBar({
@@ -151,6 +154,7 @@ export function ResponseStatusBar({
 	}, [at]);
 
 	const age = at ? { at, fromRun: !!restoredFrom } : null;
+	const clockFrom = streaming?.pressedAt ?? streaming?.sentAt;
 	const restoredRows: TimeRow[] = restoredFrom
 		? [
 				{ label: "Source", value: "Restored from a stored run" },
@@ -220,8 +224,8 @@ export function ResponseStatusBar({
 				<div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground">
 					<Clock className="size-icon-sm" />
 					<span className="tabular-nums">
-						{streaming?.sentAt !== undefined ? (
-							<ElapsedClock sentAt={streaming.sentAt} />
+						{clockFrom !== undefined ? (
+							<ElapsedClock from={clockFrom} />
 						) : (
 							formatResponseTime(time)
 						)}
