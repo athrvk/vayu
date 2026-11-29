@@ -184,6 +184,7 @@ Each completion hands its secrets in as `CompletedSend.secrets`: the buffered Se
 The mask runs before the store cuts a body, so a secret straddling the cut leaves no prefix.
 The response half is the server's and is kept as received.
 A step's exchange, read back from its stored row when the Console expands it, goes through the same `maskedExchange` before it is drawn, and is never put in the ring.
+Its secrets are those of the step's request's collection chain (the run's collection while that request is unknown), the active environment and the globals.
 The masker knows the values in scope now: a value rotated since a run was stored is drawn as stored.
 
 **Who reads.**
