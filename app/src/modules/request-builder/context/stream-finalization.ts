@@ -19,7 +19,7 @@
  * cache, and the run id is known.
  */
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useQueries, type QueryObserverResult } from "@tanstack/react-query";
 import { apiService } from "@/services";
 import { queryClient } from "@/lib/query-client";
@@ -35,6 +35,9 @@ import { appendSendToConsole } from "@/modules/console";
 /** Where a finalized run's response goes: the response store, and the pane if it is showing. */
 export type LandStreamResponse = (requestId: string, response: ResponseState) => void;
 
+/** The secret variables' values in scope, read when a run is finalized (`secretValues`). */
+export type SecretsInScope = () => readonly string[];
+
 /** The stored response with what only the Send knew put back on it. */
 function withSendSnapshot(stored: ResponseState, claim: FinalizationClaim): ResponseState {
 	return {
@@ -49,9 +52,13 @@ function withSendSnapshot(stored: ResponseState, claim: FinalizationClaim): Resp
  * Fetch `runId`'s stored report and land it under the request that streamed. At most once per run:
  * the claim is in the store, so a re-render, a StrictMode double effect or a remount after a
  * settings tab all find it taken. Never cancelled: another Send can empty the store mid-fetch, and
- * the run is finished regardless.
+ * the run is finished regardless. @p secrets are masked on the run's Console rows (#4016).
  */
-export async function finalizeStreamRun(runId: string, land: LandStreamResponse): Promise<void> {
+export async function finalizeStreamRun(
+	runId: string,
+	land: LandStreamResponse,
+	secrets: readonly string[]
+): Promise<void> {
 	const claim = useExecutionEventsStore.getState().claimFinalization(runId);
 	if (!claim) return;
 	try {
@@ -67,6 +74,7 @@ export async function finalizeStreamRun(runId: string, land: LandStreamResponse)
 				response: stored,
 				requestId: claim.requestId,
 				runId,
+				secrets,
 			});
 		}
 		// A newer send of this request owns its response now.
@@ -95,13 +103,24 @@ function settledRunIds(results: QueryObserverResult<Run>[]): string[] {
  * Finalize every streamed run this builder is owed, while `enabled`. Only the request builder's
  * provider enables it: History's run view mounts another provider, and two finalizers would race
  * for one global store. A run finishing with no builder mounted is finalized when one mounts.
+ * `secrets` is the builder's scope, read at the finalization, not at the Send. Held in a ref: a
+ * variable edit must not re-run the effects, which would re-fetch a report whose read failed.
  */
-export function useStreamFinalization(enabled: boolean, land: LandStreamResponse): void {
+export function useStreamFinalization(
+	enabled: boolean,
+	land: LandStreamResponse,
+	secrets: SecretsInScope
+): void {
+	const secretsRef = useRef(secrets);
+	useEffect(() => {
+		secretsRef.current = secrets;
+	}, [secrets]);
+
 	const endedRunId = useExecutionEventsStore((s) =>
 		s.endReason && s.requestId ? s.runId : null
 	);
 	useEffect(() => {
-		if (enabled && endedRunId) void finalizeStreamRun(endedRunId, land);
+		if (enabled && endedRunId) void finalizeStreamRun(endedRunId, land, secretsRef.current());
 	}, [enabled, endedRunId, land]);
 
 	// `runDetailOptions` polls a run only while in progress, the watch a replaced feed needs; a
@@ -116,6 +135,6 @@ export function useStreamFinalization(enabled: boolean, land: LandStreamResponse
 		combine: settledRunIds,
 	});
 	useEffect(() => {
-		for (const runId of settled) void finalizeStreamRun(runId, land);
+		for (const runId of settled) void finalizeStreamRun(runId, land, secretsRef.current());
 	}, [settled, land]);
 }

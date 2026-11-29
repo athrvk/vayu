@@ -176,9 +176,15 @@ header values by the engine's logger name set (`isSecretHeaderName`, `lib/secret
 the challenge headers (`WWW-Authenticate`, `Proxy-Authenticate`, `Authentication-Info`) are the server's scheme and realm and are shown.
 The snippet list in `lib/sensitive-headers.ts` is narrower and unchanged.
 The URL is masked by `maskUrlCredentials` (`lib/url-credentials.ts`: the userinfo password and a credential query or fragment value read `<redacted>`, as `user:<redacted>@host`, with `authQueryParam` as an extra name; the engine's names, pinned by `url-credentials.conformance.test.ts`), the form the engine writes on a script-request row, so the two rows of one Send copy the same cURL.
-Script requests arrive masked by the engine (#3633, #3672: header values by the same name set, a URL's userinfo and credential query values as `<redacted>`) and a step's URL is the engine's masked one, so both are kept as written.
-Bodies are not judged.
+Script requests arrive masked by the engine (#3633, #3672: header values by the same name set, a URL's userinfo and credential query values as `<redacted>`) and a step's URL is the engine's masked one, so neither is masked by name again.
+No body is judged by name.
+On top of those rules, a secret variable's value reads `<redacted>` (`WITHHELD_MARKER`) wherever the request half of a Send row or of its script-request rows holds it (#4016): the URL, the request headers, the request body and a script request's summary line.
+It is the SENDS line's masker over the same `secretValues` (`request-builder/utils/secret-display.ts`), with the row's marker, so Copy as cURL copies none of it and its tooltip stays true.
+Each completion hands its secrets in as `CompletedSend.secrets`: the buffered Send's from the builder's resolver, a stream's from the provider's, read when the run is finalized.
+The mask runs before the store cuts a body, so a secret straddling the cut leaves no prefix.
+The response half is the server's and is kept as received.
 A step's exchange, read back from its stored row when the Console expands it, goes through the same `maskedExchange` before it is drawn, and is never put in the ring.
+The masker knows the values in scope now: a value rotated since a run was stored is drawn as stored.
 
 **Who reads.**
 The bottom panel's Console tab (`modules/console/ConsoleTab.tsx`) and nothing else: it filters every row before it takes its window, and its Clear is this store's `clear`.

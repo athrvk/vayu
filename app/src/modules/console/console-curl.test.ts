@@ -13,11 +13,16 @@
  *
  * Mutation check: drop `disableUrlEncoding` in `consoleRowCurl` and the URL
  * case fails, the marker turned into `%3Credacted%3E`.
+ *
+ * Mutation check for secret variables (#4016): stop masking the request half in
+ * `sendConsoleRows` (pass `consoleSecretMasker([])` to `sendRow`) and "copies no part of a secret
+ * variable" fails, the value in the URL, a header and the body.
  */
 
 import { describe, expect, it } from "vitest";
 import type { ConsoleScriptRequestRow, ConsoleSendRow } from "@/stores/console-store";
 import { consoleRowCurl, curlBodyIsCut } from "./console-curl";
+import { sendConsoleRows } from "./console-rows";
 
 const sendRow = (overrides: Partial<ConsoleSendRow> = {}): ConsoleSendRow => ({
 	kind: "send",
@@ -73,6 +78,31 @@ describe("a Console row as cURL", () => {
 		expect(code).toContain("'http://localhost:4000/token?client_secret=<redacted>'");
 		expect(code).toContain("-H 'Cookie: <redacted>'");
 		expect(code).not.toContain("--data-raw");
+	});
+
+	it("copies no part of a secret variable the Send carried, from the row the Send built", () => {
+		const secret = "s3cr3t-key";
+		const [row] = sendConsoleRows({
+			method: "POST",
+			url: `https://api.test/acct/${secret}?tenant=${secret}`,
+			response: {
+				status: 200,
+				statusText: "OK",
+				headers: {},
+				requestHeaders: { "X-Tenant": secret },
+				rawRequest: `POST /acct HTTP/1.1\r\n\r\n{"key":"${secret}"}`,
+				body: "",
+				size: 0,
+				time: 1,
+			},
+			secrets: [secret],
+		}) as ConsoleSendRow[];
+
+		const code = consoleRowCurl(row);
+		expect(code).toContain("'https://api.test/acct/<redacted>?tenant=<redacted>'");
+		expect(code).toContain("-H 'X-Tenant: <redacted>'");
+		expect(code).toContain(`--data-raw '{"key":"<redacted>"}'`);
+		expect(code).not.toContain("s3cr3t");
 	});
 
 	it("says when the body the row kept was cut", () => {

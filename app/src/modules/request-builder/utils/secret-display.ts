@@ -9,6 +9,7 @@
  * What a surface that draws a sent request hides: the secret variables in scope now, as `••••`
  * (#1806, #1813, #4016). One masker over `collectSecrets`, so the Params SENDS line, the Body
  * Resolved view and the Response pane agree on what is secret and on the encoded spellings of it.
+ * The session Console masks the same {@link secretValues} with its own marker (`console-rows.ts`).
  *
  * Display only. Callers mask what they draw and keep the true text in state, so a replay, a save
  * as example and a baseline still hold the value that was sent. A value rotated since a stored
@@ -22,14 +23,14 @@ type Variables = Parameters<typeof collectSecrets>[0];
 
 export type SecretMasker = ReturnType<typeof createSecretMasker>;
 
+/** The values of the secret variables in `variables`: what every display masker hides. */
+export function secretValues(variables: Variables): string[] {
+	return collectSecrets(variables, undefined);
+}
+
 /** The masker for the secret variables in `variables`, drawing `SECRET_UI_MASK` for each hit. */
 export function uiSecretMasker(variables: Variables): SecretMasker {
-	return createSecretMasker(
-		collectSecrets(variables, undefined),
-		true,
-		undefined,
-		SECRET_UI_MASK
-	);
+	return createSecretMasker(secretValues(variables), true, undefined, SECRET_UI_MASK);
 }
 
 type SentHeaderProps = Pick<

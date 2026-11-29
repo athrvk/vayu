@@ -399,10 +399,10 @@ The title then shows only the path, through `pathLabel`, which decodes it, so
 `a%20b` still reads `a b`.
 
 A secret variable is hidden wherever the app draws a resolved request (this
-line, the Body tab's Resolved view, the Response pane's Raw and Headers tabs) by
-one masker over `collectSecrets` (`utils/secret-display.ts`, #4016), at render:
-`ResponseState` and a stored trace keep the true text. A run stored under a
-since-rotated value is drawn unmasked in History; a response body never is.
+line, the Body tab's Resolved view, the Response pane's Raw and Headers tabs,
+the Console's rows, there as `<redacted>`) by one masker over `collectSecrets`
+(`utils/secret-display.ts`, #4016); `ResponseState` and a stored trace keep the
+true text. A stored run's since-rotated value is not masked, nor a response body.
 
 The row crosses that boundary through `bound-row-store.ts`: one slot, holding
 the row the open builder is bound to **and the id of the request it is bound

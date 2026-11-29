@@ -369,6 +369,7 @@ describe("a Send row", () => {
 				method: "POST",
 				url: "https://api.test/orders?access_token=query-secret",
 				response: liveResponse(),
+				secrets: [],
 			})
 		);
 	});
@@ -438,6 +439,7 @@ describe("a streamed Send's row", () => {
 				url: "https://api.test/events",
 				response: liveResponse(),
 				runId: "run_42",
+				secrets: [],
 			})
 		);
 		const openTab = vi.fn();

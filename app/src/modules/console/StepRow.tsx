@@ -46,7 +46,7 @@ import {
 } from "@/modules/request-builder/components/ResponseViewer/console/ScriptSection";
 import { responseFromRunResult } from "@/modules/request-builder/utils/restore-response";
 import type { ResponseState } from "@/modules/request-builder/types";
-import { maskedExchange } from "./console-rows";
+import { consoleSecretMasker, maskedExchange } from "./console-rows";
 import { ExchangeView } from "./ExchangeView";
 import { OpenRunButton } from "./RowActions";
 
@@ -144,7 +144,10 @@ export const StepRow = memo(function StepRow({ row, isExpanded, onToggle }: Step
 		[result, row.runId]
 	);
 	const halves = useScriptHalves(response);
-	const exchange = useMemo(() => (response ? maskedExchange(response) : null), [response]);
+	const exchange = useMemo(
+		() => (response ? maskedExchange(response, consoleSecretMasker([])) : null),
+		[response]
+	);
 	const answered = stepWasAnswered(row.outcome);
 
 	const preScriptRan = !!response?.preScriptError || (halves?.pre.length ?? 0) > 0;
