@@ -643,8 +643,8 @@ json aside_waiting_payload (const StreamServer& origin, const std::string& post 
     return { { "elements", script_elements (pre, post) }, { "allowScriptRequests", true } };
 }
 
-// The shape that hid the gap: a token fetch in the pre-request script, on the
-// handler thread before the stream opens. `scriptMs` is at least the wait the
+// A token fetch in the pre-request script runs on the handler thread before the
+// stream opens. `scriptMs` is at least the wait the
 // origin injected; `engineMs` stays absent, as a stream has no handler-scoped
 // elapsed time to take it from.
 TEST_F (StreamExecuteTest, AStreamedSendStoresItsPreRequestScriptRequestWait) {
