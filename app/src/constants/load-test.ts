@@ -66,6 +66,12 @@ export const LOAD_TEST_DEFAULTS = {
 	STREAM_MAX_EVENTS: 100_000,
 } as const;
 
+/**
+ * The Retry-After switch's label. The dialogs draw it and `RunWarnings` names it in its advice, so
+ * the run report points at the control by the name the control carries (#4022).
+ */
+export const RETRY_AFTER_BACKOFF_LABEL = "Wait out Retry-After";
+
 export interface LimitRange {
 	MIN: number;
 	MAX: number;

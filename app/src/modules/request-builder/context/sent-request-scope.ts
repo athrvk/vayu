@@ -18,3 +18,13 @@ export const SentRequestScopeContext = createContext<GetVariables | null>(null);
 export function useSentRequestScope(): GetVariables | null {
 	return useContext(SentRequestScopeContext);
 }
+
+/**
+ * The variables a surface that draws the sent request masks against (#4016, #4059): the scope a
+ * `SentRequestScope` above declares, else @p own, the builder's `getAllVariables`. Every such
+ * surface reads it here, so none keeps a copy of the fallback. The caller passes `own` because it
+ * already holds the context, and this file stays free of it.
+ */
+export function useSentRequestVariables(own: GetVariables): GetVariables {
+	return useSentRequestScope() ?? own;
+}

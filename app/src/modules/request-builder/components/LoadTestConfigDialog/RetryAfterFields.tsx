@@ -6,7 +6,7 @@
  */
 
 import type { LoadTestConfig } from "@/types";
-import type { LoadTestLimits } from "@/constants/load-test";
+import { RETRY_AFTER_BACKOFF_LABEL, type LoadTestLimits } from "@/constants/load-test";
 import { Label, Switch } from "@/components/ui";
 import { NumberField } from "@/components/shared";
 import { appliesRetryAfter } from "./profile";
@@ -24,8 +24,9 @@ interface RetryAfterFieldsProps {
 
 /**
  * The Retry-After back-off switch and its cap (#3782), shared by the request and collection run
- * dialogs. Renders nothing in a mode with no "next request" to hold (`appliesRetryAfter`), so no
- * caller offers a control the engine would skip with a warning.
+ * dialogs. A mode with no "next request" to hold (`appliesRetryAfter`) gets one muted line in place
+ * of the switch, so no caller offers a control the engine would skip with a warning and the
+ * absence is explained. Writes no config in that mode.
  */
 export function RetryAfterFields({
 	mode,
@@ -36,7 +37,14 @@ export function RetryAfterFields({
 	maxMs,
 	onMaxMsChange,
 }: RetryAfterFieldsProps) {
-	if (!appliesRetryAfter(mode)) return null;
+	if (!appliesRetryAfter(mode)) {
+		return (
+			<p className="text-label leading-relaxed text-muted-foreground">
+				{RETRY_AFTER_BACKOFF_LABEL} applies to virtual-user modes. A constant-rate run sends
+				on a schedule.
+			</p>
+		);
+	}
 
 	return (
 		<>
@@ -45,7 +53,7 @@ export function RetryAfterFields({
 					htmlFor={`${idPrefix}-retry-after`}
 					className="text-xs font-normal leading-snug"
 				>
-					Wait out Retry-After
+					{RETRY_AFTER_BACKOFF_LABEL}
 					<span className="block text-label text-muted-foreground">
 						After a 429 or 503 that names a delay, that virtual user waits before its
 						next request. The response still counts, nothing is retried. Off, a

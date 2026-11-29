@@ -161,8 +161,10 @@ json healthy_summary () {
         { { "code", "connection_replayed" },
         { "message", "2 requests were re-sent on a new connection" }, { "count", 2 } },
         { { "code", "think_timer_skipped_open_loop" },
-        { "message", "A think timer does not apply to a constant-rate run" },
-        { "timers", 1 } } }) },
+        { "message", "A think timer does not apply to a constant-rate run" }, { "timers", 1 } },
+        { { "code", "rate_limited_dominant" }, { "message", "3 of 4 responses were 429 Too Many Requests" },
+        { "hint", "Set retryAfterBackoff to wait out Retry-After" },
+        { "backoffApplies", true }, { "count", 3 } } }) },
         { "thresholds",
         { { "checks",
           json::array ({ { { "metric", "latencyP99Ms" }, { "limit", 50 },
@@ -310,6 +312,12 @@ TEST_F (RunExportSchemaTest, AHealthyRunWithEverySectionValidates) {
     // The allowlist has to name it, or the export drops the skipped-timer count
     // (#3541). Mutation check: drop "timers" from WARNING_KEYS and this fails.
     EXPECT_EQ (document["report"]["warnings"].at (2).value ("timers", -1), 1);
+    // The same for the rate-limit advice and the flag a client words its own
+    // advice from (#4022). Mutation check: drop "hint" or "backoffApplies"
+    // from WARNING_KEYS and this fails.
+    const auto& rate_limited = document["report"]["warnings"].at (3);
+    EXPECT_EQ (rate_limited.value ("hint", ""), "Set retryAfterBackoff to wait out Retry-After");
+    EXPECT_TRUE (rate_limited.value ("backoffApplies", false));
     // The allowlist has to name it, or the export drops the replays (#2799).
     // Mutation check: drop "connectionReplays" from SUMMARY_KEYS and this fails.
     EXPECT_EQ (document["report"]["summary"].value ("connectionReplays", -1), 2);

@@ -27,12 +27,13 @@ import { cn } from "@/lib/utils";
 import { responseHeadFromTrace } from "@/modules/request-builder/utils/restore-response";
 import { maskSentHeaders, type SecretMasker } from "@/modules/request-builder/utils/secret-display";
 import type { ResponseBytes } from "@/modules/request-builder/utils/response-bytes";
-import type { RedirectHop, ScriptRequestRecord } from "@/types/domain";
+import type { ScriptRequestRecord } from "@/types/domain";
 
 import { Callout } from "../Callout";
 import { MethodBadge } from "../MethodBadge";
 import { TruncatedText } from "../TruncatedText";
 import { CompactHeadersViewer } from "./HeadersViewer";
+import { RedirectHops } from "./RedirectHops";
 import ResponseBody from "./ResponseBody";
 import { StatusCodeBadge } from "./StatusCodeBadge";
 import TimingPhaseTiles from "./TimingPhaseTiles";
@@ -201,25 +202,6 @@ function BodySection({
 			<div className="h-48 overflow-hidden rounded-md border border-rule">
 				<ResponseBody {...body} showModeToggle={false} />
 			</div>
-		</div>
-	);
-}
-
-/** Each hop followed before the answer, with the header lines it carried. */
-function RedirectHops({ hops }: { hops: RedirectHop[] | undefined }) {
-	if (!hops?.length) return null;
-	return (
-		<div className="space-y-2">
-			<Eyebrow>Redirects</Eyebrow>
-			{hops.map((hop, i) => (
-				<div key={i} className="space-y-1">
-					<div className="flex min-w-0 items-center gap-2 text-xs">
-						<StatusCodeBadge status={hop.status} statusText={hop.statusText} />
-						<TruncatedText className="min-w-0 font-mono">{hop.url || ""}</TruncatedText>
-					</div>
-					<CompactHeadersViewer headers={{}} headerLines={hop.headerLines} />
-				</div>
-			))}
 		</div>
 	);
 }

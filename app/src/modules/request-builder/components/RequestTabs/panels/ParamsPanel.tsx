@@ -23,6 +23,7 @@ import { withTrailingBlank } from "@/components/shared/KeyValueEditor/key-value"
 import { Eyebrow } from "@/components/ui";
 import { BulkEditor } from "../../../shared/BulkEditor";
 import { useVariableSupport } from "../../../hooks/useVariableSupport";
+import { useSentRequestVariables } from "../../../context/sent-request-scope";
 import type { KeyValueItem } from "@/types";
 import { formatParamsToText } from "../../../utils/params-format";
 import { bulkTextPatch, queryTablePatch } from "../../../utils/bulk-drafts";
@@ -71,6 +72,7 @@ export default function ParamsPanel() {
 	} = useRequestBuilderContext();
 	const draft = bulkDrafts.params ?? null;
 	const variables = useVariableSupport();
+	const sentVariables = useSentRequestVariables(getAllVariables);
 
 	// Derived, never written by rendering: an unanswered `:name` still gets a row, stored on the
 	// first edit, so opening a request does not mark it edited.
@@ -147,12 +149,13 @@ export default function ParamsPanel() {
 		sendsCacheInput(sends, deferred),
 		sendsResolver(resolveString)
 	);
-	// Masked here, after the cache: the cache keeps the resolved URL (a `{{$randomInt}}` stays as
-	// rolled) and only what is drawn is hidden. The appended key is masked as sent, not
-	// re-resolved. The auth as written covers a literal credential; a `{{token}}` is a template,
-	// not a secret, so it stays out and an unset or deferred name shows as the text going out.
+	// Masked here, after the cache, against the sent request's variables (#4059): the cache keeps
+	// the resolved URL (a `{{$randomInt}}` stays as rolled) and only what is drawn is hidden. The
+	// appended key is masked as sent, not re-resolved. The auth as written covers a literal
+	// credential; a `{{token}}` is a template, not a secret, so it stays out and an unset or
+	// deferred name shows as the text going out.
 	const secrets = [
-		...collectSecrets(getAllVariables(), undefined),
+		...collectSecrets(sentVariables(), undefined),
 		...authSecrets(auth).filter((text) => !containsVariableToken(text)),
 		...(appendedKey === null ? [] : [appendedKey]),
 	];

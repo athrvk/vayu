@@ -154,7 +154,7 @@ Blob dedup spans the whole flush, not one chunk.
 `totalMs` is perceived latency; `wireMs` is libcurl's `CURLINFO_TOTAL_TIME` less its wait for a connection slot (#2394); `queueWaitMs = totalMs − wireMs` is time spent queued before the wire, inside the generator or in libcurl (see [the split](../api-reference/execute.md#post-execute)).
 A buffered design send adds a ninth, **`engineMs`** (#2132):
 Vayu's own cost for that exchange, the handler's elapsed time less `wireMs`, script time and an OAuth 2.0 token fetch, taken before the write (see [One timing convention](../api-reference/execute.md#post-execute)), and a tenth, **`scriptMs`** (#3676): the script time `engineMs` leaves out (pre-request, test and `pm.sendRequest`, `0` with no script), not part of `totalMs`.
-Only the design writer and the scenario step writer store `scriptMs`, and only the design writer stores `engineMs`.
+Only the design writer and the scenario step writer store `scriptMs`, a streaming design send's included (#4007), and only the design writer stores `engineMs`, for a buffered send alone.
 
 **The writers store different subsets, at different nesting**, so read the one you need rather than assuming all eight are there and flat (`engineMs` and `scriptMs` aside, above):
 
@@ -258,7 +258,8 @@ A `data_binding_failed` error is written for a request that was never sent at al
 
 ### Design mode trace in full
 
-...so a restored response shows exactly what the live one did (a skipped phase is stored as `0`) - plus flat **`engineMs`** and **`scriptMs`** for a buffered send, the one value each the live `timing.engineMs` / `timing.scriptMs` returned; both absent for a streaming send, an auth-failure row and any row stored before #2132 (`scriptMs`: before #3676).
+...so a restored response shows exactly what the live one did (a skipped phase is stored as `0`) - plus flat **`engineMs`** and **`scriptMs`** for a buffered send, the one value each the live `timing.engineMs` / `timing.scriptMs` returned; both absent for an auth-failure row and any row stored before #2132 (`scriptMs`: before #3676).
+A streaming send stores `scriptMs` alone, both script halves summed, its `202` having returned no `timing` (#4007).
 Written on **every** single request, alongside a nested `request` object plus `error_type` / `error_message` when the exchange failed and `response` when it did not.
 The two can coexist (#3423): every driver reports a failure at status 0 (`mark_failed`, the stream's `settle_end_reason`), and one that came after a header block arrived (an undecodable body, a timeout mid-body, a redirect limit, a proxy's refusal) keeps its whole `response` node beside the error, as the live answer shows it, so `response` is not a success flag.
 A failure that received no header block (a refused connection, an unresolved host, a failed handshake) has no `response` node; a proxy's answer counts as one, so headers a proxy sent on its tunnel are kept too.

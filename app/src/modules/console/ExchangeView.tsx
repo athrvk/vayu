@@ -9,11 +9,16 @@
  * A Console row's exchange (#3634): request and response headers and bodies in the shared
  * `UnifiedResponseViewer`, as History's step card draws a stored one; every value is the row's,
  * masked before it reached the ring. A body the ring cut at `CONSOLE_BODY_MAX_CHARS` says so above
- * the viewer, and a row with a run points at History, whose stored trace keeps more.
+ * the viewer, and a row with a run points at History, whose stored trace keeps more. The hops a
+ * redirected exchange followed list above the viewer (`RedirectHops`), and {@link SummedPhasesNote}
+ * is what the row's timing tiles carry for it, since each phase sums the hops and the final request.
  */
 
 import { useMemo } from "react";
 import { UnifiedResponseViewer } from "@/components/shared/response-viewer";
+import { RedirectHops } from "@/components/shared/response-viewer/RedirectHops";
+import { summedPhasesNote } from "@/components/shared/response-viewer/summed-phases-note";
+import type { RedirectHop } from "@/types";
 import { CONSOLE_BODY_MAX_CHARS, type ConsoleExchange } from "@/stores/console-store";
 import { formatBytes } from "@/lib/format-number";
 import { decodeResponseBody } from "@/modules/request-builder/utils/response-bytes";
@@ -50,6 +55,13 @@ function CutNotice({ exchange }: { exchange: ConsoleExchange }) {
 	);
 }
 
+/** What the timing tiles of a redirected exchange sum over; nothing for one that followed no hop. */
+export function SummedPhasesNote({ redirects }: { redirects?: readonly RedirectHop[] }) {
+	const hops = redirects?.length ?? 0;
+	if (hops === 0) return null;
+	return <p className="text-xs text-muted-foreground">{summedPhasesNote(hops)}</p>;
+}
+
 export function ExchangeView({ exchange }: { exchange: ConsoleExchange }) {
 	// Memoized: a base64 body decodes to fresh bytes on every call, and an image
 	// preview keyed on them would make a new object URL per render.
@@ -57,6 +69,7 @@ export function ExchangeView({ exchange }: { exchange: ConsoleExchange }) {
 	return (
 		<div className="space-y-2">
 			<CutNotice exchange={exchange} />
+			<RedirectHops hops={exchange.redirects} />
 			<UnifiedResponseViewer
 				response={response}
 				request={{

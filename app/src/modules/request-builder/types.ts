@@ -383,8 +383,8 @@ export interface ResponseState {
 	 */
 	receivedAt?: string;
 	/**
-	 * When a stream started, epoch ms (#3775): the zero of the Events rows' offsets, the status
-	 * bar's clock and Timing's first event. Set on a stream sent this session (on the live
+	 * When a stream started, epoch ms (#3775): the zero of the Events rows' offsets and Timing's
+	 * first event (the status bar's clock counts from the press instead). Set on a stream sent this session (on the live
 	 * placeholder and carried to the stored response), and from the trace's `startedAt` on a stream
 	 * restored from History (#3805; engine clock). Absent for non-streams and for a restored stream
 	 * whose row predates the field.

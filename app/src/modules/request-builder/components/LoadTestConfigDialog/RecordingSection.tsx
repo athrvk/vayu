@@ -11,7 +11,6 @@ import type { LoadTestLimits } from "@/constants/load-test";
 import { Label, Switch } from "@/components/ui";
 import { NumberField } from "@/components/shared";
 import { DisclosureCard } from "./DisclosureCard";
-import { RetryAfterFields } from "./RetryAfterFields";
 
 interface RecordingSectionProps {
 	mode: LoadTestConfig["mode"];
@@ -25,15 +24,11 @@ interface RecordingSectionProps {
 	onMaxInFlightChange: (raw: string) => void;
 	saveTimingBreakdown: boolean;
 	onSaveTimingBreakdownChange: (value: boolean) => void;
-	retryAfterBackoff: boolean;
-	onRetryAfterBackoffChange: (value: boolean) => void;
-	retryAfterMaxMs: number;
-	onRetryAfterMaxMsChange: (value: number) => void;
 }
 
 /**
- * Sampling, slow threshold, in-flight cap, timing breakdown and Retry-After back-off: controls most
- * runs never touch, folded away so they do not sit between the profile and Start.
+ * Sampling, slow threshold, in-flight cap and timing breakdown: controls most runs never touch,
+ * folded away so they do not sit between the profile and Start.
  */
 export function RecordingSection({
 	mode,
@@ -46,10 +41,6 @@ export function RecordingSection({
 	onMaxInFlightChange,
 	saveTimingBreakdown,
 	onSaveTimingBreakdownChange,
-	retryAfterBackoff,
-	onRetryAfterBackoffChange,
-	retryAfterMaxMs,
-	onRetryAfterMaxMsChange,
 }: RecordingSectionProps) {
 	const [open, setOpen] = useState(false);
 
@@ -127,16 +118,6 @@ export function RecordingSection({
 					onCheckedChange={onSaveTimingBreakdownChange}
 				/>
 			</div>
-
-			<RetryAfterFields
-				mode={mode}
-				limits={limits}
-				idPrefix="lt"
-				backoff={retryAfterBackoff}
-				onBackoffChange={onRetryAfterBackoffChange}
-				maxMs={retryAfterMaxMs}
-				onMaxMsChange={onRetryAfterMaxMsChange}
-			/>
 		</DisclosureCard>
 	);
 }

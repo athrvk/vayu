@@ -15,7 +15,8 @@
  * a caller adds stays a slot, not a flag**: the history card's sections (trace details: error type,
  * data row, per-test failures, the slow-request warning; then request and response) arrive as
  * `details` (before the timing tiles) and `children` (after), not booleans, which the response
- * viewers were deliberately not merged into. The `timestamp` is a caller-formatted `ReactNode`: a
+ * viewers were deliberately not merged into; `timingNote` is the line the tiles' figures need beside
+ * them. The `timestamp` is a caller-formatted `ReactNode`: a
  * stored row dates a run and wants the day; a sample within a seconds-old run would want
  * milliseconds.
  */
@@ -121,6 +122,11 @@ export interface SampledExchangeProps {
 	actions?: ReactNode;
 	/** Expanded sections between the error block and the timing tiles. */
 	details?: ReactNode;
+	/**
+	 * A line under the "Timing breakdown" heading, above the tiles: what the figures are summed
+	 * over. Drawn only while the breakdown is.
+	 */
+	timingNote?: ReactNode;
 	/** Expanded sections after the timing tiles - headers and body. */
 	children?: ReactNode;
 	className?: string;
@@ -142,6 +148,7 @@ export function SampledExchange({
 	onToggle,
 	actions,
 	details,
+	timingNote,
 	children,
 	className,
 }: SampledExchangeProps) {
@@ -261,6 +268,7 @@ export function SampledExchange({
 								<p className="text-xs font-medium text-muted-foreground">
 									Timing breakdown
 								</p>
+								{timingNote}
 								<TimingPhaseTiles phases={phases} scriptMs={scriptMs} />
 							</div>
 						)}

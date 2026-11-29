@@ -1990,12 +1990,15 @@ nlohmann::json cookies_dropped_warning (size_t headers) {
 /**
  * With `retryAfterBackoff` off, the warning for a run most of whose responses
  * (more than half of those carrying a status; a transport failure carries none)
- * were 429 (#3782): its figures describe the target's rate limit. A closed-loop
- * run's message names the option that would have backed off; a constant-rate
- * run's does not, since the option never applies there
- * (`RunContext::honour_retry_after`) and turning it on only raises
- * `retry_after_skipped_open_loop`. A run with responses reached its strategy,
- * so `closed_loop` is meaningful here.
+ * were 429 (#3782): its figures describe the target's rate limit. `message`
+ * holds only the measured fact. `hint` is the advice in the API's vocabulary:
+ * on a closed-loop run it names the option that would have backed off; on a
+ * constant-rate run it says the option does not apply, since it never does
+ * there (`RunContext::honour_retry_after`) and turning it on only raises
+ * `retry_after_skipped_open_loop`. `backoffApplies` is that closed-loop flag,
+ * so a client that words the advice itself keys on it rather than on `hint`.
+ * A run with responses reached its strategy, so `closed_loop` is meaningful
+ * here.
  */
 std::optional<nlohmann::json> rate_limited_dominant_warning (const RunContext& context) {
     size_t responses = 0;
@@ -2013,13 +2016,14 @@ std::optional<nlohmann::json> rate_limited_dominant_warning (const RunContext& c
     { "message",
     std::to_string (limited) + " of " + std::to_string (responses) +
     " responses were 429 Too Many Requests, so this report describes the "
-    "target's rate limit more than the target. " +
-    (closed_loop ?
+    "target's rate limit more than the target." },
+    { "hint",
+    closed_loop ?
     "Set retryAfterBackoff to have each virtual user wait out the "
     "Retry-After the target sends before its next request." :
     "Retry-After back-off applies only to runs that send one request "
-    "after another, not to constant-rate runs.") },
-    { "count", limited } });
+    "after another, not to constant-rate runs." },
+    { "backoffApplies", closed_loop }, { "count", limited } });
 }
 
 /**

@@ -12,6 +12,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { ConsoleRow } from "@/stores/console-store";
+import { consoleSecretMasker } from "./console-rows";
 import {
 	NO_CONSOLE_FILTER,
 	consoleRowMatcher,
@@ -86,5 +87,15 @@ describe("the Console's filter", () => {
 		const errors: ConsoleFilter = { ...NO_CONSOLE_FILTER, level: "error" };
 		expect(consoleRowMatcher(errors)(failedSend)).toBe(false);
 		expect(consoleRowMatcher(errors)(step)).toBe(false);
+	});
+
+	it("matches a step's URL as drawn: a secret value is withheld, and an unmasked filter reads it as is", () => {
+		const sent: ConsoleRow = { ...step, url: "https://api.test/orders?key=tenant-s3cr3t" };
+		const masker = consoleSecretMasker(["tenant-s3cr3t"]);
+
+		expect(consoleRowMatcher(query("tenant-s3cr3t"), masker)(sent)).toBe(false);
+		expect(consoleRowMatcher(query("api.test/orders"), masker)(sent)).toBe(true);
+		expect(consoleRowMatcher(query("tenant-s3cr3t"))(sent)).toBe(true);
+		expect(filterConsoleRows([sent], query("tenant-s3cr3t"), masker)).toEqual([]);
 	});
 });

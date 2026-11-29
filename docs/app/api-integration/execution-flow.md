@@ -147,14 +147,15 @@ A `0` is a division by zero engine-side, so the control's floor is 1%.
 
 ### Retry-After back-off is an opt-in run option
 
-**Recording & limits** carries a **Wait out Retry-After** switch and, with it on, a **Longest Retry-After wait** field in ms (`#lt-retry-after`, `#lt-retry-after-max`; [#3782](https://github.com/athrvk/vayu/issues/3782)).
+The load profile's left pane carries a **Wait out Retry-After** switch under the profile summary, not inside **Recording & limits**, and, with it on, a **Longest Retry-After wait** field in ms (`#lt-retry-after`, `#lt-retry-after-max`; [#3782](https://github.com/athrvk/vayu/issues/3782)).
+The control's label is `RETRY_AFTER_BACKOFF_LABEL` (`constants/load-test.ts`), which `RunWarnings` also names in its rate-limit advice.
 The dialog's `retryAfterBackoff` / `retryAfterMaxMs` keys are the engine's own camelCase spelling, so `buildLoadTestConfig` and the request builder pass them to `POST /runs` unchanged, and they are **absent** while the option is off: the engine's default is off, and the stored snapshot then says only what the run did.
-A `constant_rps` run sends on a schedule and has no next request to hold back, so the controls are hidden in that mode (`appliesRetryAfter` in `profile.ts`) and the keys are not sent; the memo keeps the choice for the next closed-loop run.
+A `constant_rps` run sends on a schedule and has no next request to hold back, so the switch is replaced in that mode (`appliesRetryAfter` in `profile.ts`) by one muted line saying the option applies to virtual-user modes, and the keys are not sent; the memo keeps the choice for the next closed-loop run.
 The cap range, 1-3600000, is the engine's exactly (`load-test.engine-parity.test.ts`) and a value outside it blocks Start.
 The run's `RunConfigSection` reads the snapshot back as a **Retry-After** row ("Waited, up to N ms"), shown only when the option was on.
 
 `RunCollectionDialog` offers the same two controls once **Load test** is on (`#run-collection-retry-after`, `#run-collection-retry-after-max`; [#3799](https://github.com/athrvk/vayu/issues/3799)).
-Both dialogs draw them from one component, `RetryAfterFields.tsx`, which owns the `appliesRetryAfter` guard and takes an `idPrefix` so the ids never collide.
+Both dialogs draw them from one component, `RetryAfterFields.tsx`, which owns the `appliesRetryAfter` guard and that muted line and takes an `idPrefix` so the ids never collide.
 The scenario's pair lives in its profile state (`ScenarioLoadProfile`), starting at `LOAD_TEST_DEFAULTS` on every open like the rest of that dialog, and `scenarioLoadFields` puts `retryAfterBackoff: true` and `retryAfterMaxMs` in the top-level payload only while the switch is on, so the dashboard's seed carries them and `RunConfigSection` shows the row for a collection run too.
 The cap's range check is `retryAfterCapError` (`profile.ts`), shared by both dialogs' validation.
 A design-mode collection run sends neither key.

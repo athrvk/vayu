@@ -169,8 +169,10 @@ A provider under load answers `429` or `503`, usually with a `Retry-After`
 header naming how long to back off. The **Wait out Retry-After** switch, in the
 Load test dialog and the collection run dialog, makes a virtual user wait that
 long before its next request. The response that carried the header still counts
-as a response. It applies in every mode except Constant RPS, whose schedule
-does not wait on a response. **Longest Retry-After wait** (ms) caps one wait.
+as a response. In the Load test dialog it sits under the load profile, not in
+Recording & limits. It applies in every mode except Constant RPS, whose schedule
+does not wait on a response; there the dialog shows a note in its place.
+**Longest Retry-After wait** (ms) caps one wait.
 The [reference](../engine/api-reference/load-runs.md#retry-after-back-off-retryafterbackoff)
 has the field names and the cap.
 
@@ -178,6 +180,8 @@ The report says which case a run was in, by warning title:
 
 - **Most responses were rate limited**: back-off was off and over half of the
   responses were `429`. The run measured the provider's limit, not its speed.
+  The callout tells you to turn on **Wait out Retry-After**, or, for a Constant
+  RPS run, that the switch does not apply there.
 - **Virtual users waited out Retry-After**: back-off was on and waits happened,
   so the run's rate is lower than the one you set.
 - **Retry-After back-off skipped on a constant-rate run**: the switch was on in

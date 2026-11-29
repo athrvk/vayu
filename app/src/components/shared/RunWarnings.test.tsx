@@ -15,10 +15,17 @@
  * reads green everywhere else in the report. Mutation check: drop the
  * `warnings.length === 0` guard and the "says nothing" case fails; drop the
  * component from OverviewTab and its own rendering test fails.
+ *
+ * Issue #4022: the engine's `rate_limited_dominant` advice is `hint`, worded for an API reader
+ * (`retryAfterBackoff`); the callout words its own from `backoffApplies`. Mutation check: render
+ * `warning.hint` after the advice and the applies and does-not-apply cases fail on `retryAfterBackoff`; read
+ * `backoffApplies` as always true and the Constant RPS case fails; drop the `undefined` guard and
+ * the older-engine case fails.
  */
 
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
+import { RETRY_AFTER_BACKOFF_LABEL } from "@/constants/load-test";
 import { RunWarnings } from "./RunWarnings";
 
 describe("RunWarnings", () => {
@@ -149,8 +156,7 @@ describe("RunWarnings", () => {
 		{
 			code: "rate_limited_dominant",
 			title: "Most responses were rate limited",
-			message:
-				"9 of 10 responses were 429 Too Many Requests. Set retryAfterBackoff to back off.",
+			message: "9 of 10 responses were 429 Too Many Requests.",
 			count: 9,
 		},
 		{
@@ -170,6 +176,78 @@ describe("RunWarnings", () => {
 		expect(screen.getByText(title)).toBeTruthy();
 		expect(container.textContent).toContain(message);
 		expect(screen.queryByText("This run did not do everything it was asked")).toBeNull();
+	});
+
+	describe("rate_limited_dominant advice (#4022)", () => {
+		const FACT = "9 of 10 responses were 429 Too Many Requests.";
+		const HINT = "Set retryAfterBackoff to true to have each virtual user wait.";
+
+		it("points at the dialog's control by its label when the mode can back off", () => {
+			const { container } = render(
+				<RunWarnings
+					warnings={[
+						{
+							code: "rate_limited_dominant",
+							message: FACT,
+							hint: HINT,
+							backoffApplies: true,
+						},
+					]}
+				/>
+			);
+			const text = container.textContent ?? "";
+			expect(text).toContain(FACT);
+			expect(text).toContain(
+				`Turn on ${RETRY_AFTER_BACKOFF_LABEL} in the load test dialog to have each virtual user wait before its next request.`
+			);
+			expect(text).toContain("Wait out Retry-After");
+			expect(text).not.toContain("retryAfterBackoff");
+		});
+
+		it("says the option does not apply to Constant RPS when the mode cannot back off", () => {
+			const { container } = render(
+				<RunWarnings
+					warnings={[
+						{
+							code: "rate_limited_dominant",
+							message: FACT,
+							hint: "retryAfterBackoff does not apply to a constant_rps run.",
+							backoffApplies: false,
+						},
+					]}
+				/>
+			);
+			const text = container.textContent ?? "";
+			expect(text).toContain(FACT);
+			expect(text).toContain(
+				`${RETRY_AFTER_BACKOFF_LABEL} applies to virtual-user modes, not to Constant RPS.`
+			);
+			expect(text).not.toContain("Turn on");
+			expect(text).not.toContain("retryAfterBackoff");
+		});
+
+		it("renders the message alone from an engine that sends no backoffApplies", () => {
+			const { container } = render(
+				<RunWarnings warnings={[{ code: "rate_limited_dominant", message: FACT }]} />
+			);
+			expect(container.textContent).toContain(FACT);
+			expect(container.textContent).not.toContain("Wait out Retry-After");
+		});
+
+		it("gives no other code the advice", () => {
+			const { container } = render(
+				<RunWarnings
+					warnings={[
+						{
+							code: "retry_after_backoff",
+							message: "4 waited out.",
+							backoffApplies: true,
+						},
+					]}
+				/>
+			);
+			expect(container.textContent).not.toContain("Turn on");
+		});
 	});
 
 	it("renders one callout per warning when a run carries both", () => {

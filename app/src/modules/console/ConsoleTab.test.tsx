@@ -20,7 +20,7 @@
  *
  * Mutation checks: take the window before the filter in `ConsoleList` (filter
  * `listed.slice(-visible)` instead of the ring) and the three "not yet drawn"
- * cases fail; build the Send row's exchange without `maskSensitiveHeaders` in
+ * cases fail; build the Send row's exchange without `maskedHeaderValue` in
  * `console-rows.ts` and the cURL and expansion cases fail, the token in the
  * copy and in the Headers tab; do the same to the step's stored exchange in
  * `StepRow` and "opens to the stored exchange" fails; draw `EvictedNotice` whatever
@@ -36,9 +36,18 @@
  * view" fails; call `scrollWithin` there without `scrollOwn` and the case where the reveal lands
  * at the end turns Follow back on; reveal the whole row where it is taller than the list (the
  * `isTallerThan` branch of `useRevealOpened`) and the two "taller than the list" cases fail.
+ * For a redirected exchange (#4009): drop `redirects:` from `maskedExchange` in `console-rows.ts` and the
+ * Send row's and the step's hop cases fail; drop `<RedirectHops>` from `ExchangeView` and all three
+ * hop cases fail; drop `timingNote=` from `RequestRow` or `StepRow` and that row's note case
+ * fails; print the note whatever the hop count in `SummedPhasesNote` and "a row that followed no
+ * redirect" fails.
  * For a step's secret variables (#4016): pass `consoleSecretMasker([])` to `maskedExchange` in
  * `StepExchange` and "masks a secret variable in the stored request" fails; drop the
- * `?? runCollectionId` fallback in `StepScope` and "falls back to the run's collection" fails.
+ * `?? runCollectionId` fallback there and "falls back to the run's collection" fails.
+ * For the title's URL (#4058): draw `row.url` unmasked in `StepTitle` and the "draws the marker"
+ * cases fail; match `row.url` unmasked in `searchableText` (`console-filter.ts`) and the "finds
+ * nothing when searching" cases fail; leave a scope out of `useStepSecretMasker` and its own
+ * case of each fails.
  * For a step's script requests (#4057): drop either `StepScope` in `StepRow` and that half's case
  * fails; drop `masker` from the `ScriptRequestRow` in `ScriptSection` and both fail.
  */
@@ -54,12 +63,19 @@ import type { ResponseState } from "@/modules/request-builder/types";
 import { makeScrollable, stubRowLayout } from "@/test/row-layout.testkit";
 import { stubSentinelObserver } from "@/test/sentinel-observer.testkit";
 import { modelScroller, placeInViewport, stubResizeObserver } from "@/test/scroller-model.testkit";
+import { WITHHELD_MARKER } from "@/lib/withheld-value";
 import { sendConsoleRows } from "./console-rows";
 import { ConsoleTab } from "./ConsoleTab";
 
 vi.mock("@/components/ui/code-editor", () => ({
 	CodeEditor: ({ value }: { value: string }) => <pre data-testid="code-editor">{value}</pre>,
 }));
+
+interface StoredVariable {
+	value: unknown;
+	secret?: boolean;
+	enabled?: boolean;
+}
 
 interface ReportAnswer {
 	data?: RunReport;
@@ -90,20 +106,31 @@ const scope = vi.hoisted(() => ({
 	request: undefined as { collectionId: string } | undefined,
 	variables: {} as Record<string, { value: string; secret?: boolean }>,
 	resolvedFor: [] as (string | undefined)[],
+	/** What the globals and the active environment define on their own, for the title's masker. */
+	globals: {} as Record<string, { value: string; secret?: boolean }>,
+	environment: {} as Record<string, { value: string; secret?: boolean }>,
+	/** The collection list: every collection's variables reach the title's masker. */
+	collections: [] as { id: string; variables: Record<string, StoredVariable> }[],
 }));
 
 vi.mock("@/queries/collections", () => ({
 	useRequestQuery: (requestId: string | null) => ({
 		data: requestId ? scope.request : undefined,
 	}),
+	useCollectionsQuery: () => ({ data: scope.collections }),
 }));
 
-vi.mock("@/hooks/useVariableResolver", () => ({
-	useVariableResolver: (options?: { collectionId?: string }) => {
-		scope.resolvedFor.push(options?.collectionId);
-		return { getAllVariables: () => ({ ...scope.variables }) };
-	},
-}));
+vi.mock("@/hooks/useVariableResolver", () => {
+	// One identity across renders, as the real hook's `useCallback` gives.
+	const getScopeVariables = (which: "global" | "environment" | "collection") =>
+		which === "collection" ? {} : { ...scope[which === "global" ? "globals" : "environment"] };
+	return {
+		useVariableResolver: (options?: { collectionId?: string }) => {
+			scope.resolvedFor.push(options?.collectionId);
+			return { getAllVariables: () => ({ ...scope.variables }), getScopeVariables };
+		},
+	};
+});
 
 /** An observer that never reports the sentinel, so the window keeps its first slice. */
 class NeverIntersecting {
@@ -187,6 +214,9 @@ beforeEach(() => {
 	scope.request = undefined;
 	scope.variables = {};
 	scope.resolvedFor = [];
+	scope.globals = {};
+	scope.environment = {};
+	scope.collections = [];
 });
 
 afterEach(() => {
@@ -199,6 +229,62 @@ describe("the Console's list", () => {
 		render(<ConsoleTab />);
 		expect(screen.getByText(/^Nothing sent yet\./)).toBeInTheDocument();
 		expect(screen.getByRole("button", { name: "Clear" })).toBeDisabled();
+	});
+
+	describe("a secret variable in a step's script request (#4057)", () => {
+		const SECRET = "tenant-s3cr3t";
+		/** One `pm.sendRequest` from @p source's script, its URL, header and body carrying the secret. */
+		const reportWithScriptRequest = (source: "pre" | "test"): RunReport => {
+			const stored = storedReport();
+			const trace = stored.results![0].trace!;
+			stored.results![0].trace = {
+				...trace,
+				scripts: {
+					...trace.scripts,
+					scriptRequests: [
+						{
+							source,
+							status: 200,
+							request: {
+								method: "POST",
+								url: `https://auth.test/${SECRET}/token`,
+								sentHeaders: { "X-Key": SECRET },
+								body: `key=${SECRET}`,
+							},
+						},
+					],
+				},
+			};
+			stored.metadata = { scenario: { collectionId: "col_run" } } as RunReport["metadata"];
+			return stored;
+		};
+
+		it.each(["pre", "test"] as const)(
+			"hides the value in a %s script's request, scoped to the run's collection",
+			(source) => {
+				scope.variables = { tenant: { value: SECRET, secret: true } };
+				report.answer = { data: reportWithScriptRequest(source) };
+				append([step()]);
+				const { container } = render(<ConsoleTab />);
+				fireEvent.click(summary());
+				fireEvent.click(screen.getByRole("button", { name: /POST/ }));
+
+				expect(screen.getByRole("button", { name: /POST/ }).textContent).toContain("••••");
+				expect(screen.getByText("X-Key:").parentElement?.textContent).toBe("X-Key:••••");
+				expect(container.textContent).not.toContain(SECRET);
+				expect(scope.resolvedFor).toContain("col_run");
+			}
+		);
+
+		it("draws a variable that is not secret as sent", () => {
+			scope.variables = { tenant: { value: SECRET, secret: false } };
+			report.answer = { data: reportWithScriptRequest("pre") };
+			append([step()]);
+			render(<ConsoleTab />);
+			fireEvent.click(summary());
+
+			expect(screen.getByRole("button", { name: /POST/ }).textContent).toContain(SECRET);
+		});
 	});
 
 	it("lists the rows oldest first, newest last, and draws a row appended while open", () => {
@@ -700,63 +786,79 @@ describe("a collection-run step's row", () => {
 		it("falls back to the run's collection when the step's request is not known", () => {
 			open();
 
-			expect(new Set(scope.resolvedFor)).toEqual(new Set(["col_run"]));
+			// The list's own masker asks for no collection (`useStepSecretMasker`), so it is left out.
+			expect(new Set(scope.resolvedFor.filter((id) => id !== undefined))).toEqual(new Set(["col_run"]));
 		});
 	});
 
-	describe("a secret variable in a step's script request (#4057)", () => {
+	describe("a secret variable in the title's URL (#4058)", () => {
 		const SECRET = "tenant-s3cr3t";
-		/** One `pm.sendRequest` from @p source's script, its URL, header and body carrying the secret. */
-		const reportWithScriptRequest = (source: "pre" | "test"): RunReport => {
-			const stored = storedReport();
-			const trace = stored.results![0].trace!;
-			stored.results![0].trace = {
-				...trace,
-				scripts: {
-					...trace.scripts,
-					scriptRequests: [
-						{
-							source,
-							status: 200,
-							request: {
-								method: "POST",
-								url: `https://auth.test/${SECRET}/token`,
-								sentHeaders: { "X-Key": SECRET },
-								body: `key=${SECRET}`,
-							},
-						},
-					],
-				},
-			};
-			stored.metadata = { scenario: { collectionId: "col_run" } } as RunReport["metadata"];
-			return stored;
-		};
+		const PLAIN = "plain-value";
+		const urlWith = (value: string) => `https://api.test/orders?key=${value}`;
+		const search = () => screen.getByRole("textbox", { name: "Search the console" });
 
-		it.each(["pre", "test"] as const)(
-			"hides the value in a %s script's request, scoped to the run's collection",
-			(source) => {
-				scope.variables = { tenant: { value: SECRET, secret: true } };
-				report.answer = { data: reportWithScriptRequest(source) };
-				append([step()]);
-				const { container } = render(<ConsoleTab />);
-				fireEvent.click(summary());
-				fireEvent.click(screen.getByRole("button", { name: /POST/ }));
+		/** Where the secret is defined: each scope the title's masker reads. */
+		const DEFINED_IN: [string, () => void][] = [
+			["the globals", () => (scope.globals = { tenant: { value: SECRET, secret: true } })],
+			[
+				"the active environment",
+				() => (scope.environment = { tenant: { value: SECRET, secret: true } }),
+			],
+			[
+				"a collection the step's request is not in",
+				() =>
+					(scope.collections = [
+						{ id: "col_other", variables: { tenant: { value: SECRET, secret: true } } },
+					]),
+			],
+		];
 
-				expect(screen.getByRole("button", { name: /POST/ }).textContent).toContain("••••");
-				expect(screen.getByText("X-Key:").parentElement?.textContent).toBe("X-Key:••••");
-				expect(container.textContent).not.toContain(SECRET);
-				expect(scope.resolvedFor).toContain("col_run");
+		it.each(DEFINED_IN)("draws the marker for a secret defined in %s", (_name, define) => {
+			define();
+			append([step({ url: urlWith(SECRET) })]);
+			render(<ConsoleTab />);
+
+			expect(listedRows()[0]).toHaveTextContent(urlWith(WITHHELD_MARKER));
+			expect(listedRows()[0]).not.toHaveTextContent(SECRET);
+		});
+
+		it.each(DEFINED_IN)(
+			"finds nothing when searching the value of a secret in %s",
+			(_n, define) => {
+				define();
+				append([step({ url: urlWith(SECRET) })]);
+				render(<ConsoleTab />);
+
+				fireEvent.change(search(), { target: { value: SECRET } });
+				expect(screen.getByText("No rows match these filters.")).toBeInTheDocument();
+
+				fireEvent.change(search(), { target: { value: "api.test/orders" } });
+				expect(listedRows()).toHaveLength(1);
 			}
 		);
 
-		it("draws a variable that is not secret as sent", () => {
-			scope.variables = { tenant: { value: SECRET, secret: false } };
-			report.answer = { data: reportWithScriptRequest("pre") };
-			append([step()]);
+		it("draws a variable that is not secret as sent, and finds it", () => {
+			scope.globals = { tenant: { value: PLAIN, secret: false } };
+			scope.collections = [{ id: "col_a", variables: { tenant: { value: PLAIN } } }];
+			append([step({ url: urlWith(PLAIN) })]);
 			render(<ConsoleTab />);
-			fireEvent.click(summary());
+			expect(listedRows()[0]).toHaveTextContent(urlWith(PLAIN));
 
-			expect(screen.getByRole("button", { name: /POST/ }).textContent).toContain(SECRET);
+			fireEvent.change(search(), { target: { value: PLAIN } });
+			expect(listedRows()).toHaveLength(1);
+		});
+
+		it("does not hide the value of a secret row that is disabled", () => {
+			scope.collections = [
+				{
+					id: "col_a",
+					variables: { tenant: { value: SECRET, secret: true, enabled: false } },
+				},
+			];
+			append([step({ url: urlWith(SECRET) })]);
+			render(<ConsoleTab />);
+
+			expect(listedRows()[0]).toHaveTextContent(urlWith(SECRET));
 		});
 	});
 
@@ -810,6 +912,98 @@ describe("a collection-run step's row", () => {
 
 		fireEvent.click(screen.getByRole("button", { name: "Open run" }));
 		expect(openTab).toHaveBeenCalledWith({ type: "run", entityId: "run_7" });
+	});
+});
+
+describe("a redirected exchange (#4009)", () => {
+	const HOPS = [
+		{
+			status: 302,
+			statusText: "Found",
+			url: "https://alice:hop-pass@api.test/start?page=1",
+			headerLines: [
+				{ name: "Location", value: "https://api.test/final" },
+				{ name: "Set-Cookie", value: "sid=hop-cookie; Path=/" },
+			],
+		},
+	];
+	const NOTE = "Phases are summed over 2 requests: 1 redirect and the final response.";
+	const timing = { totalMs: 12, dnsMs: 1, connectMs: 1, tlsMs: 1, firstByteMs: 1, downloadMs: 1 };
+
+	const expectHopsDrawn = () => {
+		expect(screen.getByText("Redirects")).toBeInTheDocument();
+		expect(screen.getByText("302 Found")).toBeInTheDocument();
+		expect(
+			screen.getByText("https://alice:<redacted>@api.test/start?page=1")
+		).toBeInTheDocument();
+		expect(screen.getByText("https://api.test/final")).toBeInTheDocument();
+		expect(document.body).not.toHaveTextContent(/hop-pass|hop-cookie/);
+		expect(screen.getByText(NOTE)).toBeInTheDocument();
+	};
+
+	it("lists a Send's hops, masked, and says the phases are summed", () => {
+		append(
+			sendConsoleRows({
+				method: "GET",
+				url: "https://api.test/start",
+				response: { ...liveResponse(), timing, redirects: HOPS },
+				secrets: [],
+			})
+		);
+		render(<ConsoleTab />);
+		fireEvent.click(screen.getByRole("button", { name: /api\.test\/start/ }));
+
+		expectHopsDrawn();
+	});
+
+	it("lists a script request's hops as the engine masked them", () => {
+		const hop = { ...HOPS[0], url: "https://alice:<redacted>@api.test/start?page=1" };
+		hop.headerLines = [{ name: "Set-Cookie", value: "<redacted>" }, HOPS[0].headerLines[0]];
+		append([
+			{
+				...(scriptRequest("https://api.test/start") as Extract<
+					ConsoleRowInput,
+					{ kind: "scriptRequest" }
+				>),
+				exchange: { requestHeaders: {}, responseHeaders: {}, timing, redirects: [hop] },
+			},
+		]);
+		render(<ConsoleTab />);
+		fireEvent.click(screen.getByRole("button", { name: /api\.test\/start/ }));
+
+		expectHopsDrawn();
+	});
+
+	it("lists a step's stored hops, masked, and says the phases are summed", () => {
+		const stored = storedReport();
+		const trace = stored.results![0].trace as unknown as {
+			response: Record<string, unknown>;
+		} & Record<string, unknown>;
+		trace.scriptMs = 5;
+		trace.response = { ...trace.response, redirects: HOPS };
+		report.answer = { data: stored };
+		append([step()]);
+		render(<ConsoleTab />);
+		fireEvent.click(screen.getByRole("button", { name: /Get token/ }));
+
+		expectHopsDrawn();
+	});
+
+	it("leaves a row that followed no redirect without a list or a note", () => {
+		append(
+			sendConsoleRows({
+				method: "GET",
+				url: "https://api.test/start",
+				response: { ...liveResponse(), timing },
+				secrets: [],
+			})
+		);
+		render(<ConsoleTab />);
+		fireEvent.click(screen.getByRole("button", { name: /api\.test\/start/ }));
+
+		expect(screen.getByText("Timing breakdown")).toBeInTheDocument();
+		expect(screen.queryByText("Redirects")).toBeNull();
+		expect(screen.queryByText(/Phases are summed/)).toBeNull();
 	});
 });
 

@@ -17,6 +17,12 @@ A request whose **Event stream** setting is on takes the same composition and a 
    It also carries `streamTextPath` (#4017) - the declared path, as stored - when the request declared one, so the app can name the path that matched nothing; a row stored without one has none.
    One fetch is enough: the engine sends `complete` only after the post-request script has run and the run row and trace are stored (#3239).
 
+**Two zeros for one stream** (issue #4007).
+The `202` lands after the pre-request script, so the stream has two start times and each reader takes the one it measures.
+`pressedAt` is the Send press (`beginSend`), and only the status bar's live clock counts from it, so a slow script shows on the clock instead of the clock starting late; a request with no id has no press and falls back to `sentAt`.
+`sentAt` is when the `202` landed, the transfer's start: the Events rows' offsets and the Timing tab's first event read it, and so does the stored node's `startedAt` after the swap.
+Once the run is stored, the bar shows the run's `time`, and the script's share is in `timing.scriptMs` (below), which a stream's stored trace carries.
+
 **The stream text path** (issue #3773) is the request's declared JSONPath for the reply inside each event's JSON `data` (`$.choices[0].delta.content`, `$.delta.text`).
 It is stored (`requests.stream_text_path`; `streamTextPath` on `POST`/`PUT /requests`, where `null` clears and an absent key keeps), held in the editor as a string (empty is none) and sent on the wire only beside `stream: true`.
 An inline `POST /compose` carries no path, so `streamTextPathOf` (`utils/execute-mapping.ts`) adds it to the streaming `POST /execute` and to the load run's `POST /runs` payload, from the request and never the load dialog; the buffered execute never carries one, and an empty or blank field is left off.
@@ -255,7 +261,7 @@ A constant-rate run with a `timer.think` carries `think_timer_skipped_open_loop`
 `timers` is the number of enabled timers skipped, `RunWarnings` titles it "Think timer skipped on a constant-rate run", and the Elements card tallies the element `skipped`.
 
 A load run's `report.warnings` also carry the three Retry-After codes ([#3782](https://github.com/athrvk/vayu/issues/3782)), each titled by `RunWarnings` for what the run did rather than as a failure:
-`rate_limited_dominant` ("Most responses were rate limited", the option off and more than half the responses `429`, its message naming `retryAfterBackoff` on a closed-loop run and saying back-off does not apply on a constant-rate one),
+`rate_limited_dominant` ("Most responses were rate limited", the option off and more than half the responses `429`; the engine's `message` is the measured fact only, its `hint` the advice in API vocabulary and its `backoffApplies` the closed-loop flag, so `RunWarnings` words the advice itself keyed on `backoffApplies`),
 `retry_after_backoff` ("Virtual users waited out Retry-After", `count` the waits) and `retry_after_skipped_open_loop` ("Retry-After back-off skipped on a constant-rate run").
 
 `authNotice` is the engine's sentence for a request whose auth sent nothing: a mode it stores but does not execute (`digest`, `ntlm`, ..., issue #2474), or a bearer token or API key name that is empty (issue #3203).
@@ -301,8 +307,9 @@ It is optional - a stream, an auth-failure reply and rows stored before the key 
 
 `timing.scriptMs` is the other half of what `engineMs` leaves out: the time the pre-request and test scripts took, `pm.sendRequest` inside them included (issue #3676).
 It is **not** folded into `totalMs`, `wireMs` or `engineMs`.
-`0` means a send with no script, and it is absent in the same cases as `engineMs`.
-The stored trace holds it flat as `trace.scriptMs` (a collection run's step trace too), and `timingFromTrace` copies it across like `engineMs`.
+`0` means a send with no script, and it is absent from an auth-failure reply and from rows stored before the key existed.
+A stream carries it where it carries no `engineMs` (issue #4007): its `202` has no `timing`, so the figure arrives only in the stored trace, both script halves summed, and `timingFromTrace` restores it onto the finished stream's response.
+The stored trace holds it flat as `trace.scriptMs` (a stream's and a collection run's step trace too), and `timingFromTrace` copies it across like `engineMs`.
 The Timing tab always shows it as its **Scripts** stat when reported, a zero included; `ResponseStatusBar` draws "in scripts" beside the elapsed time only when `scriptMs` exceeds `wireMs` (both reported, so a response with no `wireMs` shows none), because that is when the user's code, not the network, is what made the send slow.
 
 `bodyCapped` says the engine stopped **reading** this response at `maxDesignResponseBodyBytes` (Settings → Limits, default 32MB), so `body`, `bodyRaw` and `bodySize` describe the prefix it read rather than what the server sent (issue #1157).

@@ -20,7 +20,9 @@
  * header values by the engine's logger name set (less the challenge headers) plus the `authHeaders`
  * the response carries, the URL by `maskUrlCredentials` plus `authQueryParam`, in the
  * `user:<redacted>@host` form the engine writes on a script request's row (#3672). Script requests
- * arrive masked by name by the engine (#3633) and keep that. No body is judged by name.
+ * arrive masked by name by the engine (#3633), hops included, and keep that. No body is judged by
+ * name. A Send's followed hops are masked as its row is: each URL as the row's, each header line's
+ * value as a response header's.
  *
  * On top of that, every secret variable's value in the Send's scope is {@link WITHHELD_MARKER}
  * wherever a request half holds it (#4016): the URL, the request headers and the request body of
@@ -30,7 +32,7 @@
  * response half is the server's and is kept as received.
  */
 
-import type { ScriptRequestRecord, ScriptSource } from "@/types";
+import type { RedirectHop, ScriptRequestRecord, ScriptSource } from "@/types";
 import {
 	useConsoleStore,
 	type ConsoleBody,
@@ -39,8 +41,9 @@ import {
 	type ConsoleScriptRequestRow,
 	type ConsoleSendRow,
 } from "@/stores/console-store";
+import { receivedRedirects } from "@/lib/header-lines";
 import { isSecretHeaderName } from "@/lib/secret-header-name";
-import { maskSensitiveHeaders } from "@/lib/sensitive-headers";
+import { maskSensitiveHeaderValue } from "@/lib/sensitive-headers";
 import { maskUrlCredentials } from "@/lib/url-credentials";
 import { WITHHELD_MARKER } from "@/lib/withheld-value";
 import { createSecretMasker } from "@/services/codegen";
@@ -114,20 +117,48 @@ function sendResponseBody(response: ResponseState): ConsoleBody | undefined {
 }
 
 /**
- * @p headers with a value masked when its name is one the engine's logger set
- * names ({@link isSecretHeaderName}, the rule a script request's row arrives
- * under, #3672), is in the snippet list, or is one of @p authHeaders. A value
- * sent empty stays empty.
+ * @p value as a header named @p name is masked: by the engine's logger name set
+ * ({@link isSecretHeaderName}, the rule a script request's row arrives under, #3672), the snippet
+ * list, or one of @p authHeaders. A value sent empty stays empty.
  */
+function maskedHeaderValue(name: string, value: string, authHeaders: readonly string[]): string {
+	if (value !== "" && isSecretHeaderName(name)) return WITHHELD_MARKER;
+	return maskSensitiveHeaderValue(name, value, authHeaders);
+}
+
 function maskedHeaders(
 	headers: Readonly<Record<string, string>>,
 	authHeaders: readonly string[]
 ): Record<string, string> {
-	const masked = maskSensitiveHeaders(headers, authHeaders);
+	const masked: Record<string, string> = {};
 	for (const [name, value] of Object.entries(headers)) {
-		if (value !== "" && isSecretHeaderName(name)) masked[name] = WITHHELD_MARKER;
+		masked[name] = maskedHeaderValue(name, value, authHeaders);
 	}
 	return masked;
+}
+
+/**
+ * The hops a row keeps: each URL through {@link maskUrlCredentials} as the row's own is, each
+ * header line's value as {@link maskedHeaders} masks a header (a hop's `Set-Cookie` is what a
+ * redirect most often carries). The engine's hop URL is already marked; a second pass leaves a
+ * marked value as it is.
+ */
+function maskedRedirects(
+	hops: readonly RedirectHop[] | undefined,
+	authHeaders: readonly string[],
+	authQueryParam?: string
+): RedirectHop[] | undefined {
+	if (!hops?.length) return undefined;
+	return hops.map((hop) => ({
+		...hop,
+		...(hop.url !== undefined && {
+			url: maskUrlCredentials(hop.url, authQueryParam ? [authQueryParam] : []),
+		}),
+		headerLines: hop.headerLines.map((line) => ({
+			name: line.name,
+			value: maskedHeaderValue(line.name, line.value, authHeaders),
+		})),
+	}));
 }
 
 /**
@@ -147,6 +178,7 @@ export function maskedExchange(response: ResponseState, masker: SecretMasker): C
 		responseHeaders: maskedHeaders(response.headers, authHeaders),
 		responseBody: sendResponseBody(response),
 		timing: response.timing,
+		redirects: maskedRedirects(response.redirects, authHeaders, response.authQueryParam),
 	};
 }
 
@@ -209,6 +241,7 @@ function scriptRequestRow(
 			responseHeaders: record.response?.headers ?? {},
 			responseBody: bodyOf(record.response?.body, record.response?.bodyEncoding),
 			timing: timingFromTrace(record, record.totalMs),
+			redirects: receivedRedirects(record.response?.redirects),
 		},
 	};
 }

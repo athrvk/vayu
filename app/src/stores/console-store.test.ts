@@ -14,7 +14,8 @@
  * count growing past the bound; drop its `rows.length - dropped > 1` guard and
  * "keeps the newest row" fails; drop `withBodiesCut` and "cuts a body" fails;
  * drop the `runKeys.has` skip and "appends a step frame once" fails; stamp
- * every row with `appendedAt` and the "row time" cases fail.
+ * every row with `appendedAt` and the "row time" cases fail; drop `redirectBytes` from
+ * `exchangeBytes` and "counts a redirect hop's text" fails.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -115,6 +116,51 @@ describe("the byte bound", () => {
 		expect(state().rows).toHaveLength(1);
 		expect(state().rows[0]).toMatchObject({ kind: "line", message: huge.message });
 		expect(state().evictedCount).toBe(1);
+	});
+});
+
+describe("a row's retained text", () => {
+	// Two bytes a UTF-16 code unit, as the response store counts.
+	const bytesOf = (...texts: string[]) => texts.join("").length * 2;
+
+	it("counts a redirect hop's text", () => {
+		const plain = send("ok");
+		const hopped: ConsoleSendRow = {
+			...plain,
+			exchange: {
+				...plain.exchange,
+				redirects: [
+					{
+						status: 302,
+						statusText: "Found",
+						url: "https://a.test/start",
+						headerLines: [
+							{ name: "Location", value: "https://b.test/next" },
+							{ name: "Set-Cookie", value: "<redacted>" },
+						],
+					},
+					{ status: 301, statusText: "Moved", headerLines: [] },
+				],
+			},
+		};
+
+		expect(estimateConsoleRowBytes(hopped) - estimateConsoleRowBytes(plain)).toBe(
+			bytesOf(
+				...["https://a.test/start", "Found", "Location", "https://b.test/next"],
+				...["Set-Cookie", "<redacted>", "Moved"]
+			)
+		);
+	});
+
+	it("adds a hopped row's text to the ring's total", () => {
+		const hopped = send("ok");
+		hopped.exchange.redirects = [
+			{ status: 302, statusText: "Found", url: "https://a.test/s", headerLines: [] },
+		];
+		append([hopped]);
+
+		expect(state().retainedBytes).toBe(estimateConsoleRowBytes(hopped));
+		expect(state().retainedBytes).toBeGreaterThan(estimateConsoleRowBytes(send("ok")));
 	});
 });
 

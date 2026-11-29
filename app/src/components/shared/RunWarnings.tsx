@@ -15,6 +15,7 @@
  */
 
 import { Callout } from "./Callout";
+import { RETRY_AFTER_BACKOFF_LABEL } from "@/constants/load-test";
 import type { RunReport } from "@/types/domain";
 
 // The script case matches `LoadTestConfigDialog`'s pre-run notice, so the claim reads the same
@@ -40,6 +41,21 @@ const TITLES: Record<string, string> = {
 	retry_after_skipped_open_loop: "Retry-After back-off skipped on a constant-rate run",
 };
 
+type RunWarning = NonNullable<RunReport["warnings"]>[number];
+
+/**
+ * The engine's `message` states the rate-limit fact; the advice is worded here, in the dialog's
+ * labels, never from the engine's `hint` (API vocabulary, `retryAfterBackoff`). No advice when the
+ * engine predates `backoffApplies`, since the mode cannot be told.
+ */
+function rateLimitAdvice(warning: RunWarning): string | null {
+	if (warning.code !== "rate_limited_dominant") return null;
+	if (warning.backoffApplies === undefined) return null;
+	return warning.backoffApplies
+		? `Turn on ${RETRY_AFTER_BACKOFF_LABEL} in the load test dialog to have each virtual user wait before its next request.`
+		: `${RETRY_AFTER_BACKOFF_LABEL} applies to virtual-user modes, not to Constant RPS.`;
+}
+
 export interface RunWarningsProps {
 	warnings: RunReport["warnings"];
 	className?: string;
@@ -50,16 +66,21 @@ export function RunWarnings({ warnings, className }: RunWarningsProps) {
 
 	return (
 		<>
-			{warnings.map((warning, index) => (
-				<Callout
-					key={`${warning.code}-${index}`}
-					severity="warning"
-					title={TITLES[warning.code] ?? "This run did not do everything it was asked"}
-					className={className}
-				>
-					{warning.message}
-				</Callout>
-			))}
+			{warnings.map((warning, index) => {
+				const advice = rateLimitAdvice(warning);
+				return (
+					<Callout
+						key={`${warning.code}-${index}`}
+						severity="warning"
+						title={
+							TITLES[warning.code] ?? "This run did not do everything it was asked"
+						}
+						className={className}
+					>
+						{advice ? `${warning.message} ${advice}` : warning.message}
+					</Callout>
+				);
+			})}
 		</>
 	);
 }
