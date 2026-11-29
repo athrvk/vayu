@@ -173,11 +173,15 @@ findings into noise.
 memory overhead is roughly 3x rather than TSan's 10x, and the scratch-database
 tests there already share a CTest `RESOURCE_LOCK`, so `-j2` bought nothing.
 
-**Parallelism is not what governs that leg's wall time, and it is worth knowing
-why before reaching for `-j`.** On Windows the scratch-database tests are
-serialized by that `RESOURCE_LOCK` and are ~81% of the serial wall (see the root
-`CLAUDE.md`), so no `-j` setting can shorten them. What actually cost the first
-run was neither: see [the ASan runtime DLL](#the-asan-runtime-dll-on-windows).
+**`-j` does not govern that leg's wall time.** The locked scratch-database
+tests run one at a time, and under ASan a process costs about 1.7s to start
+(`vayu_tests --gtest_list_tests` alone: 1.6s; Linux ASan: 0.2s). On 28 Nov 2026
+the 2,810 locked tests therefore chained for 5,378s inside a 5,383s run (8,205
+tests; the unlocked ones fit beside them), and on a slower runner (2.6s a
+process) the chain projects to 121 minutes. So the leg runs as three shards, each
+with its own lock (see [the weekly run](#the-weekly-run-and-the-issues-it-files)).
+The *first* run's cost was neither: see
+[the ASan runtime DLL](#the-asan-runtime-dll-on-windows).
 
 ### The per-test timeout scales with the sanitizer
 
@@ -188,24 +192,21 @@ with the instrumentation:
 | Build | Per-test timeout |
 |-------|------------------|
 | Ordinary | 60s |
-| `VAYU_USE_ASAN` | 300s |
-| `VAYU_USE_TSAN` | 600s |
+| `VAYU_USE_ASAN` | 180s |
+| `VAYU_USE_TSAN` | 300s |
 
 60s is six times the slowest healthy test (~10s) in an ordinary build, which is
 thin once AddressSanitizer's ~2x or ThreadSanitizer's 5-15x is applied to it.
 The multipliers hold roughly that same ratio.
 
-**This is headroom, not a fix for anything observed**, and the distinction
-matters. No leg has ever needed it: a `linux-tsan` run in CI reported 70
-failures out of 2367 with **zero** timeouts, finishing its test phase in 275s
-with the slowest passing test around 10s. Configure prints the value it chose
-(`Per-test CTest timeout: ...s`), so a leg that is slow for some other reason is
-not mistaken for this one.
+**This is headroom, not a fix for anything observed.** No leg has ever needed
+it: `linux-tsan` finished its test phase in 275s with zero timeouts. Configure
+prints the value it chose (`Per-test CTest timeout: ...s`), so a leg that is slow
+for some other reason is not mistaken for this one.
 
-The trade-off has one correction the Windows run below taught: when a hang is
-*systemic* rather than confined to one test, a generous net multiplies the cost
-by the number of tests and only the job timeout saves you. So these are sized to
-cover a slow healthy test and no further.
+When a hang is *systemic* rather than confined to one test, a generous net
+multiplies the cost by the number of tests and only the job timeout saves you.
+So these cover a slow healthy test and no further.
 
 ### The ASan runtime DLL on Windows
 
@@ -217,27 +218,23 @@ ships that DLL next to the compiler and documents that the directory is on PATH
 a plain CI shell is not.
 
 Without it every test process fails to start, prints nothing, and is killed by
-the per-test timeout. `windows-asan` showed exactly that twice before the
-developer environment was applied: **2368 tests, every one `***Timeout`**,
-including ones that do nothing but create a file. With it, the same suite runs.
+the per-test timeout. `windows-asan` showed that twice before the developer
+environment was applied: **every test `***Timeout`**, including ones that only
+create a file.
 
-**A wall of identical timeouts on that leg means the binary cannot start.** It
-reads like a slow sanitizer and is not one - no slowdown factor makes a test
-that creates a file take three minutes. Check the runtime before touching `-j`
-or the timeout; both have been tried and neither was the cause.
+**A wall of identical timeouts on that leg means the binary cannot start.** No
+slowdown factor makes a test that creates a file take three minutes. Check the
+runtime before touching `-j` or the timeout; neither was the cause.
 
-The workflow gets that PATH the supported way - `ilammy/msvc-dev-cmd`, which is
-what the ecosystem uses - rather than searching for the DLL by hand. Two
-revisions did search by hand and both got it wrong, once by taking whichever
-host/target copy the filesystem returned first (an install ships one per pair
-and they are not interchangeable).
+The workflow gets that PATH the supported way, `ilammy/msvc-dev-cmd`, rather
+than searching for the DLL by hand: two revisions did and both got it wrong (an
+install ships one copy per host/target pair and they are not interchangeable).
 
-It also sets `ASAN_WIN_CONTINUE_ON_INTERCEPTION_FAILURE`. That is Microsoft's
-documented escape from a *hang*: the runtime hotpatches interceptors into system
-functions, and where a prologue is too short to patch, "the program throws a
-`debugbreak` and halts" - with no debugger attached, a process that never exits
-and never prints, which CTest can only call a timeout. Newer Windows builds are
-known to trip this.
+It also sets `ASAN_WIN_CONTINUE_ON_INTERCEPTION_FAILURE`, Microsoft's
+documented escape from a *hang*: where a system function's prologue is too short
+to hotpatch, "the program throws a `debugbreak` and halts" - with no debugger, a
+process that never exits, which CTest can only call a timeout. Newer Windows
+builds are known to trip this.
 
 Finally, before ctest runs at all, the step loads the test binary once with
 `--gtest_list_tests`. That separates "cannot start" from "tests fail" in seconds
@@ -252,16 +249,12 @@ Windows-only category.
 | `3221225595` | `STATUS_INVALID_IMAGE_FORMAT` - wrong-architecture DLL |
 | `3221225794` | `STATUS_DLL_INIT_FAILED` (`0xc0000142`) - see below |
 
-**`STATUS_DLL_INIT_FAILED` has not been seen on this runner.** Once the
-developer environment was applied, `windows-asan` started and ran the whole
-suite - 2368 tests in 1018s on Windows Server 2025, VS 18, MSVC 19.51.
-[actions/runner-images#8891](https://github.com/actions/runner-images/issues/8891)
-is an open report of an ASan binary refusing to start on a hosted Windows image
-even with the DLL at the documented path, and is worth knowing about, but it is
-filed against `windows-2022` / VS 2022 17.7 / MSVC 14.37 - three toolchain
-generations behind what this leg uses - so it is a reference, not the verdict on
-a fresh `0xc0000142`. Reproduce one against the image actually in use before
-concluding the leg is unviable on hosted runners.
+**`STATUS_DLL_INIT_FAILED` has not been seen on this runner** (Windows Server
+2025, VS 18, MSVC 19.51). [actions/runner-images#8891](https://github.com/actions/runner-images/issues/8891)
+reports an ASan binary refusing to start on a hosted image even with the DLL at
+the documented path, but against `windows-2022` / MSVC 14.37, three toolchain
+generations behind this leg - a reference, not the verdict on a fresh
+`0xc0000142`. Reproduce one on the image in use before calling the leg unviable.
 
 ### Which one to reach for
 
@@ -336,16 +329,23 @@ sanitizer report block from the log; the full log is attached to the run as an
 artifact for 14 days. The title is the dedup key, so a leg that stays red
 accumulates comments on one issue instead of filing a new one every Monday.
 
-**`macos-tsan` runs as three shards**, each on its own runner, named
-`tsan on macos-latest (shard N/3)`. One runner could no longer finish it: at
-about 3 seconds a test, 6510 tests need some 180 minutes against the job's
-150-minute timeout, and both the 26 Oct 2026 scheduled run and #3181 were
-cancelled at the limit, which files nothing because a cancelled leg is not a
-failure. `ctest -I N,,3` gives shard N every third test by number, so the
-three run each test exactly once (6511 tests split 2171, 2170 and 2170, with
-no test in two shards). The shards share their leg's title, so a run in which two
-of them fail files one issue and comments on it, and each shard uploads its
-own artifact (`sanitizer-tsan-macos-latest-shardN`).
+**`macos-tsan` and `windows-asan` each run as three shards**, one runner each,
+named `tsan on macos-latest (shard N/3)` and `asan on windows-latest (shard N/3)`.
+One runner could no longer finish either: macOS TSan needed some 180 minutes for
+6510 tests (cancelled at the 150-minute limit on 26 Oct 2026 and on #3181), and
+Windows ASan read 120 minutes healthy and about 160 on a slow runner (cancelled
+on #4003). A cancelled leg is not a failure, so neither filed anything.
+`ctest -I N,,3` gives shard N every third test by number, so the three run each
+test exactly once, each Windows shard under its own `RESOURCE_LOCK`; as shards
+the two Windows runner speeds read 45 and 80-82 minutes. The shards share their
+leg's title, so two failing shards file one issue and comment on it, and each
+uploads its own artifact (`sanitizer-<sanitizer>-<runner>-shardN`).
+
+**The 150-minute job limit is a hang detector**, with its healthy and broken
+readings in `sanitizers.yml`: the slowest healthy leg (macOS TSan shards, 105-115
+minutes) sits under it, an unsharded Windows ASan run or a hung binary over it. A
+leg that creeps toward it gets another shard, never a bigger number or a skipped
+test.
 
 So: **if you are reading a `sanitizer-failure` issue, that is where it came
 from.** Closing it is a human act after the fix - the next failure comments
