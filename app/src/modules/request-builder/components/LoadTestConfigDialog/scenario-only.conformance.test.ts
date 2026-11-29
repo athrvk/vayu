@@ -12,11 +12,12 @@
  * `engine/tests/fixtures/element-kinds.json`, written by the engine's test run
  * off the live registry and routed here through `ENGINE_READING_GUARDS`.
  *
- * Mutation check: drop `"metric."` from `SCENARIO_ONLY_FAMILIES` and both
- * cases redden; add a `control.*` kind to the engine and the second does. The
- * accepted-set cases (#3070) redden when `ACCEPTED_BY_NAME` loses a name, when
- * the C++ array gains one, and when a new catalogue kind is neither accepted,
- * collection-only, a disable nor flagged by `isScenarioOnlyKind`.
+ * Mutation check: put `"metric."` back in `SCENARIO_ONLY_FAMILIES` and the
+ * flagged-kinds and accepted-set cases redden; add a `control.*` kind to the
+ * engine and the controller case does. The accepted-set cases (#3070) redden
+ * when `ACCEPTED_BY_NAME` loses a name, when the C++ array gains one, and when
+ * a new catalogue kind is neither accepted, collection-only, a disable nor
+ * flagged by `isScenarioOnlyKind`.
  */
 
 import { describe, it, expect } from "vitest";
@@ -30,7 +31,7 @@ const [FIXTURE_PATH, LOAD_STRATEGY_PATH] =
 	ENGINE_READING_GUARDS.scenarioOnlyKinds.paths.map(fromRepoRoot);
 
 /**
- * The kinds a single-request run's `requestElements` accepts by name: the twelve
+ * The kinds a single-request run's `requestElements` accepts by name: those
  * in `REQUEST_ELEMENTS_SUPPORTED_KINDS` (`load_strategy.cpp`). Written out once,
  * here; the source scan below holds it to the C++ array. The engine also
  * accepts every kind whose `hotPathClass` is `script`, by class rather than by
@@ -48,6 +49,7 @@ const ACCEPTED_BY_NAME = [
 	"extract.header",
 	"extract.json",
 	"extract.regex",
+	"metric.record",
 	"timer.think",
 ];
 
@@ -76,14 +78,13 @@ describe.runIf(existsSync(FIXTURE_PATH) && existsSync(LOAD_STRATEGY_PATH))(
 				"control.switch",
 				"control.throughput",
 				"control.transaction",
-				"metric.record",
 				"timer.pacing",
 				"timer.throughput",
 			]);
 		});
 
-		it("flags every controller and metric kind, so a new one cannot slip past the prefix", () => {
-			const scenarioFamilies = new Set(["controller", "transaction", "metric"]);
+		it("flags every controller kind, so a new one cannot slip past the prefix", () => {
+			const scenarioFamilies = new Set(["controller", "transaction"]);
 			const unflagged = fixture
 				.filter((k) => scenarioFamilies.has(k.category) && !isScenarioOnlyKind(k.kind))
 				.map((k) => k.kind);
