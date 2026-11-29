@@ -14,6 +14,7 @@ A request whose **Event stream** setting is on takes the same composition and a 
    Frames land in `execution-events-store`; the Events tab renders them live.
 6. **Swap to stored truth**: on the relay's `complete` frame the provider fetches `GET /runs/:id/report` and `restore-response.ts` maps the trace's `events` node and its `response.body` - the stream's bytes, stored once and read back into that list by the engine (#3770) - onto the response, which is the record from then on.
    The node also carries `startedAt` (epoch ms, the clock of each item's `receivedAt`, #3805) when the engine knew when the transfer began; a row stored before it, or a stream refused before it began, has none.
+   It also carries `streamTextPath` (#4017) - the declared path, as stored - when the request declared one, so the app can name the path that matched nothing; a row stored without one has none.
    One fetch is enough: the engine sends `complete` only after the post-request script has run and the run row and trace are stored (#3239).
 
 **The stream text path** (issue #3773) is the request's declared JSONPath for the reply inside each event's JSON `data` (`$.choices[0].delta.content`, `$.delta.text`).

@@ -1260,6 +1260,9 @@ json stored_chat_completion_trace (int64_t total, std::size_t kept) {
 
 // Each `text` and the joined `streamText` are derived from the stored bytes by
 // the stored path (#3773, #3801), and a sidecar with no path derives neither.
+// The served node names the path it read, so a reader can say which path
+// matched nothing (#4017). Mutation check: drop the `streamTextPath` copy in
+// `stream_events_node` and the expectation on the served path fails.
 TEST (StoredStreamEvents, DeriveTheTextTheStoredPathReads) {
     auto trace = stored_chat_completion_trace (5, 5);
     vayu::http::expand_stored_stream_events (trace);
@@ -1271,12 +1274,25 @@ TEST (StoredStreamEvents, DeriveTheTextTheStoredPathReads) {
     EXPECT_FALSE (events["items"][2].contains ("text"));
     EXPECT_EQ (events["items"][3].value ("text", ""), "lo");
     EXPECT_EQ (events.value ("streamText", "<absent>"), "Hello");
-    EXPECT_FALSE (events.contains ("streamTextPath"));
+    EXPECT_EQ (events.value ("streamTextPath", "<absent>"), OPENAI_CONTENT);
 
     auto bare = stored_stream_trace (chat_completion_body (), 5, 5);
     vayu::http::expand_stored_stream_events (bare);
     EXPECT_FALSE (bare["events"].contains ("streamText")) << bare["events"].dump (2);
     EXPECT_FALSE (bare["events"]["items"][1].contains ("text"));
+    EXPECT_FALSE (bare["events"].contains ("streamTextPath")) << bare["events"].dump (2);
+}
+
+// A hand-edited row whose path is not a string reads as no path, so it is
+// neither parsed nor served.
+TEST (StoredStreamEvents, DoNotServeAStoredPathThatIsNotAString) {
+    auto trace                        = stored_chat_completion_trace (5, 5);
+    trace["events"]["streamTextPath"] = 7;
+    vayu::http::expand_stored_stream_events (trace);
+
+    const auto& events = trace["events"];
+    EXPECT_FALSE (events.contains ("streamTextPath")) << events.dump (2);
+    EXPECT_FALSE (events.contains ("streamText")) << events.dump (2);
 }
 
 // The mark is derived from the stored bytes on the read, as `text` is, with no
