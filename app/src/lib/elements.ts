@@ -189,7 +189,8 @@ interface JsonPathField {
 	onlySiblingEquals?: { key: string; value: string };
 }
 
-const JSON_PATH_MESSAGE = "Start with $, then use .name, ['name'], [n] or [*]";
+/** What a field says when its JSONPath is outside {@link isSupportedJsonPath}'s subset. */
+export const JSON_PATH_MESSAGE = "Start with $, then use .name, ['name'], [n] or [*]";
 
 /**
  * Every config string the engine reads as a JSONPath and refuses when it is

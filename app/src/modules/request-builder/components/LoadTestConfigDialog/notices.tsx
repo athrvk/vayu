@@ -71,6 +71,7 @@ export function buildNotices({
 	budgetsError,
 	monitoringError,
 	scenarioOnlyError,
+	streamFieldError,
 	hasPreRequestScript,
 	hasInlinePreScript,
 	hasPostRequestScript,
@@ -135,6 +136,18 @@ export function buildNotices({
 					}
 				>
 					{scenarioOnlyError}
+				</Callout>
+			),
+		});
+	}
+
+	if (streamFieldError) {
+		list.push({
+			key: "stream-field",
+			severity: "blocking",
+			node: (
+				<Callout severity="blocking" title="A stream setting needs fixing">
+					{streamFieldError}
 				</Callout>
 			),
 		});

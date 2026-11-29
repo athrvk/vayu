@@ -23,11 +23,18 @@ import {
 	protocolSettings,
 	responseCodeOfFailure,
 	responseFromExecuteResult,
+	streamFirstContentMarkerError,
 	streamFirstContentMarkerOf,
+	streamLoadRefusal,
+	streamSendRefusal,
+	streamTextPathError,
 	streamTextPathOf,
 	toBodyPayload,
+	unsentResponse,
+	refusalToast,
 } from "./execute-mapping";
 import { ApiError } from "@/services/http-client";
+import { JSON_PATH_MESSAGE } from "@/lib/elements";
 // The threshold itself, not a second spelling of it: the mapping and the pane
 // share one number and a test that pinned its own would keep passing after a
 // change made the gate unreachable.
@@ -734,6 +741,130 @@ describe("streamFirstContentMarkerOf", () => {
 	});
 });
 
+// The stream text path the engine would refuse (#4021): the app's JSONPath rule, read the way
+// `streamTextPathOf` sends it. Mutation check: drop the `trim` and the blank case is flagged; drop
+// the `request.stream` gate and the buffered case is flagged; drop the subset check and the
+// first case passes.
+describe("streamTextPathError", () => {
+	it("flags a path outside the JSONPath subset, in the app's words", () => {
+		expect(streamTextPathError({ stream: true, streamTextPath: "choices[0].delta" })).toBe(
+			JSON_PATH_MESSAGE
+		);
+		expect(streamTextPathError({ stream: true, streamTextPath: "$.choices[0" })).toBe(
+			JSON_PATH_MESSAGE
+		);
+	});
+
+	it("accepts a path in the subset, padded or not", () => {
+		const path = "$.choices[0].delta.content";
+		expect(streamTextPathError({ stream: true, streamTextPath: path })).toBeUndefined();
+		expect(streamTextPathError({ stream: true, streamTextPath: ` ${path} ` })).toBeUndefined();
+	});
+
+	it("reads an empty or whitespace-only path as none, which is valid", () => {
+		expect(streamTextPathError({ stream: true, streamTextPath: "" })).toBeUndefined();
+		expect(streamTextPathError({ stream: true, streamTextPath: "   " })).toBeUndefined();
+	});
+
+	it("says nothing for a request that does not stream, as the send carries no path", () => {
+		expect(streamTextPathError({ stream: false, streamTextPath: "choices" })).toBeUndefined();
+	});
+});
+
+// The first content marker the engine would refuse (#4021): over 256 UTF-8 bytes or holding a NUL.
+// Mutation check: count `.length` instead of bytes and the multi-byte case passes; drop the NUL
+// check and the NUL case passes.
+describe("streamFirstContentMarkerError", () => {
+	const error = (streamFirstContentMarker: string, stream = true) =>
+		streamFirstContentMarkerError({ stream, streamFirstContentMarker });
+
+	it("accepts a marker of exactly the byte limit and flags one byte more, with its size", () => {
+		expect(error("a".repeat(256))).toBeUndefined();
+		expect(error("a".repeat(257))).toBe("Use at most 256 bytes (this is 257)");
+	});
+
+	it("counts UTF-8 bytes, not characters: 256 accented letters are 512 bytes", () => {
+		const marker = "\u00e9".repeat(256);
+		expect(marker).toHaveLength(256);
+		expect(error(marker)).toBe("Use at most 256 bytes (this is 512)");
+		expect(error("\u00e9".repeat(128))).toBeUndefined();
+	});
+
+	it("flags a NUL", () => {
+		expect(error("a\0b")).toBe("Remove the NUL character (U+0000)");
+	});
+
+	it("reads empty as none, and leaves padding alone", () => {
+		expect(error("")).toBeUndefined();
+		expect(error("   ")).toBeUndefined();
+	});
+
+	it("says nothing for a request that does not stream", () => {
+		expect(error("a".repeat(257), false)).toBeUndefined();
+	});
+});
+
+// What Send and a load run say about a stream field the engine would refuse (#4021): the field to
+// fix, by its Settings label, then why. Mutation check: drop `streamTextPathError` from
+// `streamSendRefusal` and the first case is undefined; drop the marker from `streamLoadRefusal`
+// and the marker-only load case is undefined; read the marker in `streamSendRefusal` and a Send is
+// refused over a field it never carries.
+describe("streamSendRefusal and streamLoadRefusal", () => {
+	const PATH_SENTENCE = `Fix Stream text path in the Settings tab. ${JSON_PATH_MESSAGE}.`;
+	const MARKER_SENTENCE =
+		"Fix First content marker in the Settings tab. Use at most 256 bytes (this is 257).";
+	const request = (over: Partial<RequestState>) => ({
+		stream: true,
+		streamTextPath: "",
+		streamFirstContentMarker: "",
+		...over,
+	});
+
+	it("refuses a Send over a bad text path, naming the field, and says nothing for a good one", () => {
+		expect(streamSendRefusal(request({ streamTextPath: "choices[0]" }))).toBe(PATH_SENTENCE);
+		expect(streamSendRefusal(request({ streamTextPath: "$.choices[0]" }))).toBeUndefined();
+	});
+
+	it("does not refuse a Send over the marker, which only a load run carries", () => {
+		const bad = request({ streamFirstContentMarker: "a".repeat(257) });
+		expect(streamSendRefusal(bad)).toBeUndefined();
+		expect(streamLoadRefusal(bad)).toBe(MARKER_SENTENCE);
+	});
+
+	it("refuses a load run over either field, the text path first", () => {
+		expect(streamLoadRefusal(request({ streamTextPath: "choices[0]" }))).toBe(PATH_SENTENCE);
+		expect(
+			streamLoadRefusal(
+				request({ streamTextPath: "choices[0]", streamFirstContentMarker: "a".repeat(257) })
+			)
+		).toBe(PATH_SENTENCE);
+	});
+
+	it("refuses neither for a request that does not stream, or with nothing set", () => {
+		const buffered = request({
+			stream: false,
+			streamTextPath: "choices[0]",
+			streamFirstContentMarker: "a".repeat(257),
+		});
+		expect(streamSendRefusal(buffered)).toBeUndefined();
+		expect(streamLoadRefusal(buffered)).toBeUndefined();
+		expect(streamLoadRefusal(request({}))).toBeUndefined();
+	});
+});
+
+describe("unsentResponse", () => {
+	it("is a status-0 failure carrying the reason and no engine code", () => {
+		const response = unsentResponse("Fix Stream text path in the Settings tab.");
+
+		expect(response).toMatchObject({
+			status: 0,
+			body: "Fix Stream text path in the Settings tab.",
+			errorMessage: "Fix Stream text path in the Settings tab.",
+		});
+		expect(response.errorCode).toBeUndefined();
+	});
+});
+
 // A Send that failed before it had a response names its code the way a
 // response does (#3693). A streaming send's refused file arrives as the rule's
 // own `unsendable_file`, which `ClientErrorView` has no title for.
@@ -759,5 +890,17 @@ describe("responseCodeOfFailure", () => {
 	it("reports the engine when it never answered", () => {
 		expect(responseCodeOfFailure(new Error("Failed to fetch"))).toBe("ENGINE_ERROR");
 		expect(responseCodeOfFailure("boom")).toBe("ENGINE_ERROR");
+	});
+});
+
+describe("refusalToast (#4021)", () => {
+	it("keeps the first sentence only", () => {
+		expect(
+			refusalToast("Fix Stream text path in the Settings tab. Start with $, then use .name.")
+		).toBe("Fix Stream text path in the Settings tab.");
+	});
+
+	it("returns a one-sentence refusal as is", () => {
+		expect(refusalToast("Fix it.")).toBe("Fix it.");
 	});
 });

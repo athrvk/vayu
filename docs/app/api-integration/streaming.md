@@ -20,7 +20,11 @@ A request whose **Event stream** setting is on takes the same composition and a 
 **The stream text path** (issue #3773) is the request's declared JSONPath for the reply inside each event's JSON `data` (`$.choices[0].delta.content`, `$.delta.text`).
 It is stored (`requests.stream_text_path`; `streamTextPath` on `POST`/`PUT /requests`, where `null` clears and an absent key keeps), held in the editor as a string (empty is none) and sent on the wire only beside `stream: true`.
 An inline `POST /compose` carries no path, so `streamTextPathOf` (`utils/execute-mapping.ts`) adds it to the streaming `POST /execute` and to the load run's `POST /runs` payload, from the request and never the load dialog; the buffered execute never carries one, and an empty or blank field is left off.
-The engine refuses a path outside the JSONPath subset, or one beside a buffered request, with a `400` that names `streamTextPath`; the streaming Send shows it in the pane and as a toast like any other refusal.
+The engine refuses a path outside the JSONPath subset, or one beside a buffered request, with a `400` that names `streamTextPath`.
+The Settings tab says so before the engine does (issue #4021): `streamTextPathError` (`utils/execute-mapping.ts`) holds a non-empty trimmed path to `isSupportedJsonPath` while the request streams, and the field shows `JSON_PATH_MESSAGE`.
+The save leaves an invalid path out of its payload (`fieldsHeldBack` in `RequestBuilderProvider`), since a `PUT` is a merge-patch and one refused field would refuse the rest: the path stays touched and unsaved, every other edit saves, and the save ends `pending`, not failed.
+A streaming Send with an invalid path is not sent: `handleExecuteStream` calls `streamSendRefusal` first and, on a refusal, makes no `compose` or `/execute` call, toasts "Fix Stream text path in the Settings tab. ..." and returns it as the pane's response, so the engine's `streamTextPath` wording never reaches the user for a Settings mistake.
+A load run is gated the same way for both fields (`streamLoadRefusal`): the dialog blocks Start on it and `handleConfirmLoadTest` refuses it again.
 Turning Event stream off empties the field (`streamPatch`) so a save never pairs a path with a buffered request.
 What the path reads comes back as `text` on each relayed `message` frame and each stored item, and as `streamText` on the stored `events` node, joined over every stored event (past the stored-items cap) and present only when a path was declared; a captured load sample carries both the same way.
 The renderer joins live `text` itself in `execution-events-store` (`streamText`), and `restore-response.ts` carries the stored string, which wins at the swap.
@@ -34,6 +38,7 @@ The store keeps a running `errorCount` beside `streamText`, for the Events heade
 It is stored beside the path (`requests.stream_first_content_marker`; `streamFirstContentMarker` on `POST`/`PUT /requests`, `null` clears, an absent key keeps), held as a string (empty is none) and, unlike the path, **never trimmed**, since the engine matches its bytes as written.
 The Settings tab offers two presets (`content_block_delta`, `"delta":{"content":"`) and any literal typed in, with the caveat that the match is on the raw stream, so a server's JSON spacing and escaping decide what it must say.
 Only a load run times a stream to it (a Send checks the field and times nothing), so `streamFirstContentMarkerOf` (`utils/execute-mapping.ts`) adds it to the load run's `POST /runs` payload alone, from the request and never the load dialog, and only while the request streams; the engine refuses one beside a buffered request, and Event stream going off empties it (`streamPatch`) with the path.
+The engine also refuses a marker over 256 UTF-8 bytes or holding a NUL, and `streamFirstContentMarkerError` flags both in the field (bytes, not characters) and holds the marker out of the save the same way as an invalid path.
 A Vayu export carries it in its settings and the importer reads it back.
 
 **A different `EventSource` from the `SSEClient` singleton below.**

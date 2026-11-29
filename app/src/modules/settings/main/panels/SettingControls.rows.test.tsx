@@ -20,7 +20,13 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, cleanup, waitFor, within } from "@testing-library/react";
-import { CollapsibleText, OptionButtons, SelectSettingRow, ToggleRow } from "./SettingControls";
+import {
+	CollapsibleText,
+	OptionButtons,
+	SelectSettingRow,
+	TextSettingRow,
+	ToggleRow,
+} from "./SettingControls";
 
 beforeEach(cleanup);
 
@@ -149,6 +155,56 @@ describe("SelectSettingRow", () => {
 		const trigger = screen.getByRole("combobox", { name: "Protocol" });
 		expect(trigger).not.toHaveAttribute("aria-invalid");
 		expect(trigger.className).not.toContain("border-destructive");
+	});
+});
+
+describe("TextSettingRow", () => {
+	it("marks the field invalid, prints the message as an alert and points the field at it", () => {
+		render(
+			<TextSettingRow
+				label="Stream text path"
+				value="choices"
+				onChange={vi.fn()}
+				description="A JSONPath."
+				error="Start with $"
+			/>
+		);
+
+		const input = screen.getByRole("textbox", { name: "Stream text path" });
+		expect(input).toHaveAttribute("aria-invalid", "true");
+		expect(input.className).toContain("border-destructive");
+		const alert = screen.getByRole("alert");
+		expect(alert).toHaveTextContent("Start with $");
+		const [errorId, descriptionId] = (input.getAttribute("aria-describedby") ?? "").split(" ");
+		expect(errorId).toBe(alert.id);
+		expect(document.getElementById(descriptionId)?.textContent).toBe("A JSONPath.");
+	});
+
+	it("carries no invalid state, alert or error id without a message", () => {
+		render(
+			<TextSettingRow
+				label="Stream text path"
+				value=""
+				onChange={vi.fn()}
+				description="A JSONPath."
+			/>
+		);
+
+		const input = screen.getByRole("textbox", { name: "Stream text path" });
+		expect(input).not.toHaveAttribute("aria-invalid");
+		expect(input.className).not.toContain("border-destructive");
+		expect(screen.queryByRole("alert")).toBeNull();
+		expect(input.getAttribute("aria-describedby")).toBe(
+			screen.getByText("A JSONPath.").getAttribute("id")
+		);
+	});
+
+	it("points the field at the message alone when there is no description", () => {
+		render(<TextSettingRow label="Marker" value="x" onChange={vi.fn()} error="Too long" />);
+
+		expect(
+			screen.getByRole("textbox", { name: "Marker" }).getAttribute("aria-describedby")
+		).toBe(screen.getByRole("alert").id);
 	});
 });
 

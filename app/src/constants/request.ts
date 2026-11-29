@@ -62,6 +62,13 @@ export const DEFAULT_STREAM = false;
 export const DEFAULT_STREAM_TEXT_PATH = "";
 
 /**
+ * The Settings tab's labels for the two stream fields. The field rows draw them, and Send's and
+ * the load dialog's refusals name the field to fix by the same words (#4021).
+ */
+export const STREAM_TEXT_PATH_LABEL = "Stream text path";
+export const STREAM_FIRST_CONTENT_MARKER_LABEL = "First content marker";
+
+/**
  * The two shapes worth a button: an OpenAI-compatible chat completion's delta
  * and an Anthropic-style `content_block_delta`. They are offers, not detection
  * - the engine sniffs no provider, the path is whatever the field holds.
@@ -77,6 +84,13 @@ export const STREAM_TEXT_PATH_PRESETS = [
  * not for a preamble event. Empty is none.
  */
 export const DEFAULT_STREAM_FIRST_CONTENT_MARKER = "";
+
+/**
+ * The longest first content marker the engine accepts, in UTF-8 bytes
+ * (`MAX_FIRST_CONTENT_MARKER_BYTES`, `engine/include/vayu/core/constants.hpp`). Restated by hand:
+ * the field reads it to refuse a longer marker before the engine does.
+ */
+export const MAX_STREAM_FIRST_CONTENT_MARKER_BYTES = 256;
 
 /**
  * Offers, like the text path's: an Anthropic-style `content_block_delta` event

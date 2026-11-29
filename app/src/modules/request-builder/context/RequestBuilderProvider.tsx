@@ -60,7 +60,7 @@ import {
 import { useTabSelectionStore } from "@/stores/tab-selection-store";
 import { useRevealStore, type OperationRevealCommand } from "@/lib/graphql/reveal-store";
 import { apiService } from "@/services";
-import type { ResolvedElement } from "@/types";
+import type { ElementKindSchema, ResolvedElement } from "@/types";
 import type {
 	RequestState,
 	ResponseState,
@@ -77,7 +77,11 @@ import { requestHasTokens } from "../utils/request-tokens";
 import { leaveDeferredField } from "../utils/sends-url";
 import { createDefaultRequestState } from "../utils/request-state";
 import { responseFromRunResult } from "../utils/restore-response";
-import { sentRequestOf } from "../utils/execute-mapping";
+import {
+	sentRequestOf,
+	streamFirstContentMarkerError,
+	streamTextPathError,
+} from "../utils/execute-mapping";
 import { useExecutionEvents } from "../hooks/useExecutionEvents";
 import { useStreamFinalization } from "./stream-finalization";
 import { useSendWithRow } from "../hooks/useSendWithRow";
@@ -167,6 +171,30 @@ function withoutFields(
 	const next = new Set(fields);
 	for (const field of removed) next.delete(field);
 	return next;
+}
+
+/**
+ * The touched fields a save leaves out because the engine would refuse them and, a PUT being a
+ * merge-patch, would take every other field of it down too: an incomplete elements list (#3048),
+ * a stream text path outside the JSONPath subset or a first content marker the engine rejects
+ * (#4021). Each stays touched and unsaved; `handleSave` ends with `SaveBlockedError`.
+ */
+function fieldsHeldBack(
+	changed: ReadonlySet<MergeableRequestField>,
+	request: RequestState,
+	elementKinds: ElementKindSchema[]
+): MergeableRequestField[] {
+	const held: MergeableRequestField[] = [];
+	if (changed.has("elements") && hasIncompleteElement(request.elements, elementKinds)) {
+		held.push("elements");
+	}
+	if (changed.has("streamTextPath") && streamTextPathError(request)) {
+		held.push("streamTextPath");
+	}
+	if (changed.has("streamFirstContentMarker") && streamFirstContentMarkerError(request)) {
+		held.push("streamFirstContentMarker");
+	}
+	return held;
 }
 
 /** `request`'s values for exactly `fields`. */
@@ -920,17 +948,13 @@ export default function RequestBuilderProvider({
 			: touchedFields;
 		// `buildUpdatePayload` sends the whole `elements` array when touched (#1635), and the
 		// engine 400s the *whole* payload on one refused element (a fresh `config: {}`, a
-		// schema-rejected value, #3048). So only the list is held back: "elements" stays touched,
-		// its baseline the last saved list, and `SaveBlockedError` (thrown once the rest is
-		// recorded) keeps `useSaveManager` at `"pending"` rather than backing off a retry of an
-		// unchanged payload.
-		const elementsHeldBack =
-			changedFields.has("elements") &&
-			hasIncompleteElement(saving.elements, elementKinds ?? []);
-		const sentFields = elementsHeldBack
-			? withoutFields(changedFields, ["elements"])
-			: changedFields;
-		if (elementsHeldBack && sentFields.size === 0) throw new SaveBlockedError();
+		// schema-rejected value, #3048) or on a stream path or marker it refuses (#4021). So only
+		// those fields are held back: they stay touched, their baseline the last saved value, and
+		// `SaveBlockedError` (thrown once the rest is recorded) keeps `useSaveManager` at
+		// `"pending"` rather than backing off a retry of an unchanged payload.
+		const heldBack = fieldsHeldBack(changedFields, saving, elementKinds ?? []);
+		const sentFields = withoutFields(changedFields, heldBack);
+		if (heldBack.length > 0 && sentFields.size === 0) throw new SaveBlockedError();
 		const sent = pickFields(saving, sentFields);
 		if (isShown()) setRecentSends((prev) => [...prev, sent].slice(-SENDS_REMEMBERED));
 		try {
@@ -953,7 +977,7 @@ export default function RequestBuilderProvider({
 		// outright, not inferred.
 		const settled = isShown() && changeTokenRef.current === savedGeneration;
 		if (settled) recordSaved(saving, sentFields);
-		if (elementsHeldBack) throw new SaveBlockedError();
+		if (heldBack.length > 0) throw new SaveBlockedError();
 		if (settled) setHasUnsavedChanges(false);
 	}, [
 		request,

@@ -134,6 +134,13 @@ export interface LoadTestConfigDialogProps {
 	 * Absent when the collection could not be resolved.
 	 */
 	onRunCollection?: () => void;
+	/**
+	 * What the request's stream fields would be refused for (`streamLoadRefusal`, #4021): the
+	 * sentence naming the field to fix in the request's Settings tab, or null. It blocks Start; the
+	 * fields live on the request, so nothing in this dialog fixes it. Required, so a mount that
+	 * forgets it fails to compile.
+	 */
+	streamFieldError: string | null;
 	/** The request's HTTP method, for the target line. */
 	method?: string;
 	/**
@@ -156,11 +163,13 @@ function startDisabledReason({
 	isStarting,
 	blockingError,
 	elementsError,
+	streamFieldError,
 	oauthGated,
 }: {
 	isStarting: boolean;
 	blockingError: string | null;
 	elementsError: string | null;
+	streamFieldError: string | null;
 	oauthGated: boolean;
 }): string | false {
 	if (isStarting) return "Starting the run…";
@@ -168,6 +177,11 @@ function startDisabledReason({
 	// No field fixes it: the notice names the elements and the way out.
 	if (blockingError === elementsError) {
 		return "Disable or remove the elements named above, or run the collection instead.";
+	}
+
+	// Fixed in the request's Settings tab, not by a field in this dialog.
+	if (blockingError === streamFieldError) {
+		return "Close this dialog and fix the stream setting named above.";
 	}
 
 	return "Fix the highlighted setting above.";
@@ -189,6 +203,7 @@ export default function LoadTestConfigDialog({
 	collectionPath = [],
 	scenarioOnlyElements = NO_ELEMENTS,
 	onRunCollection,
+	streamFieldError,
 	method,
 	url,
 }: LoadTestConfigDialogProps) {
@@ -247,6 +262,7 @@ export default function LoadTestConfigDialog({
 		monitor,
 		maxSeries: monitorSettings.maxSeries,
 		scenarioOnly: scenarioOnlyElements,
+		streamFieldError,
 		isStreamingRequest,
 		limits,
 		slowThreshold,
@@ -556,6 +572,7 @@ export default function LoadTestConfigDialog({
 							isStarting,
 							blockingError,
 							elementsError: errors.scenarioOnlyError,
+							streamFieldError: errors.streamFieldError,
 							oauthGated,
 						})}
 					>

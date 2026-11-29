@@ -44,6 +44,8 @@ export interface DraftErrors {
 	monitoringError: string | null;
 	/** An enabled element only a scenario can run (#3050); no field in the dialog fixes it. */
 	scenarioOnlyError: string | null;
+	/** A stream field of the request the engine would refuse (#4021); fixed in its Settings tab. */
+	streamFieldError: string | null;
 }
 
 interface DraftToValidate {
@@ -55,6 +57,8 @@ interface DraftToValidate {
 	maxSeries: number;
 	/** The enabled scenario-only elements the run would carry (`scenarioOnlyElements`). */
 	scenarioOnly: readonly ResolvedElement[];
+	/** `streamLoadRefusal` of the request: the sentence naming the field to fix, or none. */
+	streamFieldError: string | null;
 	/** Whether the request streams, which is what puts the stream budgets in play. */
 	isStreamingRequest: boolean;
 	/** The ranges in force: the shipped ones under the user's Settings ceilings. */
@@ -153,6 +157,7 @@ export function validateLoadTestDraft(draft: DraftToValidate): DraftErrors {
 		monitor,
 		maxSeries,
 		scenarioOnly,
+		streamFieldError,
 		isStreamingRequest,
 	} = draft;
 	const { mode, duration, concurrency, rampDuration, startConcurrency } = profile;
@@ -170,6 +175,7 @@ export function validateLoadTestDraft(draft: DraftToValidate): DraftErrors {
 		budgetsError: budgetError(budgets, isStreamingRequest) ?? customBudgetsError(customBudgets),
 		monitoringError: monitorError(monitor, maxSeries),
 		scenarioOnlyError: scenarioOnlyError(scenarioOnly),
+		streamFieldError,
 	};
 }
 
@@ -183,6 +189,7 @@ export function firstBlockingError(errors: DraftErrors): string | null {
 		errors.profileRangeError ??
 		errors.budgetsError ??
 		errors.monitoringError ??
-		errors.scenarioOnlyError
+		errors.scenarioOnlyError ??
+		errors.streamFieldError
 	);
 }

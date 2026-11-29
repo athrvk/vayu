@@ -208,21 +208,22 @@ describe("sending a streaming request's text path", () => {
 		expect(payload).not.toHaveProperty("streamTextPath");
 	});
 
-	it("shows the engine's refusal of a bad path in the pane, as it does any other 400", async () => {
-		// A path outside the JSONPath subset is the engine's to refuse, with a
-		// message naming the field; the Send reads it back as a response to
-		// render rather than a silent stream that never opens.
-		const refusal = "'streamTextPath' is not in the supported JSONPath subset: a filter";
-		executeStream.mockRejectedValue(new Error(refusal));
+	it("refuses a bad path before the engine does, naming the field in the pane (#4021)", async () => {
+		// A path outside the JSONPath subset stops here with the Settings tab's words, not the
+		// engine's `streamTextPath` message a round trip later.
 		renderBuilder();
 
 		const started = (await act(async () =>
 			(providerProps.onExecuteStream as (r: RequestState) => Promise<unknown>)(
 				seededState({ streamTextPath: "$..[?(@.a)]" })
 			)
-		)) as { ok: boolean; response?: { body: string; status: number } };
+		)) as { ok: boolean; response?: { errorMessage: string; status: number } };
 
+		expect(executeStream).not.toHaveBeenCalled();
 		expect(started.ok).toBe(false);
-		expect(started.response).toMatchObject({ status: 0, body: refusal });
+		expect(started.response).toMatchObject({ status: 0 });
+		expect(started.response?.errorMessage).toMatch(
+			/^Fix Stream text path in the Settings tab\./
+		);
 	});
 });

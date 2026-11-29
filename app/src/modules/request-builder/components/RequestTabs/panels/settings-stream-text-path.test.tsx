@@ -24,7 +24,12 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import type { RequestBuilderContextValue, RequestState } from "../../../types";
 import { createDefaultRequestState } from "../../../utils/request-state";
-import { STREAM_FIRST_CONTENT_MARKER_PRESETS, STREAM_TEXT_PATH_PRESETS } from "@/constants/request";
+import {
+	MAX_STREAM_FIRST_CONTENT_MARKER_BYTES,
+	STREAM_FIRST_CONTENT_MARKER_PRESETS,
+	STREAM_TEXT_PATH_PRESETS,
+} from "@/constants/request";
+import { JSON_PATH_MESSAGE } from "@/lib/elements";
 
 vi.mock("@/queries", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/queries")>()),
@@ -229,5 +234,60 @@ describe("the first content marker field", () => {
 
 		expect(h.request.stream).toBe(false);
 		expect(h.request.streamFirstContentMarker).toBe("");
+	});
+});
+
+// A value the engine refuses is marked in the field (#4021): the save holds it back, and the
+// message says so. Mutation check: drop `error` from either row and these cases redden.
+describe("a stream value the engine would refuse", () => {
+	const message = () => screen.queryByRole("alert")?.textContent ?? null;
+
+	it("flags a path outside the subset, and clears once it is a valid one", () => {
+		const h = harness({ stream: true });
+		const ui = mount(h);
+		expect(message()).toBeNull();
+
+		fireEvent.change(field() as HTMLInputElement, { target: { value: "choices[0]" } });
+		ui.rerender();
+		expect(message()).toBe(`${JSON_PATH_MESSAGE}. Unsaved until fixed.`);
+		expect(field()).toHaveAttribute("aria-invalid", "true");
+
+		fireEvent.change(field() as HTMLInputElement, { target: { value: OPENAI } });
+		ui.rerender();
+		expect(message()).toBeNull();
+		expect(field()).not.toHaveAttribute("aria-invalid");
+	});
+
+	it("flags a half-typed path and does not flag a blank one", () => {
+		const h = harness({ stream: true, streamTextPath: "$.choices[0" });
+		const ui = mount(h);
+		expect(message()).toContain(JSON_PATH_MESSAGE);
+
+		fireEvent.change(field() as HTMLInputElement, { target: { value: "   " } });
+		ui.rerender();
+		expect(message()).toBeNull();
+	});
+
+	it("flags a marker over the byte limit, counted in bytes, and clears at the limit", () => {
+		const h = harness({ stream: true, streamFirstContentMarker: "a".repeat(257) });
+		const ui = mount(h);
+		expect(message()).toBe(
+			`Use at most ${MAX_STREAM_FIRST_CONTENT_MARKER_BYTES} bytes (this is 257). Unsaved until fixed.`
+		);
+		expect(markerField()).toHaveAttribute("aria-invalid", "true");
+
+		fireEvent.change(markerField() as HTMLInputElement, { target: { value: "a".repeat(256) } });
+		ui.rerender();
+		expect(message()).toBeNull();
+	});
+
+	it("flags a marker holding a NUL", () => {
+		mount(harness({ stream: true, streamFirstContentMarker: "a\0b" }));
+		expect(message()).toContain("NUL");
+	});
+
+	it("shows no message beside a request that does not stream", () => {
+		mount(harness({ stream: false, streamTextPath: "choices[0]" }));
+		expect(message()).toBeNull();
 	});
 });

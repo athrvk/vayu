@@ -27,6 +27,12 @@ import { toKeyValueEntries } from "@/components/shared/KeyValueEditor/key-value"
 import { LARGE_BODY_BYTES } from "@/components/shared/response-viewer/utils";
 import { wireRequestHeadersField } from "@/components/shared/response-viewer/wire-headers";
 import { noFile, withoutFileTrust } from "@/lib/file-trust";
+import { isSupportedJsonPath, JSON_PATH_MESSAGE } from "@/lib/elements";
+import {
+	MAX_STREAM_FIRST_CONTENT_MARKER_BYTES,
+	STREAM_FIRST_CONTENT_MARKER_LABEL,
+	STREAM_TEXT_PATH_LABEL,
+} from "@/constants/request";
 import { formatJson } from "@/lib/json-format";
 import { receivedWarnings } from "@/lib/exchange-warnings";
 import { ApiError } from "@/services/http-client";
@@ -267,6 +273,94 @@ export function streamFirstContentMarkerOf(
 	return request.stream && request.streamFirstContentMarker
 		? { streamFirstContentMarker: request.streamFirstContentMarker }
 		: {};
+}
+
+/**
+ * Why the engine would refuse the stream text path (#4021), in the field's words, or `undefined`
+ * when it would not. The same reading as {@link streamTextPathOf}: only a streaming request carries
+ * a path, and a blank one is none, so only a non-empty trimmed path is held to the JSONPath subset.
+ */
+export function streamTextPathError(
+	request: Pick<RequestState, "stream" | "streamTextPath">
+): string | undefined {
+	const path = request.streamTextPath.trim();
+	if (!request.stream || !path) return undefined;
+	return isSupportedJsonPath(path) ? undefined : JSON_PATH_MESSAGE;
+}
+
+const MARKER_ENCODER = new TextEncoder();
+
+/**
+ * Why the engine would refuse the first content marker (#4021), or `undefined` when it would not:
+ * over `MAX_STREAM_FIRST_CONTENT_MARKER_BYTES` in UTF-8 bytes (the engine counts bytes, so 256
+ * accented letters are 512) or holding a NUL. Read as {@link streamFirstContentMarkerOf} sends it,
+ * untrimmed, and empty is none.
+ */
+export function streamFirstContentMarkerError(
+	request: Pick<RequestState, "stream" | "streamFirstContentMarker">
+): string | undefined {
+	const marker = request.streamFirstContentMarker;
+	if (!request.stream || !marker) return undefined;
+	const bytes = MARKER_ENCODER.encode(marker).length;
+	if (bytes > MAX_STREAM_FIRST_CONTENT_MARKER_BYTES) {
+		return `Use at most ${MAX_STREAM_FIRST_CONTENT_MARKER_BYTES} bytes (this is ${bytes})`;
+	}
+	return marker.includes("\0") ? "Remove the NUL character (U+0000)" : undefined;
+}
+
+/** A stream field's refusal as a Send or a load run says it: the field to fix, by its label, and why. */
+function fixInSettings(label: string, message: string | undefined): string | undefined {
+	return message && `Fix ${label} in the Settings tab. ${message}.`;
+}
+
+/**
+ * A refusal as a toast says it (#4021): the "Fix <label> in the Settings tab." sentence alone, the
+ * toast budget being one sentence. The pane and the dialog notice keep the reason after it.
+ */
+export function refusalToast(refusal: string): string {
+	const end = refusal.indexOf(". ");
+	return end < 0 ? refusal : refusal.slice(0, end + 1);
+}
+
+/**
+ * The pane's response for a Send the app declined to make: a client-side failure (status 0) with
+ * the reason as its message and no `errorCode`, so the pane titles it "Couldn't get a response"
+ * and prints no engine code for a mistake that never reached the engine.
+ */
+export function unsentResponse(message: string): ResponseState {
+	return {
+		status: 0,
+		statusText: "Error",
+		headers: {},
+		body: message,
+		time: 0,
+		size: 0,
+		errorMessage: message,
+	};
+}
+
+/**
+ * Why a streaming Send is not sent (#4021), or `undefined`. Only the text path: a Send reads it
+ * through events and times nothing, so a marker the engine would refuse never reaches it
+ * ({@link streamFirstContentMarkerOf}).
+ */
+export function streamSendRefusal(
+	request: Pick<RequestState, "stream" | "streamTextPath">
+): string | undefined {
+	return fixInSettings(STREAM_TEXT_PATH_LABEL, streamTextPathError(request));
+}
+
+/**
+ * Why a load run of the request is not started (#4021), or `undefined`: the text path, then the
+ * marker, since a load run sends both.
+ */
+export function streamLoadRefusal(
+	request: Pick<RequestState, "stream" | "streamTextPath" | "streamFirstContentMarker">
+): string | undefined {
+	return (
+		streamSendRefusal(request) ??
+		fixInSettings(STREAM_FIRST_CONTENT_MARKER_LABEL, streamFirstContentMarkerError(request))
+	);
 }
 
 /**
