@@ -21,6 +21,7 @@
 
 import { describe, it, expect } from "vitest";
 import { createDefaultRequestState, isRequestSettingsNonDefault } from "./request-state";
+import { streamFirstContentMarkerError, streamTextPathError } from "./execute-mapping";
 import { DEFAULT_HTTP_VERSION } from "@/constants/request";
 
 describe("createDefaultRequestState", () => {
@@ -123,5 +124,24 @@ describe("isRequestSettingsNonDefault", () => {
 
 	it("is true when URL encoding is off and nothing else differs", () => {
 		expect(isRequestSettingsNonDefault({ ...defaults, disableUrlEncoding: true })).toBe(true);
+	});
+});
+
+// The Settings tab's mark is what keeps a refused stream field findable when the tab sits in the
+// "+N" overflow (the menu draws the same mark, #4021): a field the engine would refuse is never at
+// its default, so the tab is always marked while one is wrong.
+describe("a stream field the engine would refuse marks the Settings tab", () => {
+	const streaming = createDefaultRequestState();
+
+	it("holds for a bad text path", () => {
+		const request = { ...streaming, stream: true, streamTextPath: "choices[0]" };
+		expect(streamTextPathError(request)).toBeDefined();
+		expect(isRequestSettingsNonDefault(request)).toBe(true);
+	});
+
+	it("holds for a bad first content marker", () => {
+		const request = { ...streaming, stream: true, streamFirstContentMarker: "a".repeat(257) };
+		expect(streamFirstContentMarkerError(request)).toBeDefined();
+		expect(isRequestSettingsNonDefault(request)).toBe(true);
 	});
 });

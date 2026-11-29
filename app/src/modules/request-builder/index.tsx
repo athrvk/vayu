@@ -83,7 +83,10 @@ import { appendSendToConsole } from "@/modules/console";
 import {
 	disabledDefaults,
 	streamFirstContentMarkerOf,
+	streamLoadRefusal,
+	streamSendRefusal,
 	streamTextPathOf,
+	unsentResponse,
 	responseFromExecuteResult,
 	elementsMayWriteVariables,
 	responseCodeOfFailure,
@@ -335,6 +338,10 @@ export default function RequestBuilder() {
 		() => scenarioOnlyElements(pendingLoadTestParts),
 		[pendingLoadTestParts]
 	);
+	// The stream fields the engine would refuse, for the dialog to block Start on (#4021).
+	const pendingStreamFieldError = pendingLoadTestRequest
+		? (streamLoadRefusal(pendingLoadTestRequest) ?? null)
+		: null;
 
 	// The pending load-test request's OAuth 2.0 config as written, if its auth resolves to oauth2.
 	// The shared walk lets an ancestor set to No Auth stop the search, or the guard would fetch a
@@ -650,6 +657,14 @@ export default function RequestBuilder() {
 		): Promise<StreamStartResult | null> => {
 			if (!fetchedRequest) return null;
 
+			// A text path the engine would refuse takes the whole send down in its API words, so it
+			// stops here, naming the field. Nothing is sent, so the Console lists nothing.
+			const refusal = streamSendRefusal(request);
+			if (refusal) {
+				showToast(refusal, "error");
+				return { ok: false, response: unsentResponse(refusal) };
+			}
+
 			// Outside the try: a failed send still left these out.
 			let leftOut: LeftOutElement[] = [];
 			try {
@@ -761,6 +776,13 @@ export default function RequestBuilder() {
 			// Again, for a run that started while the dialog was open.
 			if (refuseWhileRunLive()) {
 				setShowLoadTestDialog(false);
+				return;
+			}
+
+			// The dialog holds Start for the same reason; this is the way in that skips it.
+			const streamRefusal = streamLoadRefusal(pendingLoadTestRequest);
+			if (streamRefusal) {
+				showToast(streamRefusal, "error");
 				return;
 			}
 
@@ -1029,6 +1051,7 @@ export default function RequestBuilder() {
 					hasInlinePreScript={hasInlinePreScript(pendingLoadTestRequest?.elements)}
 					hasPostRequestScript={hasReplayedPostScript(pendingLoadTestParts)}
 					scenarioOnlyElements={pendingScenarioOnlyElements}
+					streamFieldError={pendingStreamFieldError}
 					onRunCollection={requestCollection ? handleRunCollectionInstead : undefined}
 					oauth2Config={pendingOAuth2Config ?? undefined}
 					oauth2DeferredNames={pendingOAuth2DeferredNames}

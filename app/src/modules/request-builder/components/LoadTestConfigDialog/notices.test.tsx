@@ -21,6 +21,7 @@ const CLEAN: NoticeInputs = {
 	budgetsError: null,
 	monitoringError: null,
 	scenarioOnlyError: null,
+	streamFieldError: null,
 	hasPreRequestScript: false,
 	hasInlinePreScript: false,
 	hasPostRequestScript: false,
@@ -185,6 +186,28 @@ describe("buildNotices", () => {
 			const [notice] = buildNotices({ ...CLEAN, scenarioOnlyError });
 			render(<>{notice.node}</>);
 			expect(screen.getByText(/can't run timer\.pacing/)).toBeInTheDocument();
+			expect(screen.queryByRole("button")).toBeNull();
+			cleanup();
+		});
+	});
+
+	describe("a stream field the engine would refuse (#4021)", () => {
+		const streamFieldError =
+			"Fix First content marker in the Settings tab. Use at most 256 bytes.";
+
+		it("raises a blocking notice with the sentence, and nothing without it", () => {
+			expect(keys({ streamFieldError })).toEqual(["stream-field"]);
+			expect(buildNotices({ ...CLEAN, streamFieldError })[0].severity).toBe("blocking");
+			expect(keys({ streamFieldError: null })).toEqual([]);
+		});
+
+		it("shows the sentence and offers no button, since the fix is in the Settings tab", () => {
+			const [notice] = buildNotices({ ...CLEAN, streamFieldError });
+			render(<>{notice.node}</>);
+			// The sentence shares its element with the callout title, so match a part of it.
+			expect(
+				screen.getByText(/Fix First content marker in the Settings tab/)
+			).toHaveTextContent(streamFieldError);
 			expect(screen.queryByRole("button")).toBeNull();
 			cleanup();
 		});

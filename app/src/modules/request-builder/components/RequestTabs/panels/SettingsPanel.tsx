@@ -52,7 +52,9 @@ import {
 	MIN_MAX_REDIRECTS,
 	MIN_REQUEST_TIMEOUT_MS,
 	SSE_ACCEPT,
+	STREAM_FIRST_CONTENT_MARKER_LABEL,
 	STREAM_FIRST_CONTENT_MARKER_PRESETS,
+	STREAM_TEXT_PATH_LABEL,
 	STREAM_TEXT_PATH_PRESETS,
 	isHttpVersion,
 } from "@/constants/request";
@@ -83,8 +85,6 @@ const MAX_LABEL = "Maximum redirects";
 const TIMEOUT_LABEL = "Request timeout";
 const PROTOCOL_LABEL = "Protocol";
 const STREAM_LABEL = "Event stream";
-const STREAM_TEXT_PATH_LABEL = "Stream text path";
-const STREAM_MARKER_LABEL = "First content marker";
 const VERIFY_LABEL = "Verify TLS certificate";
 const COOKIES_LABEL = "Disable cookie jar";
 const ENCODING_LABEL = "Send URL without encoding";
@@ -451,7 +451,7 @@ export default function SettingsPanel() {
 
 					<div className="enter-fade">
 						<TextSettingRow
-							label={STREAM_MARKER_LABEL}
+							label={STREAM_FIRST_CONTENT_MARKER_LABEL}
 							value={request.streamFirstContentMarker}
 							onChange={(marker) => updateField("streamFirstContentMarker", marker)}
 							placeholder={STREAM_FIRST_CONTENT_MARKER_PRESETS[0]}

@@ -25,9 +25,12 @@ import {
 	responseFromExecuteResult,
 	streamFirstContentMarkerError,
 	streamFirstContentMarkerOf,
+	streamLoadRefusal,
+	streamSendRefusal,
 	streamTextPathError,
 	streamTextPathOf,
 	toBodyPayload,
+	unsentResponse,
 } from "./execute-mapping";
 import { ApiError } from "@/services/http-client";
 import { JSON_PATH_MESSAGE } from "@/lib/elements";
@@ -793,6 +796,67 @@ describe("streamFirstContentMarkerError", () => {
 
 	it("says nothing for a request that does not stream", () => {
 		expect(error("a".repeat(257), false)).toBeUndefined();
+	});
+});
+
+// What Send and a load run say about a stream field the engine would refuse (#4021): the field to
+// fix, by its Settings label, then why. Mutation check: drop `streamTextPathError` from
+// `streamSendRefusal` and the first case is undefined; drop the marker from `streamLoadRefusal`
+// and the marker-only load case is undefined; read the marker in `streamSendRefusal` and a Send is
+// refused over a field it never carries.
+describe("streamSendRefusal and streamLoadRefusal", () => {
+	const PATH_SENTENCE = `Fix Stream text path in the Settings tab. ${JSON_PATH_MESSAGE}.`;
+	const MARKER_SENTENCE =
+		"Fix First content marker in the Settings tab. Use at most 256 bytes (this is 257).";
+	const request = (over: Partial<RequestState>) => ({
+		stream: true,
+		streamTextPath: "",
+		streamFirstContentMarker: "",
+		...over,
+	});
+
+	it("refuses a Send over a bad text path, naming the field, and says nothing for a good one", () => {
+		expect(streamSendRefusal(request({ streamTextPath: "choices[0]" }))).toBe(PATH_SENTENCE);
+		expect(streamSendRefusal(request({ streamTextPath: "$.choices[0]" }))).toBeUndefined();
+	});
+
+	it("does not refuse a Send over the marker, which only a load run carries", () => {
+		const bad = request({ streamFirstContentMarker: "a".repeat(257) });
+		expect(streamSendRefusal(bad)).toBeUndefined();
+		expect(streamLoadRefusal(bad)).toBe(MARKER_SENTENCE);
+	});
+
+	it("refuses a load run over either field, the text path first", () => {
+		expect(streamLoadRefusal(request({ streamTextPath: "choices[0]" }))).toBe(PATH_SENTENCE);
+		expect(
+			streamLoadRefusal(
+				request({ streamTextPath: "choices[0]", streamFirstContentMarker: "a".repeat(257) })
+			)
+		).toBe(PATH_SENTENCE);
+	});
+
+	it("refuses neither for a request that does not stream, or with nothing set", () => {
+		const buffered = request({
+			stream: false,
+			streamTextPath: "choices[0]",
+			streamFirstContentMarker: "a".repeat(257),
+		});
+		expect(streamSendRefusal(buffered)).toBeUndefined();
+		expect(streamLoadRefusal(buffered)).toBeUndefined();
+		expect(streamLoadRefusal(request({}))).toBeUndefined();
+	});
+});
+
+describe("unsentResponse", () => {
+	it("is a status-0 failure carrying the reason and no engine code", () => {
+		const response = unsentResponse("Fix Stream text path in the Settings tab.");
+
+		expect(response).toMatchObject({
+			status: 0,
+			body: "Fix Stream text path in the Settings tab.",
+			errorMessage: "Fix Stream text path in the Settings tab.",
+		});
+		expect(response.errorCode).toBeUndefined();
 	});
 });
 

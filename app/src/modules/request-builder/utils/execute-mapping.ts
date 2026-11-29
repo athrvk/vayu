@@ -28,7 +28,11 @@ import { LARGE_BODY_BYTES } from "@/components/shared/response-viewer/utils";
 import { wireRequestHeadersField } from "@/components/shared/response-viewer/wire-headers";
 import { noFile, withoutFileTrust } from "@/lib/file-trust";
 import { isSupportedJsonPath, JSON_PATH_MESSAGE } from "@/lib/elements";
-import { MAX_STREAM_FIRST_CONTENT_MARKER_BYTES } from "@/constants/request";
+import {
+	MAX_STREAM_FIRST_CONTENT_MARKER_BYTES,
+	STREAM_FIRST_CONTENT_MARKER_LABEL,
+	STREAM_TEXT_PATH_LABEL,
+} from "@/constants/request";
 import { formatJson } from "@/lib/json-format";
 import { receivedWarnings } from "@/lib/exchange-warnings";
 import { ApiError } from "@/services/http-client";
@@ -301,6 +305,52 @@ export function streamFirstContentMarkerError(
 		return `Use at most ${MAX_STREAM_FIRST_CONTENT_MARKER_BYTES} bytes (this is ${bytes})`;
 	}
 	return marker.includes("\0") ? "Remove the NUL character (U+0000)" : undefined;
+}
+
+/** A stream field's refusal as a Send or a load run says it: the field to fix, by its label, and why. */
+function fixInSettings(label: string, message: string | undefined): string | undefined {
+	return message && `Fix ${label} in the Settings tab. ${message}.`;
+}
+
+/**
+ * The pane's response for a Send the app declined to make: a client-side failure (status 0) with
+ * the reason as its message and no `errorCode`, so the pane titles it "Couldn't get a response"
+ * and prints no engine code for a mistake that never reached the engine.
+ */
+export function unsentResponse(message: string): ResponseState {
+	return {
+		status: 0,
+		statusText: "Error",
+		headers: {},
+		body: message,
+		time: 0,
+		size: 0,
+		errorMessage: message,
+	};
+}
+
+/**
+ * Why a streaming Send is not sent (#4021), or `undefined`. Only the text path: a Send reads it
+ * through events and times nothing, so a marker the engine would refuse never reaches it
+ * ({@link streamFirstContentMarkerOf}).
+ */
+export function streamSendRefusal(
+	request: Pick<RequestState, "stream" | "streamTextPath">
+): string | undefined {
+	return fixInSettings(STREAM_TEXT_PATH_LABEL, streamTextPathError(request));
+}
+
+/**
+ * Why a load run of the request is not started (#4021), or `undefined`: the text path, then the
+ * marker, since a load run sends both.
+ */
+export function streamLoadRefusal(
+	request: Pick<RequestState, "stream" | "streamTextPath" | "streamFirstContentMarker">
+): string | undefined {
+	return (
+		streamSendRefusal(request) ??
+		fixInSettings(STREAM_FIRST_CONTENT_MARKER_LABEL, streamFirstContentMarkerError(request))
+	);
 }
 
 /**

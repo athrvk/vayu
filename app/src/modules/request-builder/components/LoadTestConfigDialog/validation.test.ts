@@ -35,7 +35,8 @@ const PROFILE: LoadTestProfile = {
 const validate = (
 	profile: Partial<LoadTestProfile> = {},
 	monitorUrl = "",
-	scenarioOnly: ResolvedElement[] = []
+	scenarioOnly: ResolvedElement[] = [],
+	streamFieldError: string | null = null
 ) =>
 	validateLoadTestDraft({
 		profile: { ...PROFILE, ...profile },
@@ -44,6 +45,7 @@ const validate = (
 		monitor: { ...emptyMonitorDraft(), url: monitorUrl },
 		maxSeries: 10,
 		scenarioOnly,
+		streamFieldError,
 		isStreamingRequest: false,
 		limits: LOAD_TEST_LIMITS,
 		slowThreshold: 1000,
@@ -60,6 +62,7 @@ const validateStreamBudget = (isStreamingRequest: boolean) =>
 		monitor: emptyMonitorDraft(),
 		maxSeries: 10,
 		scenarioOnly: [],
+		streamFieldError: null,
 		isStreamingRequest,
 		limits: LOAD_TEST_LIMITS,
 		slowThreshold: 1000,
@@ -77,6 +80,7 @@ const NONE: DraftErrors = {
 	budgetsError: null,
 	monitoringError: null,
 	scenarioOnlyError: null,
+	streamFieldError: null,
 };
 
 describe("validateLoadTestDraft", () => {
@@ -135,6 +139,7 @@ describe("ceilings from Settings", () => {
 			monitor: emptyMonitorDraft(),
 			maxSeries: 10,
 			scenarioOnly: [],
+			streamFieldError: null,
 			isStreamingRequest,
 			limits: resolveLoadTestLimits({ ...DEFAULT_LOAD_TEST_CEILINGS, ...ceilings }),
 			slowThreshold,
@@ -286,6 +291,22 @@ describe("firstBlockingError", () => {
 	});
 });
 
+describe("a stream field the engine would refuse (#4021)", () => {
+	const SENTENCE = "Fix Stream text path in the Settings tab. Start with $.";
+
+	it("is carried through as the draft's error, and null when the fields are fine", () => {
+		expect(validate({}, "", [], SENTENCE).streamFieldError).toBe(SENTENCE);
+		expect(validate({}, "", [], null).streamFieldError).toBeNull();
+	});
+
+	it("blocks Start, after the rules a field in the dialog can fix", () => {
+		expect(firstBlockingError({ ...NONE, streamFieldError: SENTENCE })).toBe(SENTENCE);
+		expect(
+			firstBlockingError({ ...NONE, streamFieldError: SENTENCE, scenarioOnlyError: "pacing" })
+		).toBe("pacing");
+	});
+});
+
 describe("the Retry-After wait cap (#3782)", () => {
 	const check = (
 		mode: LoadTestProfile["mode"],
@@ -299,6 +320,7 @@ describe("the Retry-After wait cap (#3782)", () => {
 			monitor: emptyMonitorDraft(),
 			maxSeries: 10,
 			scenarioOnly: [],
+			streamFieldError: null,
 			isStreamingRequest: false,
 			limits: LOAD_TEST_LIMITS,
 			slowThreshold: 1000,
