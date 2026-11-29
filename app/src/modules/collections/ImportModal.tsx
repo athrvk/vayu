@@ -1074,13 +1074,10 @@ export function ImportModal() {
 							 */}
 							{tab === "mcp" && (
 								<div className="mt-3 flex justify-end">
-									<Button
-										variant="outline"
+									<DialogCancelButton
 										size="sm"
 										onClick={() => abandonTab("mcp")}
-									>
-										Cancel
-									</Button>
+									/>
 								</div>
 							)}
 						</div>
