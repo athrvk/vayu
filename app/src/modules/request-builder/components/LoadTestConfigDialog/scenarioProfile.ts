@@ -36,7 +36,7 @@ export type ScenarioLoadMode = (typeof SCENARIO_LOAD_MODES)[number];
 
 /**
  * The Retry-After pair lives here, not in `LoadTestProfile`: the request dialog keeps its own copy
- * by the recording fields, and only a scenario edits it with the profile.
+ * as separate state, and only a scenario edits it with the profile.
  */
 export type ScenarioLoadProfile = LoadTestProfile & {
 	mode: ScenarioLoadMode;
