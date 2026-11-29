@@ -21,8 +21,9 @@
  *
  * Mutation checks (each run, each failed, each restored): hand `RawRequestResponse` the unmasked
  * `rawRequest` in `MaskedSentRequest` and the two Raw cases that hide a value fail; stop
- * spreading the masked headers into the panel and all four Headers cases fail; drop one of the
- * three shapes in `maskSentHeaders` and that shape's case fails; collect every variable's value in
+ * spreading the masked headers into the panel and every Headers case that hides a value fails; drop one of the
+ * three shapes in `maskSentHeaders` and that shape's case fails; mask by header name there
+ * (`applyHeader`) and the typed-credential cases fail; collect every variable's value in
  * `uiSecretMasker`, not only the secret ones, and the unmarked cases fail.
  */
 
@@ -173,6 +174,29 @@ describe("the Headers tab's request list", () => {
 		state.variables = { token: { value: SECRET } };
 		expect(requestHeaderRows(response(shape))).toEqual([["X-Tenant-Key", SECRET]]);
 	});
+
+	const typedLines: Array<[string, string]> = [
+		["Authorization", "Bearer abc"],
+		["X-Tenant-Key", SECRET],
+	];
+	const typedShapes: Array<[string, Partial<ResponseState>]> = [
+		["the wire lines", { wireRequestHeaders: typedLines }],
+		[
+			"the request's own lines",
+			{ requestHeaderLines: typedLines.map(([name, value]) => ({ name, value })) },
+		],
+		["the folded sent record", { requestHeaders: Object.fromEntries(typedLines) }],
+	];
+
+	it.each(typedShapes)(
+		"draws a typed credential header as sent, beside a masked secret value, in %s",
+		(_name, shape) => {
+			expect(requestHeaderRows(response(shape))).toEqual([
+				["Authorization", "Bearer abc"],
+				["X-Tenant-Key", SECRET_UI_MASK],
+			]);
+		}
+	);
 
 	it("hides the value inside a longer header value and keeps ResponseState whole", () => {
 		const shown = response({

@@ -40,8 +40,9 @@ type SentHeaderProps = Pick<
 /**
  * The three shapes the Headers tab lists a request's headers in, each value masked. The panel
  * lists the wire lines when there are any, else the lines, else the folded map, so all three are
- * masked rather than the one that happens to win. A credential header (`applyHeader`) is hidden
- * whole, as the code snippet hides it.
+ * masked rather than the one that happens to win. By value only (`apply`), never by header name: a
+ * credential typed into a header is not a secret variable and is drawn as sent, as the Raw tab
+ * draws it, so `applyHeader`'s hide-the-whole-value rule is the code snippet's, not this tab's.
  */
 export function maskSentHeaders(masker: SecretMasker, headers: SentHeaderProps): SentHeaderProps {
 	const { requestHeaders, requestHeaderLines, wireRequestHeaders } = headers;
@@ -49,17 +50,14 @@ export function maskSentHeaders(masker: SecretMasker, headers: SentHeaderProps):
 		requestHeaders:
 			requestHeaders &&
 			Object.fromEntries(
-				Object.entries(requestHeaders).map(([name, value]) => [
-					name,
-					masker.applyHeader(name, value),
-				])
+				Object.entries(requestHeaders).map(([name, value]) => [name, masker.apply(value)])
 			),
 		requestHeaderLines: requestHeaderLines?.map((line) => ({
 			...line,
-			value: masker.applyHeader(line.name, line.value),
+			value: masker.apply(line.value),
 		})),
 		wireRequestHeaders: wireRequestHeaders?.map(
-			([name, value]) => [name, masker.applyHeader(name, value)] as const
+			([name, value]) => [name, masker.apply(value)] as const
 		),
 	};
 }
