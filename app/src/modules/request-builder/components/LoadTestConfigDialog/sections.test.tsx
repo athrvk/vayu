@@ -23,7 +23,7 @@ import { screen, fireEvent, cleanup } from "@testing-library/react";
 import { render } from "@/test/render-with-tooltips";
 import { BudgetsSection } from "./BudgetsSection";
 import { RetryAfterFields } from "./RetryAfterFields";
-import { LOAD_TEST_LIMITS } from "@/constants/load-test";
+import { LOAD_TEST_LIMITS, RETRY_AFTER_BACKOFF_LABEL } from "@/constants/load-test";
 import {
 	CAPACITY_BUDGETS_NOTE,
 	CAPACITY_SEED_HINT,
@@ -270,11 +270,27 @@ describe("RetryAfterFields (#3799)", () => {
 		}
 	);
 
-	it("offers nothing in constant_rps, which the engine would only skip with a warning", () => {
-		renderFields({ mode: "constant_rps", backoff: true });
+	// Mutation check (#4022): return null in constant_rps again and the muted line is gone; drop the
+	// `appliesRetryAfter` guard and the switch shows in constant_rps.
+	it("offers one muted line instead of the switch in constant_rps, which the engine would skip", () => {
+		const onBackoffChange = vi.fn();
+		renderFields({ mode: "constant_rps", backoff: true, onBackoffChange });
 		expect(toggle()).toBeNull();
 		expect(screen.queryByLabelText(/longest retry-after wait/i)).toBeNull();
+		const line = screen.getByText(
+			`${RETRY_AFTER_BACKOFF_LABEL} applies to virtual-user modes. A constant-rate run sends on a schedule.`
+		);
+		expect(line.className).toContain("text-muted-foreground");
+		expect(onBackoffChange).not.toHaveBeenCalled();
 	});
+
+	it.each(["constant_concurrency", "iterations", "ramp_up", "capacity"] as const)(
+		"says nothing about constant-rate runs in %s",
+		(mode) => {
+			renderFields({ mode });
+			expect(screen.queryByText(/constant-rate run sends on a schedule/i)).toBeNull();
+		}
+	);
 
 	it("shows the cap only with the switch on", () => {
 		renderFields({ backoff: false });

@@ -135,6 +135,18 @@ describe("the load-test dialog layout", () => {
 		for (const column of columns) expect(column.className).toContain("min-w-0");
 	});
 
+	// Mutation check (#4022): move the fields back into RecordingSection and the right column holds
+	// the switch, so the left-column assertion fails.
+	it("puts Wait out Retry-After under the profile in the left column", () => {
+		const { body } = open();
+		const grid = body.querySelector<HTMLElement>(":scope > .grid")!;
+		const [left, right] = Array.from(grid.children) as HTMLElement[];
+		fireEvent.click(screen.getByRole("radio", { name: /constant virtual users/i }));
+		const toggle = screen.getByRole("switch", { name: /wait out retry-after/i });
+		expect(left.contains(toggle)).toBe(true);
+		expect(right.contains(toggle)).toBe(false);
+	});
+
 	it("keeps Start in the footer, outside the scroller", () => {
 		const { body, footer } = open();
 		const start = screen.getByRole("button", { name: "Start" });

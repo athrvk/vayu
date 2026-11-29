@@ -50,6 +50,7 @@ import {
 	withoutUnsentSeed,
 } from "./carried-budgets";
 import { RecordingSection } from "./RecordingSection";
+import { RetryAfterFields } from "./RetryAfterFields";
 import { BudgetsSection } from "./BudgetsSection";
 import { MonitoringSection } from "./MonitoringSection";
 import { SCRIPTS_DEFAULT, buildLoadTestConfig, type ScriptsOverride } from "./buildLoadTestConfig";
@@ -488,6 +489,17 @@ export default function LoadTestConfigDialog({
 							<p className="rounded-md border border-border bg-panel px-3 py-2 text-label leading-relaxed text-muted-foreground">
 								{summarise(profile, blockingError !== null)}
 							</p>
+
+							{/* Under the profile, not folded into Recording & limits: it changes what the run measures. */}
+							<RetryAfterFields
+								mode={profile.mode}
+								limits={limits}
+								idPrefix="lt"
+								backoff={retryAfterBackoff}
+								onBackoffChange={setRetryAfterBackoff}
+								maxMs={retryAfterMaxMs}
+								onMaxMsChange={setRetryAfterMaxMs}
+							/>
 						</div>
 
 						<div className="min-w-0 space-y-4">
@@ -509,10 +521,6 @@ export default function LoadTestConfigDialog({
 								onMaxInFlightChange={setMaxInFlight}
 								saveTimingBreakdown={saveTimingBreakdown}
 								onSaveTimingBreakdownChange={setSaveTimingBreakdown}
-								retryAfterBackoff={retryAfterBackoff}
-								onRetryAfterBackoffChange={setRetryAfterBackoff}
-								retryAfterMaxMs={retryAfterMaxMs}
-								onRetryAfterMaxMsChange={setRetryAfterMaxMs}
 							/>
 
 							<BudgetsSection
