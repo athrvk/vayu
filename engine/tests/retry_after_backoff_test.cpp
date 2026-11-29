@@ -186,10 +186,13 @@ void record_statuses (vayu::core::RunContext& context, int status, size_t count)
     context.requests_sent += count;
 }
 
-// Mutation check: drop `rate_limited_dominant_warning` from
+// The message is the measured fact alone; the advice rides in `hint` and the
+// closed-loop flag in `backoffApplies`, so a client words its own advice
+// (#4022). Mutation check: drop `rate_limited_dominant_warning` from
 // `retry_after_warning` and the first expectation fails; compare with `<`
-// instead of `<=` and the exactly-half case reports.
-TEST (RetryAfterWarnings, MostlyRateLimitedWithTheOptionOffNamesTheOption) {
+// instead of `<=` and the exactly-half case reports; put the advice back into
+// `message` and the `retryAfterBackoff` expectation on it fails.
+TEST (RetryAfterWarnings, MostlyRateLimitedWithTheOptionOffNamesTheOptionInTheHint) {
     auto dominated = closed_loop_context (json::object ());
     record_statuses (*dominated, 429, 6);
     record_statuses (*dominated, 200, 4);
@@ -199,7 +202,11 @@ TEST (RetryAfterWarnings, MostlyRateLimitedWithTheOptionOffNamesTheOption) {
     EXPECT_EQ (warning["count"], 6u);
     const auto message = warning.value ("message", "");
     EXPECT_NE (message.find ("6 of 10 responses"), std::string::npos) << message;
-    EXPECT_NE (message.find ("retryAfterBackoff"), std::string::npos) << message;
+    EXPECT_EQ (message.find ("retryAfterBackoff"), std::string::npos) << message;
+    EXPECT_EQ (message.find ("Retry-After"), std::string::npos) << message;
+    const auto hint = warning.value ("hint", "");
+    EXPECT_NE (hint.find ("Set retryAfterBackoff"), std::string::npos) << hint;
+    EXPECT_TRUE (warning.value ("backoffApplies", false)) << warning.dump ();
 
     auto half = closed_loop_context (json::object ());
     record_statuses (*half, 429, 5);
@@ -209,10 +216,11 @@ TEST (RetryAfterWarnings, MostlyRateLimitedWithTheOptionOffNamesTheOption) {
     << "exactly half is not more than half";
 }
 
-// A constant-rate run cannot back off, so the message must not send the user to
-// an option that only raises `retry_after_skipped_open_loop`. Mutation check:
-// drop the `closed_loop` branch in `rate_limited_dominant_warning` and either
-// this test (the option named) or the closed-loop one (the option missing) fails.
+// A constant-rate run cannot back off, so the hint must not send the user to
+// an option that only raises `retry_after_skipped_open_loop`, and
+// `backoffApplies` is false. Mutation check: drop the `closed_loop` branch in
+// `rate_limited_dominant_warning` and either this test (the option named, the
+// flag true) or the closed-loop one (the option missing, the flag false) fails.
 TEST (RetryAfterWarnings, MostlyRateLimitedOnAConstantRateRunDoesNotAdviseTheOption) {
     auto open = std::make_shared<vayu::core::RunContext> (
     "run-retry-after-open", json::object ());
@@ -224,8 +232,13 @@ TEST (RetryAfterWarnings, MostlyRateLimitedOnAConstantRateRunDoesNotAdviseTheOpt
     EXPECT_EQ (warning["count"], 6u);
     const auto message = warning.value ("message", "");
     EXPECT_NE (message.find ("6 of 10 responses"), std::string::npos) << message;
-    EXPECT_NE (message.find ("not to constant-rate runs"), std::string::npos) << message;
     EXPECT_EQ (message.find ("retryAfterBackoff"), std::string::npos) << message;
+    EXPECT_EQ (message.find ("constant-rate"), std::string::npos) << message;
+    const auto hint = warning.value ("hint", "");
+    EXPECT_NE (hint.find ("not to constant-rate runs"), std::string::npos) << hint;
+    EXPECT_EQ (hint.find ("retryAfterBackoff"), std::string::npos) << hint;
+    ASSERT_TRUE (warning.contains ("backoffApplies")) << warning.dump ();
+    EXPECT_FALSE (warning["backoffApplies"].get<bool> ());
 }
 
 // A transport failure is no response, so it neither dilutes nor joins the 429s.
@@ -471,6 +484,8 @@ TEST_F (RetryAfterBackoffRunTest, WithTheOptionOffAnAllRateLimitedRunWarns) {
     const auto warning  = warning_entry (warnings, "rate_limited_dominant");
     ASSERT_TRUE (warning.is_object ()) << summary.dump ();
     EXPECT_EQ (warning["count"], 4u);
+    EXPECT_TRUE (warning.value ("backoffApplies", false)) << warning.dump ();
+    EXPECT_NE (warning.value ("hint", "").find ("retryAfterBackoff"), std::string::npos);
     EXPECT_TRUE (warning_entry (warnings, "retry_after_backoff").is_null ());
 }
 

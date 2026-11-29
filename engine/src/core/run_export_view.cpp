@@ -1971,6 +1971,9 @@ bool message_ends_with_names (const std::string& message, const ordered& names) 
 ReportText warning_line (const ordered& warning) {
     const std::string message = text_at (warning, { "message" });
     ReportText line           = user (message);
+    if (const std::string hint = text_at (warning, { "hint" }); !hint.empty ()) {
+        line += " " + user (hint);
+    }
     if (const std::string code = text_at (warning, { "code" }); !code.empty ()) {
         line += " (" + user (code) + ")";
     }

@@ -255,7 +255,7 @@ A constant-rate run with a `timer.think` carries `think_timer_skipped_open_loop`
 `timers` is the number of enabled timers skipped, `RunWarnings` titles it "Think timer skipped on a constant-rate run", and the Elements card tallies the element `skipped`.
 
 A load run's `report.warnings` also carry the three Retry-After codes ([#3782](https://github.com/athrvk/vayu/issues/3782)), each titled by `RunWarnings` for what the run did rather than as a failure:
-`rate_limited_dominant` ("Most responses were rate limited", the option off and more than half the responses `429`, its message naming `retryAfterBackoff` on a closed-loop run and saying back-off does not apply on a constant-rate one),
+`rate_limited_dominant` ("Most responses were rate limited", the option off and more than half the responses `429`; the engine's `message` is the measured fact only, its `hint` the advice in API vocabulary and its `backoffApplies` the closed-loop flag, so `RunWarnings` words the advice itself keyed on `backoffApplies`),
 `retry_after_backoff` ("Virtual users waited out Retry-After", `count` the waits) and `retry_after_skipped_open_loop` ("Retry-After back-off skipped on a constant-rate run").
 
 `authNotice` is the engine's sentence for a request whose auth sent nothing: a mode it stores but does not execute (`digest`, `ntlm`, ..., issue #2474), or a bearer token or API key name that is empty (issue #3203).

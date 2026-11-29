@@ -345,6 +345,14 @@
                 "description": "Written by the engine; names user-chosen variable names at most.",
                 "type": "string"
               },
+              "hint": {
+                "description": "rate_limited_dominant: the advice, in the API's vocabulary (retryAfterBackoff), kept apart from the measured fact in message so a client can word its own.",
+                "type": "string"
+              },
+              "backoffApplies": {
+                "description": "rate_limited_dominant: whether Retry-After back-off applies to the run, true on a closed-loop run and false on a constant-rate one.",
+                "type": "boolean"
+              },
               "count": {
                 "description": "unresolved_tokens: requests sent with an unresolved variable. connection_replayed: requests re-sent on a new connection, equal to summary.connectionReplays. cookies_dropped: Set-Cookie headers libcurl's cookie engine discarded across the run. rate_limited_dominant: the 429 responses, more than half of those carrying a status, of a run without retryAfterBackoff. retry_after_backoff: the responses whose Retry-After a virtual user waited out.",
                 "type": "number"

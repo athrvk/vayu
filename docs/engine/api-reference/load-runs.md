@@ -510,7 +510,7 @@ It composes with a think timer as the longer of the two, and the waits are count
 Both closed-loop shapes apply it, a single-request run by holding the completed slot as `timer.think` does and a scenario run on the virtual user itself.
 A `constant_rps` run does not, for the reason it skips a think timer: it sends on a schedule, so there is no next request to hold back, and a held slot would only fill `maxInFlight`.
 It carries one `retry_after_skipped_open_loop` warning instead.
-The option is opt-in because a run that backs off measures the rate the limiter allows rather than what the target does under the load asked for; with it off, a run whose responses are mostly `429` carries `rate_limited_dominant`, which names it (a `constant_rps` run's says the option does not apply to it).
+The option is opt-in because a run that backs off measures the rate the limiter allows rather than what the target does under the load asked for; with it off, a run whose responses are mostly `429` carries `rate_limited_dominant`, whose `hint` names it (a `constant_rps` run's says the option does not apply to it, and its `backoffApplies` is `false`; see [`warnings`](collection-runs.md)).
 
 ## The `scenario` block (collection runs)
 
