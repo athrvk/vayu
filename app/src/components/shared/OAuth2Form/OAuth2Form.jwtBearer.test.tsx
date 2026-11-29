@@ -147,6 +147,13 @@ describe("the jwt_bearer grant's fields", () => {
 		).toBeInTheDocument();
 	});
 
+	it("offers where the client secret travels, since the engine sends it beside the assertion", () => {
+		renderForm(JWT);
+		fireEvent.click(screen.getByText("Advanced"));
+
+		expect(screen.getByRole("combobox", { name: "Client authentication" })).toBeInTheDocument();
+	});
+
 	it("keeps a stored client secret through the grant switching to jwt_bearer and back, and shows it", () => {
 		const { latest } = renderForm({
 			...JWT,

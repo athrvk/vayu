@@ -296,25 +296,24 @@ export default function OAuth2Form({
 				</CollapsibleTrigger>
 				<CollapsibleContent className="pt-4 px-1 pb-1 space-y-4">
 					<div className="grid grid-cols-2 gap-4">
-						{!isJwtBearer &&
-							field("Client authentication", (c) => (
-								<Select
-									value={value.credentialsPlacement ?? "basic_auth_header"}
-									onValueChange={(v: "basic_auth_header" | "body") =>
-										set("credentialsPlacement", v)
-									}
-								>
-									<SelectTrigger id={c.id}>
-										<SelectValue />
-									</SelectTrigger>
-									<SelectContent>
-										<SelectItem value="basic_auth_header">
-											Send as Basic auth header
-										</SelectItem>
-										<SelectItem value="body">Send in body</SelectItem>
-									</SelectContent>
-								</Select>
-							))}
+						{field("Client authentication", (c) => (
+							<Select
+								value={value.credentialsPlacement ?? "basic_auth_header"}
+								onValueChange={(v: "basic_auth_header" | "body") =>
+									set("credentialsPlacement", v)
+								}
+							>
+								<SelectTrigger id={c.id}>
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="basic_auth_header">
+										Send as Basic auth header
+									</SelectItem>
+									<SelectItem value="body">Send in body</SelectItem>
+								</SelectContent>
+							</Select>
+						))}
 						{field("Token placement", (c) => (
 							<Select
 								value={value.tokenPlacement ?? "header"}
