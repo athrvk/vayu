@@ -115,7 +115,7 @@ function PendingDetail({
 function StepTitle({ row }: { row: StepRowData }) {
 	return (
 		<span className="flex min-w-0 items-center gap-2">
-			<span className="shrink-0 text-sm text-foreground">{row.name}</span>
+			<TruncatedText className="min-w-0 text-sm text-foreground">{row.name}</TruncatedText>
 			<Badge variant="chip" className={cn("shrink-0", STEP_OUTCOME_CHIP[row.outcome])}>
 				{row.outcome}
 			</Badge>
