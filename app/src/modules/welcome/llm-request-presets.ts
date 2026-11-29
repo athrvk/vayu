@@ -13,8 +13,8 @@
  * What differs per account (the host, the key, the model) is `{{baseUrl}}`, `{{apiKey}}` and
  * `{{model}}`, so a template runs once the user defines those variables and carries no secret or
  * model name of its own. `{{baseUrl}}` is the host alone in both, and the API path (`/v1/...`) is
- * the template's, so one value serves either template. No price table or model list: a catalogue goes stale, and cost is a recipe
- * (`docs/app/testing-an-llm-api.md`).
+ * the template's, so one value serves either template. No price table or model list: a catalogue
+ * goes stale, and cost is a recipe (`docs/app/testing-an-llm-api.md`).
  *
  * Headers are stored rows marked with the setting that owns them (`stream` for `Accept`,
  * `body-mode` for `Content-Type`), the markers `auto-header.ts` writes, so turning Event stream off
