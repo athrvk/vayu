@@ -287,7 +287,7 @@ export function ImportModal() {
 
 	/**
 	 * The preview's Dismiss. The MCP form comes back as the connect left it minus its secrets, as
-	 * the preview was the answer to a form worth correcting; the other tabs are emptied as before.
+	 * the preview was the answer to a form worth correcting; the other tabs are emptied.
 	 * The result is read before the tab goes idle, which drops the entry.
 	 */
 	const dismissPreview = (t: Tab) => {
