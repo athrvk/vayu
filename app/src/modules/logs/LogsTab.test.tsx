@@ -596,9 +596,10 @@ describe("jump to time", () => {
 		const field = screen.getByLabelText("Jump to time");
 
 		expect(field).toHaveAttribute("step", "1");
-		// jsdom has no layout: the class is the width. Compact scales rem to 12 px, where w-48 and
-		// w-64 both clipped the calendar button; 21rem holds the value and the button there.
-		expect(field).toHaveClass("w-[21rem]");
+		// jsdom has no layout: the class is the width. The control needs about 229 px. w-64 is 192 px
+		// at Compact and clipped the calendar button; rem does not scale with density, so 15rem is
+		// 240 px at both densities and keeps the toolbar on one row at 1400 px.
+		expect(field).toHaveClass("w-[15rem]");
 		expect(field).not.toHaveClass("w-64");
 
 		fireEvent.change(field, { target: { value: "2026-11-18T10:30:45" } });

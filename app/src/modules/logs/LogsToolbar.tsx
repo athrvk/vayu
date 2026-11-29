@@ -160,7 +160,7 @@ function JumpToTime() {
 				value={local}
 				onChange={(event) => setLocal(event.target.value)}
 				aria-label="Jump to time"
-				className="w-[21rem]"
+				className="w-[15rem]"
 			/>
 			<Button
 				type="button"
