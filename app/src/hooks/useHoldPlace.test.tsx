@@ -12,7 +12,7 @@
 /**
  * A window that grows upward keeps the reader's place (#3675).
  *
- * The cases drive `useGrowingWindow` the way the Console does, through a real
+ * The cases drive `useTwoEndedWindow` the way the Console does, through a real
  * scroller laid out by `stubRowLayout`, and the observer stub models what the
  * real one does and a bare stub does not: it reports a sentinel when it *enters*
  * the view, never while it stays there. So a window that does not move the reader
@@ -30,27 +30,32 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { useRef } from "react";
 import { makeScrollable, stubRowLayout } from "@/test/row-layout.testkit";
 import { stubSentinelObserver, type SentinelObserver } from "@/test/sentinel-observer.testkit";
-import { GROWING_WINDOW_STEP, useGrowingWindow } from "./useGrowingWindow";
 import { useHoldPlace } from "./useHoldPlace";
+import {
+	TWO_ENDED_WINDOW_MAX_ROWS,
+	TWO_ENDED_WINDOW_STEP,
+	useTwoEndedWindow,
+} from "./useTwoEndedWindow";
 
 const ROW_HEIGHT = 20;
 const TOTAL = 1_000;
+/** Held once: the window anchors on a row by identity. */
+const ROWS = Array.from({ length: TOTAL }, (_, id) => ({ id }));
 
-/** The Console's shape: the newest `visible` rows, and a sentinel above them. */
+/** The Console's shape: the newest rows, and a sentinel above them. */
 function UpwardList({ withHold = true }: { withHold?: boolean }) {
 	const scroller = useRef<HTMLDivElement>(null);
 	const holdPlace = useHoldPlace(scroller);
-	const { visible, sentinelRef, hasMore } = useGrowingWindow(
-		TOTAL,
-		GROWING_WINDOW_STEP,
-		"list",
-		withHold ? holdPlace : undefined
-	);
+	const { shown, hasAbove, topSentinelRef } = useTwoEndedWindow(ROWS, {
+		follow: false,
+		resetKey: "list",
+		beforeGrowUp: withHold ? holdPlace : undefined,
+	});
 	return (
 		<div ref={scroller} data-testid="scroller">
-			{hasMore && <div ref={sentinelRef} data-testid="sentinel" />}
+			{hasAbove && <div ref={topSentinelRef} data-testid="sentinel" />}
 			<ul>
-				{Array.from({ length: visible }, (_, n) => TOTAL - visible + n).map((id) => (
+				{shown.map(({ id }) => (
 					<li key={id}>row {id}</li>
 				))}
 			</ul>
@@ -96,20 +101,20 @@ describe("growing upward", () => {
 		renderList();
 
 		scrollTo(0);
-		expect(mounted()).toBe(2 * GROWING_WINDOW_STEP);
-		expect(scroller().scrollTop).toBe(GROWING_WINDOW_STEP * ROW_HEIGHT);
+		expect(mounted()).toBe(2 * TWO_ENDED_WINDOW_STEP);
+		expect(scroller().scrollTop).toBe(TWO_ENDED_WINDOW_STEP * ROW_HEIGHT);
 
 		scrollTo(0);
-		expect(mounted()).toBe(3 * GROWING_WINDOW_STEP);
-		expect(scroller().scrollTop).toBe(GROWING_WINDOW_STEP * ROW_HEIGHT);
+		expect(mounted()).toBe(3 * TWO_ENDED_WINDOW_STEP);
+		expect(scroller().scrollTop).toBe(TWO_ENDED_WINDOW_STEP * ROW_HEIGHT);
 	});
 
 	it("reaches the oldest row by steady scrolling up", () => {
 		renderList();
 
-		for (let reach = 1; reach < TOTAL / GROWING_WINDOW_STEP; reach++) scrollTo(0);
+		for (let reach = 1; reach < TOTAL / TWO_ENDED_WINDOW_STEP; reach++) scrollTo(0);
 
-		expect(mounted()).toBe(TOTAL);
+		expect(mounted()).toBe(TWO_ENDED_WINDOW_MAX_ROWS);
 		expect(screen.queryByTestId("sentinel")).toBeNull();
 		expect(screen.getByText("row 0")).toBeInTheDocument();
 	});
@@ -124,7 +129,7 @@ describe("growing upward", () => {
 
 		scrollTo(0);
 
-		expect(mounted()).toBe(2 * GROWING_WINDOW_STEP);
+		expect(mounted()).toBe(2 * TWO_ENDED_WINDOW_STEP);
 		expect(element.scrollTop).toBe(0);
 	});
 
@@ -133,7 +138,7 @@ describe("growing upward", () => {
 
 		scrollTo(0);
 
-		expect(mounted()).toBe(2 * GROWING_WINDOW_STEP);
+		expect(mounted()).toBe(2 * TWO_ENDED_WINDOW_STEP);
 		expect(scroller().scrollTop).toBe(0);
 	});
 });

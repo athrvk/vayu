@@ -9,11 +9,13 @@
  * A window with two ends over a list that is appended to and trimmed (#3670, #4012): the rows
  * mounted out of everything held, at most `TWO_ENDED_WINDOW_MAX_ROWS` of them however many are held.
  *
- * **Anchored on the reader's rows.** While following, the window is the newest items. Otherwise its
- * first item is held as the item itself, never as an index: a list that drops its oldest items moves
- * every index under the window. Items appended below sit past the lower end and mount only when the
- * reader scrolls to them, so an append costs nothing until it is read. A sentinel at each end grows
- * the window by a step towards it, and past the cap the far end gives the rows up.
+ * **Anchored on the reader's rows.** While following, the window is the newest items, and following
+ * again starts it at one step: a reader back at the end leaves the rows they read above unmounted.
+ * Otherwise its first item is held as the item itself, never as an index: a list that drops its
+ * oldest items moves every index under the window. Items appended below sit past the lower end and
+ * mount only when the reader scrolls to them, so an append costs nothing until it is read. A
+ * sentinel at each end grows the window by a step towards it, and past the cap the far end gives
+ * the rows up.
  *
  * Growing a plain list rather than measuring rows is `useGrowingWindow`'s argument (rows vary in
  * height): `content-visibility` on the rows skips layout for those off screen. Rows mounted above
@@ -87,6 +89,8 @@ interface Anchor<T> {
 	first: T | undefined;
 	/** The rows the window spans from `first`, never more than `TWO_ENDED_WINDOW_MAX_ROWS`. */
 	count: number;
+	/** `follow` as this anchor last saw it: a change to true is a resume, which drops to one step. */
+	following: boolean;
 }
 
 interface Bounds {
@@ -96,8 +100,20 @@ interface Bounds {
 	unsettled?: boolean;
 }
 
-function initialAnchor<T>(resetKey: unknown): Anchor<T> {
-	return { resetKey, first: undefined, count: TWO_ENDED_WINDOW_STEP };
+function initialAnchor<T>(resetKey: unknown, following: boolean): Anchor<T> {
+	return { resetKey, first: undefined, count: TWO_ENDED_WINDOW_STEP, following };
+}
+
+/**
+ * The anchor this render reads: a new list starts again, and a resume drops to the newest step.
+ * Only the change is read, not `follow` itself, so a top sentinel reached in the frame before a
+ * scroll up stops following still grows the window it leaves behind.
+ */
+function currentAnchor<T>(anchor: Anchor<T>, resetKey: unknown, follow: boolean): Anchor<T> {
+	if (!Object.is(anchor.resetKey, resetKey)) return initialAnchor<T>(resetKey, follow);
+	if (anchor.following === follow) return anchor;
+	if (!follow) return { ...anchor, following: false };
+	return { ...anchor, count: TWO_ENDED_WINDOW_STEP, following: true };
 }
 
 /** The @p count rows from @p start, clamped to the @p length held. */
@@ -170,11 +186,11 @@ export function useTwoEndedWindow<T extends object>(
 	items: readonly T[],
 	options: TwoEndedWindowOptions<T>
 ): TwoEndedWindow<T> {
-	const { resetKey, beforeGrowUp } = options;
-	const [anchor, setAnchor] = useState(() => initialAnchor<T>(resetKey));
+	const { resetKey, beforeGrowUp, follow } = options;
+	const [anchor, setAnchor] = useState(() => initialAnchor<T>(resetKey, follow));
 
 	const latest = useRef<GrowthInputs<T>>({ items, placement: options, unsettled: false });
-	const current = Object.is(anchor.resetKey, resetKey) ? anchor : initialAnchor<T>(resetKey);
+	const current = currentAnchor(anchor, resetKey, follow);
 	const bounds = boundsOf(items, current, options);
 	useEffect(() => {
 		latest.current = { items, placement: options, unsettled: !!bounds.unsettled };

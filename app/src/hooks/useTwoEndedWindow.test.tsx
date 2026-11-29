@@ -20,7 +20,9 @@
  * drop the `beforeGrowUp` call and the "tells the caller" case reds; re-anchor
  * only on a new reset key and the Follow off, trim and bottom sentinel cases
  * lose the reader's rows; keep the anchor across a new reset key and the
- * replaced-list case stays grown.
+ * replaced-list case stays grown; keep the grown count on a resume and the
+ * resume case mounts the cap; drop to one step whenever following, not on the
+ * change to it, and the growth made while following is lost.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -180,6 +182,34 @@ describe("useTwoEndedWindow", () => {
 		expect(view.result.current.shown).toHaveLength(TWO_ENDED_WINDOW_MAX_ROWS);
 		expect(span(view.result.current.shown)).toEqual([300, 899]);
 		expect(view.result.current.hasAbove).toBe(true);
+	});
+
+	it("drops to the newest step when following resumes, and stays there once it stops again", () => {
+		const items = rows(0, 1_000);
+		const view = renderWindow({ items, follow: false, resetKey: 1 });
+		const { top } = attach(view);
+		act(() => observer.reach(top));
+		act(() => observer.reach(top));
+		expect(view.result.current.shown).toHaveLength(TWO_ENDED_WINDOW_MAX_ROWS);
+
+		view.rerender({ items, follow: true, resetKey: 1 });
+		expect(span(view.result.current.shown)).toEqual([800, 999]);
+
+		view.rerender({ items, follow: false, resetKey: 1 });
+		expect(span(view.result.current.shown)).toEqual([800, 999]);
+	});
+
+	it("keeps a growth the top sentinel made while still following", () => {
+		// The sentinel can be reached in the frame before a scroll up stops following.
+		const items = rows(0, 1_000);
+		const view = renderWindow({ items, follow: true, resetKey: 1 });
+		const { top } = attach(view);
+
+		act(() => observer.reach(top));
+		expect(span(view.result.current.shown)).toEqual([600, 999]);
+
+		view.rerender({ items, follow: false, resetKey: 1 });
+		expect(span(view.result.current.shown)).toEqual([600, 999]);
 	});
 
 	it("starts at the newest step again on a new reset key, and not on a longer list under the same one", () => {

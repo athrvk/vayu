@@ -9,26 +9,32 @@
  * The session Console's list (#3634): the ring's rows, oldest first and newest last, in the tab's
  * own scroller.
  *
- * **The filter runs before the window is taken.** `useGrowingWindow` renders the newest slice and
- * grows upward from a sentinel above it, holding the reader's place (`useHoldPlace`, #3675); the
- * toolbar's filter applies to every ring row first, so a match above what is drawn is still listed.
- * The filter is the window's reset key: narrowing starts from the newest slice again, and a row
- * appended to the ring does not.
+ * **The filter runs before the window is taken.** The toolbar's filter applies to every ring row
+ * first, so a match above what is mounted is still listed. The filter is the window's reset key:
+ * narrowing starts from the newest step again, and a row appended to the ring does not.
+ *
+ * **The window is bounded and has two ends** (`useTwoEndedWindow`, #4012), the Logs list's: at most
+ * a few hundred rows are mounted of the ring's thousands, so an append costs the same however far
+ * the reader has scrolled. A sentinel above the first row and one below the last mount a step as
+ * either end scrolls into view, and growing above the reader keeps their place (`useHoldPlace`,
+ * #3675), so a steady scroll up reaches the oldest row. The dropped-rows notice sits above the
+ * oldest row the ring holds, so it is drawn only once the window starts there.
  *
  * **It follows the newest while scrolled to the end**, as a console does: a new row brings the list
  * down only when the reader was already at the bottom. Scrolling up stops following and scrolling
- * back to the end resumes it (`useStickToEnd`, #3671). Opening or closing a row is the reader's
- * act too: it stops following, so the list does not pin to its end as the row grows, and an opened
- * row is scrolled into view inside this scroller (`useRevealOpened`, #4006).
+ * back to the end resumes it (`useStickToEnd`, #3671), but only the end of the ring: the end of the
+ * window with rows still below it is not. Opening or closing a row is the reader's act too: it
+ * stops following, so the list does not pin to its end as the row grows, and an opened row is
+ * scrolled into view inside this scroller (`useRevealOpened`, #4006).
  */
 
 import { useCallback, useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Button } from "@/components/ui";
-import { GROWING_WINDOW_STEP, useGrowingWindow } from "@/hooks/useGrowingWindow";
 import { useHoldPlace } from "@/hooks/useHoldPlace";
 import { useRevealOpened } from "@/hooks/useRevealOpened";
 import { useStickToEnd } from "@/hooks/useStickToEnd";
+import { useTwoEndedWindow } from "@/hooks/useTwoEndedWindow";
 import { formatBytes, formatNumber } from "@/lib/format-number";
 import { pluralize } from "@/modules/dashboard/utils/format";
 import {
@@ -89,17 +95,16 @@ export function ConsoleList({ filter, onClearFilter }: ConsoleListProps) {
 	const scroller = useRef<HTMLDivElement>(null);
 	// Before the pin below: an effect that follows the newest row must win.
 	const holdPlace = useHoldPlace(scroller);
-	const { visible, sentinelRef, hasMore } = useGrowingWindow(
-		listed.length,
-		GROWING_WINDOW_STEP,
-		filter,
-		holdPlace
-	);
 	const [following, setFollowing] = useState(true);
+	const { shown, hasAbove, hasBelow, topSentinelRef, bottomSentinelRef } = useTwoEndedWindow(
+		listed,
+		{ follow: following, resetKey: filter, beforeGrowUp: holdPlace }
+	);
 	const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set());
 	const { onScroll, listRef, scrollOwn } = useStickToEnd(scroller, {
 		following,
 		onFollowingChange: setFollowing,
+		canResume: !hasBelow,
 		rows: listed,
 	});
 	const revealOnOpen = useRevealOpened(scroller, expanded, scrollOwn, rowSelector);
@@ -130,8 +135,8 @@ export function ConsoleList({ filter, onClearFilter }: ConsoleListProps) {
 
 	return (
 		<div ref={scroller} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto">
-			{!hasMore && <EvictedNotice count={evictedCount} />}
-			{hasMore && <div ref={sentinelRef} aria-hidden="true" />}
+			{!hasAbove && <EvictedNotice count={evictedCount} />}
+			{hasAbove && <div ref={topSentinelRef} aria-hidden="true" />}
 			{/* The ring holds rows, so an empty list is the filter's doing. */}
 			{listed.length === 0 ? (
 				<EmptyState
@@ -145,13 +150,14 @@ export function ConsoleList({ filter, onClearFilter }: ConsoleListProps) {
 				/>
 			) : (
 				<ul ref={listRef} aria-label="Console rows" className="divide-y divide-rule">
-					{listed.slice(-visible).map((row) => (
+					{shown.map((row) => (
 						<li key={row.id} data-row-id={row.id} className="skip-offscreen">
 							<RowItem row={row} expanded={expanded.has(row.id)} onToggle={toggle} />
 						</li>
 					))}
 				</ul>
 			)}
+			{hasBelow && <div ref={bottomSentinelRef} aria-hidden="true" />}
 		</div>
 	);
 }

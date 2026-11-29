@@ -11,22 +11,25 @@
 /**
  * The bottom panel's Console tab (#3634), over the session ring.
  *
- * jsdom has no `IntersectionObserver`, and `useGrowingWindow` then renders
- * every row; an observer that never fires is stubbed in, so the window stays
- * at its first slice and a filter case can name a row that is not drawn until
- * the filter finds it. The report query is mocked at its module, the one the
- * step row reads, and so are the request query and the variable resolver its
- * expansion masks secret variables from.
+ * jsdom has no `IntersectionObserver`, and `useTwoEndedWindow` then renders
+ * every row; `stubSentinelObserver` stands in, firing only for the sentinel a
+ * case names, so the window stays at its first step and a filter case can name
+ * a row that is not drawn until the filter finds it. The report query is mocked
+ * at its module, the one the step row reads, and so are the request query and
+ * the variable resolver its expansion masks secret variables from.
  *
  * Mutation checks: take the window before the filter in `ConsoleList` (filter
- * `listed.slice(-visible)` instead of the ring) and the three "not yet drawn"
- * cases fail; build the Send row's exchange without `maskedHeaderValue` in
+ * `shown` instead of the ring) and the three "not yet drawn" cases fail; build
+ * the Send row's exchange without `maskedHeaderValue` in
  * `console-rows.ts` and the cURL and expansion cases fail, the token in the
  * copy and in the Headers tab; do the same to the step's stored exchange in
  * `StepRow` and "opens to the stored exchange" fails; draw `EvictedNotice` whatever
- * `hasMore` says and "above the oldest row held" fails; drop the `useHoldPlace`
- * hook from `ConsoleList` and the reader's place case reads a `scrollTop` of 0;
- * drop the `isExpanded`
+ * `hasAbove` says and "above the oldest row held" fails; drop the `useHoldPlace`
+ * hook from `ConsoleList` and the reader's place case reads a `scrollTop` of 0.
+ * For the window over a full ring (#4012): raise `TWO_ENDED_WINDOW_MAX_ROWS`
+ * past the fixture and the newest row stays mounted beside the oldest; drop
+ * `canResume` and the end of the window follows with rows still below it; drop
+ * the bottom sentinel and the window cannot come back down. Drop the `isExpanded`
  * gate on the report query in `StepRow` and "asks for the report only once the
  * row is open" fails; drop `scriptMs=` from the `SampledExchange` in `StepRow` or
  * `RequestRow` and that row's "script time" cases fail. For the row a reader opens while the
@@ -49,13 +52,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { render } from "@/test/render-with-tooltips";
-import { GROWING_WINDOW_STEP } from "@/hooks/useGrowingWindow";
+import { TWO_ENDED_WINDOW_MAX_ROWS, TWO_ENDED_WINDOW_STEP } from "@/hooks/useTwoEndedWindow";
 import { useScenarioRunStore, useTabsStore, useToastStore } from "@/stores";
 import { useConsoleStore, type ConsoleRowInput } from "@/stores/console-store";
 import type { RunReport } from "@/types";
 import type { ResponseState } from "@/modules/request-builder/types";
 import { makeScrollable, stubRowLayout } from "@/test/row-layout.testkit";
-import { stubSentinelObserver } from "@/test/sentinel-observer.testkit";
+import { stubSentinelObserver, type SentinelObserver } from "@/test/sentinel-observer.testkit";
 import { modelScroller, placeInViewport, stubResizeObserver } from "@/test/scroller-model.testkit";
 import { sendConsoleRows } from "./console-rows";
 import { ConsoleTab } from "./ConsoleTab";
@@ -108,13 +111,6 @@ vi.mock("@/hooks/useVariableResolver", () => ({
 	},
 }));
 
-/** An observer that never reports the sentinel, so the window keeps its first slice. */
-class NeverIntersecting {
-	observe() {}
-	disconnect() {}
-	unobserve() {}
-}
-
 const line = (message: string, level: "log" | "warn" | "error" = "log"): ConsoleRowInput => ({
 	kind: "line",
 	source: "pre",
@@ -165,11 +161,20 @@ const step = (overrides: Partial<Extract<ConsoleRowInput, { kind: "step" }>> = {
 
 const append = (rows: ConsoleRowInput[]) => act(() => useConsoleStore.getState().append(rows));
 
-/** More quiet lines than the window's first slice holds, so the row before them is not drawn. */
-const filler = () => Array.from({ length: GROWING_WINDOW_STEP + 1 }, (_, i) => line(`quiet ${i}`));
+/** @p count quiet lines, `quiet 0` the oldest. */
+const quiet = (count: number) => Array.from({ length: count }, (_, i) => line(`quiet ${i}`));
 
-const listedRows = () =>
-	within(screen.getByRole("list", { name: "Console rows" })).queryAllByRole("listitem");
+/** More quiet lines than the window's first step holds, so the row before them is not drawn. */
+const filler = () => quiet(TWO_ENDED_WINDOW_STEP + 1);
+
+const rowList = () => screen.getByRole("list", { name: "Console rows" });
+const listedRows = () => within(rowList()).queryAllByRole("listitem");
+/** The sentinels sit either side of the list, each only while rows are held past its end. */
+const topSentinel = () => rowList().previousElementSibling as Element;
+const bottomSentinel = () => rowList().nextElementSibling;
+
+/** Every sentinel waits for a case to reach it, so the window keeps its first step until then. */
+let observer: SentinelObserver;
 
 /** The body the viewer's editor holds, which it pretty-prints. */
 const editorJson = () => JSON.parse(screen.getByTestId("code-editor").textContent ?? "");
@@ -180,7 +185,7 @@ function choose(selectName: string, optionName: string) {
 }
 
 beforeEach(() => {
-	vi.stubGlobal("IntersectionObserver", NeverIntersecting);
+	observer = stubSentinelObserver();
 	useConsoleStore.getState().clear();
 	useToastStore.setState({ toasts: [] });
 	useScenarioRunStore.setState({ runId: null, isStreaming: false });
@@ -219,7 +224,7 @@ describe("the Console's list", () => {
 	it("draws only the newest slice of a long ring", () => {
 		append([line("the oldest line"), ...filler()]);
 		render(<ConsoleTab />);
-		expect(listedRows()).toHaveLength(GROWING_WINDOW_STEP);
+		expect(listedRows()).toHaveLength(TWO_ENDED_WINDOW_STEP);
 		expect(screen.queryByText("the oldest line")).toBeNull();
 	});
 
@@ -243,23 +248,102 @@ describe("the Console's list", () => {
 
 describe("growing the window above the reader", () => {
 	it("keeps the reader's place, so the next scroll up grows the window again", () => {
-		const observer = stubSentinelObserver();
 		stubRowLayout(20);
-		append(Array.from({ length: 3 * GROWING_WINDOW_STEP }, (_, i) => line(`quiet ${i}`)));
+		append(quiet(3 * TWO_ENDED_WINDOW_STEP));
 		render(<ConsoleTab />);
-		const list = screen.getByRole("list", { name: "Console rows" });
-		const scroller = list.parentElement as HTMLElement;
+		const scroller = rowList().parentElement as HTMLElement;
 		makeScrollable(scroller, 0);
 
-		act(() => observer.reach(list.previousElementSibling as Element));
-		expect(listedRows()).toHaveLength(2 * GROWING_WINDOW_STEP);
-		expect(scroller.scrollTop).toBe(GROWING_WINDOW_STEP * 20);
+		act(() => observer.reach(topSentinel()));
+		expect(listedRows()).toHaveLength(2 * TWO_ENDED_WINDOW_STEP);
+		expect(scroller.scrollTop).toBe(TWO_ENDED_WINDOW_STEP * 20);
 
 		scroller.scrollTop = 0;
-		act(() => observer.reach(list.previousElementSibling as Element));
-		expect(listedRows()).toHaveLength(3 * GROWING_WINDOW_STEP);
-		expect(scroller.scrollTop).toBe(GROWING_WINDOW_STEP * 20);
+		act(() => observer.reach(topSentinel()));
+		expect(listedRows()).toHaveLength(3 * TWO_ENDED_WINDOW_STEP);
+		expect(scroller.scrollTop).toBe(TWO_ENDED_WINDOW_STEP * 20);
 		expect(screen.getByText("quiet 0")).toBeInTheDocument();
+	});
+});
+
+describe("the window over a ring past its cap (#4012)", () => {
+	const ROW_HEIGHT = 20;
+	/**
+	 * One step past the cap, so reaching the oldest row has the window give up the newest. Fixed
+	 * rather than derived from the cap, so a cap raised past it mounts the whole ring and fails.
+	 */
+	const HELD = 800;
+	const NEWEST = `quiet ${HELD - 1}`;
+
+	/** The ring past its cap, mounted at its end and scrolled up off it; the extent is the rows'. */
+	function scrolledUpRing() {
+		stubRowLayout(ROW_HEIGHT);
+		append(quiet(HELD));
+		act(() => useConsoleStore.setState({ evictedCount: 3 }));
+		render(<ConsoleTab />);
+		const scroller = rowList().parentElement as HTMLElement;
+		makeScrollable(scroller, 0);
+		Object.defineProperty(scroller, "scrollHeight", {
+			configurable: true,
+			get: () => listedRows().length * ROW_HEIGHT,
+		});
+		Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 100 });
+		// Off the end, and not where the pin at mount left it (jsdom's 0), or it reads as the pin's.
+		scroller.scrollTop = 10 * ROW_HEIGHT;
+		fireEvent.scroll(scroller);
+		return scroller;
+	}
+
+	function scrollToEnd(scroller: HTMLElement) {
+		scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight;
+		fireEvent.scroll(scroller);
+	}
+
+	const notice = () => screen.queryByText(/^3 older rows dropped/);
+
+	it("reaches the oldest row by scrolling up, never mounting more than the cap", () => {
+		const scroller = scrolledUpRing();
+		let most = listedRows().length;
+
+		for (let reach = 0; reach < HELD / TWO_ENDED_WINDOW_STEP && !notice(); reach++) {
+			expect(screen.queryByText("quiet 0")).toBeNull();
+			scroller.scrollTop = 0;
+			act(() => observer.reach(topSentinel()));
+			most = Math.max(most, listedRows().length);
+		}
+
+		expect(screen.getByText("quiet 0")).toBeInTheDocument();
+		expect(notice()).toBeInTheDocument();
+		expect(screen.queryByText(NEWEST)).toBeNull();
+		expect(most).toBeLessThanOrEqual(TWO_ENDED_WINDOW_MAX_ROWS);
+	});
+
+	it("follows again only at the end of the ring, and then mounts one step", () => {
+		const scroller = scrolledUpRing();
+		for (let reach = 0; reach < HELD / TWO_ENDED_WINDOW_STEP && !notice(); reach++) {
+			scroller.scrollTop = 0;
+			act(() => observer.reach(topSentinel()));
+		}
+
+		// The end of the window, with the newest rows still below it, is not the end.
+		scrollToEnd(scroller);
+		expect(screen.getByText("quiet 0")).toBeInTheDocument();
+		expect(bottomSentinel()).not.toBeNull();
+
+		act(() => observer.reach(bottomSentinel() as Element));
+		expect(screen.getByText(NEWEST)).toBeInTheDocument();
+		expect(listedRows().length).toBeLessThanOrEqual(TWO_ENDED_WINDOW_MAX_ROWS);
+		expect(notice()).toBeNull();
+		expect(bottomSentinel()).toBeNull();
+
+		const newestListed = () => listedRows()[listedRows().length - 1];
+		scrollToEnd(scroller);
+		expect(listedRows()).toHaveLength(TWO_ENDED_WINDOW_STEP);
+		expect(newestListed()).toHaveTextContent(NEWEST);
+
+		append([line("after the resume")]);
+		expect(listedRows()).toHaveLength(TWO_ENDED_WINDOW_STEP);
+		expect(newestListed()).toHaveTextContent("after the resume");
 	});
 });
 
@@ -354,14 +438,12 @@ describe("Clear and the dropped rows", () => {
 	});
 
 	it("says it above the oldest row held, not above the window", () => {
-		const observer = stubSentinelObserver();
 		append([line("the oldest line"), ...filler()]);
 		act(() => useConsoleStore.setState({ evictedCount: 3 }));
 		render(<ConsoleTab />);
-		const list = screen.getByRole("list", { name: "Console rows" });
 		expect(screen.queryByText(/older rows? dropped/)).toBeNull();
 
-		act(() => observer.reach(list.previousElementSibling as Element));
+		act(() => observer.reach(topSentinel()));
 
 		expect(screen.getByText("the oldest line")).toBeInTheDocument();
 		expect(screen.getByText(/^3 older rows dropped/)).toBeInTheDocument();

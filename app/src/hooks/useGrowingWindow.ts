@@ -31,11 +31,10 @@
  * throttled, and must know which element scrolls, here an ancestor the hook cannot see. An observer
  * fires once when the sentinel appears and needs nothing about the scroller.
  *
- * **Growing upward needs the reader's place held.** Six callers grow downward, where rows mount
- * below the reader and nothing moves. The Console grows upward, from a sentinel above its rows, and
- * rows mounted above the view push it down; at `scrollTop` 0 the browser does not hold it, so the
- * sentinel would stay in view and the window stop at one step. That caller passes `beforeGrow`
- * (`useHoldPlace`, which moves the scroller by the height added above).
+ * **It grows downward and never gives rows back**, so what it mounts is bounded by how far the
+ * reader scrolls. A list that is appended to while read and holds thousands of rows needs a cap,
+ * and a capped window must give up rows at its far end, which a one-ended window cannot: that is
+ * `useTwoEndedWindow` (the Console and the Logs tab), which also grows upward.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -67,13 +66,7 @@ export function useGrowingWindow(
 	 * set of rows). A caller whose list also *grows in place* must say so: there the length changes
 	 * without the list changing (#1153).
 	 */
-	resetKey: unknown = total,
-	/**
-	 * Runs just before the sentinel grows the window. A caller that grows *upward* (the sentinel
-	 * above its rows) passes `useHoldPlace`'s function here so the reader keeps their place; a
-	 * window that grows downward has no use for it.
-	 */
-	beforeGrow?: () => void
+	resetKey: unknown = total
 ): GrowingWindow {
 	const [visible, setVisible] = useState(step);
 	const observerRef = useRef<IntersectionObserver | null>(null);
@@ -121,13 +114,12 @@ export function useGrowingWindow(
 
 			observerRef.current = new IntersectionObserver((entries) => {
 				if (entries.some((e) => e.isIntersecting)) {
-					beforeGrow?.();
 					setVisible((n) => Math.min(n + step, total));
 				}
 			});
 			observerRef.current.observe(node);
 		},
-		[step, total, beforeGrow]
+		[step, total]
 	);
 
 	useEffect(() => () => observerRef.current?.disconnect(), []);
