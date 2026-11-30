@@ -201,3 +201,26 @@ describe("ClientErrorView glyphs", () => {
 		expect(file).not.toBe(glyph("SOMETHING_UNMAPPED"));
 	});
 });
+
+// The Send error pane prints the sentence the toast beside it prints: the engine names JSON
+// members, the form labels them (#4025). Mutation check: drop the humanizeOAuth2Error call.
+describe("ClientErrorView message for a failed OAuth 2.0 token", () => {
+	const engineMessage =
+		"Cannot sign the jwt_bearer assertion (check signingAlgorithm, keyId and privateKey): not a PEM private key";
+
+	it("relabels the members an AUTH_FAILED message names", () => {
+		render(<ClientErrorView errorCode="AUTH_FAILED" errorMessage={engineMessage} />);
+
+		expect(
+			screen.getByText(
+				"Cannot sign the JWT bearer assertion (check Signing algorithm, Key ID and Private key): not a PEM private key"
+			)
+		).toBeInTheDocument();
+	});
+
+	it("prints another code's message as it arrived", () => {
+		render(<ClientErrorView errorCode="UNSENDABLE_FILE" errorMessage={engineMessage} />);
+
+		expect(screen.getByText(engineMessage)).toBeInTheDocument();
+	});
+});

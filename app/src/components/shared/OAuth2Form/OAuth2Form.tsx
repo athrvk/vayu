@@ -28,7 +28,11 @@ import {
 	CollapsibleContent,
 	CollapsibleTrigger,
 } from "@/components/ui";
-import { DISCOVERED_FIELD_LABELS, OAUTH2_FIELD_LABELS } from "@/constants/oauth2-fields";
+import {
+	DISCOVERED_FIELD_LABELS,
+	JWT_BEARER_GRANT_LABEL,
+	OAUTH2_FIELD_LABELS,
+} from "@/constants/oauth2-fields";
 import { markTyped, withDiscoveredValues } from "@/services/oauth/discovery";
 import type { OAuth2Config, OAuth2DiscoveredField, OAuth2GrantType, OAuth2ParamRow } from "@/types";
 import { LabelledField, type LabelledControlProps } from "../LabelledField";
@@ -56,7 +60,7 @@ const GRANT_TYPES: { value: OAuth2GrantType; label: string }[] = [
 	{ value: "client_credentials", label: "Client credentials" },
 	{ value: "password", label: "Password credentials" },
 	{ value: "authorization_code", label: "Authorization code (PKCE)" },
-	{ value: "jwt_bearer", label: "JWT bearer" },
+	{ value: "jwt_bearer", label: JWT_BEARER_GRANT_LABEL },
 ];
 
 // A plain-input fallback when the host does not inject a variable-aware input.

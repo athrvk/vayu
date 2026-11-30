@@ -27,6 +27,7 @@ import {
 	type LucideIcon,
 } from "lucide-react";
 import { Heading } from "@/components/ui/heading";
+import { humanizeOAuth2Error } from "@/constants/oauth2-fields";
 import { ENGINE_NO_ANSWER } from "@/lib/engine-error-text";
 import { badHostTip } from "./bad-host-tip";
 import { selectEngineRestartOffered, useEngineStore } from "@/stores";
@@ -189,6 +190,11 @@ export default function ClientErrorView({
 	requestUrl,
 }: ClientErrorViewProps) {
 	const restartOffered = useEngineStore(selectEngineRestartOffered);
+	// The toast beside this pane relabels the same sentence (`request-builder/index.tsx`).
+	const shownMessage =
+		errorCode === "AUTH_FAILED" && errorMessage
+			? humanizeOAuth2Error(errorMessage)
+			: errorMessage;
 	const hint = errorHint(errorCode, restartOffered, requestUrl);
 	const title = (errorCode ? ErrorTitles[errorCode] : undefined) ?? "Couldn't get a response";
 	const ErrorIcon = getErrorIcon(errorCode);
@@ -205,7 +211,7 @@ export default function ClientErrorView({
 						{title}
 					</Heading>
 					<p className="text-sm text-muted-foreground">
-						{errorMessage || "The request never reached the server."}
+						{shownMessage || "The request never reached the server."}
 					</p>
 				</div>
 
