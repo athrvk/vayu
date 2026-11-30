@@ -222,11 +222,15 @@ CredentialMark mark = CredentialMark::Blank);
  * and each hop's, goes through @ref redact_url_credentials with
  * @p auth_query_param as an extra name and `CredentialMark::Marker`, so a
  * withheld URL credential reads `<redacted>` as a header's does, where an
- * export blanks it. A hop URL arrives already redacted (`record_hop`), and a
- * value blanked there cannot be told from one sent empty, so the marker in a
- * hop is the one `RedirectHop::display_url` was recorded with and
- * `serialize_redirects` wrote; this pass keeps it and guards a hop URL that
- * was not redacted. Bodies are not judged.
+ * export blanks it. So does the value of a `Location` or `Content-Location`
+ * header in any header set (#4052): a redirect that echoes the query would
+ * otherwise show the credential its hop's `url` withholds; a value with no
+ * credential, a relative path included, is kept byte for byte. A hop URL
+ * arrives already redacted (`record_hop`), and a value blanked there cannot
+ * be told from one sent empty, so the marker in a hop is the one
+ * `RedirectHop::display_url` was recorded with and `serialize_redirects`
+ * wrote; this pass keeps it and guards a hop URL that was not redacted.
+ * Bodies are not judged.
  */
 void mask_script_request_record (nlohmann::json& record,
 const std::vector<std::string>& auth_header_names,

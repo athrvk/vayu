@@ -686,11 +686,30 @@ bool masks_in_record (std::string_view name, const RecordSecrets& secrets) {
     return utils::is_secret_field_name (name) && !is_challenge_header (name);
 }
 
+/// A header whose value is a URL the server named, so a redirect that echoes
+/// the query (`Location: https://h/x?api_key=K`) carries the credential the
+/// row's own `url` withholds (#4052).
+bool is_url_valued_header (std::string_view name) {
+    return utils::ascii_lower_equal (name, "location") ||
+    utils::ascii_lower_equal (name, "content-location");
+}
+
+void redact_recorded_url (nlohmann::json& value, const RecordSecrets& secrets) {
+    if (!value.is_string ()) {
+        return;
+    }
+    int omitted = 0;
+    value       = redact_url_credentials (value.get_ref<const std::string&> (),
+    secrets.param_names, omitted, CredentialMark::Marker);
+}
+
 void mask_header_set (nlohmann::json& set, const RecordSecrets& secrets) {
     json::for_each_header_value (
     set, [&secrets] (const std::string& name, nlohmann::json& value) {
         if (masks_in_record (name, secrets)) {
             redact_recorded (value);
+        } else if (is_url_valued_header (name)) {
+            redact_recorded_url (value, secrets);
         }
     });
 }
@@ -709,9 +728,7 @@ void mask_record_node (nlohmann::json& node, const RecordSecrets& secrets) {
         if (names_header_set (member)) {
             mask_header_set (value, secrets);
         } else if (member == "url" && value.is_string ()) {
-            int omitted = 0;
-            value = redact_url_credentials (value.get_ref<const std::string&> (),
-            secrets.param_names, omitted, CredentialMark::Marker);
+            redact_recorded_url (value, secrets);
         } else {
             mask_record_node (value, secrets);
         }
