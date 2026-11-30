@@ -636,7 +636,7 @@ lines are appended in run order, each stamped with the element's scope; `success
 level's is; the first level that threw is kept as `error_message`, with `error_scope` naming it; and
 `control` is replaced only by an instruction, so a level that asked for nothing does not cancel an
 earlier controller's skip. An `assert.*` or `extract.*` result is stamped with its element's scope
-too.
+too, and its `testResults` entry reads `source: "element"`, which tells it from a `pm.test` (#4028).
 `POST /execute`'s live response body carries the same array under the same key - one object, two
 homes, on the `scripts` node's own precedent.
 

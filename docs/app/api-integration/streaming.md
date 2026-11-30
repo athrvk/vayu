@@ -205,7 +205,9 @@ A History replay puts the run's recorded list back on its seeded rows.
   timing: { totalMs: 150, engineMs: 3.4, scriptMs: 118.6, dnsMs: 10, connectMs: 20, ... },
   testResults: [
     { name: "Token was issued", passed: true, source: "pre", scope: "collection" },
-    { name: "Status 200", passed: true, source: "test", scope: "request" }
+    { name: "Status 200", passed: true, source: "test", scope: "request" },
+    { name: "assert.status", passed: false, error: "expected 404 to equal 200",
+      source: "element", scope: "request" }
   ],
   consoleLogs: [
     { source: "pre", scope: "collection", level: "info",
@@ -226,6 +228,7 @@ A History replay puts the run's recorded list back on its seeded rows.
 
 `testResults` entries name the script that asserted them, in execution order: `pm.test` runs in a pre-request script too, and the Tests pane groups the list by `source` so an assertion made before the request went out does not read as one about the response (issue #810).
 An entry restored from a trace written before that carries no `source`, and is read as the test script's.
+`source: "element"` marks an `assert.*` element's verdict or a required extractor's miss (issue #4028); the Tests pane counts it and draws no row, because the matching row of the Elements list carries the same message.
 
 Both lists also name the **level** that wrote an entry, in `scope`: `collection` (the root), `folder` (any collection below it) or `request` (issue #2522).
 A request runs every level's scripts and the engine reports all of them.

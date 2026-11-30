@@ -17,7 +17,7 @@ pm.test('Test name', function() {
 
 **Both scripts may assert.**
 `pm.test` is available in a pre-request script as well as a test script - the response is not there yet, but a [`pm.sendRequest`](send-request.md#sending-a-request-from-a-script-pmsendrequest) the script just made is, and a token fetch that came back empty is worth catching before the request goes out.
-Every assertion is reported with the script that made it: each entry in the response body's and the stored trace's `testResults` carries a `source` of `"pre"` or `"test"`, the same two spellings `consoleLogs` uses, and the app's Tests pane groups the list under the script's name (issue #810).
+Every assertion is reported with the script that made it: each entry in the response body's and the stored trace's `testResults` carries a `source` of `"pre"` or `"test"` for a script's, the same two spellings `consoleLogs` uses, or `"element"` for an `assert.*` element's or a required `extract.*` miss, and the app's Tests pane groups a script's under the script's name (issue #810).
 A failing assertion fails its collection-run step from either script.
 **Every level asserts too**: the collection's and each folder's scripts run before the request's own, and every level's assertions are listed, each naming its level in `scope` (`"collection"`, `"folder"` or `"request"`, #2522), so a collection-level `pm.test` that fails fails the step even when the request's own tests pass.
 

@@ -1071,6 +1071,12 @@ size_t max_trace_body_bytes) {
     return records;
 }
 
+/// The `source` a test is stamped with: an element's result is `"element"`
+/// whichever phase list it sits in, a script's is that phase's name.
+const char* test_source (const vayu::TestResult& test, const char* phase) {
+    return test.element ? "element" : phase;
+}
+
 } // namespace
 
 /// The script-result keys; routes.hpp says why one builder serves the live body
@@ -1084,7 +1090,9 @@ size_t max_trace_body_bytes) {
      * Both scripts' assertions, pre before test (execution order), each with
      * its `source`, spelled as `consoleLogs`' below. A pre-request script may
      * assert on a `pm.sendRequest` answer and `describe_failed_tests` fails a
-     * scenario step on one, so both phases are listed (#810).
+     * scenario step on one, so both phases are listed (#810). An element's
+     * result is `"element"` whichever list it sits in, so a consumer can tell
+     * it from a `pm.test` (#4028).
      */
     nlohmann::json test_results = nlohmann::json::array ();
     const auto append_tests     = [&test_results] (const char* source,
@@ -1093,7 +1101,7 @@ size_t max_trace_body_bytes) {
             nlohmann::json test_json;
             test_json["name"]   = test.name;
             test_json["passed"] = test.passed;
-            test_json["source"] = source;
+            test_json["source"] = test_source (test, source);
             if (!test.scope.empty ()) {
                 test_json["scope"] = test.scope;
             }

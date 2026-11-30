@@ -22,7 +22,12 @@
  * Mutation check: remove the `validate_execute_elements` call in
  * `read_execute_payload` (`execution.cpp`) and every refusal case fails. Treat
  * every entry as a request's (drop the `is_collection_origin` branch) and
- * `ACollectionLevelSetupScriptStillSends` fails.
+ * `ACollectionLevelSetupScriptStillSends` fails. Drop the `true` in
+ * `record_assertion` (`assert_kinds.cpp`) and
+ * `AnElementAssertionIsNamedElementBesideAScriptsTest` fails. Drop it in
+ * `record_unrunnable_assertion` (`assert_kinds.cpp`) and
+ * `AnUnrunnableAssertionIsNamedElement` fails; drop it in `mark_required_miss`
+ * (`extract_kinds.cpp`) and `AMissedRequiredExtractIsNamedElement` fails.
  */
 
 #ifndef NOMINMAX
@@ -31,6 +36,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <memory>
 #include <string>
 #include <thread>
@@ -278,6 +284,60 @@ TEST_F (ExecuteElementsValidation, ACollectionLevelSetupScriptStillSends) {
     EXPECT_EQ (answer["testResults"].size (), 2U)
     << "both assertions ran, setup is not a step's";
     EXPECT_EQ (echo_.requests_seen (), 1);
+}
+
+// #4028: the answer tells an element's assertion from a script's `pm.test`, so
+// a consumer lists each once.
+TEST_F (ExecuteElementsValidation, AnElementAssertionIsNamedElementBesideAScriptsTest) {
+    const json post_script = { { "id", "el_script" }, { "kind", "script.post" },
+        { "config", { { "script", "pm.test('script check', function () {});" } } } };
+
+    const auto [status, answer] =
+    execute (json::array ({ status_assertion ("el_status"), post_script }));
+
+    EXPECT_EQ (status, 200) << answer.dump ();
+    ASSERT_TRUE (answer.contains ("testResults")) << answer.dump ();
+    std::vector<std::string> sources;
+    for (const auto& result : answer["testResults"]) {
+        sources.push_back (result["source"].get<std::string> ());
+        EXPECT_EQ (sources.back () == "test", result["name"] == "script check")
+        << result.dump ();
+    }
+    std::ranges::sort (sources);
+    EXPECT_EQ (sources, (std::vector<std::string>{ "element", "test" }))
+    << answer["testResults"].dump ();
+}
+
+// The two failure writers beside `record_assertion` name their entry too. Each
+// case below passes validation and fails when it runs.
+TEST_F (ExecuteElementsValidation, AnUnrunnableAssertionIsNamedElement) {
+    // `{{nobody}}` is answered by no variable, so the assertion has nothing to compare.
+    const json unrunnable = { { "id", "el_contains" },
+        { "kind", "assert.contains" }, { "config", { { "text", "{{nobody}}" } } } };
+
+    const auto [status, answer] = execute (json::array ({ unrunnable }));
+
+    EXPECT_EQ (status, 200) << answer.dump ();
+    ASSERT_TRUE (answer.contains ("testResults")) << answer.dump ();
+    ASSERT_EQ (answer["testResults"].size (), 1U) << answer.dump ();
+    const auto& result = answer["testResults"][0];
+    EXPECT_EQ (result["passed"], false) << result.dump ();
+    EXPECT_EQ (result["source"], "element") << result.dump ();
+}
+
+TEST_F (ExecuteElementsValidation, AMissedRequiredExtractIsNamedElement) {
+    const json extract = { { "id", "el_header" }, { "kind", "extract.header" },
+        { "config", { { "header", "X-Not-Sent" }, { "variable", "v" }, { "required", true } } } };
+
+    const auto [status, answer] = execute (json::array ({ extract }));
+
+    EXPECT_EQ (status, 200) << answer.dump ();
+    ASSERT_TRUE (answer.contains ("testResults")) << answer.dump ();
+    ASSERT_EQ (answer["testResults"].size (), 1U) << answer.dump ();
+    const auto& result = answer["testResults"][0];
+    EXPECT_EQ (result["name"], "extract v") << result.dump ();
+    EXPECT_EQ (result["passed"], false) << result.dump ();
+    EXPECT_EQ (result["source"], "element") << result.dump ();
 }
 
 } // namespace

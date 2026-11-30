@@ -181,6 +181,42 @@ describe("ScenarioStepCard script results", () => {
 		expect(screen.queryByText(/passed,/)).toBeNull();
 	});
 
+	it("draws a failed assert element's message once, and still counts it", () => {
+		// Issue #4028: the engine lists the assertion in the trace's testResults
+		// as `source: "element"` and as an `elements` outcome. The Elements row
+		// carries the message, so the Tests list must not repeat it.
+		const message = "expected 404 to equal 200";
+		renderCard(
+			step({
+				result: {
+					timestamp: 1_700_000_000_000,
+					statusCode: 404,
+					latencyMs: 12,
+					trace: {
+						iteration: 0,
+						stepIndex: 0,
+						response: { headers: {}, body: "{}" },
+						scripts: {
+							testResults: [
+								{
+									name: "assert.status",
+									passed: false,
+									error: message,
+									source: "element",
+								},
+							],
+						},
+						elements: [{ id: "a1", kind: "assert.status", outcome: "failed", message }],
+					},
+				},
+			}),
+			true
+		);
+
+		expect(screen.getAllByText(message)).toHaveLength(1);
+		expect(screen.getByText("0 passed, 1 failed")).toBeTruthy();
+	});
+
 	it("shows an errored inherited element's message in the expansion, not an empty chip", () => {
 		// Issue #2522: a collection's script that threw errored its own element,
 		// and the row used to say only "script.pre error" with the reason in a

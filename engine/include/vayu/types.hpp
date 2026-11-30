@@ -1618,6 +1618,8 @@ struct TestResult {
     std::string error_message;
     // NOLINTNEXTLINE(readability-redundant-member-init)
     std::string scope{};
+    /// Written by an `assert.*` or `extract` element, not by a script.
+    bool element = false;
 };
 
 /**
