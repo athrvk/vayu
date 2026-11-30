@@ -317,7 +317,8 @@ TEST_F (ImportMcpDiffTest, ATokenRefusedAtTheListIsAnAuthRefusal) {
     EXPECT_EQ (status, 502) << answer.dump ();
     EXPECT_EQ (answer.at ("error").at ("message"),
     "tools/list failed: HTTP 401 with no JSON-RPC response");
-    EXPECT_EQ (answer.at ("error").at ("code"), vayu::core::MCP_AUTH_REQUIRED_CODE);
+    EXPECT_EQ (answer.at ("error").at ("code").get<std::string> (),
+    std::string (vayu::core::MCP_AUTH_REQUIRED_CODE));
 }
 
 TEST_F (ImportMcpDiffTest, ABodyThatNamesNoUsableServerIsRefusedBeforeAnyCall) {
