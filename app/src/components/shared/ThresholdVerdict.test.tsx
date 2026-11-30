@@ -202,6 +202,31 @@ describe("ThresholdVerdict", () => {
 			expect(screen.getByText("1388ms")).toBeInTheDocument();
 		});
 
+		// Mutation check: delete the metric's THRESHOLD_METRICS entry and the row reads the raw key.
+		it("labels the stream errors ceiling as a plain count, a 0 limit included (#4077)", () => {
+			render(
+				<ThresholdVerdict
+					verdict={verdict({
+						checks: [
+							{
+								metric: "streamErroredStreamsMax",
+								limit: 0,
+								actual: 6,
+								passed: false,
+							},
+						],
+						passed: 0,
+						failed: 1,
+						verdict: "failed",
+					})}
+				/>
+			);
+			expect(screen.getByText("Stream errors")).toBeInTheDocument();
+			expect(screen.queryByText("streamErroredStreamsMax")).not.toBeInTheDocument();
+			expect(screen.getByText("(≤ 0)")).toBeInTheDocument();
+			expect(screen.getByText("6")).toBeInTheDocument();
+		});
+
 		it("prints the event rate as a floor, and a stream budget on a run with no stream as unmeasured", () => {
 			render(
 				<ThresholdVerdict

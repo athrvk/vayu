@@ -1796,6 +1796,12 @@ export interface RunThresholdBudgets {
 	 */
 	streamEventsPerSecondMin?: number;
 	/**
+	 * Ceiling on `stream.erroredStreams` (#4077), the streams that ended on an in-band error event.
+	 * 0 is legal: a streaming run with no errored stream meets it. A run with no stream section is
+	 * unevaluated, so failed, as the other stream budgets.
+	 */
+	streamErroredStreamsMax?: number;
+	/**
 	 * Ceilings (#3830) on the run's failed `mcp` replies of one failure class, as counts
 	 * (`maxToolErrors` and its two siblings, 0-1e12) and as a share of the run's requests
 	 * (`max<Class>ErrorRatePct`, 0-100). 0 is a legal ceiling; a run that sent nothing fails them.
@@ -2906,9 +2912,12 @@ export interface RunReport {
 	 *   away, over streams with two timed events; absent, never 0, otherwise.
 	 * - `timeToFirstMatch` (#3774): `timeToFirstEvent` stopped at the first content marker, so a
 	 *   preamble API's first token shows its real wait; absent, never 0, if nothing matched.
+	 * - `erroredStreams` and `errorEvents` (#4077): the completions that carried an in-band error
+	 *   event (#3996's rule) and the error events across them; absent, never 0, on a run with no
+	 *   errored stream, and an errored stream alone does not fail the run, a budget does.
 	 *
-	 * `maxEventGap`, `eventRate` and `timeToFirstMatch` are report-only: no live frame carries
-	 * them.
+	 * `maxEventGap`, `eventRate`, `timeToFirstMatch`, `erroredStreams` and `errorEvents` are
+	 * report-only: no live frame carries them.
 	 */
 	stream?: {
 		completions: number;
@@ -2932,6 +2941,10 @@ export interface RunReport {
 		maxEventGap?: StreamDistribution;
 		/** Events per second: each stream's own rate, the events after its first over first to last arrival. */
 		eventRate?: StreamDistribution;
+		/** Completions with at least one in-band error event; absent when none had one. */
+		erroredStreams?: number;
+		/** Error events across all completions; absent when no stream had one. */
+		errorEvents?: number;
 	};
 	testValidation?: {
 		samplesTested: number;

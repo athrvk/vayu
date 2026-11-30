@@ -197,6 +197,18 @@ export const BUDGET_FIELDS: readonly BudgetField[] = [
 		hint: "Events delivered by all streams together, per second of the run.",
 		streamOnly: true,
 	},
+	{
+		key: "streamErroredStreamsMax",
+		id: "lt-budget-stream-errors",
+		label: "Stream errors at most",
+		unit: "",
+		// As the error rate: "no stream may error" is a budget.
+		min: 0,
+		minInclusive: true,
+		max: MAX_ERROR_COUNT,
+		hint: "Streams that carried an error event: one named error, or whose JSON data has a top-level error member. Their HTTP status was 200, so the error rate does not count them. A run where no stream errored meets even 0.",
+		streamOnly: true,
+	},
 	...mcpErrorClassFields({
 		slug: "tool",
 		name: "Tool",
@@ -250,6 +262,7 @@ export function emptyBudgetDraft(): BudgetDraft {
 		streamTimeToFirstEventP95Ms: "",
 		streamTimeToFirstMatchP95Ms: "",
 		streamEventsPerSecondMin: "",
+		streamErroredStreamsMax: "",
 		maxToolErrors: "",
 		maxProtocolErrors: "",
 		maxTransportErrors: "",

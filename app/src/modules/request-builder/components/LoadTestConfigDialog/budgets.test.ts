@@ -296,6 +296,7 @@ describe("stream budgets (issue #3234)", () => {
 		streamTimeToFirstEventP95Ms: "800",
 		streamTimeToFirstMatchP95Ms: "900",
 		streamEventsPerSecondMin: "200",
+		streamErroredStreamsMax: "0",
 	});
 
 	it("are the only fields a non-streaming run does not have", () => {
@@ -304,6 +305,7 @@ describe("stream budgets (issue #3234)", () => {
 			"streamTimeToFirstEventP95Ms",
 			"streamTimeToFirstMatchP95Ms",
 			"streamEventsPerSecondMin",
+			"streamErroredStreamsMax",
 		]);
 		expect(budgetFieldsFor(true)).toHaveLength(BUDGET_FIELDS.length);
 		expect(budgetFieldsFor(false).map((f) => f.key)).toEqual(
@@ -324,6 +326,7 @@ describe("stream budgets (issue #3234)", () => {
 			streamTimeToFirstEventP95Ms: 800,
 			streamTimeToFirstMatchP95Ms: 900,
 			streamEventsPerSecondMin: 200,
+			streamErroredStreamsMax: 0,
 		});
 	});
 
@@ -362,6 +365,23 @@ describe("stream budgets (issue #3234)", () => {
 		expect(bad({ streamEventsPerSecondMin: "1000000000" })).toBeNull();
 	});
 
+	// Mutation check: set `min: 0, minInclusive: false` on the field and "0" is refused, so the
+	// "no stream may error" budget cannot be typed.
+	it("accepts 0 as the stream errors ceiling, refuses a negative and one over 1e12 (#4077)", () => {
+		const bad = (values: Partial<BudgetDraft>) => budgetError(draft(values), true);
+		expect(bad({ streamErroredStreamsMax: "0" })).toBeNull();
+		expect(bad({ streamErroredStreamsMax: "3" })).toBeNull();
+		expect(bad({ streamErroredStreamsMax: "-1" })).toMatch(/stream errors/i);
+		expect(bad({ streamErroredStreamsMax: "1000000000000" })).toBeNull();
+		expect(bad({ streamErroredStreamsMax: "1000000000001" })).toMatch(/stream errors/i);
+	});
+
+	it("sends a typed 0 stream errors ceiling and drops it for a request that does not stream (#4077)", () => {
+		const zero = draft({ streamErroredStreamsMax: "0" });
+		expect(buildThresholds(zero, false, [], true)).toEqual({ streamErroredStreamsMax: 0 });
+		expect(buildThresholds(zero, false, [], false)).toBeUndefined();
+	});
+
 	it("does not refuse a remembered value the run will not carry", () => {
 		const stale = draft({ streamEventsPerSecondMin: "0" });
 		expect(budgetError(stale, true)).not.toBeNull();
@@ -369,7 +389,7 @@ describe("stream budgets (issue #3234)", () => {
 	});
 
 	it("counts on the closed card only when the request streams", () => {
-		expect(summariseBudgets(streamDraft, [], true)).toBe("3 budgets active");
+		expect(summariseBudgets(streamDraft, [], true)).toBe("4 budgets active");
 		expect(summariseBudgets(streamDraft, [], false)).toBe("No budgets");
 		expect(summariseBudgets(draft({ streamEventsPerSecondMin: "200" }), [], true)).toBe(
 			"1 budget active - Events per second at least 200 events/s"

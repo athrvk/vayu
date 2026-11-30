@@ -47,6 +47,7 @@ export const THRESHOLD_METRICS: Record<string, ThresholdMetricMeta> = {
 		unit: "events/s",
 		floor: true,
 	},
+	streamErroredStreamsMax: { label: "Stream errors", short: "stream errors", unit: "" },
 	// Counts carry no unit: "≤ 5" is five failed replies, and the check's `actual` is a plain number.
 	maxToolErrors: { label: "Tool errors", short: "tool errors", unit: "" },
 	maxProtocolErrors: { label: "Protocol errors", short: "protocol errors", unit: "" },

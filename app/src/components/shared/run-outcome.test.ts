@@ -163,6 +163,14 @@ const CASES: Array<[name: string, input: RunOutcomeInput, expected: unknown]> = 
 		{ outcome: "failed", reason: "1 of 1 budget missed: time to first match p95" },
 	],
 	[
+		"a missed stream errors budget is named by its short name (#4077)",
+		{
+			status: "completed",
+			thresholdValidation: budgets(["streamErroredStreamsMax", false]),
+		},
+		{ outcome: "failed", reason: "1 of 1 budget missed: stream errors" },
+	],
+	[
 		"a missed MCP error class budget is named by its short name (#3830)",
 		{
 			status: "completed",
