@@ -140,7 +140,11 @@ describe("Copy for agent on a custom budget row", () => {
 });
 
 describe("Copy for agent on a fixed budget field", () => {
-	function renderSection(referenceOwner?: ThresholdOwner, isStreamingRequest = true) {
+	function renderSection(
+		referenceOwner?: ThresholdOwner,
+		isStreamingRequest = true,
+		isMcpRequest = true
+	) {
 		render(
 			<BudgetsSection
 				mode="constant_concurrency"
@@ -154,6 +158,7 @@ describe("Copy for agent on a fixed budget field", () => {
 				disabled={false}
 				referenceOwner={referenceOwner}
 				isStreamingRequest={isStreamingRequest}
+				isMcpRequest={isMcpRequest}
 			/>
 		);
 		fireEvent.click(screen.getByRole("button", { name: /budgets/i }));

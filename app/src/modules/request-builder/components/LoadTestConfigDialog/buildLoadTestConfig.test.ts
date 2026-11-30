@@ -44,6 +44,7 @@ const DRAFT: LoadTestDraft = {
 	scriptsOverride: SCRIPTS_DEFAULT,
 	dataFile: null,
 	isStreamingRequest: false,
+	isMcpRequest: false,
 };
 
 const build = (overrides: Partial<LoadTestDraft> = {}) =>
@@ -82,6 +83,20 @@ describe("buildLoadTestConfig", () => {
 		expect(build({ ...rps, maxInFlight: 0 })).not.toHaveProperty("max_in_flight");
 		expect(build({ ...rps, maxInFlight: null })).not.toHaveProperty("max_in_flight");
 		expect(build({ maxInFlight: 50 })).not.toHaveProperty("max_in_flight");
+	});
+
+	it("sends an MCP error-class budget only for an mcp request (#4034)", () => {
+		const budgets = { ...emptyBudgetDraft(), maxTransportErrors: "0" };
+		expect(build({ budgets, isMcpRequest: true }).thresholds).toEqual({
+			maxTransportErrors: 0,
+		});
+		const config = build({
+			budgets,
+			isMcpRequest: false,
+			carriedBudgets: ["maxTransportErrors"],
+		});
+		expect(config.thresholds).toBeUndefined();
+		expect(config).not.toHaveProperty("carriedBudgets");
 	});
 
 	it("sends a stream budget only for a streaming request (#3234)", () => {
