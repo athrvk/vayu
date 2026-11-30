@@ -315,9 +315,12 @@ Its members:
   |----------|-------------|
   | `stream.timeToFirstEvent.p50`, `.p95`, `stream.timeToFirstMatch.p50`, `.p95`, `stream.maxEventGap.p95` | `lower-is-better` |
   | `stream.eventRate.p50`, `stream.eventsPerSecond` | `higher-is-better` |
+  | `stream.erroredStreams`, `stream.errorEvents` | `lower-is-better` - the streams that failed in band, and their error events (#4077) |
   | `stream.events.p50` | `neutral` - the events a stream delivered |
 
   A row is written only when **both** runs carry a finite number at its path, in the order above, so a run that did not stream (or lacks that figure) leaves no row instead of reading as `0`, and no row is ever `null`.
+  The two error counts are the exception: the report writes them only when non-zero, so once both runs carry a `stream` section, a side without the count reads `0`, and the row is written when either side carries it.
+  A clean stream against an errored one is then a `0` base, and two clean streaming runs have no error row.
   `[]` when no row qualifies.
 - `customMetrics[]`: the same row shape over the report's [`customMetrics`](runs.md#get-runsrunidreport) (#3781): for each name both runs recorded as the **same** `type`, in name order, `customMetrics.<name>.p50` and `.p95` for a `trend`, `customMetrics.<name>.value` for a `counter` or `rate`, each only when both sides are numbers.
   Every row is `neutral`: the data carries no direction.
@@ -349,6 +352,7 @@ The sections, in order:
    A streaming run's table opens with `*Each stream's full duration.*` (after that line, for a run that is both).
 6. `## Stream`, only for a run whose document has `report.stream`, which a streaming run carries and every other run lacks (#3240).
    A line saying what the Latency table above is (`The Latency table above is each stream's full duration, not the time to its first event.`: a stream's latency is its whole transfer, so it grows with the events the server sends), then a table of `Streams` (`completions`), `Events` (`totalEvents`), `Events per second` (`eventsPerSecond`, in `events/s`) and `Streams ended at a cap` (`capped`),
+   and, only when the document carries them (#4077), `Streams with an error event` (`erroredStreams`) and `Error events` (`errorEvents`),
    then a table with a p50, p95, p99 and max row of the events each stream delivered (`events`, whole counts) and, as a `Time to first event (ms)` column, of the time to each stream's first event (`timeToFirstEvent`), then a `Time to first match (ms)` column (`timeToFirstMatch`, #3774), a `Largest event gap (ms)` column (`maxEventGap`) and an `Event rate (events/s)` column (`eventRate`, #3776).
    Each of those four columns is left off when the document lacks its block, which the engine omits when no stream measured it, so a zero never stands for a figure that was not measured.
    A figure the document lacks reads `-`.

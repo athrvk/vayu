@@ -42,7 +42,7 @@
 #include <utility>
 
 #include "vayu/core/sample_capture.hpp"
-#include "vayu/http/sse_frame_counter.hpp"
+#include "vayu/http/sse_event_counter.hpp"
 #include "vayu/http/stream_content_marker.hpp"
 #include "vayu/types.hpp"
 
@@ -92,11 +92,13 @@ class StreamTally {
     }
 
     /**
-     * Count @p chunk; true once the event cap is reached. The whole chunk is
-     * counted before the cap is tested: those events are on the wire either
-     * way, and a tally that stopped mid-chunk would under-report the stream
-     * it exists to measure. The events it completes reach the live tally
-     * here rather than at completion, so a tick sees an open stream's events.
+     * Count @p chunk, and judge each event it completes an error or not
+     * (#4077); true once the event cap is reached. The whole chunk is
+     * counted and judged before the cap is tested: those events are on the
+     * wire either way, and a tally that stopped mid-chunk would under-report
+     * the stream it exists to measure. The events it completes reach the
+     * live tally here rather than at completion, so a tick sees an open
+     * stream's events.
      *
      * @p headers are the hop's own, complete by its first body byte, which is
      * when the reply is judged a stream or not. A redirect hop's body never
@@ -181,6 +183,7 @@ class StreamTally {
         publish_since (before);
         close_live ();
         response.stream_events           = counter_.events ();
+        response.stream_error_events     = counter_.error_events ();
         response.stream_capped           = cap_reached_;
         response.stream_first_event_ms   = since_start_ms (first_arrival_);
         response.stream_first_match_ms   = since_start_ms (first_match_);
@@ -298,7 +301,7 @@ class StreamTally {
     std::optional<Clock::time_point> first_match_;
     Clock::time_point started_at_;
     Clock::time_point deadline_;
-    SseFrameCounter counter_;
+    SseEventCounter counter_;
     /// The first write that completed an event; empty until one has.
     std::optional<Clock::time_point> first_arrival_;
     Clock::time_point last_arrival_;

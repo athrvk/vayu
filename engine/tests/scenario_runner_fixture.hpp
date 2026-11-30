@@ -173,6 +173,12 @@ class ScenarioMockServer {
                 return true;
             });
         });
+        // A stream that fails in band (#4077): a token around one error event,
+        // then a clean close, so the transfer itself succeeds.
+        svr.Get ("/sse-error", [record] (const httplib::Request& req, httplib::Response& res) {
+            record (req);
+            res.set_content (std::string (ERROR_STREAM), "text/event-stream");
+        });
         // A model's reply as Anthropic-style deltas (#3773), with a ping
         // between them and a `[DONE]` the text path reads nothing from.
         svr.Get ("/sse-deltas",
@@ -267,6 +273,11 @@ class ScenarioMockServer {
     static constexpr int SHORT_STREAM_EVENTS = 3;
     /// How long `/sse-preamble` holds its content behind its preamble.
     static constexpr int PREAMBLE_CONTENT_DELAY_MS = 300;
+    /// What `/sse-error` sends: one in-band error event between two tokens.
+    static constexpr std::string_view ERROR_STREAM =
+    "data: tick\n\n"
+    "data: {\"error\":\"overloaded\"}\n\n"
+    "data: tick\n\n";
     /// What `/sse-deltas` sends: two text deltas around a ping, then `[DONE]`.
     static constexpr std::string_view DELTA_STREAM =
     "data: {\"delta\":{\"text\":\"Hel\"}}\n\n"

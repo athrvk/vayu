@@ -181,8 +181,10 @@ constexpr auto TIMING_AVERAGE_KEYS = std::to_array<std::string_view> (
 { "avgDnsMs", "avgConnectMs", "avgTlsMs", "avgFirstByteMs", "avgDownloadMs" });
 constexpr auto PHASE_KEYS =
 std::to_array<std::string_view> ({ "p50", "p95", "p99", "max", "count", "mean" });
-constexpr auto STREAM_KEYS = std::to_array<std::string_view> (
-{ "completions", "totalEvents", "capped", "eventsPerSecond" });
+// `erroredStreams` and `errorEvents` are absent when no stream carried an
+// in-band error (#4077).
+constexpr auto STREAM_KEYS = std::to_array<std::string_view> ({ "completions",
+"totalEvents", "capped", "eventsPerSecond", "erroredStreams", "errorEvents" });
 constexpr auto STREAM_EVENTS_KEYS = std::to_array<std::string_view> (
 { "min", "max", "p50", "p90", "p95", "p99", "count" });
 // `timeToFirstEvent` (ms), `timeToFirstMatch` (ms), `maxEventGap` (ms) and

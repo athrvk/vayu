@@ -482,6 +482,22 @@ describe("dispatchTool", () => {
 		}
 	});
 
+	test("start_load_run accepts a 0 stream errors ceiling and refuses a negative or a huge one (#4077)", () => {
+		// A count, so 0 is a legal "no stream may error", unlike the positive stream keys.
+		// Mutation check: make the key `.positive()` and the 0 below is refused; drop the key from the
+		// schema and the catchall takes the -1 as a number, leaving the engine's 400 the only refusal.
+		const parse = (thresholds: Record<string, number>) =>
+			parseArgs("start_load_run", { url: "https://api.example.com", thresholds });
+		expect(parse({ streamErroredStreamsMax: 0 }).thresholds).toEqual({
+			streamErroredStreamsMax: 0,
+		});
+		expect(parse({ streamErroredStreamsMax: 1_000_000_000_000 }).thresholds).toEqual({
+			streamErroredStreamsMax: 1_000_000_000_000,
+		});
+		expect(() => parse({ streamErroredStreamsMax: -1 })).toThrow();
+		expect(() => parse({ streamErroredStreamsMax: 1_000_000_000_001 })).toThrow();
+	});
+
 	// run_collection states the thresholds argument for both tools (#3747).
 	test("thresholds says the stream budgets need a streaming run (#3234)", () => {
 		const shape = TOOLS.find((t) => t.name === "run_collection")!.inputSchema as Record<
@@ -493,6 +509,7 @@ describe("dispatchTool", () => {
 		expect(description).toContain("streamTimeToFirstMatchP95Ms");
 		expect(description).toContain("streamFirstContentMarker");
 		expect(description).toContain("streamEventsPerSecondMin");
+		expect(description).toContain("streamErroredStreamsMax");
 		expect(description).toContain("not evaluated and count as failed");
 	});
 

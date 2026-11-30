@@ -1522,9 +1522,8 @@ set - the payload's, or the `sseMaxStreamDurationMs` / `sseMaxStreamEvents`
 settings - with no zero-means-unbounded spelling for either. A collection run's
 plan gives the bounds to each streaming step, reading the flag off the stored
 row (`vayu::Request` has no mirror of it), so both executors receive the step
-already bounded:
-the event loop under load, and the single-request `Client` for a sequential run,
-which ends the stream by the same two caps.
+already bounded: the event loop under load, and the single-request `Client` for
+a sequential run, which ends the stream by the same two caps.
 
 The two caps are enforced in the two places that can see them:
 
@@ -1558,9 +1557,10 @@ The two caps are enforced in the two places that can see them:
   and a near miss cannot hide the real match, and the tally keeps only how many
   marker bytes it has matched. The scan reads raw wire bytes, allocates
   nothing, runs only on a reply that announced `text/event-stream`, and stops
-  at the first match; a stream that declares no marker pays one null check.
-  Both caps,
-  the stamp and what the ended stream reports live in one `StreamTally`
+  at the first match; a stream that declares no marker pays one null check. The
+  tally also counts the in-band errors `sse_event_is_error` marks (#4077),
+  parsing only a frame whose bytes could hold one ([cost](benchmarks.md#in-band-error-judgement-2026-11-30)).
+  Both caps, the stamp and what the ended stream reports live in one `StreamTally`
   (`http/stream_tally.hpp`), which the event loop's `TransferData` and `Client`
   each keep one of (#3235).
 - **Duration** in the progress callback, which libcurl runs at least once a

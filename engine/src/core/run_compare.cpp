@@ -456,23 +456,53 @@ const json& target) {
     }
 }
 
+/// A row for a count the report writes only when it is non-zero (#4077): once
+/// both runs streamed, a side without it counted none and reads 0. No row when
+/// either run did not stream, or neither counted one.
+void push_counted_delta (ordered& rows,
+std::string metric,
+std::span<const std::string_view> keys,
+std::string_view direction,
+const json& base,
+const json& target) {
+    const auto streamed = [] (const json& report) {
+        const json* stream = walk (report, { "stream" });
+        return stream != nullptr && stream->is_object ();
+    };
+    if (!streamed (base) || !streamed (target)) {
+        return;
+    }
+    const json* b = finite_number (walk_keys (base, keys));
+    const json* t = finite_number (walk_keys (target, keys));
+    if (b == nullptr && t == nullptr) {
+        return;
+    }
+    const json none (0);
+    rows.push_back (delta_row (std::move (metric), b == nullptr ? &none : b,
+    t == nullptr ? &none : t, direction));
+}
+
 /// A metric named by its path in the report, dotted.
 struct PathMetric {
     std::string_view path;
     std::string_view direction;
+    /// Written only when non-zero, so read through `push_counted_delta`.
+    bool absent_is_zero;
 };
 
 /// In the order the report documents them. `stream.events.p50` is how many
 /// events a stream delivered, which no direction improves.
 constexpr auto STREAM_METRICS = std::to_array<PathMetric> ({
-{ "stream.timeToFirstEvent.p50", LOWER_IS_BETTER },
-{ "stream.timeToFirstEvent.p95", LOWER_IS_BETTER },
-{ "stream.timeToFirstMatch.p50", LOWER_IS_BETTER },
-{ "stream.timeToFirstMatch.p95", LOWER_IS_BETTER },
-{ "stream.maxEventGap.p95", LOWER_IS_BETTER },
-{ "stream.eventRate.p50", HIGHER_IS_BETTER },
-{ "stream.eventsPerSecond", HIGHER_IS_BETTER },
-{ "stream.events.p50", NEUTRAL },
+{ "stream.timeToFirstEvent.p50", LOWER_IS_BETTER, false },
+{ "stream.timeToFirstEvent.p95", LOWER_IS_BETTER, false },
+{ "stream.timeToFirstMatch.p50", LOWER_IS_BETTER, false },
+{ "stream.timeToFirstMatch.p95", LOWER_IS_BETTER, false },
+{ "stream.maxEventGap.p95", LOWER_IS_BETTER, false },
+{ "stream.eventRate.p50", HIGHER_IS_BETTER, false },
+{ "stream.eventsPerSecond", HIGHER_IS_BETTER, false },
+{ "stream.erroredStreams", LOWER_IS_BETTER, true },
+{ "stream.errorEvents", LOWER_IS_BETTER, true },
+{ "stream.events.p50", NEUTRAL, false },
 });
 
 std::vector<std::string_view> split_path (std::string_view path) {
@@ -488,8 +518,9 @@ std::vector<std::string_view> split_path (std::string_view path) {
 ordered stream_deltas (const json& base, const json& target) {
     ordered out = ordered::array ();
     for (const PathMetric& metric : STREAM_METRICS) {
-        push_shared_delta (out, std::string (metric.path),
-        split_path (metric.path), metric.direction, base, target);
+        const auto push = metric.absent_is_zero ? push_counted_delta : push_shared_delta;
+        push (out, std::string (metric.path), split_path (metric.path),
+        metric.direction, base, target);
     }
     return out;
 }

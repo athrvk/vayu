@@ -245,6 +245,16 @@
             "totalEvents": {"type": "number"},
             "capped": {"type": "number"},
             "eventsPerSecond": {"type": "number"},
+            "erroredStreams": {
+              "description": "The completions that carried at least one in-band error event. Absent when none did.",
+              "type": "integer",
+              "minimum": 1
+            },
+            "errorEvents": {
+              "description": "In-band error events summed across the completions; present exactly when erroredStreams is.",
+              "type": "integer",
+              "minimum": 1
+            },
             "events": {
               "type": "object",
               "additionalProperties": false,
@@ -807,7 +817,7 @@
               }
             },
             "stream": {
-              "description": "The report's top-level stream figures both runs carry as a finite number (issue #3781), in this order. A run that did not stream, or lacks a figure, is no row and never a 0.",
+              "description": "The report's top-level stream figures both runs carry as a finite number (issue #3781), in this order. A run that did not stream, or lacks a figure, is no row and never a 0. The two error counts (issue #4077) are written only when non-zero, so once both runs carry a stream object a side without one reads 0; neither side carrying it is no row.",
               "type": "array",
               "items": {
                 "allOf": [
@@ -819,7 +829,8 @@
                           "stream.timeToFirstEvent.p50", "stream.timeToFirstEvent.p95",
                           "stream.timeToFirstMatch.p50", "stream.timeToFirstMatch.p95",
                           "stream.maxEventGap.p95", "stream.eventRate.p50",
-                          "stream.eventsPerSecond", "stream.events.p50"
+                          "stream.eventsPerSecond", "stream.erroredStreams",
+                          "stream.errorEvents", "stream.events.p50"
                         ]
                       }
                     }

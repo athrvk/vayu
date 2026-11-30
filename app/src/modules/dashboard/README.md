@@ -231,7 +231,10 @@ consumes it.
   and it stays on the first event: a preamble API reads near zero on it, and
   the first-token figure (`stream.timeToFirstMatch`, #3774) is report-only,
   drawn as `StreamMetrics`' First match row, because a live frame carries no
-  match.
+  match. The errored-streams figures (`stream.erroredStreams`, `errorEvents`,
+  #4077) are report-only too: `StreamMetrics` says "N of M streams reported an
+  error" above its cap line when the report carries a positive count, and the
+  live panel has no such line.
   The events/sec chart plots `events_per_second` (`pickEventsPerSecond`), the
   trailing-window rate, with a gap for a frame that holds none.
 - **Row 3 reads the latest gate frame from `historicalMetrics`, never the newest

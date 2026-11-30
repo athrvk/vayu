@@ -186,6 +186,66 @@ describe("StreamMetrics", () => {
 		});
 	});
 
+	describe("streams that carried an error event (issue #4077)", () => {
+		const base = { completions: 3, totalEvents: 120, capped: 0, eventsPerSecond: 12.5, events };
+		const line = (text: string) => screen.queryByText(text);
+
+		// Mutation check: drop the `> 0` guard and the 0 case draws "0 of 3 streams ..."; read
+		// `stream.errorEvents` for the count and the two-of-three case reads 5.
+		it("says how many of the streams reported an error", () => {
+			render(
+				<StreamMetrics report={report({ ...base, erroredStreams: 2, errorEvents: 5 })} />
+			);
+			expect(line("2 of 3 streams reported an error")).toBeInTheDocument();
+		});
+
+		it("reads singular for one stream and plural for all of them", () => {
+			render(
+				<StreamMetrics report={report({ ...base, erroredStreams: 1, errorEvents: 1 })} />
+			);
+			expect(line("1 of 3 streams reported an error")).toBeInTheDocument();
+			cleanup();
+
+			render(
+				<StreamMetrics report={report({ ...base, erroredStreams: 3, errorEvents: 3 })} />
+			);
+			expect(line("3 of 3 streams reported an error")).toBeInTheDocument();
+			cleanup();
+
+			render(
+				<StreamMetrics
+					report={report({ ...base, completions: 1, erroredStreams: 1, errorEvents: 1 })}
+				/>
+			);
+			expect(line("1 of 1 stream reported an error")).toBeInTheDocument();
+		});
+
+		it("is drawn in the error text colour, above the cap line", () => {
+			render(
+				<StreamMetrics report={report({ ...base, erroredStreams: 2, errorEvents: 5 })} />
+			);
+			const errored = screen.getByText("2 of 3 streams reported an error");
+			expect(errored.className).toContain("text-status-error-text");
+			const cap = screen.getByText(
+				"Every stream was closed by the server - no cap was reached."
+			);
+			expect(
+				errored.compareDocumentPosition(cap) & Node.DOCUMENT_POSITION_FOLLOWING
+			).toBeTruthy();
+		});
+
+		it("draws no line without the member, and none for a zero", () => {
+			render(<StreamMetrics report={report(base)} />);
+			expect(screen.queryByText(/reported an error/)).not.toBeInTheDocument();
+			cleanup();
+
+			render(
+				<StreamMetrics report={report({ ...base, erroredStreams: 0, errorEvents: 0 })} />
+			);
+			expect(screen.queryByText(/reported an error/)).not.toBeInTheDocument();
+		});
+	});
+
 	describe("pace of each stream (issue #3776)", () => {
 		const base = { completions: 4, totalEvents: 40, capped: 0, eventsPerSecond: 4, events };
 		const maxEventGap = { p50: 27, p95: 34, p99: 41, max: 312, count: 4 };

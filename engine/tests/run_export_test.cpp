@@ -28,9 +28,11 @@
 
 #include <nlohmann/json.hpp>
 
+#include "run_export_fixtures.hpp"
 #include "temp_database.hpp"
 #include "vayu/core/run_compare.hpp"
 #include "vayu/core/run_export.hpp"
+#include "vayu/core/run_export_markdown.hpp"
 #include "vayu/core/run_export_view.hpp"
 #include "vayu/db/database.hpp"
 #include "vayu/http/routes.hpp"
@@ -977,6 +979,44 @@ TEST (RunExportBuilder, AMissedErrorClassBudgetFailsTheVerdictInItsOwnWords) {
     EXPECT_NE (detail.find ("tool errors <= 5 missed (20)"), std::string::npos) << detail;
     EXPECT_NE (detail.find ("transport error rate <= 1.0% missed (2.5%)"), std::string::npos)
     << detail;
+}
+
+/// A missed stream errors budget (#4077) names itself as a count, with no
+/// unit. Mutation check: drop its row from `BUDGET_METRICS` and the detail
+/// reads the raw key.
+TEST (RunExportBuilder, AMissedStreamErrorsBudgetFailsTheVerdictInItsOwnWords) {
+    const json missed = {
+        { "checks",
+        json::array ({ { { "metric", "streamErroredStreamsMax" }, { "limit", 0 },
+        { "actual", 6.0 }, { "passed", false }, { "evaluated", true } } }) },
+        { "passed", 0 }, { "failed", 1 }
+    };
+    RunExportInput input;
+    input.run = judged_run ("completed", missed, 0.0);
+    vayu::core::RunExportNotes notes;
+    const auto document = vayu::core::build_run_export_document (input, notes);
+    EXPECT_EQ (document.at ("verdict").at ("state"), "failed");
+    const std::string detail =
+    vayu::core::build_run_report_view (document).verdict.detail.flat ();
+    EXPECT_NE (detail.find ("stream errors <= 0 missed (6)"), std::string::npos) << detail;
+}
+
+/// The stream section's error rows (#4077) are there only when the document
+/// carries the counts. Mutation check: drop the `erroredStreams` branch in
+/// `stream_totals_table` and the first expectation fails; make it
+/// unconditional and the last does.
+TEST (RunExportBuilder, AStreamSectionNamesItsErroredStreamsOnlyWhenThereWereAny) {
+    nlohmann::ordered_json document =
+    vayu::tests::read_document ("stream-load");
+    const std::string clean = vayu::core::render_run_export_markdown (document);
+    document["report"]["stream"]["erroredStreams"] = 6;
+    document["report"]["stream"]["errorEvents"]    = 9;
+    const std::string errored = vayu::core::render_run_export_markdown (document);
+    EXPECT_NE (errored.find ("| Streams with an error event | 6 "), std::string::npos)
+    << errored;
+    EXPECT_NE (errored.find ("| Error events                | 9 "), std::string::npos)
+    << errored;
+    EXPECT_EQ (clean.find ("error event"), std::string::npos) << clean;
 }
 
 /// A warning's `hint` reaches the report text between its message and its code,

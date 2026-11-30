@@ -116,6 +116,7 @@ That is not tidiness: the load loop is completion-driven (`in_flight() = sent - 
 | A cap in `maxStreamEvents` / `maxStreamDurationMs` on a reply that announced `text/event-stream` | Success, `stream.capped` incremented |
 | The duration cap on a reply that is not an event stream (#3771) | **Error** (`Timeout`), not a stream |
 | The server closing the stream | Success, not counted in `stream.capped` |
+| A stream carrying an in-band error event (the [`isError`](execute.md#post-execute) rule, #4077) | Success, counted in `stream.erroredStreams` and `stream.errorEvents`; only a `streamErroredStreamsMax` budget fails the run on it |
 | `maxResponseBodyBytes` exceeded | **Error** - a refusal to buffer, unchanged. The event cap bounds how many events arrive, not how large one is |
 | The whole-transfer timeout | **Error** - it sits a grace period *past* the duration cap, so reaching it means the cap never fired |
 | A cap or the server's close before the final JSON-RPC response, on an `mcp` request (#3831) | **Error** (`mcp_transport`); a cap still counts in `stream.capped` |
@@ -217,6 +218,7 @@ Without the block a run is measured and not judged, and its report has no such s
     "streamTimeToFirstEventP95Ms": 800, // ceiling, ms, streaming runs; > 0 and <= 86400000
     "streamTimeToFirstMatchP95Ms": 900, // ceiling, ms, streams with a first content marker; > 0 and <= 86400000
     "streamEventsPerSecondMin": 200,    // floor, events per second, streaming runs; > 0
+    "streamErroredStreamsMax": 0,       // ceiling, count of streams with an in-band error, streaming runs; 0-1000000000000
     "maxToolErrors": 5,        // ceiling, count of failed mcp replies of the class; 0-1000000000000
     "maxProtocolErrors": 0,    // ceiling, count
     "maxTransportErrors": 0,   // ceiling, count
@@ -262,6 +264,10 @@ It judges the first event of any kind, so an API that opens with a preamble even
 `streamTimeToFirstMatchP95Ms` (issue #3774) is the budget for that first token: it judges `stream.timeToFirstMatch.p95`, the wait for a request's first content marker (`streamFirstContentMarker`), the same figure the report prints.
 It is unevaluated, and so counts toward `failed`, whenever no completion's marker arrived: on a run with no `stream` section, on one whose requests declare no marker, and on one whose content never came.
 A stream that never matched is no measurement, never a fast one, so this budget cannot pass on a run that did not measure it.
+
+`streamErroredStreamsMax` (issue #4077) is a ceiling on `stream.erroredStreams`, the streams that carried at least one in-band error event.
+`0` is a legal ceiling ("no stream may error"), and a streaming run whose streams carried none is evaluated at `0` and meets it, because the report leaves the member out rather than writing `0`.
+It is unevaluated, and so counts toward `failed`, on a run with no `stream` section, as the other stream budgets are.
 
 `maxToolErrors`, `maxProtocolErrors` and `maxTransportErrors` (issue #3830) are ceilings on the run's failed `mcp` replies of one [failure class](request-body.md#the-mcp-reply), the counts [`summary.errorClasses`](runs.md#get-runsrunidreport) reports: `tool`, `protocol` and `transport`.
 `maxToolErrorRatePct`, `maxProtocolErrorRatePct` and `maxTransportErrorRatePct` are the same counts as a percentage of the run's requests, the denominator `maxErrorRatePct` divides by.

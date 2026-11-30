@@ -40,6 +40,8 @@ The stored node's `streamTextPath` rides the same way (`ResponseState.streamText
 `parseMessageFrame` copies it only when it is `true`, `eventsFromTrace` passes items through, and `events-funnels.test.ts` holds the two agreeing.
 The store keeps a running `errorCount` beside `streamText`, for the Events header's "N errors" and, through `errorTotal` in the response viewer, the Events tab's error dot (#4075).
 
+**A load run counts the streams that carried an error event** (issue #4077) by the same rule: the report's `stream.erroredStreams` and `stream.errorEvents` are the engine's counts, absent on a run with none, and `StreamMetrics` and the stream budget read them without re-deriving a judgement.
+
 **The first content marker** (issue #3774) is the request's declared literal for the first token: the bytes a load run watches each stream's raw wire for, so the report's `stream.timeToFirstMatch` (and the `streamTimeToFirstMatchP95Ms` budget) times the first content and not a preamble event, which `timeToFirstEvent` reads as near zero.
 It is stored beside the path (`requests.stream_first_content_marker`; `streamFirstContentMarker` on `POST`/`PUT /requests`, `null` clears, an absent key keeps), held as a string (empty is none) and, unlike the path, **never trimmed**, since the engine matches its bytes as written.
 The Settings tab offers two presets (`content_block_delta`, `"delta":{"content":"`) and any literal typed in, with the caveat that the match is on the raw stream, so a server's JSON spacing and escaping decide what it must say.

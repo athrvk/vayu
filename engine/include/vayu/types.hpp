@@ -1308,6 +1308,16 @@ struct Response {
     std::optional<std::size_t> stream_events;
 
     /**
+     * @brief How many of `stream_events` were in-band errors (#4077), as
+     *        `sse_event_is_error` judges one; read only where `stream_events`
+     *        is set, and 0 on every other transfer.
+     *
+     * Judged by `SseEventCounter` beside the count, so a load run's figure
+     * and a design stream's `isError` marks are one rule's.
+     */
+    std::size_t stream_error_events = 0;
+
+    /**
      * @brief How this stream's events read as text (#3773): the request's
      *        `StreamBounds::text_path`, set beside `stream_events` and null
      *        whenever it is absent or the request declared no path.

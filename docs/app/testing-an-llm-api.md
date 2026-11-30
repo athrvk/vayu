@@ -123,15 +123,16 @@ the stored list was cut.
 ## 5. Load test
 
 The **Load Test** button next to Send runs the request under load. A streaming
-request gets three stream-only budgets in the dialog's **Pass/fail budgets**,
+request gets four stream-only budgets in the dialog's **Pass/fail budgets**,
 which are the numbers that matter for an LLM: how long until the first token,
-and how fast tokens arrive. The dialog also sets the caps a stream ends at.
+how fast tokens arrive, and how many streams failed in band. The dialog also sets the caps a stream ends at.
 
 | Budget | What it measures |
 |---|---|
 | **Time to first event p95 at most** | From sending to the first frame. A preamble event (Anthropic's `message_start`, an OpenAI role-only chunk) makes it near zero, so it is not time to first token. |
 | **Time to first match p95 at most** | From sending to the first appearance of the request's first content marker, which is the first token. It needs the marker set on the request; a run with no marker has no figure, and the budget fails. |
 | **Events per second at least** | How fast events arrive once the stream is flowing. |
+| **Stream errors at most** | How many streams carried an error event after a `200`, which the error rate does not count. `0` means no stream may fail. |
 
 ### Set the first content marker
 

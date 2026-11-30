@@ -310,6 +310,29 @@ describe("run comparison mirror", () => {
 		}
 	});
 
+	/*
+	 * JSON cannot spell a non-finite count or an array `stream`, so the fixture cannot hold these
+	 * (#4077). Pinned as values: both sides agreeing on "no rows" would pass for a copy that never
+	 * built a row at all. Mutation check: read the count through `typeof === "number"` alone and the
+	 * non-finite case gains a NaN row; accept an array as a stream object and the array case does.
+	 */
+	test("a non-finite error count reads 0, and a stream that is an array is not a stream (#4077)", () => {
+		const counts = (cmp: { stream: MetricDelta[] }) =>
+			cmp.stream.map((m) => [m.metric, m.base, m.target, m.pctChange]);
+		const base = {
+			stream: { erroredStreams: Number.NaN, errorEvents: Number.POSITIVE_INFINITY },
+		};
+		const target = { stream: { erroredStreams: 2 } };
+		const expected = [["stream.erroredStreams", 0, 2, null]];
+		expect(counts(mainCompare("a", "b", base, target))).toEqual(expected);
+		expect(counts(rendererCompare("a", "b", base, target))).toEqual(expected);
+
+		const array = { stream: [] };
+		const counted = { stream: { erroredStreams: 2 } };
+		expect(mainCompare("a", "b", array, counted).stream).toEqual([]);
+		expect(rendererCompare("a", "b", array, counted).stream).toEqual([]);
+	});
+
 	test("both sides label the same metrics with the same direction", () => {
 		const { base, target } = caseNamed("a clean regression");
 		const main = mainCompare("a", "b", base, target);
