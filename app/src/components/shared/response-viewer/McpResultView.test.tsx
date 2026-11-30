@@ -182,6 +182,20 @@ describe("McpResultView content blocks", () => {
 	});
 });
 
+describe("McpResultView empty result", () => {
+	it("says the tool returned no content for content: []", () => {
+		render(<McpResultView body={reply({ content: [] })} />);
+
+		expect(screen.getByText("The tool returned no content.")).toBeInTheDocument();
+	});
+
+	it("says nothing about content when a block is present", () => {
+		render(<McpResultView body={reply({ content: [{ type: "text", text: "fine" }] })} />);
+
+		expect(screen.queryByText("The tool returned no content.")).toBeNull();
+	});
+});
+
 describe("McpResultView isError", () => {
 	it("shows a blocking banner above the content when the tool reported an error", () => {
 		render(
@@ -203,6 +217,25 @@ describe("McpResultView isError", () => {
 		render(<McpResultView body={reply({ content: [{ type: "text", text: "fine" }] })} />);
 
 		expect(screen.queryByText("Tool reported an error")).toBeNull();
+	});
+
+	it("drops the pointer to the content below when an error result has none", () => {
+		render(<McpResultView body={reply({ isError: true, content: [] })} />);
+
+		expect(screen.getByText("Tool reported an error")).toBeInTheDocument();
+		expect(screen.getByText("The tool returned no content.")).toBeInTheDocument();
+		expect(screen.queryByText(/The content below/)).toBeNull();
+	});
+
+	it("keeps the pointer when an error result has only structured content", () => {
+		render(
+			<McpResultView
+				body={reply({ isError: true, content: [], structuredContent: { a: 1 } })}
+			/>
+		);
+
+		expect(screen.getByText(/The content below says what went wrong/)).toBeInTheDocument();
+		expect(screen.queryByText("The tool returned no content.")).toBeNull();
 	});
 
 	it("shows a JSON-RPC error with its code in the same banner tier", () => {
