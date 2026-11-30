@@ -801,11 +801,15 @@ export function ImportModal() {
 		});
 	};
 
-	/** Close and say what an update wrote, once it has landed; a refusal stays on screen as it is. */
+	/**
+	 * Say what an update wrote, once it has landed; a refusal stays on screen as it is. The dialog
+	 * closes with one match; with several it stays, the written match reading its result, so the
+	 * others can be updated without typing the server's URL, headers and token again.
+	 */
 	const finishMcpUpdate = async (update: Promise<McpApplied | null>) => {
 		const landed = await update;
 		if (!landed) return;
-		handleClose();
+		if ((single?.existingMcp?.length ?? 0) <= 1) handleClose();
 		showToast({
 			message: mcpUpdateToastMessage(landed.match.name, landed.response),
 			variant: "success",
@@ -1398,6 +1402,10 @@ function PreviewView({
 					selectionFor={reimport.selectionFor}
 					onSelectionChange={reimport.setSelection}
 					disabled={reimport.isPending}
+					resultFor={(match) => {
+						const applied = reimport.appliedFor(match.collectionId);
+						return applied && mcpUpdateToastMessage(match.name, applied.response);
+					}}
 					{...(existingMcp.length > 1 ? { onUpdate } : {})}
 				/>
 			)}

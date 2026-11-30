@@ -995,6 +995,40 @@ describe("ImportModal MCP server tab", () => {
 					renamed: [],
 				});
 			});
+
+			it("stays open after one lands: that match reads its result, the other is still tickable", async () => {
+				await connectTo([renamedToolMatch(), secondMatch()]);
+
+				const first = within(screen.getByRole("group", { name: "Acme tools" }));
+				fireEvent.click(first.getByRole("button", { name: /^Update existing$/ }));
+
+				await screen.findByText(
+					/Updated "Acme tools" - 1 request created, 2 updated, 0 deleted\./
+				);
+				expect(screen.getByRole("dialog")).toBeInTheDocument();
+				expect(
+					within(screen.getByRole("group", { name: "Acme tools" })).queryByRole(
+						"button",
+						{
+							name: /^Update existing$/,
+						}
+					)
+				).toBeNull();
+
+				importMcpApply.mockResolvedValue({ ...APPLIED, collectionId: "col_2" });
+				const second = within(screen.getByRole("group", { name: "Acme tools copy" }));
+				fireEvent.click(second.getByRole("button", { name: /^Update existing$/ }));
+				await waitFor(() => expect(importMcpApply).toHaveBeenCalledTimes(2));
+				expect(sent().collectionId).toBe("col_2");
+			});
+
+			it("closes the dialog when the only match is updated", async () => {
+				await connectTo([renamedToolMatch()]);
+
+				fireEvent.click(updateButton());
+
+				await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+			});
 		});
 	});
 });

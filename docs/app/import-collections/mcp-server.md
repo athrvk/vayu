@@ -64,10 +64,10 @@ The write is [`POST /import/mcp/apply`](../../engine/api-reference/import.md#pos
 
 - **The request is the connect's.** The update sends the request the report was computed from (its URL, headers and token), kept with the preview, not what the form holds now. The engine reads the server again and checks every ticked row against that read.
 - **An OAuth connect keeps no token.** Its update asks the engine for the token the sign-in cached ([`POST /oauth2/token`](../../engine/api-reference/authentication.md#post-oauth2token)), refreshed when it has expired, and sends that. When none is left to refresh it writes nothing and says *the sign-in to this server has run out*: dismiss the preview and connect again to sign in.
-- **Success** closes the dialog with a toast, *Updated "Acme tools" - 1 request created, 2 updated, 0 deleted.*, and refreshes the collection tree and request lists. No second collection appears.
+- **Success** with one matching collection closes the dialog with a toast, *Updated "Acme tools" - 1 request created, 2 updated, 0 deleted.*, and refreshes the collection tree and request lists. No second collection appears.
 - **A stale selection** (a `409`: the server's listing moved since the report, or a row is gone) shows *Couldn't update the collection - ...* with *Nothing was written*, keeps the preview and every tick, and tells the user to dismiss it and connect again to compare. Any other refusal shows the engine's sentence the same way.
 - **A credential the server now refuses** (`mcp_auth_required`, a revoked token) shows the engine's sentence, then *Nothing was written* and the instruction to dismiss the preview and connect again with a bearer token or OAuth sign-in: the update sends the connect's request, so a new credential needs a new connect.
-- **With several collections** holding the URL, each report carries its own **Update existing**, since one footer button could not say which it means; the footer then offers only Import anyway.
+- **With several collections** holding the URL, each report carries its own **Update existing**, since one footer button could not say which it means; the footer then offers only Import anyway. A landed update toasts as above but keeps the dialog open and replaces that collection's report with its result line, so it cannot be applied twice and the others stay tickable.
 - **While it runs** the ticks, both buttons and the close are held.
 
 Dismissing the preview or closing the dialog drops the ticks and the kept request, a static token included.
