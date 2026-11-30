@@ -176,6 +176,9 @@ void SseStreamContext::record_event (const SseEvent& event) {
     payload["receivedAt"] = received_at;
 
     total_events_.fetch_add (1, std::memory_order_acq_rel);
+    if (payload.contains ("isError")) {
+        error_events_.fetch_add (1, std::memory_order_acq_rel);
+    }
     {
         std::lock_guard<std::mutex> lock (mutex_);
         if (stored_arrivals_.size () < limits.max_stored_events) {
