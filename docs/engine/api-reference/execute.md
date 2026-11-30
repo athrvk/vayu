@@ -344,7 +344,7 @@ Every other entry is judged together as a request's, and an `Item N` in a refusa
 
 `vayu::core::ElementPipeline` runs the compiled list at each phase this send reaches: `script.pre` elements at `step.before`, immediately before the transfer (so a `pm.request` edit reaches the wire); `extract.*` / `assert.*` / `script.post` elements at `step.after`, once the response (or, for a streaming send, the terminated stream) is in.
 Every level's script runs, in list order, and each one's tests and console lines are added to the step's result rather than replacing an earlier level's (#2522).
-`assert.*` outcomes append to the same `pm.test()` channel a `script.post` element's assertions do, so the response body's `testResults` and `consoleLogs` (see below) do not distinguish a declarative assertion from one a script wrote by hand.
+`assert.*` outcomes, and a required `extract.*` miss, append to the same `testResults` list a `script.post` element's `pm.test` assertions do, so every count over the list reads both; each entry's `source` tells them apart: `"element"` for the element's, `"pre"` / `"test"` for a script's (see below).
 The response body and the stored trace both carry an `elements` array beside `scripts` -
 one entry per element that ran, each `{id, kind, name?, origin, required?, outcome, message?, waitedMs?}` (`name` the element's own label, when it has one;
 `required` present, as `true`, only for an element whose `config.required` is, which makes an extractor's `missing` a failed send) with `outcome` one of `ok` | `failed` | `missing` | `skipped` | `error` (a disabled element reports `skipped` without its `apply` ever running;
@@ -454,6 +454,13 @@ It governs **both** Send and load test - `POST /requests`/`PUT /requests/:id` is
       "passed": true,
       "source": "test",
       "scope": "request"
+    },
+    {
+      "name": "Status code is one of [500]",
+      "passed": false,
+      "error": "expected status one of [500], got 200",
+      "source": "element",
+      "scope": "request"
     }
   ],
   "consoleLogs": [
@@ -551,8 +558,9 @@ That absence is load-bearing: a response nobody judged against a contract did no
 The same object is stored on the design run's `trace_data.validation`, so a restored response shows the verdict the live one did rather than recomputing it.
 A streaming send carries none - an event stream is not a document a response schema describes.
 
-`testResults` lists **both** scripts' assertions in execution order, each naming the script that made it in `source` (`"pre"` / `"test"`, the spellings `consoleLogs` uses) - `pm.test` is bound in both phases, and until issue #810 a pre-request assertion failed a collection-run step while appearing in no list.
-An entry stored before that carries no `source`; it is a test script's, which is all the list held.
+`testResults` lists **both** scripts' assertions in execution order, each naming what made it in `source`: `"pre"` / `"test"` for the script (the spellings `consoleLogs` uses; `pm.test` is bound in both phases, so a pre-request assertion is listed and fails a collection-run step) and `"element"` for an `assert.*` element or a required `extract.*` miss, whichever phase's list holds it.
+A client lists a script's tests and an element's assertions apart: the element's own row in `elements` already carries its outcome, so counting both would show it twice.
+An entry stored before the field carries no `source`; it is a test script's, which is all the list held.
 
 A request runs the scripts of every level it inherits from - the collection's, each folder's from the outermost in, then its own - and every level's results are listed (#2522).
 Each `testResults` and `consoleLogs` entry names its level in **`scope`**: `collection`, `folder` or `request`.
