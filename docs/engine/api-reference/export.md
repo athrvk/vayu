@@ -324,6 +324,7 @@ Its members:
   `[]` when no row qualifies.
 - `customMetrics[]`: the same row shape over the report's [`customMetrics`](runs.md#get-runsrunidreport) (#3781): for each name both runs recorded as the **same** `type`, in name order, `customMetrics.<name>.p50` and `.p95` for a `trend`, `customMetrics.<name>.value` for a `counter` or `rate`, each only when both sides are numbers.
   Every row is `neutral`: the data carries no direction.
+  Each row adds `type`, the metric's `counter`, `rate` or `trend` (#4088), which no other array's row carries: a rate's `value` is a percentage (0 to 100), a counter's a total, and the metric name does not say which.
   A name only one run recorded, or recorded as a different type, has no row.
 
 ### The Markdown report

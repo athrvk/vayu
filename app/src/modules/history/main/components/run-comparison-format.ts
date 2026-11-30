@@ -7,7 +7,14 @@
 
 /** How a compared metric is named and given its unit, for the strip and the full view alike. */
 
-import { formatLatency, formatNumber, formatPercent, formatRate } from "@/lib/format-number";
+import {
+	formatLatency,
+	formatNumber,
+	formatPercent,
+	formatRate,
+	formatWholeOrTwoDecimals,
+} from "@/lib/format-number";
+import type { CustomMetricType, MetricDelta } from "@/lib/run-compare";
 
 /**
  * Both rates divide by `testDuration`, drain included, so they say so: beside
@@ -61,8 +68,22 @@ function formatSignedLatency(ms: number): string {
 	return ms < 0 ? `-${formatLatency(-ms)}` : formatLatency(ms);
 }
 
-/** Units belong to the metric, not to the delta arithmetic. */
-export function formatValue(metric: string, value: number): string {
+/**
+ * A custom figure as the run's Overview prints it (`CustomMetricsSummary`), a rate with its "%": the
+ * engine reports a rate as a percentage (0 to 100), so a rate's delta reads in points the same way.
+ */
+function formatCustomValue(type: CustomMetricType, value: number): string {
+	const figure = formatWholeOrTwoDecimals(value);
+	return type === "rate" ? `${figure}%` : figure;
+}
+
+/**
+ * Units belong to the metric, not to the delta arithmetic: a fixed metric's by its name, a custom
+ * one's by the `type` its row carries (#4088), since a rate and a counter share the name `value`.
+ */
+export function formatValue(row: Pick<MetricDelta, "metric" | "type">, value: number): string {
+	if (row.type !== undefined) return formatCustomValue(row.type, value);
+	const { metric } = row;
 	if (metric.startsWith("latency.")) return formatSignedLatency(value);
 	if (metric === "summary.avgRps" || metric === "summary.throughput") {
 		return `${formatRate(value)} rps`;

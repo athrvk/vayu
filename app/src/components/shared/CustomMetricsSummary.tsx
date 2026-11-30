@@ -15,14 +15,9 @@
  */
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
-import { formatFixed } from "@/lib/format-number";
+import { formatWholeOrTwoDecimals } from "@/lib/format-number";
 import { pluralize } from "@/modules/dashboard/utils/format";
 import type { RunReport } from "@/types/domain";
-
-/** Trailing zeros are noise on a value the script recorded as a whole number. */
-function formatValue(value: number): string {
-	return Number.isInteger(value) ? String(value) : formatFixed(value, 2);
-}
 
 export interface CustomMetricsSummaryProps {
 	customMetrics: RunReport["customMetrics"];
@@ -50,19 +45,19 @@ export function CustomMetricsSummary({ customMetrics, className }: CustomMetrics
 							case "trend":
 								detail = `${metric.count} ${pluralize(metric.count, "sample")}`;
 								value = [
-									`p50 ${formatValue(metric.p50 ?? 0)}`,
-									`p95 ${formatValue(metric.p95 ?? 0)}`,
-									`p99 ${formatValue(metric.p99 ?? 0)}`,
+									`p50 ${formatWholeOrTwoDecimals(metric.p50 ?? 0)}`,
+									`p95 ${formatWholeOrTwoDecimals(metric.p95 ?? 0)}`,
+									`p99 ${formatWholeOrTwoDecimals(metric.p99 ?? 0)}`,
 								].join(" / ");
 								break;
 							case "rate":
 								detail = `${metric.count} recorded`;
-								value = `${formatValue(metric.value ?? 0)}%`;
+								value = `${formatWholeOrTwoDecimals(metric.value ?? 0)}%`;
 								break;
 							case "counter":
 							default:
 								detail = `${metric.count} recorded`;
-								value = formatValue(metric.value ?? 0);
+								value = formatWholeOrTwoDecimals(metric.value ?? 0);
 								break;
 						}
 

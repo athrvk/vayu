@@ -833,13 +833,14 @@
                           "stream.errorEvents", "stream.events.p50"
                         ]
                       }
-                    }
+                    },
+                    "not": {"required": ["type"]}
                   }
                 ]
               }
             },
             "customMetrics": {
-              "description": "A trend's p50 and p95, or a counter's or rate's value, for each custom metric both runs recorded as the same type (issue #3781), in name order. Always neutral: the data carries no direction. A name one run lacks, or recorded as another type, is no row.",
+              "description": "A trend's p50 and p95, or a counter's or rate's value, for each custom metric both runs recorded as the same type (issue #3781), in name order. Always neutral: the data carries no direction. A name one run lacks, or recorded as another type, is no row. Each row carries that type (issue #4088): a rate's value is a percentage.",
               "type": "array",
               "items": {
                 "allOf": [
@@ -848,7 +849,8 @@
                     "properties": {
                       "metric": {"pattern": "^customMetrics\\..+\\.(p50|p95|value)$"},
                       "direction": {"const": "neutral"}
-                    }
+                    },
+                    "required": ["type"]
                   }
                 ]
               }
@@ -892,7 +894,8 @@
         "target": {"type": "number"},
         "delta": {"type": "number"},
         "pctChange": {"description": "Null against a zero base.", "type": ["number", "null"]},
-        "direction": {"enum": ["lower-is-better", "higher-is-better", "neutral"]}
+        "direction": {"enum": ["lower-is-better", "higher-is-better", "neutral"]},
+        "type": {"description": "The custom metric's type, on a customMetrics row only.", "enum": ["counter", "rate", "trend"]}
       }
     },
     "errorClassDelta": {
