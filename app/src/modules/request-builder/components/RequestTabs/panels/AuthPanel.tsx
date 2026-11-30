@@ -50,14 +50,29 @@ const AUTH_MODE_ICONS: Record<PickerMode, typeof Key> = {
 // highlighting cannot coexist, and hiding a secret at rest wins. Always inside
 // `RequestBuilderProvider`, so it reads the scope here rather than threading it through every
 // field; `VariableInput` does not know the context (#564).
-const VariableTextInput: AuthTextInput = ({ id, label, value, onChange, placeholder, type }) => {
+const VariableTextInput: AuthTextInput = ({
+	id,
+	label,
+	describedBy,
+	value,
+	onChange,
+	placeholder,
+	type,
+}) => {
 	const variables = useVariableSupport();
 	return type === "password" ? (
-		<SecretInput id={id} value={value} onChange={onChange} placeholder={placeholder} />
+		<SecretInput
+			id={id}
+			aria-describedby={describedBy}
+			value={value}
+			onChange={onChange}
+			placeholder={placeholder}
+		/>
 	) : (
 		<VariableInput
 			id={id}
 			aria-label={label}
+			aria-describedby={describedBy}
 			value={value}
 			onChange={onChange}
 			placeholder={placeholder}

@@ -17,7 +17,7 @@ Which tool holds a rule decides what breaking it looks like: a lint error on the
 | Every chord the app listens for is listed for the user | `shortcuts.listed.test.ts` |
 | A hand-rolled `role="button"` is focusable and answers Enter/Space | `jsx-a11y/interactive-supports-focus`, `jsx-a11y/click-events-have-key-events` |
 | A `role="treeitem"` carries `aria-selected` | `jsx-a11y/role-has-required-aria-props` |
-| A `<label>` names a control | `jsx-a11y/label-has-associated-control`; `LabelledField` links a prop-driven label by `useId` (`AuthFields.test.tsx`, `OAuth2Form.names.test.tsx`) |
+| A `<label>` names a control | `jsx-a11y/label-has-associated-control`; `LabelledField` links a label by `useId` and a hint as `aria-describedby` (`LabelledField.test.tsx`, `OAuth2Form.names.test.tsx`, `OAuth2Form.hints.test.tsx`) |
 | A control with no visible label of its own (a standalone select, an inline rename field, a popover dialog, an icon-only table header) is named by `aria-label` or `sr-only` text | the covering test per site, e.g. `AuthPanel.test.tsx`, `CollectionTree.rename.test.tsx`, `VariableTableEditor.banner.test.tsx` |
 | A list of ticks is a named group (`fieldset` + `legend`, described by its hint), and a tick that deletes names its action ("Delete search (tool)"); a disabled tick is described by why | `McpReimportDiff.test.tsx`, `SpecSync.test.tsx` |
 | A tree row's accessible name is its own name: `aria-labelledby` on the `role="treeitem"` points at the name element (the method badge first for a request), omitted while the name is a rename field | `CollectionTree.a11y.test.tsx`, `VariablesCategoryTree.keyboard.test.tsx` |

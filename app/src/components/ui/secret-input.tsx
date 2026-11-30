@@ -36,6 +36,8 @@ interface SecretInputProps {
 	readOnly?: boolean;
 	/** Names the field for a screen reader, e.g. `Value of apiKey`. */
 	"aria-label"?: string;
+	/** The id of the text describing the field, such as its hint. */
+	"aria-describedby"?: string;
 	/**
 	 * Blur passthrough, for a host committing on focus-out: the variables table saves there, so
 	 * without it the secret field is the one it could not mount this in.
@@ -57,6 +59,7 @@ export function SecretInput({
 	disabled,
 	readOnly,
 	"aria-label": ariaLabel,
+	"aria-describedby": ariaDescribedBy,
 	onBlur,
 	onKeyDown,
 	ref,
@@ -77,6 +80,7 @@ export function SecretInput({
 				disabled={disabled}
 				readOnly={readOnly}
 				aria-label={ariaLabel}
+				aria-describedby={ariaDescribedBy}
 				className={cn("pr-9 font-mono text-sm", className)}
 			/>
 			<TooltipIconButton

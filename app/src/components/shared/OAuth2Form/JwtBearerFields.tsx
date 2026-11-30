@@ -21,11 +21,16 @@
  * **What is being typed is a draft, not the config.** Every config change
  * autosaves and the engine refuses a `privateKey` that is not exactly one
  * reference, so `{{sig` pushed per keystroke would be a failed save for each
- * one. The field commits only when the draft is empty or one reference, shows
- * a hint for anything else, and drops an unfinished draft on blur.
+ * one. The field commits only when the draft is empty or one reference and
+ * shows a hint for anything else. On blur a bare name (`my_key`, braces
+ * forgotten) is committed as `{{my_key}}`; any other unfinished draft stays in
+ * the field with its message until the text changes or Escape drops it (#4090),
+ * so the user's text is never discarded unseen. The PEM refusal is a message,
+ * not a draft: blur leaves it too, and only typing, Escape or a picked file
+ * clears it.
  */
 
-import { useCallback, useMemo, useState, type FocusEvent } from "react";
+import { useCallback, useId, useMemo, useState, type FocusEvent, type KeyboardEvent } from "react";
 import { FileUp, X } from "lucide-react";
 import {
 	Button,
@@ -38,10 +43,11 @@ import {
 	TooltipIconButton,
 } from "@/components/ui";
 import { OAUTH2_FIELD_LABELS } from "@/constants/oauth2-fields";
-import { holdsPem, singleReferenceName } from "@/services/oauth/signing-key";
+import { joinDescribedBy } from "@/lib/described-by";
+import { bareVariableName, holdsPem, singleReferenceName } from "@/services/oauth/signing-key";
 import type { OAuth2Config, OAuth2ParamRow, VariableSupport } from "@/types";
 import { FieldError } from "../FieldError";
-import { LabelledField } from "../LabelledField";
+import { LabelledField, type LabelledControlProps } from "../LabelledField";
 import { useFilePick, type PickedFile } from "../file-pick";
 import ParamRowsEditor from "./ParamRowsEditor";
 import SecondsInput from "./SecondsInput";
@@ -69,12 +75,12 @@ function without(value: OAuth2Config, member: "privateKey" | "privateKeyFile"): 
 	return rest;
 }
 
-/** The hint under the key: what it takes, or what is wrong with the variable it names. */
-function keyHint(referenced: string | null, notSecret: boolean): string {
-	if (referenced && notSecret) {
-		return `${referenced} is not marked secret. Mark it secret so its value stays masked.`;
-	}
-	return "One variable that holds the PEM and is marked secret, written {{name}}, or a key file.";
+const KEY_HINT =
+	"One variable that holds the PEM and is marked secret, written {{name}}, or a key file.";
+
+/** The warning that replaces the key's hint when the variable it names is not secret. */
+function notSecretWarning(name: string): string {
+	return `${name} is not marked secret. Mark it secret so its value stays masked.`;
 }
 
 /** Whether @p draft is what the config may hold: nothing, or one named reference. */
@@ -83,9 +89,18 @@ function isCommittable(draft: string): boolean {
 }
 
 function SigningKeyField({ value, onChange, TextInput, variables }: JwtBearerFieldsProps) {
+	const errorId = useId();
 	const [problem, setProblem] = useState<string | null>(null);
 	// Null while the field is not being edited, so it shows what is stored.
 	const [draft, setDraft] = useState<string | null>(null);
+
+	const commitReference = (text: string) => {
+		const rest = without(value, "privateKeyFile");
+		const reference = text.trim();
+		onChange(
+			reference === "" ? without(rest, "privateKey") : { ...rest, privateKey: reference }
+		);
+	};
 
 	const typeReference = (text: string) => {
 		if (holdsPem(text)) {
@@ -94,17 +109,22 @@ function SigningKeyField({ value, onChange, TextInput, variables }: JwtBearerFie
 		}
 		setProblem(null);
 		setDraft(text);
-		if (!isCommittable(text)) return;
-		const rest = without(value, "privateKeyFile");
-		const reference = text.trim();
-		onChange(
-			reference === "" ? without(rest, "privateKey") : { ...rest, privateKey: reference }
-		);
+		if (isCommittable(text)) commitReference(text);
 	};
 
-	// An unfinished draft is dropped, so the field reads what is stored again.
-	const dropDraft = (e: FocusEvent<HTMLDivElement>) => {
-		if (e.currentTarget.contains(e.relatedTarget)) return;
+	// A draft that is already stored just stops being a draft. A bare name is wrapped, the one
+	// repair the form can make for the user; anything else stays in the field with its message.
+	const settleDraft = (e: FocusEvent<HTMLDivElement>) => {
+		if (e.currentTarget.contains(e.relatedTarget) || draft === null) return;
+		const name = bareVariableName(draft);
+		if (name) commitReference(`{{${name}}}`);
+		else if (!isCommittable(draft)) return;
+		setDraft(null);
+	};
+
+	const cancelEdit = (e: KeyboardEvent<HTMLDivElement>) => {
+		if (e.key !== "Escape" || e.defaultPrevented) return;
+		if (draft === null && problem === null) return;
 		setDraft(null);
 		setProblem(null);
 	};
@@ -134,20 +154,32 @@ function SigningKeyField({ value, onChange, TextInput, variables }: JwtBearerFie
 	const file = value.privateKeyFile;
 	const shown = draft ?? value.privateKey ?? "";
 	const complaint = problem ?? (draft !== null && !isCommittable(draft) ? DRAFT_HINT : null);
+	// The hint, and the message too while one shows: the field is announced with both.
+	const describedBy = (c: LabelledControlProps) =>
+		joinDescribedBy(c.describedBy, complaint ? errorId : undefined);
+	const warning = referenced && notSecret ? notSecretWarning(referenced) : null;
 	return (
 		<LabelledField
 			label={OAUTH2_FIELD_LABELS.privateKey}
-			hint={keyHint(referenced, notSecret)}
+			hint={warning ?? KEY_HINT}
+			hintTone={warning ? "warning" : undefined}
 			className="space-y-1.5"
 		>
 			{(c) => (
 				<>
 					<div className="flex items-center gap-2">
 						<input {...inputProps} />
-						<div className="min-w-0 flex-1" onBlur={dropDraft}>
+						{/* Presentation: the handlers read blur and Escape off the input inside. */}
+						<div
+							role="presentation"
+							className="min-w-0 flex-1"
+							onBlur={settleDraft}
+							onKeyDown={cancelEdit}
+						>
 							{file ? (
 								<Input
 									id={c.id}
+									aria-describedby={describedBy(c)}
 									readOnly
 									value={file}
 									title={file}
@@ -156,6 +188,7 @@ function SigningKeyField({ value, onChange, TextInput, variables }: JwtBearerFie
 							) : (
 								<TextInput
 									{...c}
+									describedBy={describedBy(c)}
 									value={shown}
 									onChange={typeReference}
 									placeholder="{{private_key}}"
@@ -175,7 +208,7 @@ function SigningKeyField({ value, onChange, TextInput, variables }: JwtBearerFie
 							/>
 						)}
 					</div>
-					<FieldError>{complaint}</FieldError>
+					<FieldError id={errorId}>{complaint}</FieldError>
 				</>
 			)}
 		</LabelledField>
@@ -264,6 +297,7 @@ export default function JwtBearerFields(props: JwtBearerFieldsProps) {
 					{(c) => (
 						<SecondsInput
 							id={c.id}
+							describedBy={c.describedBy}
 							value={value.assertionLifetimeSeconds}
 							onChange={setLifetime}
 							placeholder={String(DEFAULT_LIFETIME_SECONDS)}

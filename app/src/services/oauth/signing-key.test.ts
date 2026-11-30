@@ -8,6 +8,7 @@
 import { describe, it, expect } from "vitest";
 import type { OAuth2Config } from "@/types";
 import {
+	bareVariableName,
 	holdsPem,
 	keepSigningKeyReference,
 	keepSigningKeyReferenceInAuth,
@@ -43,6 +44,32 @@ describe("singleReferenceName", () => {
 		[undefined, null],
 	])("reads %j as %j", (text, expected) => {
 		expect(singleReferenceName(text)).toBe(expected);
+	});
+});
+
+describe("bareVariableName", () => {
+	it.each([
+		["my_key", "my_key"],
+		["  my_key  ", "my_key"],
+		["_key", "_key"],
+		["prod.signing-key", "prod.signing-key"],
+		["Key2", "Key2"],
+		["{{my_key}}", null],
+		["{{my", null],
+		["1key", null],
+		["my key", null],
+		["-key", null],
+		["$guid", null],
+		["", null],
+		["   ", null],
+	])("reads %j as %j", (text, expected) => {
+		expect(bareVariableName(text)).toBe(expected);
+	});
+
+	it("names what singleReferenceName reads back once the braces are put on", () => {
+		const name = bareVariableName("prod.signing-key") as string;
+
+		expect(singleReferenceName(`{{${name}}}`)).toBe(name);
 	});
 });
 
