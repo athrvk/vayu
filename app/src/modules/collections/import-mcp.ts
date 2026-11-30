@@ -190,7 +190,7 @@ export const MCP_AUTH_LABELS: Record<McpAuthChoice, string> = {
 	oauth: "OAuth sign-in",
 };
 
-/** The engine's `mcp_auth_required` refusal: a `401`, or a `403` that is not `insufficient_scope`. */
+/** The engine's `mcp_auth_required` refusal: a `401` or `403` that is not `insufficient_scope`. */
 export function isMcpAuthRequired(error: unknown): error is ApiError {
 	return error instanceof ApiError && error.errorCode === IMPORT_MCP_AUTH_REQUIRED_CODE;
 }

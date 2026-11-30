@@ -623,6 +623,20 @@ TEST (ImportMcpRoute, AForbiddenDiscoveryWithNoScopeToNameIsAnAuthRefusal) {
     EXPECT_EQ (code_of (body), vayu::core::MCP_AUTH_REQUIRED_CODE);
 }
 
+// An `insufficient_scope` challenge under a `401` keeps its own sentence and no
+// code: a credential box does not widen a scope.
+// Mutation check: return true for any `401` in `is_auth_refusal` and the code
+// assertion fails.
+TEST (ImportMcpRoute, AnUnauthorizedInsufficientScopeIsNotAnAuthRefusal) {
+    McpFixtureServer server;
+    server.reply_with (McpReplyShape::Json, McpReplyOutcome::UnauthorizedInsufficientScope);
+    const auto [status, body] = import_from (body_for (server));
+    EXPECT_EQ (status, 502) << body.dump ();
+    EXPECT_EQ (message_of (body),
+    "server/discover failed: insufficient_scope: needs \"db:read db:write\"");
+    EXPECT_EQ (code_of (body), "bad_gateway");
+}
+
 // Mutation check: widen `is_auth_refusal` to any non-2xx and this `500` carries
 // the code.
 TEST (ImportMcpRoute, AServerErrorAtDiscoveryIsNotAnAuthRefusal) {

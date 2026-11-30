@@ -123,7 +123,7 @@ The engine does not stop on the abort: it goes on talking to the server until it
 ## Errors
 
 A failure shows the engine's message under the form and leaves what was typed in place, so a typo in the URL is fixed and Connect pressed again. Each message is listed with the route.
-Every failure arrives as the engine's own sentence, with one exception: a server that refuses for want of a credential (a `401`, or a `403` that is not `insufficient_scope`; the engine marks it `mcp_auth_required`, see [`POST /import/mcp`](../../engine/api-reference/import.md#post-importmcp)).
+Every failure arrives as the engine's own sentence, with one exception: a server that refuses for want of a credential (a `401` or `403` that is not `insufficient_scope`; the engine marks it `mcp_auth_required`, see [`POST /import/mcp`](../../engine/api-reference/import.md#post-importmcp)).
 That one reads *This server asks for authentication - add a bearer token, or choose OAuth sign-in, then connect again.* with the engine's sentence after it, for the status.
 Where the dialog is not the desktop app, OAuth sign-in is off and the line names the bearer token only.
 A sign-in that fails, or that the user refuses in the browser, is reported the same way, with the OAuth field names relabelled as an OAuth 2.0 row relabels them, and the server is not asked for its listing.

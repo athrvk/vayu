@@ -396,10 +396,10 @@ Header and token values are never logged.
 - `413` `<method> failed: <reason>` for a reply over 4 MiB, `The server's replies came to more than 33554432 bytes, the most one import reads`, or `The server lists more than 10000 tools, resources and prompts, the most one import reads`.
 - `502` `<method> failed: <reason>`, where the reason is the reply reader's own message:
   - `server supports 2025-11-25, 2025-06-18; this request is 2026-07-28` for a version refusal;
-  - `insufficient_scope: needs "<scopes>"` for a `403` naming them;
+  - `insufficient_scope: needs "<scopes>"` for a `401` or `403` naming them;
   - `HTTP 400 with no JSON-RPC error: the server looks legacy-era ...` for a call the handshake did not satisfy;
   - a transfer's own error (a refused connection, a timeout, a reserved port).
-- The `502` for a server that refused for want of a credential, a `401` or a `403` that is not an `insufficient_scope`, carries `error.code` `mcp_auth_required` (`HTTP 401 with no JSON-RPC response` is the common one).
+- The `502` for a server that refused for want of a credential, a `401` or `403` whose challenge is not `insufficient_scope`, carries `error.code` `mcp_auth_required` (`HTTP 401 with no JSON-RPC response` is the common one).
   The message is the one above, so a client that ignores the code reads what it always did; every other `502` and `413` carries the default code.
 - `502` `initialize answered with no result` or `initialize answered with no protocolVersion`.
 - `502` `<method> answered with no '<key>' list`, `<method> repeated a cursor it had already been sent, so the list would never end`, or `<method> still had a nextCursor after 100 pages, the most one import follows`.

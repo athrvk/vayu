@@ -107,6 +107,9 @@ enum class McpReplyOutcome : std::uint8_t {
     LegacyBadRequest,
     /// A `403` whose `WWW-Authenticate` asks for `INSUFFICIENT_SCOPES` (#3795).
     InsufficientScope,
+    /// A `401` whose `WWW-Authenticate` asks for `INSUFFICIENT_SCOPES`: the
+    /// scope refusal under the other status RFC 6750 section 3.1 allows it.
+    UnauthorizedInsufficientScope,
     /// A `401` carrying a bare `Bearer` challenge, as a protected server answers
     /// a call with no credential.
     Unauthorized,
@@ -116,7 +119,7 @@ enum class McpReplyOutcome : std::uint8_t {
     ServerError,
 };
 
-/// The scopes the fixture's `403 insufficient_scope` challenge names.
+/// The scopes the fixture's `insufficient_scope` challenges name.
 inline constexpr std::string_view INSUFFICIENT_SCOPES = "db:read db:write";
 
 /// How the fixture answers `server/discover`.
@@ -546,6 +549,7 @@ class McpFixtureServer {
         case McpReplyOutcome::Result:
         case McpReplyOutcome::LegacyBadRequest:
         case McpReplyOutcome::InsufficientScope:
+        case McpReplyOutcome::UnauthorizedInsufficientScope:
         case McpReplyOutcome::Unauthorized:
         case McpReplyOutcome::Forbidden:
         case McpReplyOutcome::ServerError:
@@ -732,8 +736,9 @@ class McpFixtureServer {
             res.set_content ("Bad Request: No valid session ID provided", "text/plain");
             return true;
         }
-        if (outcome == McpReplyOutcome::InsufficientScope) {
-            res.status = 403;
+        if (outcome == McpReplyOutcome::InsufficientScope ||
+        outcome == McpReplyOutcome::UnauthorizedInsufficientScope) {
+            res.status = outcome == McpReplyOutcome::InsufficientScope ? 403 : 401;
             res.set_header ("WWW-Authenticate",
             "Bearer error=\"insufficient_scope\", scope=\"" +
             std::string (INSUFFICIENT_SCOPES) + "\"");

@@ -442,18 +442,16 @@ Refusable<McpCall> send_notification (McpSession& session, std::string_view meth
 }
 
 /// Whether @p call was refused for want of a credential: a reply that arrived
-/// as a `401`, or a `403` that is not `insufficient_scope`, whose sentence
-/// already names the scope a token lacks, which a token box or a sign-in does
-/// not widen.
+/// as a `401` or a `403` whose challenge is not `insufficient_scope`. That
+/// refusal, under either status, has a sentence that already names the scope a
+/// token lacks, which a token box or a sign-in does not widen.
 bool is_auth_refusal (const McpCall& call) {
     const auto& response = call.response;
     if (response.has_error ()) {
         return false;
     }
-    if (response.status_code == 401) {
-        return true;
-    }
-    return response.status_code == 403 && !mcp_is_insufficient_scope (response);
+    const bool refused = response.status_code == 401 || response.status_code == 403;
+    return refused && !mcp_is_insufficient_scope (response);
 }
 
 /// The failed call @p call as the import's answer: the reader's message under
