@@ -1233,8 +1233,8 @@ describe("the Events tab's error mark", () => {
 		const withText = (overrides: Partial<ResponseState>) =>
 			stored([token("Hel"), marked], { streamText: "Hel", ...overrides });
 
-		// Mutation check: drop `showText && errorTotal > 0` from `completedIsMoot` and the first
-		// two cases fail.
+		// Mutation check: drop `showText && errorTotal > 0` from `completedIsMoot` and the first case
+		// fails; reduce it to `errorTotal > 0` and the Rows case fails.
 		it("leaves out the completed note, which the error callout contradicts", () => {
 			state.response = withText({});
 			renderViewer();
