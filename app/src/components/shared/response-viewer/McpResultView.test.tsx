@@ -270,6 +270,13 @@ describe("McpResultView structuredContent", () => {
 		expect(JSON.parse(String(editorProps.current?.value))).toEqual({ temperature: 72 });
 	});
 
+	it("frames the box with a radius class so it follows the Roundedness setting", () => {
+		render(<McpResultView body={reply({ structuredContent: { temperature: 72 } })} />);
+
+		const box = screen.getByText("Structured content").nextElementSibling;
+		expect(box?.className).toMatch(/\brounded-/);
+	});
+
 	it("shows no structured section for a result without it", () => {
 		render(<McpResultView body={reply({ content: [{ type: "text", text: "72F" }] })} />);
 
