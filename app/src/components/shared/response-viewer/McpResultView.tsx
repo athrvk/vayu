@@ -238,7 +238,7 @@ function StructuredContent({ value }: { value: unknown }) {
 	return (
 		<div className="flex flex-col gap-1.5">
 			<Eyebrow>Structured content</Eyebrow>
-			<div className="h-48 border border-rule">
+			<div className="h-48 overflow-hidden rounded-md border border-rule">
 				<ResponseBody body={json} headers={JSON_HEADERS} showModeToggle={false} />
 			</div>
 		</div>
