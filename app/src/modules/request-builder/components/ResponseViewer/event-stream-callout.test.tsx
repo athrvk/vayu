@@ -95,6 +95,21 @@ describe("the buffered text/event-stream callout", () => {
 		});
 	});
 
+	it("moves focus to the Body tab and announces the change", () => {
+		renderPane(reply());
+		const button = screen.getByRole("button", { name: OFFER });
+		button.focus();
+
+		fireEvent.click(button);
+
+		// The real button unmounts once `request.stream` flips, which would leave focus on the
+		// document body; the Body tab's trigger is the nearest control that survives.
+		expect(document.activeElement).toBe(screen.getByRole("tab", { name: "Body" }));
+		expect(screen.getByRole("status")).toHaveTextContent(
+			"Event stream on. Events arrive live from the next Send."
+		);
+	});
+
 	it("keeps an Accept the user wrote", () => {
 		const theirs: KeyValueItem = { id: "h1", key: "Accept", value: "*/*", enabled: true };
 		request = { id: "req_1", stream: false, headers: [theirs] };

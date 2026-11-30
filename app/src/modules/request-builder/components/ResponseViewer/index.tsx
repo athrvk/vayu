@@ -10,7 +10,7 @@
  * Pretty/Raw/Preview), headers, cookies, timing, console, tests, events and the raw exchange.
  */
 
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { BookmarkPlus, Loader2, Send } from "lucide-react";
 import { formatBytes } from "@/lib/format-number";
 import { countErrorEvents } from "@/lib/stream-events";
@@ -257,6 +257,9 @@ export default function ResponseViewer() {
 	const strip = responseTabSet(streamView);
 
 	const [savingExample, setSavingExample] = useState(false);
+	// `enableEventStream` below says what these two are for.
+	const bodyTriggerRef = useRef<HTMLButtonElement>(null);
+	const [streamAnnouncement, setStreamAnnouncement] = useState("");
 
 	// Called before the early returns, which would skip it; the wrapper it measures exists once
 	// there is a response. Labels and triggers are the one `strip`.
@@ -441,6 +444,20 @@ export default function ResponseViewer() {
 		isEventStreamType(contentTypeOf(shown.headers));
 
 	/*
+	 * The offer's button removes itself when pressed (`request.stream` flips), which drops focus to
+	 * the document body and says nothing. Focus moves to the nearest surviving control, the Body
+	 * tab's trigger, and this pane's own polite region speaks the change: `ResponseAnnouncer` is
+	 * driven by the response, which a setting change does not touch, and a toast would repeat a
+	 * change the pane already shows. The region is always mounted (empty until used) so a change to
+	 * it is observed.
+	 */
+	const enableEventStream = () => {
+		setRequest(streamPatch(request, true));
+		bodyTriggerRef.current?.focus();
+		setStreamAnnouncement("Event stream on. Events arrive live from the next Send.");
+	};
+
+	/*
 	 * "Save as example" (#588), only with something to attach it to and something finished to
 	 * attach. Absent, not disabled, for an unsaved request: an example nests under a stored
 	 * request, and the Examples tab already says so, where a greyed button explained on hover would
@@ -498,7 +515,7 @@ export default function ResponseViewer() {
 	 */
 	const triggers: Record<ResponseTab, ReactNode> = {
 		body: (
-			<TabsTrigger key="body" value="body">
+			<TabsTrigger key="body" value="body" ref={bodyTriggerRef}>
 				<TabLabel>Body</TabLabel>
 			</TabsTrigger>
 		),
@@ -549,6 +566,9 @@ export default function ResponseViewer() {
 			aria-busy={busy}
 		>
 			{busy && <SendingWave />}
+			<div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+				{streamAnnouncement}
+			</div>
 			{/*
 			 * Its own band above the tabs: a response's status is the first thing looked at, and a
 			 * row shared with eight triggers and the actions is no place for a headline. Dense
@@ -736,9 +756,7 @@ export default function ResponseViewer() {
 											<Button
 												variant="outline"
 												size="sm"
-												onClick={() =>
-													setRequest(streamPatch(request, true))
-												}
+												onClick={enableEventStream}
 											>
 												Enable event stream
 											</Button>
