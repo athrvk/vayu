@@ -85,9 +85,15 @@ inline constexpr auto COMPARED_METRICS = std::to_array<ComparedMetric> ({
  *   top-level `stream`, named by their dotted path: `stream.timeToFirstEvent`
  *   and `.timeToFirstMatch` `p50` and `p95` and `stream.maxEventGap.p95`
  *   (`lower-is-better`), `stream.eventRate.p50` and `stream.eventsPerSecond`
- *   (`higher-is-better`), `stream.events.p50` (`neutral`: events a stream
+ *   (`higher-is-better`), `stream.erroredStreams` and `stream.errorEvents`
+ *   (`lower-is-better`), `stream.events.p50` (`neutral`: events a stream
  *   delivered, which no direction improves), in that order. `[]` when no row
- *   qualifies (#3781).
+ *   qualifies (#3781). The two error counts are the exception to "both
+ *   sides" (#4077): the engine writes them only when non-zero, so once *both*
+ *   reports carry a `stream` object, a side without the count reads 0, and
+ *   the row is emitted when at least one side carries it as a finite number.
+ *   A side with no `stream` object is still no row. A `stream` object stored
+ *   by an engine that did not count in-band errors reads 0 as well.
  * - `customMetrics[]`: the same row shape over the report's `customMetrics`
  *   (`{name: {type, ...}}`), for each name in *both* reports with the *same*
  *   `type`, by name: `customMetrics.<name>.p50` and `.p95` for a `trend`,

@@ -423,6 +423,35 @@ TEST_F (RunExportSchemaTest, AStreamsLargestGapAndEventRateAreExported) {
     { "count", 9 } }));
 }
 
+// #4077: a stream's in-band error counts survive the allowlist, a clean
+// run's stream carries neither, and the comparison reads the clean side as 0.
+// Mutation check: drop either name from `STREAM_KEYS` in run_export.cpp and
+// its expectation fails; drop either property from the schema's `stream`, or
+// either metric from its comparison enum, and the validation does.
+TEST_F (RunExportSchemaTest, AStreamsErrorCountsAreExportedAndCompared) {
+    json errored                        = healthy_summary ();
+    errored["stream"]["erroredStreams"] = 3;
+    errored["stream"]["errorEvents"]    = 5;
+    seed ("run_clean", vayu::RunStatus::Completed, healthy_summary ());
+    seed ("run_errored", vayu::RunStatus::Completed, errored);
+    const json document =
+    expect_valid (json{ { "runId", "run_errored" }, { "baseRunId", "run_clean" } });
+    const json& stream = document["report"]["stream"];
+    EXPECT_EQ (stream.value ("erroredStreams", json ()), 3) << stream.dump ();
+    EXPECT_EQ (stream.value ("errorEvents", json ()), 5) << stream.dump ();
+    const json& rows = document["comparison"]["stream"];
+    ASSERT_EQ (rows.size (), 10U) << rows.dump (2);
+    EXPECT_EQ (rows[7], json::parse (R"({"metric":"stream.erroredStreams","base":0,"target":3,
+        "delta":3,"pctChange":null,"direction":"lower-is-better"})"));
+    EXPECT_EQ (rows[8], json::parse (R"({"metric":"stream.errorEvents","base":0,"target":5,
+        "delta":5,"pctChange":null,"direction":"lower-is-better"})"));
+
+    const json clean = expect_valid (json{ { "runId", "run_clean" } });
+    EXPECT_FALSE (clean["report"]["stream"].contains ("erroredStreams"))
+    << clean.dump ();
+    EXPECT_FALSE (clean["report"]["stream"].contains ("errorEvents")) << clean.dump ();
+}
+
 // #3570: a scenario load run's pass durations go from the stored summary
 // through the report into the document, member by member, and a run with no
 // completed pass (or one stored before #3570) carries none. Mutation check:

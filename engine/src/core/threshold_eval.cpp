@@ -145,6 +145,13 @@ double measured_events_per_second (const RunSummaryInputs& inputs) {
     return stream ? stream->events_per_second (inputs.test_duration_s) : 0.0;
 }
 
+/// The report's `stream.erroredStreams` (#4077): written only when non-zero,
+/// so a run that streamed and lacks it measured 0.
+double measured_errored_streams (const RunSummaryInputs& inputs) {
+    const auto& stream = inputs.stream;
+    return stream ? static_cast<double> (stream->errored_streams) : 0.0;
+}
+
 /// The run's failed `mcp` replies of class @p C, from `summary.errorClasses`
 /// (#3830). A template, not a parameter, because `ThresholdMetric::measured`
 /// is a plain function pointer.
@@ -164,8 +171,8 @@ double measured_error_class_rate (const RunSummaryInputs& inputs) {
 }
 
 /// Every budget a run may declare, in the order the report lists them.
-const std::array<ThresholdMetric, 15>& metrics () {
-    static const std::array<ThresholdMetric, 15> table = { {
+const std::array<ThresholdMetric, 16>& metrics () {
+    static const std::array<ThresholdMetric, 16> table = { {
     { "latencyP50Ms", "p50 latency", Direction::AtMost, 0.0, false, MAX_LATENCY_BUDGET_MS,
     "greater than 0 and at most 86400000", "It is a latency ceiling in milliseconds.",
     [] (const RunSummaryInputs& in) { return in.latency.p50; },
@@ -198,6 +205,9 @@ const std::array<ThresholdMetric, 15>& metrics () {
     false, MAX_THROUGHPUT_BUDGET_RPS, "greater than 0 and at most 1000000000",
     "It is a floor on a streaming run's delivered events per second.",
     measured_events_per_second, stream_data_present, nullptr },
+    { "streamErroredStreamsMax", "Stream errors", Direction::AtMost, 0.0, true, MAX_ERROR_COUNT_BUDGET,
+    "between 0 and 1000000000000", "It is a ceiling on a streaming run's streams that carried an in-band error event.",
+    measured_errored_streams, stream_data_present, nullptr },
     // A run that sent nothing measured no count either: a zero there is no
     // run, not a clean one, so it shares the error rate's data guard.
     { "maxToolErrors", "Tool errors", Direction::AtMost, 0.0, true, MAX_ERROR_COUNT_BUDGET,

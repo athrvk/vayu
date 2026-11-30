@@ -643,14 +643,15 @@ TEST_F (LoadInlineEventsTest, ASingleRequestRunTimesItsFirstContentMarker) {
 // A load run counts the streams that failed in band and the error events they
 // carried (#4077), judged as a design stream judges them. One at a time, so
 // every second stream is `/flaky`'s failing one: 2 of 4 errored, 2 error
-// events each. Mutation check: skip the count in the tally (drop
-// `stream_error_events` from `StreamTally::report`) and both members are
-// absent.
+// events each; the stream errors budget judges that count. Mutation check:
+// skip the count in the tally (drop `stream_error_events` from
+// `StreamTally::report`) and both members are absent and the budget passes.
 TEST_F (LoadInlineEventsTest, ALoadRunCountsTheStreamsThatFailedInBand) {
     constexpr size_t ITERATIONS = 4;
     const json config{ { "method", "GET" }, { "url", server_->url ("/flaky") },
         { "mode", "iterations" }, { "iterations", ITERATIONS },
-        { "concurrency", 1 }, { "timeout", 5000 }, { "stream", true } };
+        { "concurrency", 1 }, { "timeout", 5000 }, { "stream", true },
+        { "thresholds", { { "streamErroredStreamsMax", 1 } } } };
 
     const auto summary = run_to_summary (config);
 
@@ -663,20 +664,29 @@ TEST_F (LoadInlineEventsTest, ALoadRunCountsTheStreamsThatFailedInBand) {
     EXPECT_EQ (stream.value ("erroredStreams", size_t{ 0 }), ITERATIONS / 2)
     << stream.dump ();
     EXPECT_EQ (stream.value ("errorEvents", size_t{ 0 }), ITERATIONS) << stream.dump ();
+
+    const auto& check = summary.at ("thresholds").at ("checks").at (0);
+    EXPECT_TRUE (check.value ("evaluated", false)) << check.dump ();
+    EXPECT_EQ (check.value ("actual", 0.0), 2.0) << check.dump ();
+    EXPECT_FALSE (check.value ("passed", true)) << check.dump ();
 }
 
 // Absent, never zeros: a run whose streams all ended cleanly carries neither
-// member.
+// member, and meets "no stream may error".
 TEST_F (LoadInlineEventsTest, ACleanLoadRunCarriesNoStreamErrors) {
     const json config{ { "method", "GET" }, { "url", server_->url () },
         { "mode", "iterations" }, { "iterations", 2 }, { "concurrency", 1 },
-        { "timeout", 5000 }, { "stream", true } };
+        { "timeout", 5000 }, { "stream", true },
+        { "thresholds", { { "streamErroredStreamsMax", 0 } } } };
 
     const auto summary = run_to_summary (config);
 
     ASSERT_TRUE (summary.contains ("stream")) << summary.dump ();
     EXPECT_FALSE (summary["stream"].contains ("erroredStreams")) << summary.dump ();
     EXPECT_FALSE (summary["stream"].contains ("errorEvents")) << summary.dump ();
+    const auto& check = summary.at ("thresholds").at ("checks").at (0);
+    EXPECT_TRUE (check.value ("evaluated", false)) << check.dump ();
+    EXPECT_TRUE (check.value ("passed", false)) << check.dump ();
 }
 
 // The run's own `sseMaxStoredEvents` bounds what the inline script reads, as

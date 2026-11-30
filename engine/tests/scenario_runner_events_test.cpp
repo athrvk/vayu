@@ -573,19 +573,21 @@ TEST_F (ScenarioRunnerTest, EitherCapEndsAStreamingStepAsAPass) {
     EXPECT_EQ (stream["capped"].get<size_t> (), 2u) << stream.dump ();
 }
 
-// The stream budgets read the section the run just stored. Mutation check:
-// drop `threshold_inputs.stream` in `execute_scenario_run` and both checks
-// report no data.
+// The stream budgets read the section the run just stored, and a clean stream
+// meets "no stream may error" (#4077). Mutation check: drop
+// `threshold_inputs.stream` in `execute_scenario_run` and every check reports
+// no data.
 TEST_F (ScenarioRunnerTest, ACollectionRunJudgesItsStreamBudgets) {
     seed_collection ("col_1");
     seed_streaming_request ("req_stream", 0, "/sse-short", /*timeout_ms=*/200);
 
     const auto run_id = start_with_thresholds (/*iterations=*/1,
-    json{ { "streamTimeToFirstEventP95Ms", 60000 }, { "streamEventsPerSecondMin", 0.001 } });
+    json{ { "streamTimeToFirstEventP95Ms", 60000 },
+    { "streamEventsPerSecondMin", 0.001 }, { "streamErroredStreamsMax", 0 } });
     ASSERT_EQ (await_terminal (run_id), vayu::RunStatus::Completed);
 
     const auto thresholds = summary_of (run_id)["thresholds"];
-    ASSERT_EQ (thresholds.at ("checks").size (), 2u) << thresholds.dump ();
+    ASSERT_EQ (thresholds.at ("checks").size (), 3u) << thresholds.dump ();
     for (const auto& check : thresholds["checks"]) {
         EXPECT_TRUE (check.at ("evaluated").get<bool> ()) << check.dump ();
         EXPECT_TRUE (check.at ("passed").get<bool> ()) << check.dump ();

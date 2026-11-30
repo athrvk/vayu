@@ -68,6 +68,8 @@ description: >-
   Both caps are forwarded verbatim on the `thresholds` precedent - their ranges are the engine's, and re-deriving them here would be a second copy to keep in step (shared with `run_collection`, where they need no flag, #3235) - and the tool states no `stream` of its own when the agent named none:
   a run by `requestId` keeps the saved request's Event stream setting, which the by-id compose carries (#3561), as the app's load run does, and an ad-hoc run sends no `stream` key, because the engine refuses a cap without the flag.
   Worth telling an agent explicitly: **reaching either cap completes the stream successfully**, so a streaming run's 0% error rate is not evidence the caps were never hit - `get_run_report`'s `stream.capped` is what answers that.
+  **An in-band error event completes the stream successfully too** (#4077): a gateway that answers `200` and fails mid-reply leaves the error rate at 0%, and `stream.erroredStreams` and `stream.errorEvents` (absent when no stream carried one) are what count it.
+  Neither fails the run alone; a `streamErroredStreamsMax` budget does, and it is unevaluated (so failed) on a run that did not stream.
   The exception is a load run of an `mcp` request: a stream a cap or a close ends before its final response is an `mcp_transport` error ([stream endings](../api-reference/load-runs.md#streaming-under-load-stream)).
   The report's `stream` section also carries the per-completion event distribution, a derived `eventsPerSecond` and `timeToFirstEvent` (issue #3234), the wait from submit to each stream's first event, which `timingBreakdown.phases.firstByte` does not measure: it ends at the response headers.
   It stops at the first event of any kind, so an API that opens with a preamble event (Anthropic's `message_start`, an OpenAI role-only chunk) reads near zero on it and a budget on it passes whatever the first token costs:
@@ -106,7 +108,8 @@ description: >-
   It also carries `stream` and `customMetrics` (#3781), arrays of the same row shape as `latency`.
   A row exists only when **both** runs carry a finite number at its path: a run that never streamed or never recorded a metric draws no row, never a `null` side or a `0`.
   `stream` reads the report's top-level `stream` block, in this order: `stream.timeToFirstEvent.p50` and `.p95`, `stream.timeToFirstMatch.p50` and `.p95`, `stream.maxEventGap.p95` (all `lower-is-better`, milliseconds),
-  `stream.eventRate.p50` and `stream.eventsPerSecond` (`higher-is-better`, events per second) and `stream.events.p50` (`neutral`: how many events a stream delivered).
+  `stream.eventRate.p50` and `stream.eventsPerSecond` (`higher-is-better`, events per second), `stream.erroredStreams` and `stream.errorEvents` (`lower-is-better`, counts, #4077) and `stream.events.p50` (`neutral`: how many events a stream delivered).
+  The two error counts are written only when non-zero, so once both runs carry a `stream` block a side without one reads `0`, and the row exists when either side has it.
   `customMetrics` has a row for each name **both** runs recorded as the same `type`, in name order: `customMetrics.<name>.p50` and `.p95` for a `trend`, `customMetrics.<name>.value` for a `counter` or `rate`.
   Every one is `neutral`, because the data carries no direction. A name one run lacks, or recorded as another type, has no row.
 - **Run housekeeping** (issue #755) is the History surface an agent could otherwise only page through: `list_runs` takes the engine's own filters (`type`, `status`, `outcome`, `requestId`, `collectionId`, `q` over the stored config, `baseline`) plus `limit`/`offset`, so finding one run is a query rather than a scan of 100-row blobs.
