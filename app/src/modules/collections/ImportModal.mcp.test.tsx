@@ -228,6 +228,33 @@ describe("ImportModal MCP server tab", () => {
 		});
 	});
 
+	describe("Connect says why it is off", () => {
+		const hintOf = () =>
+			connectButton().closest('[data-slot="disabled-hint"]') as HTMLElement | null;
+
+		it("names the unticked primitives once a URL is typed", async () => {
+			openMcpTab();
+			typeUrl();
+			expect(hintOf()).toBeNull();
+			fireEvent.click(screen.getByRole("checkbox", { name: "Tools" }));
+			expect(connectButton().disabled).toBe(true);
+			fireEvent.focus(hintOf()!);
+			expect(
+				(await screen.findAllByText("Tick Tools, Resources or Prompts to connect.")).length
+			).toBeGreaterThan(0);
+
+			fireEvent.click(screen.getByRole("checkbox", { name: "Prompts" }));
+			expect(hintOf()).toBeNull();
+		});
+
+		it("says nothing for a blank URL", () => {
+			openMcpTab();
+			fireEvent.click(screen.getByRole("checkbox", { name: "Tools" }));
+			expect(connectButton().disabled).toBe(true);
+			expect(hintOf()).toBeNull();
+		});
+	});
+
 	describe("the preview and the apply are the other tabs' own", () => {
 		it("lists what the server offers and applies the tree it was shown", async () => {
 			const tree = serverTree();

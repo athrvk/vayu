@@ -55,10 +55,14 @@ interface ImportMcpFormProps {
 }
 
 const OAUTH_NEEDS_DESKTOP = "OAuth sign-in needs the Vayu desktop app.";
+const CONNECT_NEEDS_PRIMITIVE = "Tick Tools, Resources or Prompts to connect.";
 
 export function ImportMcpForm({ form, onChange, onConnect, busy }: ImportMcpFormProps) {
 	const desktop = mcpSignInAvailable();
 	const connectable = canConnectMcp(form);
+	// A blank URL is the one obvious reason to be off; the unticked case is the one that is not.
+	const connectReason =
+		!connectable && form.url.trim() !== "" && !busy && CONNECT_NEEDS_PRIMITIVE;
 	const commitOnEnter = (e: KeyboardEvent<HTMLInputElement>) => {
 		if (isCommitEnter(e) && connectable && !busy) onConnect();
 	};
@@ -79,12 +83,14 @@ export function ImportMcpForm({ form, onChange, onConnect, busy }: ImportMcpForm
 						className="flex-1"
 						disabled={busy}
 					/>
-					<Button onClick={onConnect} disabled={!connectable || busy}>
-						<LabelSwap
-							label={busy ? "Connecting…" : "Connect"}
-							states={["Connect", "Connecting…"]}
-						/>
-					</Button>
+					<DisabledHint reason={connectReason}>
+						<Button onClick={onConnect} disabled={!connectable || busy}>
+							<LabelSwap
+								label={busy ? "Connecting…" : "Connect"}
+								states={["Connect", "Connecting…"]}
+							/>
+						</Button>
+					</DisabledHint>
 				</div>
 				<p className="text-label text-muted-foreground">
 					A key in the query string is saved with the collection.
