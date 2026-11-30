@@ -531,6 +531,7 @@ add_library(vayu_core STATIC
     src/http/snapshot_page_send.cpp
     src/http/set_cookie.cpp
     src/http/cookie_warnings.cpp
+    src/http/sse_event_counter.cpp
     src/http/sse_parser.cpp
     src/http/sse_stream.cpp
     src/http/transport_policy.cpp

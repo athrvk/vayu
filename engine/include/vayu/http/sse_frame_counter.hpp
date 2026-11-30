@@ -55,6 +55,20 @@ class SseFrameCounter {
     public:
     /// Consume @p chunk, counting every frame it completed.
     void feed (std::string_view chunk) {
+        feed (chunk, [] (std::size_t, bool) {});
+    }
+
+    /**
+     * `feed`, calling @p on_frame_end `(end, dispatched)` at every blank line:
+     * `end` is the offset in @p chunk just past the terminator that ended the
+     * frame, and `dispatched` whether the frame was an event. This is how
+     * `SseEventCounter` finds an event's bytes (#4077): a second scan for
+     * blank lines would have to re-derive the line endings this one already
+     * settles. A frame `finish` completes is not reported; its caller asks
+     * `events ()` instead.
+     */
+    template <typename OnFrameEnd>
+    void feed (std::string_view chunk, const OnFrameEnd& on_frame_end) {
         for (std::size_t i = 0; i < chunk.size (); ++i) {
             const char c = chunk[i];
             if (pending_cr_) {
@@ -71,7 +85,9 @@ class SseFrameCounter {
             }
             if (c == '\n' || c == '\r') {
                 pending_cr_ = (c == '\r');
-                end_line ();
+                if (const FrameEnd ended = end_line (); ended != FrameEnd::None) {
+                    on_frame_end (i + 1, ended == FrameEnd::Event);
+                }
                 continue;
             }
             // Only the first five bytes of a line can decide whether it is a
@@ -166,18 +182,23 @@ class SseFrameCounter {
         line_empty_     = true;
     }
 
-    void end_line () {
-        if (line_empty_) {
-            // A blank line terminates the frame. Only a frame that carried a
-            // `data` field is an event - see the file comment.
-            if (frame_has_data_) {
-                ++events_;
-                frame_has_data_ = false;
-            }
+    /// What a line terminator ended besides the line.
+    enum class FrameEnd : std::uint8_t { None, NotAnEvent, Event };
+
+    FrameEnd end_line () {
+        if (!line_empty_) {
             resolve_line ();
-            return;
+            return FrameEnd::None;
+        }
+        // A blank line terminates the frame. Only a frame that carried a
+        // `data` field is an event - see the file comment.
+        const bool event = frame_has_data_;
+        if (event) {
+            ++events_;
+            frame_has_data_ = false;
         }
         resolve_line ();
+        return event ? FrameEnd::Event : FrameEnd::NotAnEvent;
     }
 
     std::size_t events_       = 0;

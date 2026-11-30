@@ -429,29 +429,29 @@ be pinned. Same host caveat as the section above: a 4-core container running the
 Go mock server beside the engine, where a single arm's own runs vary by more
 than either effect being looked for.
 
-### SSE frame counting: not yet measured
+### In-band error judgement (2026-11-30)
 
-Streaming under load (issue #576) puts a second thing on the write callback's hot path: an
-`SseFrameCounter` fed every byte of every streaming transfer. It is a per-byte
-loop over a few-byte state machine with no allocation and no string building -
-a scan, not a parse - and it runs **only** for transfers carrying
-`stream_bounds`, so an ordinary load run pays one `std::optional` check per
-callback and nothing else. The same branch stamps the first event (issue
-#3234): one more `std::optional` test per callback, and one clock read per
-stream, at the write that completes its first event.
+Streaming under load (issue #576) puts a `StreamTally` on the write callback,
+only for transfers carrying `stream_bounds`, so an ordinary load run pays one
+`std::optional` check per callback. The tally scans every byte through
+`SseFrameCounter`'s few-byte state machine and judges each event it counts by
+`sse_event_is_error` (issue #4077): a frame is parsed only when its bytes hold
+`"error"` or `event: error`, so a stream with no error parses nothing.
 
-**There is no number here yet, and this section exists to say so rather than to
-imply one.** The measurement belongs with the other hot-path figures on this
-page, on a quiet host, against a streaming fixture rather than the buffered mock
-server every figure above uses - a stream's cost profile is nothing like a small
-JSON body's, so folding it into an existing sweep would compare two different
-workloads. It is tracked with the other parked benchmark work in
-[#197](https://github.com/athrvk/vayu/issues/197); the shape to measure is
-bytes/second through the counter versus the same transfer with counting
-disabled, at the chunk sizes libcurl actually delivers.
+| `StreamTally::feed`, 1,000,000 events | 1,448 B writes | 16,384 B writes |
+|---|---|---|
+| no errors, counting only (base `fe368f86`) | 177-180 ns/event | 173-176 ns/event |
+| no errors, counting and judging | 198-204 ns/event | 193-197 ns/event |
+| 1 in 2 events an error, counting only | 134-135 ns/event | 131-133 ns/event |
+| 1 in 2 events an error, counting and judging | 697-703 ns/event | 713-723 ns/event |
 
-What is already known without a run: the counter cannot change a *non*-streaming
-run's cost, because the branch that reaches it is not taken.
+Method: a scratch harness fed one stream through one tally in writes of the two
+sizes libcurl delivers, best of 7 over two alternating rounds, `-O3 -DNDEBUG`,
+idle 4-core cloud container; a token is a 175-byte OpenAI-style chunk, an error
+an 84-byte `{"error":{...}}` one. No error costs about 20 ns an event (11-15%):
+the frame callback, the carried bytes of a split frame, and the gate's search,
+anchored on `rr` since one for the whole name stops at every `e` (six times the
+cost). Each error event costs about 1.1 µs, its `SseParser` and JSON parse.
 
 ### The run-scoped 1 ms timer request: pacing unchanged, idle holds nothing (2026-09-04, Windows)
 

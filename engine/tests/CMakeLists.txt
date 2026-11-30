@@ -322,6 +322,7 @@ add_executable(vayu_tests
     spec_match_route_test.cpp
     spec_sync_route_test.cpp
     specs_route_test.cpp
+    sse_event_counter_test.cpp
     sse_frame_counter_test.cpp
     sse_load_stream_test.cpp
     sse_parser_test.cpp

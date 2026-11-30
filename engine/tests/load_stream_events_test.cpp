@@ -25,11 +25,13 @@
 
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <memory>
 #include <span>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -390,13 +392,45 @@ TEST_F (LoadReplayEventsTest, TheStoredEventsSettingBoundsWhatAReplayedScriptSee
 /// How long `/preamble` holds its content event after its preamble.
 constexpr std::chrono::milliseconds PREAMBLE_CONTENT_DELAY{ 300 };
 
-/// Serves `THREE_EVENTS` as one `text/event-stream` response and closes, and
-/// at `/preamble` an Anthropic-style stream (#3774): a `message_start` at once
-/// and its `content_block_delta` `PREAMBLE_CONTENT_DELAY` later.
+/// What every second `/flaky` stream (#4077) carries after its token: an
+/// OpenAI-style error object, which `/flaky` writes in two halves, and a
+/// named `event: error`. Two error events in one stream.
+constexpr std::string_view FLAKY_ERROR_OBJECT =
+R"(data: {"error":{"message":"overloaded","type":"server_error"}})"
+"\n\n";
+constexpr std::string_view FLAKY_NAMED_ERROR =
+"event: error\ndata: upstream overloaded\n\n";
+constexpr std::string_view FLAKY_TOKEN = R"(data: {"choices":[{"delta":{"content":"Hel"}}]})"
+                                         "\n\n";
+
+/// Serves `THREE_EVENTS` as one `text/event-stream` response and closes; at
+/// `/preamble` an Anthropic-style stream (#3774): a `message_start` at once
+/// and its `content_block_delta` `PREAMBLE_CONTENT_DELAY` later; and at
+/// `/flaky` a token stream whose every second reply also fails in band.
 class ThreeEventServer {
     public:
     ThreeEventServer () {
         svr_.new_task_queue = vayu::tests::pooled_task_queue (4);
+        svr_.Get ("/flaky", [this] (const httplib::Request&, httplib::Response& res) {
+            const bool fails = flaky_served_.fetch_add (1) % 2 == 1;
+            res.set_chunked_content_provider (
+            "text/event-stream", [fails] (size_t, httplib::DataSink& sink) {
+                std::vector<std::string_view> writes = { FLAKY_TOKEN };
+                if (fails) {
+                    writes.push_back (FLAKY_ERROR_OBJECT.substr (0, 20));
+                    writes.push_back (FLAKY_ERROR_OBJECT.substr (20));
+                    writes.push_back (FLAKY_NAMED_ERROR);
+                }
+                writes.push_back (FLAKY_TOKEN);
+                for (const auto write : writes) {
+                    if (!sink.write (write.data (), write.size ())) {
+                        return false;
+                    }
+                }
+                sink.done ();
+                return true;
+            });
+        });
         svr_.Get ("/preamble", [] (const httplib::Request&, httplib::Response& res) {
             res.set_chunked_content_provider (
             "text/event-stream", [] (size_t, httplib::DataSink& sink) {
@@ -450,6 +484,7 @@ class ThreeEventServer {
     httplib::Server svr_;
     std::thread thread_;
     int port_ = 0;
+    std::atomic<int> flaky_served_{ 0 };
 };
 
 class LoadInlineEventsTest : public LoadReplayEventsTest {
@@ -603,6 +638,45 @@ TEST_F (LoadInlineEventsTest, ASingleRequestRunTimesItsFirstContentMarker) {
     EXPECT_GE (first_match.value ("p50", 0.0),
     static_cast<double> (PREAMBLE_CONTENT_DELAY.count ()))
     << stream.dump ();
+}
+
+// A load run counts the streams that failed in band and the error events they
+// carried (#4077), judged as a design stream judges them. One at a time, so
+// every second stream is `/flaky`'s failing one: 2 of 4 errored, 2 error
+// events each. Mutation check: skip the count in the tally (drop
+// `stream_error_events` from `StreamTally::report`) and both members are
+// absent.
+TEST_F (LoadInlineEventsTest, ALoadRunCountsTheStreamsThatFailedInBand) {
+    constexpr size_t ITERATIONS = 4;
+    const json config{ { "method", "GET" }, { "url", server_->url ("/flaky") },
+        { "mode", "iterations" }, { "iterations", ITERATIONS },
+        { "concurrency", 1 }, { "timeout", 5000 }, { "stream", true } };
+
+    const auto summary = run_to_summary (config);
+
+    ASSERT_TRUE (summary.contains ("stream")) << summary.dump ();
+    const auto& stream = summary["stream"];
+    EXPECT_EQ (stream.value ("completions", size_t{ 0 }), ITERATIONS) << stream.dump ();
+    // Two tokens in every stream, and two errors in each failing one.
+    EXPECT_EQ (stream.value ("totalEvents", size_t{ 0 }), (ITERATIONS * 2) + ITERATIONS)
+    << stream.dump ();
+    EXPECT_EQ (stream.value ("erroredStreams", size_t{ 0 }), ITERATIONS / 2)
+    << stream.dump ();
+    EXPECT_EQ (stream.value ("errorEvents", size_t{ 0 }), ITERATIONS) << stream.dump ();
+}
+
+// Absent, never zeros: a run whose streams all ended cleanly carries neither
+// member.
+TEST_F (LoadInlineEventsTest, ACleanLoadRunCarriesNoStreamErrors) {
+    const json config{ { "method", "GET" }, { "url", server_->url () },
+        { "mode", "iterations" }, { "iterations", 2 }, { "concurrency", 1 },
+        { "timeout", 5000 }, { "stream", true } };
+
+    const auto summary = run_to_summary (config);
+
+    ASSERT_TRUE (summary.contains ("stream")) << summary.dump ();
+    EXPECT_FALSE (summary["stream"].contains ("erroredStreams")) << summary.dump ();
+    EXPECT_FALSE (summary["stream"].contains ("errorEvents")) << summary.dump ();
 }
 
 // The run's own `sseMaxStoredEvents` bounds what the inline script reads, as

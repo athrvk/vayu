@@ -1146,6 +1146,10 @@ class MetricsCollector {
         /// All of them is the honest signal that the caps, not the target, are
         /// what the run measured.
         size_t capped = 0;
+        /// In-band error events summed across the completions (#4077).
+        size_t error_events = 0;
+        /// The completions that carried at least one error event.
+        size_t errored_streams = 0;
         /// Per-completion event-count distribution; counts, not milliseconds.
         Percentiles events;
         /// Per-completion wait from submission to the first event, in
@@ -1184,6 +1188,7 @@ class MetricsCollector {
     struct StreamCompletion {
         size_t events                          = 0;
         bool capped                            = false;
+        size_t error_events                    = 0;
         std::optional<double> first_event_ms   = std::nullopt;
         std::optional<double> first_match_ms   = std::nullopt;
         std::optional<double> max_event_gap_ms = std::nullopt;
@@ -1579,6 +1584,8 @@ class MetricsCollector {
     std::atomic<size_t> stream_completions_{ 0 };
     std::atomic<size_t> stream_events_total_{ 0 };
     std::atomic<size_t> stream_capped_{ 0 };
+    std::atomic<size_t> stream_error_events_{ 0 };
+    std::atomic<size_t> stream_errored_{ 0 };
 
     mutable std::mutex errors_mutex_;
     std::vector<ResultRecord> errors_;
@@ -1809,8 +1816,9 @@ const MetricsCollector::Percentiles& interval);
  * that the report's `rps` is read off: two rates a reader compares must come
  * off one clock. `timeToFirstEvent` (#3234) is omitted when no stream delivered
  * a timed event, `timeToFirstMatch` (#3774) when no stream's first content
- * marker arrived, and `maxEventGap` and `eventRate` (#3776) when no stream
- * measured one, on the section's own absent-not-zeros rule.
+ * marker arrived, `maxEventGap` and `eventRate` (#3776) when no stream
+ * measured one, and `erroredStreams` and `errorEvents` (#4077) when no stream
+ * carried an error event, on the section's own absent-not-zeros rule.
  */
 [[nodiscard]] nlohmann::json
 build_stream_summary_payload (const MetricsCollector::StreamTotals& stream, double duration_s);

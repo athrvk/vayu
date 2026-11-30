@@ -1234,6 +1234,10 @@ double duration_s) {
     put_measured ("timeToFirstMatch", stream.time_to_first_match);
     put_measured ("maxEventGap", stream.max_event_gap);
     put_measured ("eventRate", stream.event_rate);
+    if (stream.errored_streams > 0) {
+        out["erroredStreams"] = stream.errored_streams;
+        out["errorEvents"]    = stream.error_events;
+    }
     return out;
 }
 
@@ -1244,6 +1248,7 @@ const Response& response) {
     }
     return MetricsCollector::StreamCompletion{ .events = *response.stream_events,
         .capped           = response.stream_capped,
+        .error_events     = response.stream_error_events,
         .first_event_ms   = response.stream_first_event_ms,
         .first_match_ms   = response.stream_first_match_ms,
         .max_event_gap_ms = response.stream_max_event_gap_ms,
@@ -1277,6 +1282,10 @@ void MetricsCollector::record_stream_completion (const StreamCompletion& complet
     stream_events_total_.fetch_add (completion.events, std::memory_order_relaxed);
     if (completion.capped) {
         stream_capped_.fetch_add (1, std::memory_order_relaxed);
+    }
+    if (completion.error_events > 0) {
+        stream_error_events_.fetch_add (completion.error_events, std::memory_order_relaxed);
+        stream_errored_.fetch_add (1, std::memory_order_relaxed);
     }
     record_if_allocated (
     stream_events_histogram_, stream_events_recorded (completion.events));
@@ -1312,6 +1321,8 @@ std::optional<MetricsCollector::StreamTotals> MetricsCollector::stream_totals ()
     totals.completions  = completions;
     totals.total_events = stream_events_total_.load (std::memory_order_relaxed);
     totals.capped       = stream_capped_.load (std::memory_order_relaxed);
+    totals.error_events = stream_error_events_.load (std::memory_order_relaxed);
+    totals.errored_streams = stream_errored_.load (std::memory_order_relaxed);
     totals.events = percentiles_of (stream_events_histogram_, stream_events_read);
     totals.time_to_first_event = percentiles_of (stream_first_event_histogram_);
     totals.time_to_first_match = percentiles_of (stream_first_match_histogram_);
