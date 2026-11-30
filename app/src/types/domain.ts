@@ -2101,9 +2101,12 @@ export interface TestResult {
 	/**
 	 * Which script called `pm.test` (#810). Absent is `"test"`: before #810 only post-request
 	 * assertions were listed. The phase keeps a pre-request assertion from reading as one about the
-	 * response.
+	 * response. `"element"` is an `assert.*` element's verdict or a required extractor's miss
+	 * (#4028): not a script's, and the same step's `elements` row already says it, so the Tests tab
+	 * draws no row for it. It is a member of this field and not of {@link ScriptSource}, which
+	 * indexes the Console's sections.
 	 */
-	source?: ScriptSource;
+	source?: ScriptSource | "element";
 	/** The level whose script asserted (#2522); absent means the request's own. */
 	scope?: ElementScope;
 }

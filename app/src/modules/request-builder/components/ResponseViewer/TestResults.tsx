@@ -30,10 +30,12 @@ const SOURCES: readonly ScriptSource[] = ["pre", "test"];
 
 /**
  * No `source` means an engine or trace older than #810, which listed only the post-request script's
- * assertions, so `"test"` is what it meant.
+ * assertions, so `"test"` is what it meant. `"element"` stays its own value: it is not a script's
+ * and `SOURCES` has no group for it, so it draws no row (#4028).
  */
-function sourceOf(test: TestResult): ScriptSource {
-	return test.source === "pre" ? "pre" : "test";
+function sourceOf(test: TestResult): ScriptSource | "element" {
+	if (test.source === "pre" || test.source === "element") return test.source;
+	return "test";
 }
 
 export default function TestResults({ results, inset = true }: TestResultsProps) {
@@ -47,6 +49,10 @@ export default function TestResults({ results, inset = true }: TestResultsProps)
 	 * as the Console's sections do, so the panes cannot name scripts differently. Neutral, not that
 	 * table's tones: here colour is a verdict, and a green heading over a failed card would
 	 * contradict it. An inherited assertion's level (#2522) is a `ScopeTag` for the same reason.
+	 *
+	 * An element's assertion (`source: "element"`, #4028) is in the summary and in no group: its
+	 * message is drawn once, by the `ElementOutcomes` row of the element that made it, so the
+	 * count stays the engine's and the sentence is not on screen twice.
 	 */
 	const groups = SOURCES.map((source) => ({
 		source,

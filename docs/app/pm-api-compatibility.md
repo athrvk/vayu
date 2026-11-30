@@ -758,10 +758,10 @@ Both phases' assertions are reported together, in execution order, each entry
 carrying `source: "pre" | "test"` (issue #810). The Tests pane groups the list
 under the script's name, because an assertion made *before* the request is a
 different claim from one about the response. A failing assertion fails its
-collection-run step whichever script made it, which was already true while the
-list showed the test script's alone - the step was failed by an assertion
-nothing named. A result restored from a run stored before that carries no
-`source` and reads as the test script's.
+collection-run step whichever script made it. A result restored from a run
+stored before that carries no `source` and reads as the test script's. An
+`assert.*` element's verdict or a required extractor's miss is `source:
+"element"` (issue #4028): counted, with no row, as the Elements list prints it.
 
 **Collection and folder scripts assert too, and every level is reported**
 (#2522), as Postman runs every event at every level. The collection's script,

@@ -648,7 +648,8 @@ function inheritedLevelMarker(scope: unknown): string {
  * A pre-request assertion is labelled (issue #810): the engine lists both scripts' assertions, and
  * one made before the request went out fails for different reasons than one about the response, so
  * an agent told only the name would read every failure as the latter. Nothing labels the
- * post-request ones.
+ * post-request ones, nor an element's (`source: "element"`, #4028): an `assert.*` element runs after
+ * the response, and its failure line is the element's own message.
  *
  * An assertion from an inherited level is labelled too (issue #2522): a request runs its
  * collection's and its folders' scripts, and an agent told only the name would look for the failing

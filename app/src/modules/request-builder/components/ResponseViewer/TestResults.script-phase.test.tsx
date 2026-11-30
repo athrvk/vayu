@@ -85,6 +85,68 @@ describe("TestResults grouped by script", () => {
 });
 
 /**
+ * An element's assertion is not a script's (issue #4028). The `ElementOutcomes`
+ * row of the element that made it already prints the message, so listing it
+ * here as well drew every failed assert twice. It stays in the summary: the
+ * engine counts it, and so does every chip.
+ */
+describe("TestResults and element assertions", () => {
+	const ELEMENT_FAIL: TestResult = {
+		name: "assert.status",
+		passed: false,
+		error: "expected 404 to equal 200",
+		source: "element",
+	};
+	const ELEMENT_PASS: TestResult = { name: "assert.header", passed: true, source: "element" };
+
+	it("draws no row and no heading for a list of element assertions alone", () => {
+		render(<TestResults results={[ELEMENT_PASS, ELEMENT_FAIL]} />);
+
+		expect(screen.queryByText("assert.status")).toBeNull();
+		expect(screen.queryByText("assert.header")).toBeNull();
+		expect(screen.queryByText("expected 404 to equal 200")).toBeNull();
+		expect(screen.queryByText("Pre-request script")).toBeNull();
+		expect(screen.queryByText("Post-request script")).toBeNull();
+	});
+
+	it("still totals them in the summary line", () => {
+		const { container } = render(<TestResults results={[ELEMENT_PASS, ELEMENT_FAIL]} />);
+
+		expect(container.querySelector("p")?.textContent).toBe("1 passed, 1 failed");
+	});
+
+	it("reads an all-passing element list as 'N passed'", () => {
+		const { container } = render(<TestResults results={[ELEMENT_PASS, ELEMENT_PASS]} />);
+
+		expect(container.querySelector("p")?.textContent).toBe("2 passed");
+	});
+
+	it("lists the script assertions beside them and counts all of it", () => {
+		const { container } = render(
+			<TestResults results={[PRE_REQUEST, ELEMENT_FAIL, POST_REQUEST, ELEMENT_PASS]} />
+		);
+
+		expect(within(sectionFor("Pre-request script")).getByText("token was issued")).toBeTruthy();
+		expect(within(sectionFor("Post-request script")).getByText("status is 200")).toBeTruthy();
+		expect(screen.queryByText("assert.status")).toBeNull();
+		expect(container.querySelector("p")?.textContent).toBe("3 passed, 1 failed");
+	});
+
+	it("keeps an entry with no source under the post-request script", () => {
+		render(
+			<TestResults
+				results={[{ name: "stored before sources", passed: true }, ELEMENT_FAIL]}
+			/>
+		);
+
+		expect(
+			within(sectionFor("Post-request script")).getByText("stored before sources")
+		).toBeTruthy();
+		expect(screen.queryByText("assert.status")).toBeNull();
+	});
+});
+
+/**
  * Which level an assertion came from (issue #2522). A request runs the
  * assertions of every collection and folder it inherits, and without a label
  * the list reads as though the request's own script wrote all of them.
