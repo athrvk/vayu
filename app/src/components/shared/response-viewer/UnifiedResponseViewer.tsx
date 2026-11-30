@@ -10,7 +10,8 @@
  * `ScenarioStepCard`) and an inbox capture (`CaptureDetail`). Two shapes, by whether `response` is
  * present:
  * - With a `response`: the first tab, "Response", holds its body in a fixed-height panel (callers
- *   cap the card with `max-h-*`).
+ *   cap the card with `max-h-*`). An MCP reply (`response.mcp`, #4038) has its tool
+ *   result drawn above the body, the two sharing the panel.
  * - Request only (a capture has no response): the first tab, "Body", holds `request.body`, and the
  *   panels fill the card, which the caller sizes.
  *
@@ -24,6 +25,7 @@ import { FileText, Radio } from "lucide-react";
 import { Card, Tabs, TabsContent, TabsList, TabsTrigger, TabLabel } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { EmptyState } from "../EmptyState";
+import McpResultView from "./McpResultView";
 import ResponseBody from "./ResponseBody";
 import ResponseEvents from "./ResponseEvents";
 import { CompactHeadersViewer } from "./HeadersViewer";
@@ -64,6 +66,27 @@ export default function UnifiedResponseViewer(props: UnifiedResponseViewerProps)
 			</div>
 		);
 	}
+
+	const bodyPane =
+		source && hasBody ? (
+			<ResponseBody
+				body={source.body}
+				bodyRaw={source.bodyRaw}
+				rawBytes={source.rawBytes}
+				headers={source.headers || {}}
+				showModeToggle
+			/>
+		) : (
+			(emptyBody ?? (
+				// `h-full`, as this scroll container is not a flex column and the
+				// primitive's `flex-1` has nothing to grow against.
+				<EmptyState
+					icon={FileText}
+					title={requestOnly ? "No body" : "No response body"}
+					className="h-full"
+				/>
+			))
+		);
 
 	// A sampled response's card is capped by its caller, so its panels carry their height; a
 	// request-only card is caller-sized and the panels fill it (`ResponseBody`'s `h-full` needs a
@@ -112,24 +135,21 @@ export default function UnifiedResponseViewer(props: UnifiedResponseViewerProps)
 				</TabsList>
 
 				<TabsContent value="body" className={panelClass}>
-					{source && hasBody ? (
-						<ResponseBody
-							body={source.body}
-							bodyRaw={source.bodyRaw}
-							rawBytes={source.rawBytes}
-							headers={source.headers || {}}
-							showModeToggle
-						/>
-					) : (
-						(emptyBody ?? (
-							// `h-full`, as this scroll container is not a flex column and the
-							// primitive's `flex-1` has nothing to grow against.
-							<EmptyState
-								icon={FileText}
-								title={requestOnly ? "No body" : "No response body"}
-								className="h-full"
+					{response?.mcp && hasBody ? (
+						// A flex column of the panel's height: the result view's `max-h-[50%]` and the
+						// body's `h-full` need a sized parent, and the two then share the panel
+						// without a second scrollbar.
+						<div className="flex h-full min-h-0 flex-col">
+							<McpResultView
+								body={response.body}
+								bodyRaw={response.bodyRaw}
+								rawBytes={response.rawBytes}
+								incomplete={response.bodyIncomplete}
 							/>
-						))
+							<div className="min-h-0 flex-1">{bodyPane}</div>
+						</div>
+					) : (
+						bodyPane
 					)}
 				</TabsContent>
 

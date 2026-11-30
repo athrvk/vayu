@@ -9,10 +9,14 @@
  * Both response funnels carry what an `mcp` reply says beside its body (#3824): the list pages
  * the step read and the whole of a paged list the Send asked for. The baseline action records
  * that list from a restored response as from a live one, so a funnel that drops it records
- * nothing after a restart; the parity case reddens when either funnel loses the spread.
+ * nothing after a restart; the parity case reddens when either funnel loses the spread. They
+ * carry the node's presence too (#4038): `mcp: {}` for a healthy reply is what tells the pane the
+ * reply is MCP, in the builder and in History alike.
  *
  * Mutation checks: drop `...mcpReplyOf(node.mcp)` from `responseHeadFromTrace` and the restore and
  * parity cases fail; drop it from `responseFromExecuteResult` and the live and parity cases do.
+ * Restore the early return for a node with neither pages nor list in `mcpReplyOf` and the presence
+ * cases fail in both funnels.
  */
 
 import { describe, expect, it } from "vitest";
@@ -65,7 +69,15 @@ describe("mcpReplyOf", () => {
 		["one page", { pages: 1 }],
 		["a list with no method", { list: { items: ITEMS } }],
 		["a list with neither items nor error", { list: { method: "tools/list" } }],
+	])("keeps the node's presence, and no member, for %s", (_name, node) => {
+		expect(mcpReplyOf(node)).toEqual({ mcp: {} });
+	});
+
+	it.each([
 		["no node", undefined],
+		["null", null],
+		["a string", "mcp"],
+		["an array", []],
 	])("carries nothing for %s", (_name, node) => {
 		expect(mcpReplyOf(node)).toEqual({});
 	});
@@ -76,8 +88,11 @@ describe("the live funnel", () => {
 		expect(responseFromExecuteResult(executeResult(NODE)).mcp).toEqual(NODE);
 	});
 
-	it("leaves it absent for a reply that says nothing beside its body", () => {
-		expect(responseFromExecuteResult(executeResult({}))).not.toHaveProperty("mcp");
+	it("keeps a healthy reply's empty node as present", () => {
+		expect(responseFromExecuteResult(executeResult({})).mcp).toEqual({});
+	});
+
+	it("leaves it absent for a reply with no node", () => {
 		expect(responseFromExecuteResult(executeResult())).not.toHaveProperty("mcp");
 	});
 });
@@ -87,8 +102,12 @@ describe("the restore funnel", () => {
 		expect(responseFromRunResult(runResult(NODE))?.mcp).toEqual(NODE);
 	});
 
-	it("leaves it absent for a stored reply that says nothing beside its body", () => {
-		expect(responseFromRunResult(runResult({}))).not.toHaveProperty("mcp");
+	it("keeps a healthy stored reply's empty node as present", () => {
+		expect(responseFromRunResult(runResult({}))?.mcp).toEqual({});
+	});
+
+	it("leaves it absent for a stored reply with no node", () => {
+		expect(responseFromRunResult(runResult())).not.toHaveProperty("mcp");
 	});
 });
 
@@ -98,5 +117,16 @@ describe("funnel parity", () => {
 		const restored = responseFromRunResult(runResult(NODE));
 		expect(restored?.mcp).toEqual(live.mcp);
 		expect(live.mcp).toBeDefined();
+	});
+
+	it("shows an empty node as present live and restored", () => {
+		expect(responseFromRunResult(runResult({}))?.mcp).toEqual(
+			responseFromExecuteResult(executeResult({})).mcp
+		);
+	});
+
+	it("shows no node as absent live and restored", () => {
+		expect(responseFromExecuteResult(executeResult())).not.toHaveProperty("mcp");
+		expect(responseFromRunResult(runResult())).not.toHaveProperty("mcp");
 	});
 });

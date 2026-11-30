@@ -8,8 +8,8 @@
 // Main exports
 export { default as UnifiedResponseViewer } from "./UnifiedResponseViewer";
 export { default as ResponseBody } from "./ResponseBody";
-// The MCP tool result above the raw reply, mounted only in the request builder's Body tab, where
-// the request's mode says the reply is MCP (#3841).
+// The MCP tool result above the raw reply (#3841), keyed on the reply's `mcp` node: the request
+// builder's Body tab draws it, and `UnifiedResponseViewer` does for History's step cards (#4038).
 export { default as McpResultView } from "./McpResultView";
 export type { McpResultViewProps } from "./McpResultView";
 // Three variants: the collapsible table, the compact slab, and the Headers *tab* stacking two
