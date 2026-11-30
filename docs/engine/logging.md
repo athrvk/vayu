@@ -281,7 +281,10 @@ grows. Above the table: level, source and component filters, a
 search box (free text, or `field:value`, where a quoted value is exact and a
 bare one a substring: `cat:oauth`, `status:"500"`; a bare `field:value` also
 matches a line whose text holds it as typed, so `localhost:47813` finds the
-lines a free-text search for it would), **Follow** (on by default,
+lines a free-text search for it would; free text itself searches the message
+and the fields, never the columns, so a table left empty by free text says to
+use `cat:` for a component, `src:` for a source or `level:` for a level),
+**Follow** (on by default,
 off when you scroll up or open a row, on again by its switch or by scrolling
 to the end), a
 **Jump to time** control (the platform's own date-time input, to the second,

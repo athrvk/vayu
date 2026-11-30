@@ -69,6 +69,7 @@ import { LogRow } from "./LogRow";
 import { entryKey } from "./log-entry";
 import { useLogsStore } from "./logs-store";
 import { useLogWindow } from "./useLogWindow";
+import { parseSearchInput } from "./parse-search";
 
 /** The row's `<li>`, named by `entryKey`. */
 const rowSelector = (key: number) => `[data-log-key="${key}"]`;
@@ -215,6 +216,27 @@ function LoadError() {
 	);
 }
 
+/**
+ * The empty table's line. Free text matches the message and the fields only, so a reader who typed
+ * a component or a level name gets the columns' own syntax (#4014).
+ */
+function EmptyLine({ loading }: { loading: boolean }) {
+	const search = useLogsStore((s) => s.controls.search);
+	const hasFreeText = parseSearchInput(search).text !== "";
+	let title: ReactNode = "No lines to show.";
+	if (loading) {
+		title = "Reading the logs…";
+	} else if (hasFreeText) {
+		title = (
+			<>
+				No lines match. Free text searches the message and fields; use <code>cat:</code> for
+				a component, <code>src:</code> for a source or <code>level:</code> for a level.
+			</>
+		);
+	}
+	return <EmptyState variant="inline" compact title={title} />;
+}
+
 export function LogList() {
 	const records = useLogsStore((s) => s.records);
 	const follow = useLogsStore((s) => s.follow);
@@ -292,11 +314,7 @@ export function LogList() {
 			{!hasAbove && <OlderBar />}
 			{hasAbove && <div ref={topSentinelRef} aria-hidden="true" />}
 			{records.length === 0 ? (
-				<EmptyState
-					variant="inline"
-					compact
-					title={status === "loading" ? "Reading the logs…" : "No lines to show."}
-				/>
+				<EmptyLine loading={status === "loading"} />
 			) : (
 				<ul ref={listRef}>
 					{shown.map((entry, index) => (
