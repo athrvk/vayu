@@ -34,6 +34,11 @@ import { StreamStat } from "./StreamStat";
  * rate cannot show: the largest pause between two events, and the stream's own rate. Each is drawn
  * only when the report carries it, independently of the others, since a stream whose events arrived
  * in one write measures neither. Report-only: the live panel has no such figure.
+ *
+ * The errored-streams line (issue #4077) says how many streams carried an in-band error event: a
+ * gateway that answers 200 and fails mid-reply leaves the error rate at 0%, so the card is where
+ * it shows. Drawn only when the report carries a positive `erroredStreams` (the engine omits it
+ * on a run with none), and as a sentence, so the figure is not carried by its colour. Report-only.
  */
 export function StreamMetrics({ report }: { report: RunReport | null }) {
 	const stream = report?.stream;
@@ -129,6 +134,13 @@ export function StreamMetrics({ report }: { report: RunReport | null }) {
 					<FigureCell text={formatRate(eventRate.p99)} emphasis />
 					<FigureCell text={formatRate(eventRate.max)} />
 				</div>
+			)}
+
+			{stream.erroredStreams !== undefined && stream.erroredStreams > 0 && (
+				<p className="text-label text-status-error-text">
+					{formatCount(stream.erroredStreams)} of {formatCount(stream.completions)}{" "}
+					{pluralize(stream.completions, "stream")} reported an error
+				</p>
 			)}
 
 			{allCapped ? (

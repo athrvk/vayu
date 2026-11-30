@@ -81,7 +81,10 @@ It is absent when no stream delivered a timed event, and it stops at the first e
 `timeToFirstMatch` (issue #3774) is the same clock stopped at the request's first content marker, so that API's first token reads as its real wait; it is absent, never `0`, when no stream matched, and a request that declares no marker has none.
 Two more optional blocks (issue #3776) say how each stream paced its events, each a `StreamDistribution` (`{p50, p95, p99, max, count}`) over the streams that had two timed events to measure between: `maxEventGap`, the largest pause between two consecutive events in a stream, in milliseconds, and `eventRate`, the stream's own events per second.
 Each is absent, never `0`, when no stream measured it, and neither rides a live gate frame.
-`StreamMetrics` (`modules/dashboard/components/charts`) renders them as a row each beside the first-event row, every row drawn only when its field is present, and says plainly when *every* stream was capped, because those counts then measure the caps rather than the target.
+`erroredStreams` and `errorEvents` (issue #4077) count the completions that carried an in-band error event and the error events across them: the stream the gateway failed mid-reply after answering `200`, which the error rate does not count.
+Both are absent, never `0`, on a run with no errored stream, and neither rides a live gate frame; an errored stream alone does not fail the run, the `streamErroredStreamsMax` budget below does.
+`StreamMetrics` says "N of M streams reported an error" in the error text colour above its cap line when `erroredStreams` is positive, and the comparison reads a missing count as 0 once both runs have a `stream` section (`stream.erroredStreams`, `stream.errorEvents`).
+`StreamMetrics` (`modules/dashboard/components/charts`) renders the pace blocks as a row each beside the first-event row, every row drawn only when its field is present, and says plainly when *every* stream was capped, because those counts then measure the caps rather than the target.
 The section is `undefined` for a run that did not stream, which is not the same claim as a stream that delivered nothing, so a report without it renders exactly as it did before.
 
 **Budgets and the verdict.**
