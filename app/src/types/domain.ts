@@ -1655,6 +1655,12 @@ export type Run =
 export interface RunResultSummary {
 	statusCode: number;
 	latencyMs: number;
+	/**
+	 * Error events a streaming response (SSE) carried (#4076): the exchange can read 200 and still
+	 * have said the stream failed. Absent means none were reported or the count is unknown, never
+	 * zero: unrecorded keys are absent, as on {@link LoadResultSummary}.
+	 */
+	streamErrorEvents?: number;
 }
 
 /**
