@@ -31,7 +31,13 @@ import type { ScenarioStepCardProps } from "./components/ScenarioStepCard";
 import type { Run, RunReport, ScenarioStepEvent, StepOutcome } from "@/types";
 
 const reportQuery = { data: undefined as RunReport | undefined, isLoading: false };
-vi.mock("@/queries", () => ({ useRunReportQuery: () => reportQuery }));
+// The three the run's `SentRequestScope` resolves its variables from: none are defined here.
+vi.mock("@/queries", () => ({
+	useRunReportQuery: () => reportQuery,
+	useGlobalsQuery: () => ({ data: undefined }),
+	useCollectionsQuery: () => ({ data: undefined }),
+	useEnvironmentsQuery: () => ({ data: undefined }),
+}));
 vi.mock("@/services/api", () => ({ apiService: { stopRun: vi.fn() } }));
 
 /**

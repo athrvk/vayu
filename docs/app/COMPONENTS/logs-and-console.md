@@ -38,6 +38,7 @@ The bottom panel's Console tab (#3634): everything this window sent, newest last
   The filter runs over every ring row with no per-row scope, and one run's steps can sit in different collections, so a value secret in a collection a step never read is withheld too.
   A value that is secret nowhere is drawn as sent.
   The scope is the one in force now, not the one the step ran under: after the active environment changes or a secret is rotated or deleted, a row already in the ring no longer hides the old value.
+  Both script halves sit under the same `StepScope`, so the script requests `ScriptLogs` draws are masked by it too (#4057), as `••••`, the response pane's marker, not the ring rows' `<redacted>`.
 - `LineRow.tsx` - a console line (a script's thrown error is one, at level `error`): the time, `LogGutter` with `LEVEL_TONE`, the message as written, the script and level that wrote it (`ScopeTag`) and the name of the request whose Send ran it (`TruncatedText`, #4008). It has no button: the Send row it belongs to opens the request.
 - `ExchangeView.tsx` - a row's exchange in `UnifiedResponseViewer`: the response body, the request body on the viewer's Request tab, and both header lists, every value as the row holds it. A body the ring cut at 256 KiB (`CONSOLE_BODY_MAX_CHARS`) says so above the viewer.
   A binary response body the ring never held (its `omitted` marker) says "The console does not keep a binary body (70 B)." in the viewer's body tab,

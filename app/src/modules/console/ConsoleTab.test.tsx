@@ -56,6 +56,8 @@
  * cases fail; match `row.url` unmasked in `searchableText` (`console-filter.ts`) and the "finds
  * nothing when searching" cases fail; leave a scope out of `useStepSecretMasker` and its own
  * case of each fails.
+ * For a step's script requests (#4057): drop either `StepScope` in `StepRow` and that half's case
+ * fails; drop `masker` from the `ScriptRequestRow` in `ScriptSection` and both fail.
  * For the request's name (#4008): drop the `requestName` line from `RequestTitle` (`RequestRow`)
  * or the span in `LineRow` and "draws the name" and "tells two requests apart" fail; drop
  * `requestName` from `searchableText`'s `send` case and "is found by the search box" fails; drop
@@ -977,7 +979,65 @@ describe("a collection-run step's row", () => {
 			open();
 
 			// The list's own masker asks for no collection (`useStepSecretMasker`), so it is left out.
-			expect(scope.resolvedFor.filter((id) => id !== undefined)).toEqual(["col_run"]);
+			expect(new Set(scope.resolvedFor.filter((id) => id !== undefined))).toEqual(
+				new Set(["col_run"])
+			);
+		});
+	});
+
+	describe("a secret variable in a step's script request (#4057)", () => {
+		const SECRET = "tenant-s3cr3t";
+		/** One `pm.sendRequest` from @p source's script, its URL, header and body carrying the secret. */
+		const reportWithScriptRequest = (source: "pre" | "test"): RunReport => {
+			const stored = storedReport();
+			const trace = stored.results![0].trace!;
+			stored.results![0].trace = {
+				...trace,
+				scripts: {
+					...trace.scripts,
+					scriptRequests: [
+						{
+							source,
+							status: 200,
+							request: {
+								method: "POST",
+								url: `https://auth.test/${SECRET}/token`,
+								sentHeaders: { "X-Key": SECRET },
+								body: `key=${SECRET}`,
+							},
+						},
+					],
+				},
+			};
+			stored.metadata = { scenario: { collectionId: "col_run" } } as RunReport["metadata"];
+			return stored;
+		};
+
+		it.each(["pre", "test"] as const)(
+			"hides the value in a %s script's request, scoped to the run's collection",
+			(source) => {
+				scope.variables = { tenant: { value: SECRET, secret: true } };
+				report.answer = { data: reportWithScriptRequest(source) };
+				append([step()]);
+				const { container } = render(<ConsoleTab />);
+				fireEvent.click(summary());
+				fireEvent.click(screen.getByRole("button", { name: /POST/ }));
+
+				expect(screen.getByRole("button", { name: /POST/ }).textContent).toContain("••••");
+				expect(screen.getByText("X-Key:").parentElement?.textContent).toBe("X-Key:••••");
+				expect(container.textContent).not.toContain(SECRET);
+				expect(scope.resolvedFor).toContain("col_run");
+			}
+		);
+
+		it("draws a variable that is not secret as sent", () => {
+			scope.variables = { tenant: { value: SECRET, secret: false } };
+			report.answer = { data: reportWithScriptRequest("pre") };
+			append([step()]);
+			render(<ConsoleTab />);
+			fireEvent.click(summary());
+
+			expect(screen.getByRole("button", { name: /POST/ }).textContent).toContain(SECRET);
 		});
 	});
 

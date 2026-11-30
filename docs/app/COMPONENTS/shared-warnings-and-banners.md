@@ -72,7 +72,9 @@ scenario run view, even with no results to list. The row's own `message` is the 
 its phase; an empty or blank one reads as absent and the row falls back to "Failed". A
 sequential run's row also carries its script's `scriptRequests` (#3633), listed under it as
 `ScriptRequestRow`s in call order: the `console` sample folds repeats, so no line indexes a
-record and the two are not interleaved as the Console tab interleaves them.
+record and the two are not interleaved as the Console tab interleaves them. The card
+masks a secret variable's value in each record's request half through the `SentRequestScope`
+its host declares (#4057); under none it draws the records as stored.
 
 ## Extractor Misses (`components/shared/ExtractorMisses.tsx`)
 

@@ -237,7 +237,7 @@ A bare `string` is the pre-structured shape an older engine sidecar sends; `cons
 
 `scriptRequests` is every `pm.sendRequest` the scripts made (issue #3633), one record per call in execution order, in the stored trace's own shape (`ScriptRequestRecord` in `types/domain.ts`).
 The call's summary line carries `scriptRequest`, the record's index, and the Console draws the two as one expandable row in the line's position; a record no line points at (the console was off, or its cap dropped the line) is drawn after the last line of its script.
-The engine masks credentials where it builds the record, so the app renders it as written and adds no masking of its own.
+The engine masks credentials by header name and auth parameter where it builds the record; the app also hides a secret variable's value in the request half (URL, header values, body) at render, never in the stored record and never in the response half (#4057).
 Both funnels carry it: `responseFromExecuteResult` from the live body and `scriptsFromTrace` from the stored `scripts` node, and `script-funnels.test.ts` holds them equal.
 A setup or teardown script's records ride its `lifecycle` row instead, with no line index, and the run's Setup / teardown card lists them under the row.
 

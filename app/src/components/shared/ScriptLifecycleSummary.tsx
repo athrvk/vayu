@@ -16,6 +16,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { ElementMessages } from "./ElementMessages";
 import { ScriptRequestRow } from "./response-viewer/ScriptRequestRow";
+import { useSentRequestMasker } from "@/modules/request-builder/hooks/useSentRequestMasker";
+import type { SecretMasker } from "@/modules/request-builder/utils/secret-display";
 import type { LifecycleElementOutcome, RunReport } from "@/types/domain";
 
 const PHASE_LABELS: Record<"setup" | "teardown", string> = {
@@ -45,9 +47,11 @@ const ROW_TONES: Record<"ran" | "skipped" | "failed", { className: string; fallb
 function LifecycleRow({
 	phase,
 	outcome,
+	masker,
 }: {
 	phase: "setup" | "teardown";
 	outcome: LifecycleElementOutcome;
+	masker: SecretMasker | undefined;
 }) {
 	const ran = outcome.outcome === "ok";
 	const tone = ROW_TONES[ran ? "ran" : isFailure(outcome) ? "failed" : "skipped"];
@@ -70,7 +74,7 @@ function LifecycleRow({
 				<ul aria-label={`${PHASE_LABELS[phase]} script requests`} className="mt-1">
 					{outcome.scriptRequests.map((record, index) => (
 						<li key={index}>
-							<ScriptRequestRow record={record} />
+							<ScriptRequestRow record={record} masker={masker} />
 						</li>
 					))}
 				</ul>
@@ -80,6 +84,7 @@ function LifecycleRow({
 }
 
 export function ScriptLifecycleSummary({ lifecycle, className }: ScriptLifecycleSummaryProps) {
+	const masker = useSentRequestMasker();
 	if (!lifecycle || (!lifecycle.setup?.length && !lifecycle.teardown?.length)) return null;
 
 	const anyFailed = lifecycle.setup?.some(isFailure) || lifecycle.teardown?.some(isFailure);
@@ -96,13 +101,19 @@ export function ScriptLifecycleSummary({ lifecycle, className }: ScriptLifecycle
 					 * not one folded verdict.
 					 */}
 					{lifecycle.setup?.map((outcome, index) => (
-						<LifecycleRow key={`setup-${index}`} phase="setup" outcome={outcome} />
+						<LifecycleRow
+							key={`setup-${index}`}
+							phase="setup"
+							outcome={outcome}
+							masker={masker}
+						/>
 					))}
 					{lifecycle.teardown?.map((outcome, index) => (
 						<LifecycleRow
 							key={`teardown-${index}`}
 							phase="teardown"
 							outcome={outcome}
+							masker={masker}
 						/>
 					))}
 				</ul>

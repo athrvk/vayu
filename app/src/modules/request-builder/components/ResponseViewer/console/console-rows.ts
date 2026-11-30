@@ -16,6 +16,7 @@
  */
 
 import type { ConsoleLogEntry, ElementScope, ScriptRequestRecord } from "@/types";
+import type { SecretMasker } from "../../../utils/secret-display";
 import { parseConsoleLogs, type LogSource, type ParsedLog } from "./parse-logs";
 
 export interface ScriptRequestConsoleRow {
@@ -96,16 +97,19 @@ export function consoleRowCount(
 
 /**
  * Whether a row matches the filter. A request row matches by method, URL, status, error code and
- * its summary line's text, so nothing its line matched stops matching.
+ * its summary line's text, so nothing its line matched stops matching. The URL and the line are
+ * searched as the row draws them, through @p masker, so a secret variable's value is not found by
+ * typing it (#4057).
  */
-export function rowMatches(row: ConsoleRow, needle: string): boolean {
+export function rowMatches(row: ConsoleRow, needle: string, masker?: SecretMasker): boolean {
 	if (!isScriptRequestRow(row)) return row.message.toLowerCase().includes(needle);
 	const { record, line } = row;
+	const shown = (text: string | undefined) => (masker && text ? masker.apply(text) : text);
 	return [
 		record.request.method,
-		record.request.url,
+		shown(record.request.url),
 		String(record.status),
 		record.error_type,
-		line?.message,
+		shown(line?.message),
 	].some((field) => field?.toLowerCase().includes(needle));
 }
