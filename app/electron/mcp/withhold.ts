@@ -1464,7 +1464,7 @@ function withholdHeaderValue(name: unknown, value: unknown, here: RecordMasking)
 	const isUrlValued =
 		typeof name === "string" && URL_VALUED_HEADERS.includes(foldHeaderName(name));
 	return isUrlValued && typeof value === "string"
-		? maskRunUrl(value, here.authQueryNames)
+		? maskLocationUrl(value, here.authQueryNames)
 		: value;
 }
 
@@ -1549,6 +1549,19 @@ function maskUrlQuery(url: string, authNames: readonly string[]): string {
 	const end = fragmentAt === -1 ? url.length : fragmentAt;
 	const query = maskQueryPairs(url.slice(queryAt + 1, end), authNames);
 	return `${url.slice(0, queryAt + 1)}${query}${url.slice(end)}`;
+}
+
+/**
+ * A `Location` or `Content-Location` value masked as {@link maskRunUrl} masks a URL, and its
+ * fragment too: an implicit-grant redirect returns `#access_token=...`, and the engine's
+ * `redact_url_credentials` reads a fragment as a query. A record's own `url` members keep
+ * {@link maskRunUrl}'s query-only reading.
+ */
+function maskLocationUrl(url: string, authNames: readonly string[]): string {
+	const masked = maskRunUrl(url, authNames);
+	const fragmentAt = masked.indexOf("#");
+	if (fragmentAt === -1) return masked;
+	return `${masked.slice(0, fragmentAt + 1)}${maskQueryPairs(masked.slice(fragmentAt + 1), authNames)}`;
 }
 
 /**

@@ -378,3 +378,90 @@ describe("an https to http redirect (issue #2949)", () => {
 		);
 	});
 });
+
+/**
+ * A hop's label masks the credentials in its URL and `Location` as the Console and an MCP read do
+ * (#4052): the downgrade notice and the "Set during redirects" headings are both `hopLabel`.
+ *
+ * Mutation check: print `location.value` raw in `hopLabel` and the notice, heading and fragment
+ * cases fail; hand `maskUrlCredentials` no `authQueryParam` name and "masks the parameter auth
+ * wrote" fails; drop the mask on `hop.url` and "masks the hop's own url" fails.
+ */
+describe("a hop's label never prints a credential (#4052)", () => {
+	const hop = (location: string, over: Partial<RedirectHop> = {}): RedirectHop => ({
+		status: 302,
+		statusText: "Found",
+		headerLines: [
+			{ name: "Set-Cookie", value: "session=abc; Path=/" },
+			{ name: "Location", value: location },
+		],
+		url: "https://api.example.com/login",
+		schemeDowngrade: true,
+		...over,
+	});
+	const labelsOf = (container: HTMLElement) => ({
+		notice: container.querySelector("li")?.textContent,
+		heading: container.querySelector("section p.font-mono")?.textContent,
+	});
+	const draw = (redirects: RedirectHop[], authQueryParam?: string) =>
+		render(
+			<ResponseCookies
+				headers={{}}
+				headerLines={[]}
+				redirects={redirects}
+				authQueryParam={authQueryParam}
+			/>
+		).container;
+
+	it("masks a credential query value in the notice and in the redirect group", () => {
+		const container = draw([hop("http://api.example.com/home?api_key=SECRET&page=2")]);
+
+		const expected =
+			"302 Found from https://api.example.com/login, to http://api.example.com/home?api_key=<redacted>&page=2";
+		expect(labelsOf(container)).toEqual({ notice: expected, heading: expected });
+		expect(container.textContent).not.toContain("SECRET");
+	});
+
+	it("masks a credential in the fragment", () => {
+		const container = draw([hop("http://h.example.com/cb#access_token=SECRET")]);
+
+		expect(labelsOf(container).notice).toContain(
+			"to http://h.example.com/cb#access_token=<redacted>"
+		);
+		expect(container.textContent).not.toContain("SECRET");
+	});
+
+	it("masks the parameter auth wrote, which no fixed list names", () => {
+		const location = "http://api.example.com/home?sid=SECRET";
+
+		expect(draw([hop(location)], "sid").textContent).not.toContain("SECRET");
+		expect(draw([hop(location)], "sid").textContent).toContain("?sid=<redacted>");
+		// Without the name, `sid` is an ordinary parameter and shown as received.
+		expect(draw([hop(location)]).textContent).toContain("?sid=SECRET");
+	});
+
+	it("masks the hop's own url, the request the hop answered", () => {
+		const container = draw([
+			hop("/home", { url: "https://u:PW@api.example.com/login?token=T" }),
+		]);
+
+		expect(labelsOf(container).notice).toBe(
+			"302 Found from https://u:<redacted>@api.example.com/login?token=<redacted>, to /home"
+		);
+	});
+
+	it.each([
+		["a credential-free URL", "http://api.example.com/home?page=2#top"],
+		["a relative path", "/home?page=2#top"],
+	])("keeps %s as received", (_label, location) => {
+		expect(labelsOf(draw([hop(location)])).notice).toBe(
+			`302 Found from https://api.example.com/login, to ${location}`
+		);
+	});
+
+	it("names the hop by its status alone when it has no Location", () => {
+		const bare = hop("", { headerLines: [{ name: "Set-Cookie", value: "a=1" }] });
+
+		expect(labelsOf(draw([bare])).notice).toBe("302 Found from https://api.example.com/login");
+	});
+});

@@ -13,9 +13,13 @@
  * A redirect that echoes the query puts the credential in a `Location`, which is no secret name,
  * so its value is masked as the record's own `url` is, in a line list and in a folded map.
  *
+ * A value's fragment is read as a query too (an implicit-grant redirect carries `#access_token=`),
+ * with or without a query before it, as the engine's `redact_url_credentials` does.
+ *
  * Mutation check: drop the `URL_VALUED_HEADERS` branch from `withholdHeaderValue` in `withhold.ts`
  * and every credential case fails; hand `maskRunUrl` no `here.authQueryNames` and "masks the
- * parameter auth wrote" fails; check the URL rule before the credential rule and "masks a
+ * parameter auth wrote" fails; call `maskRunUrl` in place of `maskLocationUrl` and the fragment
+ * cases fail; check the URL rule before the credential rule and "masks a
  * credential header named Location" fails.
  */
 
@@ -49,6 +53,13 @@ describe("a Location or Content-Location value that echoes the query (#4052)", (
 		["Content-Location", "https://x.test/p?token=T", "https://x.test/p?token=<redacted>"],
 		[" LOCATION ", "https://x.test/p?api_key=SECRET", "https://x.test/p?api_key=<redacted>"],
 		["Location", "https://u:pw@x.test/p", "https://u@x.test/p"],
+		["Location", "https://h/cb#access_token=S", "https://h/cb#access_token=<redacted>"],
+		["Location", "https://h/cb?a=1#access_token=S", "https://h/cb?a=1#access_token=<redacted>"],
+		[
+			"Location",
+			"https://h/cb?token=Q#state=x&id_token=I",
+			"https://h/cb?token=<redacted>#state=x&id_token=<redacted>",
+		],
 	])("masks a hop's %s line value %s", (name, value, expected) => {
 		expect(hopValue(name, value)).toBe(expected);
 	});
@@ -58,6 +69,9 @@ describe("a Location or Content-Location value that echoes the query (#4052)", (
 		const masked = "https://x.test/p?sid=<redacted>&page=2";
 		expect(hopValue("Location", echoed, { authQueryParam: "sid" })).toBe(masked);
 		expect(hopValue("Location", echoed)).toBe(echoed);
+		expect(
+			hopValue("Location", "https://x.test/p#sid=live-session-9", { authQueryParam: "sid" })
+		).toBe("https://x.test/p#sid=<redacted>");
 		expect(
 			withholdRunOutput(
 				{
@@ -94,6 +108,9 @@ describe("a Location or Content-Location value that echoes the query (#4052)", (
 	test.each([
 		["a credential-free URL", "https://x.test/p?page=2&sort=asc"],
 		["a relative path", "/next?page=2#top"],
+		["a credential-free fragment", "https://h/cb?a=1#section=2&top"],
+		["an empty credential fragment value", "https://h/cb#access_token="],
+		["a lone {{variable}} fragment value", "https://h/cb#access_token={{t}}"],
 		["an empty value", ""],
 		["a value already marked", "https://x.test/p?api_key=<redacted>"],
 		["a lone {{variable}}", "https://x.test/p?api_key={{key}}"],

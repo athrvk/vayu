@@ -791,6 +791,7 @@ export default function ResponseViewer() {
 						headers={shown.headers}
 						headerLines={shown.headerLines}
 						redirects={shown.redirects}
+						authQueryParam={shown.authQueryParam}
 					/>
 				</TabsContent>
 				<TabsContent value="timing" className="mt-0 flex-1 overflow-hidden">
