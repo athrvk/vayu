@@ -126,8 +126,8 @@ struct RunStatusTransition {
 /// page of these, and `trace_data` (bodies included) would make a list page
 /// megabytes.
 struct DesignResultOutcome {
-    int status_code;
-    double latency_ms;
+    int status_code   = 0;
+    double latency_ms = 0.0;
     /// `Result::stream_error_events`: null for a buffered send and for a row
     /// stored before the column.
     std::optional<int64_t> stream_error_events;
