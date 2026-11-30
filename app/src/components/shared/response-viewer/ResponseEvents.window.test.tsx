@@ -20,9 +20,8 @@
  * row count would snap back to its first slice on every batch that landed, and
  * an unmemoized row would re-render the whole visible list for one arrival.
  *
- * Row renders are counted through `formatInstant`, which each row's time calls
- * once for its text and nothing else in this component calls at all - the
- * card's own formatting waits for the tooltip to open.
+ * Row renders are counted through `elapsedBetween`, which each row calls twice
+ * (its offset and its gap) and nothing else in this component calls at all.
  *
  * jsdom has no `IntersectionObserver` and `useGrowingWindow` degrades to
  * showing everything there, so these stub one that only intersects when a case
@@ -35,13 +34,16 @@ import { act, screen } from "@testing-library/react";
 import { render } from "@/test/render-with-tooltips";
 import { GROWING_WINDOW_STEP } from "@/hooks/useGrowingWindow";
 import type { StreamEvent } from "@/types";
-import { formatInstant } from "@/lib/time-value";
+import { elapsedBetween } from "./utils";
 import ResponseEvents from "./ResponseEvents";
 
-vi.mock("@/lib/time-value", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("@/lib/time-value")>();
-	return { ...actual, formatInstant: vi.fn(actual.formatInstant) };
+vi.mock("./utils", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("./utils")>();
+	return { ...actual, elapsedBetween: vi.fn(actual.elapsedBetween) };
 });
+
+/** What one row render costs in `elapsedBetween` calls: the offset and the gap. */
+const CALLS_PER_ROW = 2;
 
 /** The observer the list attaches to its sentinel, held so a case can fire it. */
 let intersect: (() => void) | null = null;
@@ -146,13 +148,13 @@ describe("ResponseEvents render window", () => {
 
 	it("re-renders only the rows a batch actually added", () => {
 		const events = stream(40);
-		const clock = vi.mocked(formatInstant);
+		const clock = vi.mocked(elapsedBetween);
 		clock.mockClear();
 
 		const { rerender } = render(
 			<ResponseEvents events={events} isStream isStreaming listKey="run_1" />
 		);
-		expect(clock).toHaveBeenCalledTimes(40);
+		expect(clock).toHaveBeenCalledTimes(40 * CALLS_PER_ROW);
 		clock.mockClear();
 
 		// Two events arrive. Without `memo` on the row, all 42 rows render for
@@ -167,6 +169,6 @@ describe("ResponseEvents render window", () => {
 		);
 
 		expect(rows()).toHaveLength(42);
-		expect(clock).toHaveBeenCalledTimes(2);
+		expect(clock).toHaveBeenCalledTimes(2 * CALLS_PER_ROW);
 	});
 });

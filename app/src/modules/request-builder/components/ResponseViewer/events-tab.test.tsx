@@ -515,8 +515,13 @@ describe("the Events tab", () => {
 				...overrides,
 			});
 		/** What each row printed for one figure, in row order. */
-		const figures = (since: string) =>
-			screen.queryAllByTitle(since).map((el) => el.textContent);
+		const figures = (kind: "send" | "gap") =>
+			Array.from(document.querySelectorAll(`[data-figure="${kind}"]`)).map(
+				(el) => el.textContent
+			);
+		/** The summary row each event draws, in row order. */
+		const rowButtons = () =>
+			Array.from(document.querySelectorAll<HTMLElement>("button[aria-expanded]"));
 
 		afterEach(() => vi.useRealTimers());
 
@@ -527,16 +532,57 @@ describe("the Events tab", () => {
 
 			// Mutation check: read `receivedAt` as the offset itself (skip the
 			// subtraction) and these are epoch milliseconds.
-			expect(figures("Since the send")).toEqual([
-				"+1.50 s since the send",
-				"+1.62 s since the send",
-				"+3.62 s since the send",
-			]);
+			expect(figures("send")).toEqual(["send +1.50 s", "send +1.62 s", "send +3.62 s"]);
 			// The first event has no previous one, so it carries no gap.
-			expect(figures("Since the previous event")).toEqual([
-				"+120 ms since the previous event",
-				"+2.00 s since the previous event",
-			]);
+			expect(figures("gap")).toEqual(["gap +120 ms", "gap +2.00 s"]);
+		});
+
+		it("labels each figure in the row's own text, so the two read apart without a hover", () => {
+			state.response = storedStream({ sentAt: SENT_AT });
+			renderViewer();
+			openEventsTab();
+
+			// Mutation check: render the figure without its label and the second row reads
+			// "+1.62 s +120 ms", the two told apart only by position.
+			const second = rowButtons()[1];
+			expect(second.textContent).toContain("send +1.62 s");
+			expect(second.textContent).toContain("gap +120 ms");
+			for (const figure of Array.from(second.querySelectorAll("[data-figure]"))) {
+				expect(figure.getAttribute("title")).toBeNull();
+				expect(figure.querySelector(".sr-only")).toBeNull();
+			}
+		});
+
+		it("keeps the wall-clock time out of a row that has a figure to hover", async () => {
+			state.response = storedStream({ sentAt: SENT_AT });
+			renderViewer();
+			openEventsTab();
+
+			// Mutation check: draw the `TimeValue` beside the figures again and each row
+			// holds a <time>.
+			expect(rowButtons()).toHaveLength(3);
+			for (const row of rowButtons()) expect(row.querySelector("time")).toBeNull();
+
+			// The time is on the offset figure's hover instead.
+			expect(screen.queryByTestId("time-hover-card")).toBeNull();
+			fireEvent.focus(document.querySelector("[data-figure='send']") as HTMLElement);
+			expect(await screen.findByTestId("time-hover-card")).toBeTruthy();
+		});
+
+		it("hangs the time on the gap when there is no send time, and shows it on the first event", async () => {
+			state.response = storedStream({});
+			renderViewer();
+			openEventsTab();
+
+			// Mutation check: drop the fallback and the first event, with no figure to hang
+			// the time on, shows it nowhere.
+			const [first, second, third] = rowButtons();
+			expect(first.querySelector("[data-figure]")).toBeNull();
+			expect(first.querySelector("time")).not.toBeNull();
+			for (const row of [second, third]) expect(row.querySelector("time")).toBeNull();
+
+			fireEvent.focus(second.querySelector("[data-figure='gap']") as HTMLElement);
+			expect(await screen.findByTestId("time-hover-card")).toBeTruthy();
 		});
 
 		it("shows the gaps alone when the send time is not known", () => {
@@ -544,8 +590,8 @@ describe("the Events tab", () => {
 			renderViewer();
 			openEventsTab();
 
-			expect(figures("Since the send")).toEqual([]);
-			expect(figures("Since the previous event")).toHaveLength(2);
+			expect(figures("send")).toEqual([]);
+			expect(figures("gap")).toHaveLength(2);
 		});
 
 		it("shows no figure on events that carry no arrival time, as a load run's samples do", () => {
@@ -557,8 +603,8 @@ describe("the Events tab", () => {
 			renderViewer();
 			openEventsTab();
 
-			expect(figures("Since the send")).toEqual([]);
-			expect(figures("Since the previous event")).toEqual([]);
+			expect(figures("send")).toEqual([]);
+			expect(figures("gap")).toEqual([]);
 		});
 
 		it("counts from the moment a live stream started", () => {
@@ -578,7 +624,7 @@ describe("the Events tab", () => {
 
 			// Mutation check: drop `sentAt` from the placeholder response and the
 			// live rows lose their offset while the stream is open.
-			expect(figures("Since the send")).toEqual(["+800 ms since the send"]);
+			expect(figures("send")).toEqual(["send +800 ms"]);
 
 			// The band counts the same stream's time up. Mutation check: drop
 			// `sentAt` from the viewer's `streaming` prop and it reads the
@@ -618,8 +664,8 @@ describe("the Events tab", () => {
 			openEventsTab();
 
 			// Mutation check: zero the rows on the press instead of `sentAt` and this reads
-			// "+3.80 s since the send".
-			expect(figures("Since the send")).toEqual(["+800 ms since the send"]);
+			// "send +3.80 s".
+			expect(figures("send")).toEqual(["send +800 ms"]);
 
 			act(() => {
 				vi.setSystemTime(SENT_AT + 3500); // plus the one tick advanced below
@@ -649,7 +695,7 @@ describe("the Events tab", () => {
 			openEventsTab();
 
 			// Mutation check: drop the floor in `elapsedBetween` and this is "+-4 ms".
-			expect(figures("Since the send")).toEqual(["+0 ms since the send"]);
+			expect(figures("send")).toEqual(["send +0 ms"]);
 		});
 
 		describe("on the Timing tab", () => {
@@ -691,11 +737,7 @@ describe("the Events tab", () => {
 				// Mutation check: drop the `sentAt` spread in `eventsFromTrace` and
 				// neither the offsets nor the first-event row has a zero to count from.
 				openEventsTab();
-				expect(figures("Since the send")).toEqual([
-					"+1.50 s since the send",
-					"+1.62 s since the send",
-					"+3.62 s since the send",
-				]);
+				expect(figures("send")).toEqual(["send +1.50 s", "send +1.62 s", "send +3.62 s"]);
 				openTimingTab();
 				const label = screen.getByText("First event");
 				expect(label.parentElement?.textContent).toBe("First event1.50s");

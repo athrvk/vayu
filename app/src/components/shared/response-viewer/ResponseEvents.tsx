@@ -32,7 +32,7 @@
  * left to the row count.
  */
 
-import { memo, useMemo, useState, type ReactNode } from "react";
+import { memo, useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Rows3, TextAlignStart } from "lucide-react";
 import {
 	Badge,
@@ -43,7 +43,7 @@ import {
 	ToggleGroupItem,
 } from "@/components/ui";
 import { Callout, EmptyState } from "@/components/shared";
-import { TimeValue } from "@/components/shared/TimeValue";
+import { TimeTooltip, TimeValue } from "@/components/shared/TimeValue";
 import { useGrowingWindow } from "@/hooks/useGrowingWindow";
 import { formatJson } from "@/lib/json-format";
 import { countErrorEvents } from "@/lib/stream-events";
@@ -264,18 +264,66 @@ function StreamTextView({
 }
 
 /**
- * A row's "+1.50 s" / "+120 ms" figure, with the words a screen reader and hover need to say what
- * it is measured from.
+ * A row's "send +1.50 s" / "gap +120 ms" figure: the visible word says what the number is measured
+ * from, so a reader tells the two apart without a hover. @p figure is the `data-figure` hook the
+ * tests read. The rest props (and the `ref`) land on the span: a `TimeTooltip` trigger is this
+ * element.
  */
-function EventElapsed({ ms, since }: { ms: number; since: string }) {
+function EventElapsed({
+	ms,
+	figure,
+	...rest
+}: { ms: number; figure: "send" | "gap" } & ComponentProps<"span">) {
 	return (
 		<span
+			{...rest}
+			data-figure={figure}
 			className="shrink-0 font-mono text-label text-muted-foreground"
-			title={`Since ${since}`}
 		>
-			+{formatResponseTime(ms)}
-			<span className="sr-only"> since {since}</span>
+			{figure} +{formatResponseTime(ms)}
 		</span>
+	);
+}
+
+/**
+ * The row's time cells. The wall-clock time is the hover of the first figure, so the payload
+ * preview keeps the width; an event with no figure to hang it on (the first event of a list with no
+ * send time) keeps it visible, or the time would be on screen nowhere.
+ */
+function EventFigures({
+	receivedAt,
+	offset,
+	gap,
+}: {
+	receivedAt: number | undefined;
+	offset: number | undefined;
+	gap: number | undefined;
+}) {
+	const send = offset === undefined ? null : <EventElapsed ms={offset} figure="send" />;
+	const gapFigure = gap === undefined ? null : <EventElapsed ms={gap} figure="gap" />;
+	if (typeof receivedAt !== "number") {
+		return (
+			<>
+				{send}
+				{gapFigure}
+			</>
+		);
+	}
+	if (send) {
+		return (
+			<>
+				<TimeTooltip value={receivedAt}>{send}</TimeTooltip>
+				{gapFigure}
+			</>
+		);
+	}
+	if (gapFigure) return <TimeTooltip value={receivedAt}>{gapFigure}</TimeTooltip>;
+	return (
+		<TimeValue
+			value={receivedAt}
+			style="time"
+			className="shrink-0 font-mono text-label text-muted-foreground"
+		/>
 	);
 }
 
@@ -301,6 +349,7 @@ const EventRow = memo(function EventRow({
 	const Chevron = expanded ? ChevronDown : ChevronRight;
 	const offset = elapsedBetween(sentAt, event.receivedAt);
 	const gap = elapsedBetween(previousReceivedAt, event.receivedAt);
+	const figures = <EventFigures receivedAt={event.receivedAt} offset={offset} gap={gap} />;
 
 	return (
 		<div className="border-b border-rule last:border-b-0">
@@ -354,15 +403,7 @@ const EventRow = memo(function EventRow({
 							truncated
 						</Badge>
 					)}
-					{offset !== undefined && <EventElapsed ms={offset} since="the send" />}
-					{gap !== undefined && <EventElapsed ms={gap} since="the previous event" />}
-					{typeof event.receivedAt === "number" && (
-						<TimeValue
-							value={event.receivedAt}
-							style="time"
-							className="shrink-0 font-mono text-label text-muted-foreground"
-						/>
-					)}
+					{figures}
 				</Button>
 				<CollapsibleContent>
 					<div className="px-4 pt-1 pb-3 pl-16">
