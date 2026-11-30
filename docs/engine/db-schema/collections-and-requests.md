@@ -252,10 +252,11 @@ Nullable rather than `NOT NULL` with a `"{}"` default, unlike the four columns a
 A nullable column is `ALTER TABLE ADD COLUMN`-friendly without a default.
 Both request serializers emit it as `specOperation`, `null` when the column is, and `apply_request_fields` applies it, so `POST`, `PUT` and `POST /import/apply` all carry it.
 
-**method_source** - which app setting last wrote `method`, still unclaimed by the user (issue #1505).
-The only writer today is the GraphQL body mode: entering it sets `method` to `POST` on a fresh `GET` and stamps `method_source: "graphql"`; leaving it reverts `method` to `GET` only while the marker is still there, and any other write to `method` clears it, the same "still ours" rule `switchAutoHeader`'s `KeyValueEntry.source` (issue #1481) applies to a header row.
+**method_source** - which app setting last wrote `method`, still unclaimed by the user (issues #1505, #4035).
+The writers are the body modes that need `POST`, GraphQL and MCP: entering one sets `method` to `POST` on a fresh `GET` and stamps `method_source` with the mode's name (`"graphql"` or `"mcp"`).
+Leaving it reverts `method` to `GET` only while that marker is still there, and any other write to `method` clears it, the same "still ours" rule `switchAutoHeader`'s `KeyValueEntry.source` (issue #1481) applies to a header row.
 Nullable on the `spec_operation` precedent directly above, for the same reason: `NULL` is the only spelling of "no marker" and the column is `ALTER TABLE ADD COLUMN`-friendly without a default.
-`apply_request_fields` validates a present value against the one string the app writes (`"graphql"`) and rejects anything else with a `400`, so a marker this app does not recognize can never park itself here and revert a method the user actually chose.
+`apply_request_fields` validates a present value against the strings the app writes (`"graphql"`, `"mcp"`) and rejects anything else with a `400`, so a marker this app does not recognize can never park itself here and revert a method the user actually chose.
 
 **http_version** stores `Request::http_version` (the *requested* protocol, an enum member spelled as text) - a different value and a different value space from `Response::http_version`, the *negotiated* protocol string (`"HTTP/1.1"` / `"HTTP/2"` / `""`) that lands in a design run's `trace_data` (see [`results`](run-artifacts.md#results)) and the live `/execute` response.
 Conflating the two would show a user a protocol they asked for but were not actually granted.

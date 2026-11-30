@@ -25,9 +25,10 @@ using vayu::http::routes::create_request_response;
 using vayu::http::routes::update_request_response;
 
 // ---------------------------------------------------------------------------
-// Requests - methodSource (issue #1505). Which app setting last wrote
-// `method`, still unclaimed by the user - nullable like `specOperation`,
-// validated like it too, on the same null-vs-absent rule.
+// Requests - methodSource (issues #1505, #4035). Which body mode's auto-`POST`
+// last wrote `method` (`graphql` or `mcp`), still unclaimed by the user -
+// nullable like `specOperation`, validated like it too, on the same
+// null-vs-absent rule.
 // ---------------------------------------------------------------------------
 
 TEST_F (ResourceWriteRouteTest, RequestCreateAbsentMethodSourceIsNull) {
@@ -56,6 +57,19 @@ TEST_F (ResourceWriteRouteTest, RequestCreateStoresMethodSourceGraphql) {
     EXPECT_EQ (*stored_request->method_source, "graphql");
 }
 
+TEST_F (ResourceWriteRouteTest, RequestCreateStoresMethodSourceMcp) {
+    const std::string collection = make_collection ();
+    auto [status, body]          = create_request_response (*db_,
+    json{ { "collectionId", collection }, { "name", "R" }, { "method", "POST" },
+    { "url", "https://example.com" }, { "methodSource", "mcp" } });
+    ASSERT_EQ (status, 200) << body.dump ();
+    EXPECT_EQ (body["methodSource"], "mcp");
+    const auto stored_request = db_->get_request (body["id"].get<std::string> ());
+    ASSERT_HAS_VALUE (stored_request);
+    ASSERT_HAS_VALUE (stored_request->method_source);
+    EXPECT_EQ (*stored_request->method_source, "mcp");
+}
+
 TEST_F (ResourceWriteRouteTest, RequestUpdateKeepsMethodSourceWhenAbsent) {
     const std::string collection = make_collection ();
     const std::string id         = make_request (collection);
@@ -69,6 +83,27 @@ TEST_F (ResourceWriteRouteTest, RequestUpdateKeepsMethodSourceWhenAbsent) {
     ASSERT_EQ (status, 200);
     EXPECT_EQ (body["methodSource"], "graphql")
     << "an untouched marker must survive a patch";
+}
+
+// Switching the body type from GraphQL to MCP keeps `POST` and hands the
+// marker over in one write, rather than reverting to `GET` in between.
+TEST_F (ResourceWriteRouteTest, RequestUpdateHandsMethodSourceFromGraphqlToMcp) {
+    const std::string collection = make_collection ();
+    const std::string id         = make_request (collection);
+    ASSERT_EQ (update_request_response (*db_, id,
+               json{ { "method", "POST" }, { "methodSource", "graphql" } })
+               .first,
+    200);
+
+    auto [status, body] =
+    update_request_response (*db_, id, json{ { "methodSource", "mcp" } });
+    ASSERT_EQ (status, 200) << body.dump ();
+    EXPECT_EQ (body["methodSource"], "mcp");
+    EXPECT_EQ (body["method"], "POST");
+    const auto stored_request = db_->get_request (id);
+    ASSERT_HAS_VALUE (stored_request);
+    ASSERT_HAS_VALUE (stored_request->method_source);
+    EXPECT_EQ (*stored_request->method_source, "mcp");
 }
 
 TEST_F (ResourceWriteRouteTest, RequestUpdateNullMethodSourceClears) {
@@ -99,6 +134,22 @@ TEST_F (ResourceWriteRouteTest, RequestInvalidMethodSourceIsRejected) {
     ASSERT_HAS_VALUE (stored_request);
     EXPECT_FALSE (stored_request->method_source.has_value ())
     << "a rejected marker must not be stored under any other name";
+}
+
+// A marker is a string; a number is refused with the message that names the
+// accepted values, not converted or quoted back.
+TEST_F (ResourceWriteRouteTest, RequestNonStringMethodSourceIsRejected) {
+    const std::string collection = make_collection ();
+    const std::string id         = make_request (collection);
+    auto [status, body] =
+    update_request_response (*db_, id, json{ { "methodSource", 1 } });
+    EXPECT_EQ (status, 400);
+    EXPECT_EQ (body["error"]["message"],
+    "Invalid 'methodSource': must be 'graphql', 'mcp' or null");
+
+    const auto stored_request = db_->get_request (id);
+    ASSERT_HAS_VALUE (stored_request);
+    EXPECT_FALSE (stored_request->method_source.has_value ());
 }
 
 TEST_F (ResourceWriteRouteTest, MethodSourceReadsBackThroughBothSerializers) {
