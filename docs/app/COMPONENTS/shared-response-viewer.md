@@ -132,7 +132,12 @@ there is no editor-local vocabulary and nothing to translate at the boundary.
   `components/shared/LabelledField.tsx`, which links its `<Label>` to the control by
   a `useId` and hands the input that `id` and the label's text: an input that names
   itself (the builder's `VariableInput` falls back to its placeholder) passes the text
-  as its `aria-label`, which outranks the `<label for>` (#3498). `noAuthDescription` is host-supplied: a
+  as its `aria-label`, which outranks the `<label for>` (#3498). The field's hint is the
+  control's description (#4090): `LabelledField` gives the hint an id and hands it down as
+  `describedBy`, so an injected input (`OAuth2TextInput`) puts it on its `aria-describedby`; a
+  control with a message of its own joins both with `joinDescribedBy` (`lib/described-by.ts`). A
+  `hintTone="warning"` hint is the warning treatment of the request Settings tab (warning text
+  colour, `AlertTriangle`), not a `FieldError`: the config it reports is valid. `noAuthDescription` is host-supplied: a
   request sends nothing, a collection hands nothing down, and those are different
   statements under one empty state. An API key sent in a **header** carries a
   one-sentence note that a redirect takes the key to whichever host it leads to

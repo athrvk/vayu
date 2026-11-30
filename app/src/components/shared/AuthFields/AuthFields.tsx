@@ -51,12 +51,19 @@ import type { AuthFieldsProps, AuthTextInput, EditableAuth } from "./types";
  * accent the collection editor had - the affordance survived the consolidation
  * even though the full token editor did not follow it here.
  */
-const PlainTextInput: AuthTextInput = ({ id, value, onChange, placeholder, type }) =>
+const PlainTextInput: AuthTextInput = ({ id, describedBy, value, onChange, placeholder, type }) =>
 	type === "password" ? (
-		<SecretInput id={id} value={value} onChange={onChange} placeholder={placeholder} />
+		<SecretInput
+			id={id}
+			aria-describedby={describedBy}
+			value={value}
+			onChange={onChange}
+			placeholder={placeholder}
+		/>
 	) : (
 		<Input
 			id={id}
+			aria-describedby={describedBy}
 			value={value}
 			onChange={(e) => onChange(e.target.value)}
 			placeholder={placeholder}

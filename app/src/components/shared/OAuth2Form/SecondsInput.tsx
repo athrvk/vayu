@@ -9,6 +9,8 @@ import { Input } from "@/components/ui";
 
 interface SecondsInputProps {
 	id: string;
+	/** The id of the field's hint, for `aria-describedby` (`LabelledField`). */
+	describedBy?: string;
 	/** Absent when the field is empty: the config then carries no member at all. */
 	value: number | undefined;
 	onChange: (seconds: number | undefined) => void;
@@ -24,6 +26,7 @@ interface SecondsInputProps {
  */
 export default function SecondsInput({
 	id,
+	describedBy,
 	value,
 	onChange,
 	placeholder,
@@ -33,6 +36,7 @@ export default function SecondsInput({
 	return (
 		<Input
 			id={id}
+			aria-describedby={describedBy}
 			type="number"
 			inputMode="numeric"
 			step={1}

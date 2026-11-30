@@ -30,6 +30,7 @@ import { CodeEditor, Input } from "@/components/ui";
 import { Callout } from "@/components/shared/Callout";
 import { FieldError } from "@/components/shared/FieldError";
 import { LabelledField } from "@/components/shared/LabelledField";
+import { joinDescribedBy } from "@/lib/described-by";
 import type { McpTool } from "@/types";
 import { requestModelPath, type EditorPane } from "../../../../utils/editor-models";
 import {
@@ -97,7 +98,7 @@ export default function McpToolFields({ tool, onToolChange, body, requestId }: M
 					label="MCP tool"
 					hint="The tool a tools/call body names. Set it to mirror x-mcp-header arguments."
 				>
-					{({ id }) => (
+					{({ id, describedBy }) => (
 						<>
 							<Input
 								id={id}
@@ -106,7 +107,10 @@ export default function McpToolFields({ tool, onToolChange, body, requestId }: M
 								onChange={(e) => edit({ ...fields, name: e.target.value })}
 								placeholder="execute_sql"
 								aria-invalid={nameError ? true : undefined}
-								aria-describedby={nameError ? NAME_ERROR_ID : undefined}
+								aria-describedby={joinDescribedBy(
+									describedBy,
+									nameError ? NAME_ERROR_ID : undefined
+								)}
 							/>
 							<FieldError id={NAME_ERROR_ID}>{nameError}</FieldError>
 						</>

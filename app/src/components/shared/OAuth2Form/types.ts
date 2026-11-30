@@ -22,6 +22,8 @@ export type OAuth2TextInput = ComponentType<{
 	 * `aria-label`, which outranks the `<label for>`.
 	 */
 	label: string;
+	/** The field's hint, for the rendered input's `aria-describedby` (`LabelledField`). */
+	describedBy?: string;
 	value: string;
 	onChange: (value: string) => void;
 	placeholder?: string;
