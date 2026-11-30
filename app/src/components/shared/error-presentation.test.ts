@@ -69,6 +69,8 @@ const NOT_A_MESSAGE: Record<string, string> = {
 		"a sampled exchange's own error string, rendered as the row's trailing value and as the expanded mono block - the exchange is the subject, so this is its data",
 	"components/layout/context-bar/VariablesSection.tsx":
 		"the 'not defined' state chip on a variable reference row, and the reference's own name in red",
+	"modules/request-builder/components/RequestTabs/panels/body/McpToolFields.tsx":
+		"the MCP tool card's header summary names a held field problem ('Invalid input schema') beside the tool name, inside the disclosure trigger where an alert region cannot go; the field's own FieldError carries the sentence",
 	"components/layout/Dock.tsx":
 		"the Dock's save status reads 'Not saved' - a persistent state label in the footer strip, not a message about an event",
 };

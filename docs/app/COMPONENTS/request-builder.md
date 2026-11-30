@@ -39,7 +39,7 @@ The request editor. Entry: `modules/request-builder/index.tsx`.
 > **The `mcp` mode's tool fields are one `DisclosureCard`** titled "MCP tool" (#4036), so the body the user edits on every call is not pushed down by fields they set once.
 > The closed header is the summary: the stored tool's name and which schemas it states (`search · input schema · output schema`), or "None set".
 > The card opens when the request stores no tool and is closed over one; that is decided once per mount (the panel keys `McpToolFields` by request), so typing a name into the open card does not collapse it.
-> An open card is remembered per request for the session under the reserved row id `mcp-tool` in `tab-selection-store`'s open set (the set holds open rows only, so a card closed over no tool opens again on the next visit), and a request with no id keeps it in the component.
+> An open card is remembered per request for the session under a reserved row id in the tab-selection open set ([preferences](../state-management/preferences.md)); a request with no id keeps it in the component.
 > A field error (`nameError`, `schemaError`, `outputSchemaError` from `readFields` over the typed fields, not the stored tool) forces the card open, keeps it open, and is named in the summary ("Invalid input schema").
 > The two state sentences (no tool is set; the body calls another tool than the stored one) are lines under the card, readable while it is closed; the "MCP headers" note is reference and sits inside it.
 > Closing the card unmounts the schema editors and disposes their Monaco models, as a tab switch does, but the typed text is state of `McpToolFields`, so a reopen restores it (the undo stack is not kept).
