@@ -28,6 +28,7 @@ import { ENGINE_READING_GUARDS, fromRepoRoot } from "@/lib/routed-inputs.testkit
 import {
 	IMPORT_FETCH_EVENTS,
 	IMPORT_FETCH_STALL_TIMEOUT_MS,
+	IMPORT_MCP_AUTH_REQUIRED_CODE,
 	IMPORT_MCP_FORMAT,
 	IMPORT_MCP_TOKEN_VARIABLE,
 	IMPORT_MCP_TOTAL_TIMEOUT_MS,
@@ -94,6 +95,7 @@ describe("the import-mcp names match the engine", () => {
 	it.each([
 		["MCP_IMPORT_FORMAT", IMPORT_MCP_FORMAT],
 		["MCP_TOKEN_VARIABLE", IMPORT_MCP_TOKEN_VARIABLE],
+		["MCP_AUTH_REQUIRED_CODE", IMPORT_MCP_AUTH_REQUIRED_CODE],
 	])("%s", (engineName, rendererValue) => {
 		expect(rendererValue).not.toBe("");
 		expect(engineView(engineName)).toBe(rendererValue);

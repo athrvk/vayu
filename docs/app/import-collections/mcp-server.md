@@ -65,6 +65,7 @@ The write is [`POST /import/mcp/apply`](../../engine/api-reference/import.md#pos
 - **An OAuth connect keeps no token.** Its update asks the engine for the token the sign-in cached ([`POST /oauth2/token`](../../engine/api-reference/authentication.md#post-oauth2token)), refreshed when it has expired, and sends that. When none is left to refresh it writes nothing and says *the sign-in to this server has run out*: dismiss the preview and connect again to sign in.
 - **Success** closes the dialog with a toast, *Updated "Acme tools" - 1 request created, 2 updated, 0 deleted.*, and refreshes the collection tree and request lists. No second collection appears.
 - **A stale selection** (a `409`: the server's listing moved since the report, or a row is gone) shows *Couldn't update the collection - ...* with *Nothing was written*, keeps the preview and every tick, and tells the user to dismiss it and connect again to compare. Any other refusal shows the engine's sentence the same way.
+- **A credential the server now refuses** (`mcp_auth_required`, a revoked token) shows the engine's sentence, then *Nothing was written* and the instruction to dismiss the preview and connect again with a bearer token or OAuth sign-in: the update sends the connect's request, so a new credential needs a new connect.
 - **With several collections** holding the URL, each report carries its own **Update existing**, since one footer button could not say which it means; the footer then offers only Import anyway.
 - **While it runs** the ticks, both buttons and the close are held.
 
@@ -122,7 +123,9 @@ The engine does not stop on the abort: it goes on talking to the server until it
 ## Errors
 
 A failure shows the engine's message under the form and leaves what was typed in place, so a typo in the URL is fixed and Connect pressed again. Each message is listed with the route.
-Every failure arrives as the engine's own sentence.
+Every failure arrives as the engine's own sentence, with one exception: a server that refuses for want of a credential (a `401` or `403` that is not `insufficient_scope`; the engine marks it `mcp_auth_required`, see [`POST /import/mcp`](../../engine/api-reference/import.md#post-importmcp)).
+That one reads *This server asks for authentication - add a bearer token, or choose OAuth sign-in, then connect again.* with the engine's sentence after it, for the status.
+Where the dialog is not the desktop app, OAuth sign-in is off and the line names the bearer token only.
 A sign-in that fails, or that the user refuses in the browser, is reported the same way, with the OAuth field names relabelled as an OAuth 2.0 row relabels them, and the server is not asked for its listing.
 
 ## Limits

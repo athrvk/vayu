@@ -29,6 +29,7 @@ import { useState } from "react";
 import { useImportMcpApplyMutation } from "@/queries/import-mcp";
 import { ApiError } from "@/services/http-client";
 import { pluralize } from "@/modules/dashboard/utils/format";
+import { isMcpAuthRequired, mcpFailureMessage } from "./import-mcp";
 import type { BatchEntry } from "@/services/importers/batch";
 import type { ImportMcpApplyResponse, ImportMcpDiffMatch } from "@/types";
 import { buildMcpSelect, defaultMcpSelection, type McpSelection } from "./mcp-reimport-selection";
@@ -55,11 +56,15 @@ const OAUTH2_INTERACTIVE_REQUIRED = "oauth2_interactive_required";
  * The line under the preview when an update did not land. A 409 is the engine saying the server's
  * listing no longer matches the comparison, and says nothing was written; what to do next is this
  * line's, since the answer to a stale diff is to compare again, not to press the button again. An
- * OAuth entry's token fetch has a 409 of its own, answered by signing in again.
+ * OAuth entry's token fetch has a 409 of its own, answered by signing in again. A server's refusal
+ * for want of a credential is answered the same way, by a new connect that carries one.
  */
 export function mcpUpdateFailureMessage(error: Error): string {
 	if (error instanceof ApiError && error.errorCode === OAUTH2_INTERACTIVE_REQUIRED) {
 		return "Couldn't update the collection - the sign-in to this server has run out. Nothing was written: dismiss this preview and connect again to sign in.";
+	}
+	if (isMcpAuthRequired(error)) {
+		return `Couldn't update the collection - ${mcpFailureMessage(error, "update")}`;
 	}
 	const base = `Couldn't update the collection - ${error.message.replace(/\.$/, "")}`;
 	if (!(error instanceof ApiError) || error.statusCode !== 409) return base;

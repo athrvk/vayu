@@ -441,12 +441,26 @@ Refusable<McpCall> send_notification (McpSession& session, std::string_view meth
     return send_frame (session, method, frame_of (session, method, /*notification=*/true));
 }
 
+/// Whether @p call was refused for want of a credential: a reply that arrived
+/// as a `401` or a `403` whose challenge is not `insufficient_scope`. That
+/// refusal, under either status, has a sentence that already names the scope a
+/// token lacks, which a token box or a sign-in does not widen.
+bool is_auth_refusal (const McpCall& call) {
+    const auto& response = call.response;
+    if (response.has_error ()) {
+        return false;
+    }
+    const bool refused = response.status_code == 401 || response.status_code == 403;
+    return refused && !mcp_is_insufficient_scope (response);
+}
+
 /// The failed call @p call as the import's answer: the reader's message under
 /// the method's name, `413` for a reply over `MAX_REPLY_BYTES` and `502` for
 /// anything else the server or the way to it did.
 RouteError call_refusal (std::string_view method, const McpCall& call) {
     const int status = call.response.error_code == ErrorCode::ResponseTooLarge ? 413 : 502;
-    return route_error (status, std::string (method) + " failed: " + call.reply.message)
+    return route_error (status, std::string (method) + " failed: " + call.reply.message,
+    is_auth_refusal (call) ? vayu::core::MCP_AUTH_REQUIRED_CODE : std::string_view ())
     .error ();
 }
 
@@ -461,7 +475,8 @@ bool is_method_not_found (const McpCall& call) {
 /// POST (`-32000` with `id: null`, `INVALID_REQUEST` with `id: "server-error"`).
 /// A modern-era server's own answers are not one: `-32022` refuses the version
 /// and `-32601` has no `server/discover`. Only a `400` counts, so a `401`, a
-/// `403`, a `404` or a `5xx` fails the import, as does a failed transfer.
+/// `403` (an auth refusal, `is_auth_refusal`), a `404` or a `5xx` fails the
+/// import, as does a failed transfer.
 bool is_legacy_refusal (const McpCall& call) {
     if (call.response.has_error () || call.response.status_code != 400) {
         return false;

@@ -60,3 +60,11 @@ export const IMPORT_MCP_TOTAL_TIMEOUT_MS = 120_000;
  */
 export const IMPORT_MCP_FORMAT = "MCP server";
 export const IMPORT_MCP_TOKEN_VARIABLE = "mcpToken";
+
+/**
+ * The `error.code` of `POST /import/mcp`'s `502` when the server refused for want of a credential,
+ * mirroring `MCP_AUTH_REQUIRED_CODE` (`mcp_import.hpp`; `import.engine-parity.test.ts` pins it).
+ * The dialog branches on it to point at the credential controls, so a drifted value would show the
+ * engine's bare sentence again, with nothing failing.
+ */
+export const IMPORT_MCP_AUTH_REQUIRED_CODE = "mcp_auth_required";
