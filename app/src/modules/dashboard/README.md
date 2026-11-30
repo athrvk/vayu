@@ -234,7 +234,11 @@ consumes it.
   match. The errored-streams figures (`stream.erroredStreams`, `errorEvents`,
   #4077) are report-only too: `StreamMetrics` says "N of M streams reported an
   error" above its cap line when the report carries a positive count, and the
-  live panel has no such line.
+  live panel has no such line. The report card's rows share one column template
+  (`ROW_TEMPLATE`, a fixed 84px label column that fits "first match" plus its
+  chip) with `whitespace-nowrap` labels, so each row is one line tall; its rate
+  tile and rate row both spell the unit "events/s", where the live tile and
+  chart keep "events/sec".
   The events/sec chart plots `events_per_second` (`pickEventsPerSecond`), the
   trailing-window rate, with a gap for a frame that holds none.
 - **Row 3 reads the latest gate frame from `historicalMetrics`, never the newest

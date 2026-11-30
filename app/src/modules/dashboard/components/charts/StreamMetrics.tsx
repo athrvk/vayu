@@ -13,9 +13,17 @@ import { DurationValue } from "./PhasePercentiles";
 import { StreamStat } from "./StreamStat";
 
 /**
+ * The column template every row of the card shares. Each row is its own grid, so a
+ * `max-content` label column would size per row and the p50..max columns would stop lining up;
+ * the label column is fixed instead, at the width of the longest label ("first match" plus its
+ * `InfoChip`, which measures 81px), and the labels are `whitespace-nowrap` so none wraps into it.
+ */
+const ROW_TEMPLATE = "grid-cols-[84px_repeat(4,1fr)]";
+
+/**
  * What a streaming load run's transfers delivered, from `report.stream` (issue #576). Renders
  * nothing when the section is absent, which is every run that did not stream: the engine omits it
- * rather than writing zeros, as a card reading "0 events/sec" would claim it measured one and found
+ * rather than writing zeros, as a card reading "0 events/s" would claim it measured one and found
  * none.
  *
  * Two rates on purpose: `eventsPerSecond` is the run's throughput and the per-completion
@@ -62,7 +70,7 @@ export function StreamMetrics({ report }: { report: RunReport | null }) {
 		<div className="space-y-2.5">
 			<div className="grid grid-cols-3 gap-2.5">
 				<StreamStat
-					label="events/sec"
+					label="events/s"
 					value={formatCount(stream.eventsPerSecond, 1)}
 					emphasis
 				/>
@@ -70,15 +78,17 @@ export function StreamMetrics({ report }: { report: RunReport | null }) {
 				<StreamStat label="streams" value={formatCount(stream.completions)} />
 			</div>
 
-			<div className="grid grid-cols-[68px_repeat(4,1fr)] gap-2.5 pt-2.5 border-t border-dashed border-rule text-label text-muted-foreground">
+			<div
+				className={`grid ${ROW_TEMPLATE} gap-2.5 pt-2.5 border-t border-dashed border-rule text-label text-muted-foreground`}
+			>
 				<span />
 				<span className="text-right font-medium">p50</span>
 				<span className="text-right font-medium">p95</span>
 				<span className="text-right font-medium">p99</span>
 				<span className="text-right font-medium">max</span>
 			</div>
-			<div className="grid grid-cols-[68px_repeat(4,1fr)] items-center gap-2.5">
-				<span className="text-label text-muted-foreground flex items-center">
+			<div className={`grid ${ROW_TEMPLATE} items-center gap-2.5`}>
+				<span className="text-label text-muted-foreground flex items-center whitespace-nowrap">
 					per stream
 					<InfoChip tip={TOOLTIPS.streamEvents} />
 				</span>
@@ -88,8 +98,8 @@ export function StreamMetrics({ report }: { report: RunReport | null }) {
 				<EventValue value={stream.events.max} />
 			</div>
 			{firstEvent && (
-				<div className="grid grid-cols-[68px_repeat(4,1fr)] items-center gap-2.5">
-					<span className="text-label text-muted-foreground flex items-center">
+				<div className={`grid ${ROW_TEMPLATE} items-center gap-2.5`}>
+					<span className="text-label text-muted-foreground flex items-center whitespace-nowrap">
 						first event
 						<InfoChip tip={TOOLTIPS.streamFirstEvent} />
 					</span>
@@ -100,8 +110,8 @@ export function StreamMetrics({ report }: { report: RunReport | null }) {
 				</div>
 			)}
 			{firstMatch && (
-				<div className="grid grid-cols-[68px_repeat(4,1fr)] items-center gap-2.5">
-					<span className="text-label text-muted-foreground flex items-center">
+				<div className={`grid ${ROW_TEMPLATE} items-center gap-2.5`}>
+					<span className="text-label text-muted-foreground flex items-center whitespace-nowrap">
 						first match
 						<InfoChip tip={TOOLTIPS.streamFirstMatch} />
 					</span>
@@ -112,8 +122,8 @@ export function StreamMetrics({ report }: { report: RunReport | null }) {
 				</div>
 			)}
 			{maxEventGap && (
-				<div className="grid grid-cols-[68px_repeat(4,1fr)] items-center gap-2.5">
-					<span className="text-label text-muted-foreground flex items-center">
+				<div className={`grid ${ROW_TEMPLATE} items-center gap-2.5`}>
+					<span className="text-label text-muted-foreground flex items-center whitespace-nowrap">
 						max gap
 						<InfoChip tip={TOOLTIPS.streamMaxEventGap} />
 					</span>
@@ -124,8 +134,8 @@ export function StreamMetrics({ report }: { report: RunReport | null }) {
 				</div>
 			)}
 			{eventRate && (
-				<div className="grid grid-cols-[68px_repeat(4,1fr)] items-center gap-2.5">
-					<span className="text-label text-muted-foreground flex items-center">
+				<div className={`grid ${ROW_TEMPLATE} items-center gap-2.5`}>
+					<span className="text-label text-muted-foreground flex items-center whitespace-nowrap">
 						events/s
 						<InfoChip tip={TOOLTIPS.streamEventRate} />
 					</span>

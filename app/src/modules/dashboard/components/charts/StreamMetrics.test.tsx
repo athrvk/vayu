@@ -35,6 +35,11 @@ function report(stream?: RunReport["stream"]): RunReport {
 	return { stream } as unknown as RunReport;
 }
 
+/** A tile's caption is a div; a row's label is a span, so the one string can name both. */
+const tileCaption = (text: string) => screen.getByText(text, { selector: "div" });
+const rowLabel = (text: string) => screen.getByText(text, { selector: "span" });
+const queryRowLabel = (text: string) => screen.queryByText(text, { selector: "span" });
+
 const events = { min: 1, max: 60, p50: 40, p90: 55, p95: 58, p99: 60, count: 3 };
 
 describe("StreamMetrics", () => {
@@ -62,7 +67,7 @@ describe("StreamMetrics", () => {
 		);
 		expect(screen.getByText("12.5")).toBeInTheDocument();
 		expect(screen.getByText("120")).toBeInTheDocument();
-		expect(screen.getByText("events/sec")).toBeInTheDocument();
+		expect(tileCaption("events/s")).toBeInTheDocument();
 		// The per-stream p50, which is the number that separates "one long
 		// stream" from "many short ones" at the same rate.
 		expect(screen.getByText("40")).toBeInTheDocument();
@@ -246,6 +251,49 @@ describe("StreamMetrics", () => {
 		});
 	});
 
+	describe("row layout", () => {
+		// jsdom has no layout, so this holds the classes that give the rows one line
+		// and one column grid: the label column fits "per stream" plus its chip
+		// (74px measured), and each row is its own grid, so every row must carry the
+		// same template or the p50..max columns stop lining up.
+		// Mutation-check: put `68px` back on one row, or drop `whitespace-nowrap`
+		// from one label, and the matching case fails.
+		const full = {
+			completions: 4,
+			totalEvents: 40,
+			capped: 0,
+			eventsPerSecond: 4,
+			events,
+			timeToFirstEvent: { p50: 412, p95: 655, p99: 803, max: 910, count: 4 },
+			timeToFirstMatch: { p50: 512, p95: 755, p99: 903, max: 1010, count: 4 },
+			maxEventGap: { p50: 27, p95: 34, p99: 41, max: 312, count: 4 },
+			eventRate: { p50: 40, p95: 41.2, p99: 41.9, max: 42.3, count: 4 },
+		};
+		const LABELS = ["per stream", "first event", "first match", "max gap", "events/s"];
+
+		const columnTemplate = (el: HTMLElement | null) =>
+			el?.className.split(/\s+/).filter((c) => c.startsWith("grid-cols-")) ?? [];
+
+		it.each(LABELS)("keeps the %s label on one line", (label) => {
+			render(<StreamMetrics report={report(full)} />);
+			expect(rowLabel(label).className).toContain("whitespace-nowrap");
+		});
+
+		it("gives the header and every figure row one column template, none of them 68px", () => {
+			render(<StreamMetrics report={report(full)} />);
+			const header = screen.getByText("p50").parentElement;
+			const rows = LABELS.map((label) => rowLabel(label).parentElement);
+			expect(rows).toHaveLength(5);
+
+			const headerTemplate = columnTemplate(header);
+			expect(headerTemplate).toHaveLength(1);
+			for (const row of rows) {
+				expect(columnTemplate(row)).toEqual(headerTemplate);
+			}
+			expect([header, ...rows].some((el) => el?.className.includes("68px"))).toBe(false);
+		});
+	});
+
 	describe("pace of each stream (issue #3776)", () => {
 		const base = { completions: 4, totalEvents: 40, capped: 0, eventsPerSecond: 4, events };
 		const maxEventGap = { p50: 27, p95: 34, p99: 41, max: 312, count: 4 };
@@ -254,7 +302,7 @@ describe("StreamMetrics", () => {
 
 		/** The events/s row's four cells, p50 to max, as drawn. */
 		function rateCells(): (string | null)[] {
-			const row = screen.getByText("events/s").parentElement;
+			const row = rowLabel("events/s").parentElement;
 			return Array.from(row?.children ?? [])
 				.slice(1)
 				.map((cell) => cell.textContent);
@@ -294,19 +342,19 @@ describe("StreamMetrics", () => {
 		it("draws no gap row when the report carries none, and still draws the rate", () => {
 			render(<StreamMetrics report={report({ ...base, eventRate })} />);
 			expect(screen.queryByText("max gap")).not.toBeInTheDocument();
-			expect(screen.getByText("events/s")).toBeInTheDocument();
+			expect(rowLabel("events/s")).toBeInTheDocument();
 		});
 
 		it("draws no rate row when the report carries none, and still draws the gap", () => {
 			render(<StreamMetrics report={report({ ...base, maxEventGap })} />);
-			expect(screen.queryByText("events/s")).not.toBeInTheDocument();
+			expect(queryRowLabel("events/s")).not.toBeInTheDocument();
 			expect(screen.getByText("max gap")).toBeInTheDocument();
 		});
 
 		it("draws neither pace row without them, and leaves the first event row alone", () => {
 			render(<StreamMetrics report={report({ ...base, timeToFirstEvent })} />);
 			expect(screen.queryByText("max gap")).not.toBeInTheDocument();
-			expect(screen.queryByText("events/s")).not.toBeInTheDocument();
+			expect(queryRowLabel("events/s")).not.toBeInTheDocument();
 			expect(screen.getByText("first event")).toBeInTheDocument();
 		});
 
@@ -314,7 +362,7 @@ describe("StreamMetrics", () => {
 			render(<StreamMetrics report={report({ ...base, maxEventGap, eventRate })} />);
 			expect(screen.queryByText("first event")).not.toBeInTheDocument();
 			expect(screen.getByText("max gap")).toBeInTheDocument();
-			expect(screen.getByText("events/s")).toBeInTheDocument();
+			expect(rowLabel("events/s")).toBeInTheDocument();
 		});
 	});
 });

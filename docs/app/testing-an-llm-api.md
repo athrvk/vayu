@@ -160,7 +160,7 @@ marker only timestamps its first byte.
 
 ### Read the stream card
 
-The report's stream card opens with three tiles, **events/sec**, **events** and
+The report's stream card opens with three tiles, **events/s**, **events** and
 **streams**, then rows of the percentiles p50, p95, p99 and max across the run's
 streams: **first event**, **first match**, **max gap** (the longest pause
 between two events inside one stream) and **events/s**. A row appears only when
