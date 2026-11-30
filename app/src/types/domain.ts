@@ -1988,10 +1988,11 @@ export interface RedirectHop {
 }
 
 /**
- * The part of an `mcp` request's `mcp` node the app reads, one engine spelling live
- * (`HttpResponse.mcp`) and stored (the trace's `response.mcp`): `serialize_mcp_reply`,
- * `docs/engine/api-reference/request-body.md#the-mcp-reply`. The failure class beside these is not
- * read here, so it is not typed.
+ * An `mcp` request's `mcp` node, one engine spelling live (`HttpResponse.mcp`) and stored (the
+ * trace's `response.mcp`): `serialize_mcp_reply`,
+ * `docs/engine/api-reference/request-body.md#the-mcp-reply`. The node being present is what the
+ * app reads as "this reply is MCP" (an empty object for a healthy single-page reply); the members
+ * below are the ones it reads beside that. The failure class is not read here, so it is not typed.
  */
 export interface McpReplyNode {
 	/**
