@@ -453,7 +453,8 @@ const json& target) {
     if (b == nullptr || t == nullptr) {
         return std::nullopt;
     }
-    return delta_row (std::move (metric), b, t, direction);
+    return std::optional<ordered> (
+    std::in_place, delta_row (std::move (metric), b, t, direction));
 }
 
 void push_shared_delta (ordered& rows,
