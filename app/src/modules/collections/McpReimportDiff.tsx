@@ -34,9 +34,11 @@ import {
 	addedRowId,
 	isEmptyMcpSelection,
 	renamedHalves,
+	withAllTicked,
 	withTicked,
 	type McpSelection,
 } from "./mcp-reimport-selection";
+import { TickAllBox, tickState } from "./TickAllBox";
 
 const FIELD_LABELS: Record<ImportMcpDiffChanged["fields"][number], string> = {
 	description: "description",
@@ -87,19 +89,39 @@ interface DiffListProps {
 	rows: DiffRow[];
 	ticked: ReadonlySet<string>;
 	onTick: (id: string, on: boolean) => void;
+	/**
+	 * Given, the list draws a header tick over its rows that moves them all in one write. Only the
+	 * lists whose rows start ticked take one: a removal or a guessed rename is never ticked for the
+	 * user, and one click on a header would undo that for the whole list.
+	 */
+	onTickAll?: (ids: readonly string[], on: boolean) => void;
 	disabled: boolean;
 }
 
 /** A list of ticks is a named group, so a screen reader hears which list a box belongs to. */
-function DiffList({ title, hint, rows, ticked, onTick, disabled }: DiffListProps) {
+function DiffList({ title, hint, rows, ticked, onTick, onTickAll, disabled }: DiffListProps) {
 	const hintId = useId();
 	if (rows.length === 0) return null;
+	// A locked row is covered by a ticked rename and is drawn unticked whatever its stored tick,
+	// so the header neither counts it nor writes it.
+	const tickable = rows.filter((row) => !row.locked).map((row) => row.id);
 	return (
 		<fieldset className="min-w-0" aria-describedby={hintId}>
 			<legend className="text-label font-semibold">{title}</legend>
 			<p id={hintId} className="mb-1 text-label text-muted-foreground">
 				{hint}
 			</p>
+			{onTickAll && (
+				<TickAllBox
+					title={title}
+					state={tickState(
+						tickable.filter((id) => ticked.has(id)).length,
+						tickable.length
+					)}
+					disabled={disabled || tickable.length === 0}
+					onChange={(on) => onTickAll(tickable, on)}
+				/>
+			)}
 			<ul className="space-y-0.5">
 				{rows.map((row) => (
 					<DiffListRow
@@ -172,6 +194,8 @@ function MatchReport({
 	const halves = renamedHalves(match, selection);
 	const tick = (key: keyof McpSelection) => (id: string, on: boolean) =>
 		onSelectionChange({ ...selection, [key]: withTicked(selection[key], id, on) });
+	const tickAll = (key: keyof McpSelection) => (ids: readonly string[], on: boolean) =>
+		onSelectionChange({ ...selection, [key]: withAllTicked(selection[key], ids, on) });
 	return (
 		<div role="group" aria-label={match.name} className="space-y-1.5">
 			<p className="text-xs font-medium">{match.name}</p>
@@ -192,6 +216,7 @@ function MatchReport({
 				}))}
 				ticked={selection.added}
 				onTick={tick("added")}
+				onTickAll={tickAll("added")}
 				disabled={disabled}
 			/>
 			<DiffList
@@ -200,6 +225,7 @@ function MatchReport({
 				rows={changed.map(changedRow)}
 				ticked={selection.changed}
 				onTick={tick("changed")}
+				onTickAll={tickAll("changed")}
 				disabled={disabled}
 			/>
 			<DiffList

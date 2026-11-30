@@ -57,6 +57,8 @@ Added and changed rows start ticked; **removed rows start unticked and are never
 **A possible rename starts unticked too**: an equal input schema does not make two tools one (two unrelated no-argument tools share one), and writing the guess would point the old request, with its arguments and assertions, at another tool.
 Left unticked it is only a note, and the added tool and the removed request keep their own ticks.
 Ticked, the request is renamed in place and keeps its id, arguments, assertions, headers, auth and examples, and its two rows are shown unticked and disabled, each reading *Covered by the rename above* (they are not also sent); unticking it gives them back the ticks they had.
+The Added and Changed lists also open with a **Select all** checkbox that ticks or unticks every row of its list in one click and reads mixed while only some are ticked; a click on a mixed one ticks the rest.
+Removed and Possible rename have none, since one click on it would undo the rule above for the whole list; and an added row a ticked rename covers is neither counted by the box nor changed by it.
 A changed row writes only what its line names (the fields listed), so a request's arguments, headers and auth are kept.
 **Update existing** is off while nothing is ticked, a ticked possible rename included.
 With one ticked removal (one a ticked rename does not stand in for) it first asks *Delete requests the server no longer lists?* and names the count, and **Update and delete** goes on; Cancel writes nothing and keeps the ticks.

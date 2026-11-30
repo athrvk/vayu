@@ -95,6 +95,20 @@ export function withTicked(set: ReadonlySet<string>, id: string, on: boolean): S
 	return next;
 }
 
+/** `set` with every id of `ids` in or out, as a new set: a list's header tick moves its rows in one write. */
+export function withAllTicked(
+	set: ReadonlySet<string>,
+	ids: readonly string[],
+	on: boolean
+): Set<string> {
+	const next = new Set(set);
+	for (const id of ids) {
+		if (on) next.add(id);
+		else next.delete(id);
+	}
+	return next;
+}
+
 /**
  * The route's `select`: the ticked rows, in the order the diff lists them. Built from the match
  * and not from the ids alone, so an id that is not one of its rows (a stale tick) is never sent.

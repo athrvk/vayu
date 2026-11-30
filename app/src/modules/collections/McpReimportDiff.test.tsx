@@ -289,6 +289,126 @@ describe("McpReimportDiff selection", () => {
 	});
 });
 
+describe("McpReimportDiff's header ticks (#4101)", () => {
+	const lastSelection = (onChange: ReturnType<typeof vi.fn>) =>
+		(onChange.mock.calls[onChange.mock.calls.length - 1] as [string, McpSelection])[1];
+
+	it("unticks and reticks every row of Added in one write each, reading mixed in between", () => {
+		const onChange = vi.fn();
+		render(<Harness matches={[MATCH]} onChange={onChange} />);
+		const header = box("Select all added");
+		expect(header.checked).toBe(true);
+		expect(header.indeterminate).toBe(false);
+
+		fireEvent.click(header);
+
+		expect(onChange).toHaveBeenCalledTimes(1);
+		expect(box("export (tool)").checked).toBe(false);
+		expect(box("find (tool)").checked).toBe(false);
+		expect(header.checked).toBe(false);
+		expect(header.indeterminate).toBe(false);
+
+		fireEvent.click(box("export (tool)"));
+		expect(header.checked).toBe(false);
+		expect(header.indeterminate).toBe(true);
+
+		// A mixed list is ticked whole by a click, as a native mixed box does.
+		fireEvent.click(header);
+
+		expect(onChange).toHaveBeenCalledTimes(3);
+		expect(box("export (tool)").checked).toBe(true);
+		expect(box("find (tool)").checked).toBe(true);
+		expect(header.checked).toBe(true);
+		expect(header.indeterminate).toBe(false);
+	});
+
+	it("does the same for Changed, and leaves the other lists as they were", () => {
+		render(<Harness matches={[MATCH]} />);
+		fireEvent.click(box("Delete a.txt (resource)"));
+		const header = box("Select all changed");
+
+		fireEvent.click(header);
+
+		expect(box("lookup (tool): description").checked).toBe(false);
+		expect(box("greet (prompt): description").checked).toBe(false);
+		expect(box("export (tool)").checked).toBe(true);
+		expect(box("Delete a.txt (resource)").checked).toBe(true);
+
+		fireEvent.click(box("greet (prompt): description"));
+		expect(header.indeterminate).toBe(true);
+
+		fireEvent.click(header);
+
+		expect(box("lookup (tool): description").checked).toBe(true);
+		expect(box("greet (prompt): description").checked).toBe(true);
+	});
+
+	it("leaves a row a ticked rename covers out of the header, and keeps its stored tick", () => {
+		const onChange = vi.fn();
+		render(<Harness matches={[MATCH]} onChange={onChange} />);
+		fireEvent.click(box("search → find (tool)"));
+		const header = box("Select all added");
+		// `find` is drawn unticked and locked, so the one row the header counts is `export`.
+		expect(header.checked).toBe(true);
+
+		fireEvent.click(header);
+
+		expect(box("export (tool)").checked).toBe(false);
+		expect(lastSelection(onChange).added).toEqual(new Set(["tool:find"]));
+
+		fireEvent.click(header);
+
+		expect(box("find (tool)").checked).toBe(false);
+		expect(box("find (tool)").disabled).toBe(true);
+		expect(lastSelection(onChange).added).toEqual(new Set(["tool:export", "tool:find"]));
+
+		// Unticking the rename gives `find` back with the tick it had.
+		fireEvent.click(box("search → find (tool)"));
+		expect(box("find (tool)").checked).toBe(true);
+	});
+
+	it("is disabled when every row of the list is covered by a rename", () => {
+		const covered: ImportMcpDiffMatch = { ...MATCH, added: [MATCH.added[1]] };
+		render(<Harness matches={[covered]} />);
+		fireEvent.click(box("search → find (tool)"));
+
+		expect(box("Select all added").disabled).toBe(true);
+	});
+
+	it("is untouchable while an update is being written", () => {
+		render(<Harness matches={[MATCH]} disabled />);
+
+		expect(box("Select all added").disabled).toBe(true);
+		expect(box("Select all changed").disabled).toBe(true);
+	});
+
+	it("is drawn on Added and Changed only, never on Possible rename or Removed", () => {
+		render(<Harness matches={[MATCH]} />);
+
+		const headers = screen.getAllByRole("checkbox", { name: /^select all/i });
+		expect(headers.map((header) => header.getAttribute("aria-label"))).toEqual([
+			"Select all added",
+			"Select all changed",
+		]);
+		for (const title of ["Removed", "Possible rename"]) {
+			const list = within(screen.getByRole("group", { name: title }));
+			expect(list.queryByRole("checkbox", { name: /^select all/i })).toBeNull();
+		}
+	});
+
+	it("keeps each match's header to its own rows", () => {
+		render(<Harness matches={[MATCH, SECOND]} />);
+		const second = within(screen.getByRole("group", { name: "Acme tools copy" }));
+
+		fireEvent.click(second.getByRole("checkbox", { name: "Select all added" }));
+
+		expect(
+			(second.getByRole("checkbox", { name: "hello (prompt)" }) as HTMLInputElement).checked
+		).toBe(false);
+		expect(box("export (tool)").checked).toBe(true);
+	});
+});
+
 describe("McpReimportDiff's own action", () => {
 	it("is absent unless the dialog asks for one, which its footer's button does otherwise", () => {
 		render(<Harness matches={[MATCH]} />);

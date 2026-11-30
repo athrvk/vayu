@@ -32,6 +32,7 @@ Which tool holds a rule decides what breaking it looks like: a lint error on the
 **A list of ticks is a group, and a tick's name is its action.**
 A screen reader hears a bare checkbox's name and nothing of the list around it, so the Import dialog's re-import report (`McpReimportDiff`) and the Spec tab's Sync section (`SpecSync`) draw each list as a `fieldset` whose `legend` is the visible title and whose `aria-describedby` is the hint under it (the same `fieldset`/`legend` pair `ImportMcpForm` uses).
 A tick that deletes a request is named "Delete ..." so the destructive one is never confused with its neighbours; the name is built from the words the row shows (`name (kind)`, then `: fields` on a changed row), never a second wording.
+A list that starts ticked opens with one more tick, *Select all <title>* (`TickAllBox`), a `size-target` `Checkbox` whose mixed state is the native `indeterminate` property, so the platform announces it as mixed with no ARIA of ours; a list whose rows are never ticked for the user (a deletion, a guessed rename) draws none.
 A tick that cannot be moved says why in a visible line the checkbox points at with `aria-describedby` ("Covered by the rename above"); `DisabledHint` is for a disabled button and adds a tab stop, which a row of ticks does not want.
 
 **A tree row is named by its name, not by what is inside it.**
