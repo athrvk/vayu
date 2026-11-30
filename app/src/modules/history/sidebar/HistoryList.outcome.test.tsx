@@ -21,7 +21,7 @@
  * handler and the empty-state cases redden; drop the client-side pass in
  * `filterRuns` and the rows case reddens.
  *
- * Naming the filters (#4026). Mutation check: drop the prefix span from `FilterSelect` and the
+ * Naming the filters (#4026). Mutation check (second test group): drop `truncate` from the value box and the ellipsis case fails. Mutation check: drop the prefix span from `FilterSelect` and the
  * two-"Failed" case and the `title` case redden; swap the grid container back to a wrapping flex
  * row and the layout case reddens; check `isNarrowed` before the outcome in `emptyDescription` and
  * the empty-state description case reddens.
@@ -207,6 +207,15 @@ describe("the history sidebar's filter row names each filter (#4026)", () => {
 		expect(container).not.toHaveClass("flex-wrap");
 		expect(outcomeSelect().className).toContain("min-w-0");
 		expect(outcomeSelect().className).not.toContain("min-w-[120px]");
+	});
+
+	it("ends a value the cell cannot hold in an ellipsis, not a clipped letter", () => {
+		useHistoryStore.getState().setFilterOutcome("not_judged");
+		renderList();
+		// The primitive's `[&>span]:line-clamp-1` clips mid-letter with no ellipsis around inline
+		// children; the direct child must be a block with `truncate` (and `block!` beats the clamp).
+		const valueBox = outcomeSelect().querySelector(":scope > span");
+		expect(valueBox).toHaveClass("block!", "truncate", "min-w-0");
 	});
 
 	it("says what an outcome leaves out when it matches no run", () => {

@@ -136,11 +136,11 @@ function FilterSelect({
 	return (
 		<Select value={value} onValueChange={onValueChange}>
 			<SelectTrigger
-				className="min-w-0"
+				className="min-w-0 px-2 text-xs"
 				aria-label={ariaLabel}
 				title={`${prefix} ${valueText}`}
 			>
-				<span className="min-w-0">
+				<span className="block! min-w-0 truncate">
 					<span className="text-muted-foreground">{prefix} </span>
 					<SelectValue>{valueText}</SelectValue>
 				</span>
