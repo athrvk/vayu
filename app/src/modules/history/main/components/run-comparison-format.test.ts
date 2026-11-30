@@ -38,12 +38,25 @@ describe("stream figures", () => {
 		expect(formatValue("stream.eventsPerSecond", 7.5)).toBe("7.5 events/s");
 		expect(formatValue("stream.events.p50", 20)).toBe("20");
 	});
+
+	it("draws the error counts as bare counts, a delta signed (#4077)", () => {
+		expect(formatValue("stream.erroredStreams", 3)).toBe("3");
+		expect(formatValue("stream.errorEvents", 0)).toBe("0");
+		expect(formatValue("stream.errorEvents", -5)).toBe("-5");
+	});
 });
 
 describe("metricLabel", () => {
 	it("names a fixed metric by its label", () => {
 		expect(metricLabel("latency.p95")).toBe("P95 latency");
 		expect(metricLabel("stream.timeToFirstEvent.p50")).toBe("Time to first event (P50)");
+	});
+
+	// Mutation check: delete the two entries and the rows read their raw paths. The wording is the
+	// engine's own stream table rows (`stream_totals_table` in `run_export_view.cpp`).
+	it("names the two stream error counts as the export does (#4077)", () => {
+		expect(metricLabel("stream.erroredStreams")).toBe("Streams with an error event");
+		expect(metricLabel("stream.errorEvents")).toBe("Error events");
 	});
 
 	it("names a custom metric by the script's name, with the percentile for a trend", () => {

@@ -140,7 +140,8 @@ export interface RunComparison {
 	errorClasses: ErrorClassDeltas;
 	/**
 	 * The report's top-level `stream` figures, one row for each both runs carry (`stream.timeToFirstEvent.p50`
-	 * ... `stream.eventsPerSecond`); `[]` when either run never streamed (#3781).
+	 * ... `stream.eventsPerSecond`); `[]` when either run never streamed (#3781). The two error counts
+	 * (`stream.erroredStreams`, `stream.errorEvents`) read 0 for a side that streamed and counted none (#4077).
 	 */
 	stream: MetricDelta[];
 	/**
@@ -523,10 +524,39 @@ function sharedDelta(
 }
 
 /**
- * In the order the report documents them. `stream.events.p50` is how many events a stream
- * delivered, which no direction improves.
+ * A row for a count the report writes only when it is non-zero (#4077): once both runs streamed (a
+ * `stream` object each), a side without a finite figure counted none and reads 0. No row when
+ * either run did not stream, or neither counted one. Mirrors `push_counted_delta`
+ * (`engine/src/core/run_compare.cpp`).
  */
-const STREAM_METRICS: readonly (readonly [path: string, direction: MetricDirection])[] = [
+function countedDelta(
+	metric: string,
+	direction: MetricDirection,
+	base: Report,
+	target: Report,
+	path: string[]
+): MetricDelta[] {
+	const streamed = (report: Report) =>
+		report.stream !== null &&
+		typeof report.stream === "object" &&
+		!Array.isArray(report.stream);
+	if (!streamed(base) || !streamed(target)) return [];
+	const from = num(base, ...path);
+	const to = num(target, ...path);
+	if (from === null && to === null) return [];
+	return [delta(metric, direction, from ?? 0, to ?? 0)];
+}
+
+/**
+ * In the order the report documents them. `stream.events.p50` is how many events a stream
+ * delivered, which no direction improves. `absentIsZero` marks the two error counts, which the
+ * engine writes only when non-zero.
+ */
+const STREAM_METRICS: readonly (readonly [
+	path: string,
+	direction: MetricDirection,
+	absentIsZero?: true,
+])[] = [
 	["stream.timeToFirstEvent.p50", "lower-is-better"],
 	["stream.timeToFirstEvent.p95", "lower-is-better"],
 	["stream.timeToFirstMatch.p50", "lower-is-better"],
@@ -534,12 +564,14 @@ const STREAM_METRICS: readonly (readonly [path: string, direction: MetricDirecti
 	["stream.maxEventGap.p95", "lower-is-better"],
 	["stream.eventRate.p50", "higher-is-better"],
 	["stream.eventsPerSecond", "higher-is-better"],
+	["stream.erroredStreams", "lower-is-better", true],
+	["stream.errorEvents", "lower-is-better", true],
 	["stream.events.p50", "neutral"],
 ];
 
 function streamDeltas(base: Report, target: Report): MetricDelta[] {
-	return STREAM_METRICS.flatMap(([path, direction]) =>
-		sharedDelta(path, direction, base, target, path.split("."))
+	return STREAM_METRICS.flatMap(([path, direction, absentIsZero]) =>
+		(absentIsZero ? countedDelta : sharedDelta)(path, direction, base, target, path.split("."))
 	);
 }
 
