@@ -22,8 +22,9 @@ It sends the engine a URL and gets the parsed tree back, so the preview and the 
 | Server URL | The server's endpoint (`https://mcp.example.com/mcp`). Required. A key in the query string is saved with the collection. |
 | Headers | Name and value rows, sent on every call the engine makes. A row that is blank or switched off is not sent; a named row with no value is sent as it stands. |
 | Authentication | **Bearer token** (the default): an optional secret input, sent to the server as a bearer token. **OAuth sign-in**: no field; Connect signs in first ([OAuth sign-in](#oauth-sign-in)). |
-| Tools, Resources, Prompts | Which of the server's primitives to list. Tools is ticked by default. Connect is off while none is ticked, because the engine refuses an `include` that leaves nothing in, and says *Tick Tools, Resources or Prompts to connect.* on hover or focus once a URL is typed. |
+| Tools, Resources, Prompts | Which of the server's primitives to list. Tools is ticked by default. Connect is off while none is ticked, because the engine refuses an `include` that leaves nothing in. |
 
+With a URL typed and none ticked, Connect says *Tick Tools, Resources or Prompts to connect.* on hover or focus.
 **Connect** (or Enter in the URL or token box) makes the call, and is off while the URL is blank.
 **OAuth sign-in** is off outside the desktop app and says *OAuth sign-in needs the Vayu desktop app.* on hover or focus, because the sign-in opens the system browser through it.
 A token typed before switching to it is kept in the form and not sent.
