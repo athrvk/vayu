@@ -141,7 +141,7 @@ export interface RequestState {
 	method: HttpMethod;
 	/**
 	 * Which app setting last wrote {@link method}, unclaimed by the user (#1505);
-	 * `Request.methodSource` has the rationale and `graphql-method.ts` is the one writer.
+	 * `Request.methodSource` has the rationale and `body-mode-method.ts` is the one writer.
 	 */
 	methodSource?: MethodSource;
 	url: string;

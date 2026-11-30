@@ -118,14 +118,14 @@ function toSpecOperation(raw: unknown): SpecOperation | undefined {
 
 /**
  * Which app setting wrote `method`, or `undefined`. The engine serializes `null` for a request with
- * no marker, so the common case arrives as a non-string and leaves here as absent. The one
- * recognized value is `"graphql"`; anything else (a marker from a future app version, a hand-edited
- * database) reads as no marker at all, on the "half-written degrades to absent" rule
+ * no marker, so the common case arrives as a non-string and leaves here as absent. The recognized
+ * values are `"graphql"` and `"mcp"`; anything else (a marker from a future app version, a
+ * hand-edited database) reads as no marker at all, on the "half-written degrades to absent" rule
  * `toSpecOperation` above follows, rather than being passed on as a value nothing here knows how to
  * act on.
  */
 function toMethodSource(raw: unknown): MethodSource | undefined {
-	return raw === "graphql" ? "graphql" : undefined;
+	return raw === "graphql" || raw === "mcp" ? raw : undefined;
 }
 
 /**

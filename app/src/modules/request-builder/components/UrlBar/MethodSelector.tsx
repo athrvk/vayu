@@ -26,8 +26,8 @@ export default function MethodSelector() {
 		<Select
 			value={request.method}
 			onValueChange={(value) =>
-				// Both fields in one call: a hand-picked method is no longer GraphQL's, as retyping
-				// a marked header clears its `source` (`graphql-method.ts`, #1505).
+				// Both fields in one call: a hand-picked method is no longer the mode's, as retyping
+				// a marked header clears its `source` (`body-mode-method.ts`, #1505).
 				setRequest({ method: value as HttpMethod, methodSource: undefined })
 			}
 		>

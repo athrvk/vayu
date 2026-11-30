@@ -195,9 +195,9 @@ describe("RequestTransformer spec operation", () => {
 
 /**
  * `methodSource` (issue #1505) marks `method` as still owned by the GraphQL
- * body mode. Same absent-key rule as `specOperation` above, for the same
- * reader-facing reason - and the one accepted value is validated rather than
- * passed through opaquely, unlike a header row's `source`: a marker this app
+ * or MCP body mode (#4035). Same absent-key rule as `specOperation` above, for
+ * the same reader-facing reason - and the accepted values are validated rather
+ * than passed through opaquely, unlike a header row's `source`: a marker this app
  * does not recognize must read as no marker, not as a value nothing here acts
  * on but nothing clears either.
  */
@@ -205,6 +205,11 @@ describe("RequestTransformer method source", () => {
 	it("carries the marker through", () => {
 		const req = RequestTransformer.toFrontend({ ...base, methodSource: "graphql" });
 		expect(req.methodSource).toBe("graphql");
+	});
+
+	it("carries the MCP marker through", () => {
+		const req = RequestTransformer.toFrontend({ ...base, methodSource: "mcp" });
+		expect(req.methodSource).toBe("mcp");
 	});
 
 	it("reads the engine's null as no marker, with the key absent", () => {

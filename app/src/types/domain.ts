@@ -57,9 +57,9 @@ export type HeaderRowSource = AutoHeaderSource | "legacy-default";
 
 /**
  * The setting that wrote `Request.method` and still owns it (#1505), `AutoHeaderSource`'s rule:
- * GraphQL sets `POST` on a fresh `GET`; a hand pick or leaving GraphQL clears it.
+ * GraphQL and MCP set `POST` on a fresh `GET`; a hand pick or leaving the mode clears it.
  */
-export type MethodSource = "graphql";
+export type MethodSource = "graphql" | "mcp";
 
 /** Which saved example a mock server answers with (issue #481 phase 3). */
 export type MockResponseMode = "first" | "fixed" | "random";

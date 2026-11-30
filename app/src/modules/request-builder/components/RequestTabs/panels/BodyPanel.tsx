@@ -65,7 +65,7 @@ import type { GraphQLBodyProps } from "./body/GraphQLBody";
 import { BODY_MODES } from "./body/body-modes";
 import { mountBodyDiagnostics } from "./body/body-diagnostics";
 import { switchContentType, withoutContentType } from "./body/content-type";
-import { switchGraphQLMethod } from "./body/graphql-method";
+import { switchBodyModeMethod } from "./body/body-mode-method";
 import { ContentTypeNotice } from "./body/ContentTypeNotice";
 import McpToolFields from "./body/McpToolFields";
 import BinaryBodyPanel from "./body/BinaryBodyPanel";
@@ -240,18 +240,18 @@ export default function BodyPanel() {
 
 		/*
 		 * GraphQL on a GET differs (the document travels as query parameters, a mutation cannot be
-		 * sent), and a new request is a GET (#1228). The method moves the same reversible way as
-		 * the header, and back on the way out; `graphql-method.ts` is the rule, including why a
-		 * user-chosen method is left alone both ways. Both fields write in one call, like the
-		 * headers: `method` alone would leave a stale `methodSource` marking the user's next pick
-		 * as GraphQL's.
+		 * sent), MCP is a POST, and a new request is a GET (#1228, #4035). The method moves the same
+		 * reversible way as the header, and back on the way out; `body-mode-method.ts` is the rule,
+		 * including why a user-chosen method is left alone both ways. Both fields write in one call,
+		 * like the headers: `method` alone would leave a stale `methodSource` marking the user's
+		 * next pick as the mode's.
 		 */
-		const graphqlMethod = switchGraphQLMethod(mode, request.method, request.methodSource);
+		const modeMethod = switchBodyModeMethod(mode, request.method, request.methodSource);
 		if (
-			graphqlMethod.method !== request.method ||
-			graphqlMethod.methodSource !== request.methodSource
+			modeMethod.method !== request.method ||
+			modeMethod.methodSource !== request.methodSource
 		) {
-			setRequest({ method: graphqlMethod.method, methodSource: graphqlMethod.methodSource });
+			setRequest({ method: modeMethod.method, methodSource: modeMethod.methodSource });
 		}
 	};
 
