@@ -1037,3 +1037,151 @@ describe("Copy for agent on an operation row (#2047)", () => {
 		expect((box as HTMLInputElement).checked).toBe(before);
 	});
 });
+
+describe("the header tick of a list (#4101)", () => {
+	const GET_VET: SpecOperation = { operationId: "getVet", method: "GET", path: "/vets/{vetId}" };
+
+	const addedOp = (operation: SpecOperation, name: string): SpecDiffAdded => ({
+		operation,
+		folder: "pets",
+		draft: draft({ name }),
+		safe: true,
+	});
+
+	const ADDED = [addedOp(LIST_OWNERS, "List owners"), addedOp(GET_VET, "Get a vet")];
+	const OWNERS_BOX = { name: "List owners (GET /owners)" };
+	const VET_BOX = { name: "Get a vet (GET /vets/{vetId})" };
+
+	/** Two changed requests, each with one field the document moved and one the user edited here. */
+	const CHANGED = [
+		changed({ fields: [field("name"), field("url", true)] }),
+		changed({
+			requestId: "req_2",
+			name: "List owners call",
+			boundOperation: LIST_OWNERS,
+			operation: LIST_OWNERS,
+			fields: [field("name"), field("url", true)],
+		}),
+	];
+
+	const box = (name: string | RegExp) =>
+		screen.getByRole("checkbox", { name }) as HTMLInputElement;
+
+	async function renderDiff(parts: Partial<SpecDiffResponse>) {
+		diffSpec.mockResolvedValue(diffResponse(parts));
+		renderSync();
+		check();
+		await screen.findByText(/the document has changed/i);
+	}
+
+	it("unticks and reticks every new operation, reading mixed in between", async () => {
+		await renderDiff({ added: ADDED });
+		const header = box("Select all new operations");
+		expect(header.checked).toBe(true);
+		expect(header.indeterminate).toBe(false);
+
+		fireEvent.click(header);
+
+		expect(box(OWNERS_BOX.name).checked).toBe(false);
+		expect(box(VET_BOX.name).checked).toBe(false);
+		expect(header.checked).toBe(false);
+		expect(header.indeterminate).toBe(false);
+
+		fireEvent.click(box(VET_BOX.name));
+		expect(header.checked).toBe(false);
+		expect(header.indeterminate).toBe(true);
+
+		fireEvent.click(header);
+
+		expect(box(OWNERS_BOX.name).checked).toBe(true);
+		expect(box(VET_BOX.name).checked).toBe(true);
+		expect(header.indeterminate).toBe(false);
+		apply();
+		await waitFor(() => expect(syncSpec).toHaveBeenCalledTimes(1));
+		expect((syncSpec.mock.calls[0][0] as SpecSyncRequest).create).toHaveLength(2);
+	});
+
+	it("unticks and reticks every changed request with the fields its own tick takes", async () => {
+		await renderDiff({ changed: CHANGED });
+		const header = box("Select all changed");
+		expect(header.checked).toBe(true);
+
+		fireEvent.click(header);
+
+		expect(box(/apply changes to list pets/i).checked).toBe(false);
+		expect(box(/apply changes to list owners call/i).checked).toBe(false);
+		expect(header.checked).toBe(false);
+		expect(header.indeterminate).toBe(false);
+
+		fireEvent.click(box(/apply changes to list owners call/i));
+		expect(header.indeterminate).toBe(true);
+
+		fireEvent.click(header);
+
+		expect(box(/apply changes to list pets/i).checked).toBe(true);
+		expect(box(/apply changes to list owners call/i).checked).toBe(true);
+		expect(header.checked).toBe(true);
+		// The field the user edited here is not taken, by the header or by a row's own tick.
+		expect(box(/apply name to list pets/i).checked).toBe(true);
+		expect(box(/apply url to list pets/i).checked).toBe(false);
+		expect(box(/apply url to list owners call/i).checked).toBe(false);
+	});
+
+	it("reads mixed when a request has been left without a field its tick takes", async () => {
+		await renderDiff({ changed: CHANGED });
+		const header = box("Select all changed");
+
+		fireEvent.click(box(/apply name to list pets/i));
+
+		expect(header.checked).toBe(false);
+		expect(header.indeterminate).toBe(true);
+
+		fireEvent.click(header);
+
+		expect(box(/apply name to list pets/i).checked).toBe(true);
+		expect(header.indeterminate).toBe(false);
+	});
+
+	it("keeps a field the user ticked by hand when the list is ticked whole", async () => {
+		await renderDiff({ changed: CHANGED });
+		const header = box("Select all changed");
+		fireEvent.click(box(/apply url to list pets/i));
+		expect(header.checked).toBe(true);
+
+		fireEvent.click(box(/apply changes to list owners call/i));
+		fireEvent.click(header);
+
+		expect(box(/apply url to list pets/i).checked).toBe(true);
+		expect(box(/apply url to list owners call/i).checked).toBe(false);
+	});
+
+	it("is drawn on New operations and Changed only, never on Removed or the declined group", async () => {
+		await renderDiff({
+			added: ADDED,
+			changed: CHANGED,
+			declined: [{ ...addedOp(GET_VET, "Get a vet"), safe: false }],
+			removed: [{ requestId: "req_9", name: "Old call", operation: LIST_PETS, safe: false }],
+		});
+
+		const headers = screen.getAllByRole("checkbox", { name: /^select all/i });
+		expect(headers.map((header) => header.getAttribute("aria-label"))).toEqual([
+			"Select all new operations",
+			"Select all changed",
+		]);
+		for (const title of [
+			"Operations the document no longer declares",
+			"Operations whose request you deleted",
+		]) {
+			const list = within(screen.getByRole("group", { name: title }));
+			expect(list.queryByRole("checkbox", { name: /^select all/i })).toBeNull();
+		}
+	});
+
+	it("gives each header its own hit target", async () => {
+		await renderDiff({ added: ADDED, changed: CHANGED });
+
+		for (const header of screen.getAllByRole("checkbox", { name: /^select all/i })) {
+			expect(header.className).toContain("size-target");
+		}
+	});
+});

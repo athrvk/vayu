@@ -38,7 +38,8 @@ import {
 	withTicked,
 	type McpSelection,
 } from "./mcp-reimport-selection";
-import { TickAllBox, tickState } from "./TickAllBox";
+import { TickAllBox } from "./TickAllBox";
+import { tickState } from "./tick-state";
 
 const FIELD_LABELS: Record<ImportMcpDiffChanged["fields"][number], string> = {
 	description: "description",

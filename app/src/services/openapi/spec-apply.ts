@@ -122,6 +122,51 @@ export function defaultSelection(diff: SpecDiffResponse): SpecApplySelection {
 	};
 }
 
+/** The fields ticking a changed request takes: every one the user did not edit here. */
+export function untouchedFields(changed: SpecDiffChanged): ReadonlySet<SpecField> {
+	return new Set(
+		changed.fields.filter((field) => !field.userTouched).map((field) => field.field)
+	);
+}
+
+/**
+ * How much of the Changed list is ticked, for its header (#4101): `none` when no request is being
+ * applied, `all` when each is and takes every field its own tick would, `some` otherwise. A field
+ * the user edited here is not part of "all", as ticking the header would not take it either.
+ */
+export function changedTickState(
+	changed: readonly SpecDiffChanged[],
+	selected: ReadonlyMap<string, ReadonlySet<SpecField>>
+): "none" | "some" | "all" {
+	if (!changed.some((item) => selected.has(item.requestId))) return "none";
+	const complete = (item: SpecDiffChanged) => {
+		const fields = selected.get(item.requestId);
+		return (
+			fields !== undefined && [...untouchedFields(item)].every((field) => fields.has(field))
+		);
+	};
+	return changed.every(complete) ? "all" : "some";
+}
+
+/**
+ * `selected` with the whole Changed list ticked or unticked. Ticked, a request already taking all
+ * its own tick would is left as it is, so a field the user added by hand survives the header; any
+ * other request takes exactly what its own tick takes.
+ */
+export function withAllChanged(
+	changed: readonly SpecDiffChanged[],
+	selected: ReadonlyMap<string, ReadonlySet<SpecField>>,
+	on: boolean
+): Map<string, ReadonlySet<SpecField>> {
+	const next = new Map(selected);
+	for (const item of changed) {
+		if (!on) next.delete(item.requestId);
+		else if (changedTickState([item], selected) !== "all")
+			next.set(item.requestId, untouchedFields(item));
+	}
+	return next;
+}
+
 /**
  * Whether a selection would write any request *rows*. Not "would write anything at all" (#717):
  * every apply stores the re-fetched document and moves the binding to it, so an empty selection is

@@ -14,14 +14,7 @@
  */
 
 import { Checkbox } from "@/components/ui";
-
-/** How much of a list is ticked: none of it, some of it (the box reads mixed), or all of it. */
-export type TickState = "none" | "some" | "all";
-
-export function tickState(ticked: number, total: number): TickState {
-	if (ticked === 0) return "none";
-	return ticked === total ? "all" : "some";
-}
+import type { TickState } from "./tick-state";
 
 interface TickAllBoxProps {
 	/** The list's title, so the box's name says which list it ticks: "Select all added". */

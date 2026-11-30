@@ -48,9 +48,12 @@ import { useSpecDocumentLimit } from "@/hooks/useSpecDocumentLimit";
 import { useDiffSpecMutation, useSpecMetaReader, useSyncSpecMutation } from "@/queries/specs";
 import {
 	buildSyncPayload,
+	changedTickState,
 	defaultSelection,
 	isEmptySelection,
 	operationKey,
+	untouchedFields,
+	withAllChanged,
 	type SpecApplySelection,
 } from "@/services/openapi/spec-apply";
 import { NoSpecSourceError, refetchSpec } from "@/services/openapi/spec-refetch";
@@ -65,6 +68,9 @@ import type {
 } from "@/types";
 import RefDisclosure from "./RefDisclosure";
 import { SaveFailed, SectionLabel } from "./shared";
+import { TickAllBox } from "@/modules/collections/TickAllBox";
+import { tickState, type TickState } from "@/modules/collections/tick-state";
+import { withAllTicked } from "@/modules/collections/mcp-reimport-selection";
 import { pickByCount, pluralize } from "@/modules/dashboard/utils/format";
 
 interface SpecSyncProps {
@@ -398,6 +404,16 @@ function DiffReport({
 		onChange({ ...selection, added });
 	};
 
+	const tickAllAdded = (on: boolean) =>
+		onChange({
+			...selection,
+			added: withAllTicked(
+				selection.added,
+				diff.added.map((entry) => operationKey(entry.operation)),
+				on
+			),
+		});
+
 	const toggleDeclined = (key: string, on: boolean) => {
 		const declined = new Set(selection.declined);
 		if (on) declined.add(key);
@@ -411,6 +427,9 @@ function DiffReport({
 		else removed.delete(id);
 		onChange({ ...selection, removed });
 	};
+
+	const tickAllChanged = (on: boolean) =>
+		onChange({ ...selection, changed: withAllChanged(diff.changed, selection.changed, on) });
 
 	const setChanged = (id: string, fields: ReadonlySet<SpecField> | null) => {
 		const changed = new Map(selection.changed);
@@ -463,6 +482,15 @@ function DiffReport({
 				<Group
 					title="New operations"
 					hint="Ticked ones become requests, filed by tag the way an import files them."
+					selectAll={{
+						state: tickState(
+							diff.added.filter((entry) =>
+								selection.added.has(operationKey(entry.operation))
+							).length,
+							diff.added.length
+						),
+						onChange: tickAllAdded,
+					}}
 				>
 					{diff.added.map((entry) => (
 						<CheckRow
@@ -524,6 +552,10 @@ function DiffReport({
 				<Group
 					title="Changed"
 					hint="Tick the fields to take from the document. Ones you changed yourself start unticked."
+					selectAll={{
+						state: changedTickState(diff.changed, selection.changed),
+						onChange: tickAllChanged,
+					}}
 				>
 					{diff.changed.map((changed) => (
 						<ChangedRow
@@ -594,15 +626,7 @@ function ChangedRow({
 					<Checkbox
 						checked={applying}
 						onChange={(e) =>
-							onChange(
-								e.target.checked
-									? new Set(
-											changed.fields
-												.filter((field) => !field.userTouched)
-												.map((field) => field.field)
-										)
-									: null
-							)
+							onChange(e.target.checked ? untouchedFields(changed) : null)
 						}
 						aria-label={`Apply changes to ${changed.name}`}
 						// `size-target` (issue #1679), not `size-icon`: as for the field-level
@@ -673,10 +697,17 @@ function ChangedRow({
 function Group({
 	title,
 	hint,
+	selectAll,
 	children,
 }: {
 	title: string;
 	hint: string;
+	/**
+	 * Given, the group opens with a header tick over its rows. Only the groups whose rows start
+	 * ticked take one: a deletion, or an operation the user deleted on purpose, is never ticked for
+	 * them, and one click on a header would undo that for the whole group.
+	 */
+	selectAll?: { state: TickState; onChange: (on: boolean) => void };
 	children: React.ReactNode;
 }) {
 	const hintId = useId();
@@ -686,6 +717,7 @@ function Group({
 			<p id={hintId} className="mb-1.5 text-label text-muted-foreground">
 				{hint}
 			</p>
+			{selectAll && <TickAllBox title={title} {...selectAll} />}
 			<ul className="space-y-1.5">{children}</ul>
 		</fieldset>
 	);

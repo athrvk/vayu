@@ -372,7 +372,7 @@ see [What applying does to examples](#what-applying-does-to-examples).
 
 ## Applying what the check found
 
-Every item is a checkbox, and applying is deliberately partial: take the four
+Every item is a checkbox (New operations and Changed also open with a **Select all** one that ticks the whole list and reads mixed in between, taking on Changed only what a request's own tick takes; the deleted and declined lists have none), and applying is deliberately partial: take the four
 new operations and keep the one request whose operation the spec no longer has, if that is
 what you want. What arrives ticked is what applying can only restore, never
 destroy:
