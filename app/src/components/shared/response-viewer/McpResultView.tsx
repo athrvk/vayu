@@ -83,13 +83,17 @@ function ProtocolError({ result }: { result: Extract<McpResult, { kind: "error" 
 
 function ToolResult({ result }: { result: Extract<McpResult, { kind: "result" }> }) {
 	const { isError, blocks, structuredContent } = result;
+	const hasContent = blocks.length > 0 || structuredContent !== undefined;
 	return (
 		<>
 			{isError && (
 				<Callout severity="blocking" title="Tool reported an error">
-					The server set isError on this result. The content below says what went wrong.
+					{hasContent
+						? "The server set isError on this result. The content below says what went wrong."
+						: "The server set isError on this result."}
 				</Callout>
 			)}
+			{!hasContent && <EmptyResultNote />}
 			{blocks.map((block, index) => (
 				// Blocks have no id and never reorder; the reply is replaced whole.
 				<ContentBlock key={index} block={block} />
@@ -97,6 +101,10 @@ function ToolResult({ result }: { result: Extract<McpResult, { kind: "result" }>
 			{structuredContent !== undefined && <StructuredContent value={structuredContent} />}
 		</>
 	);
+}
+
+function EmptyResultNote() {
+	return <div className="text-xs text-muted-foreground">The tool returned no content.</div>;
 }
 
 function ContentBlock({ block }: { block: McpContentBlock }) {
