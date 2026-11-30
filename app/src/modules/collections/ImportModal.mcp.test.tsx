@@ -716,10 +716,10 @@ describe("ImportModal MCP server tab", () => {
 
 			expect(box("export (tool)").checked).toBe(true);
 			expect(box("find (tool)").checked).toBe(true);
-			expect(box("lookup (tool)").checked).toBe(true);
-			expect(box("greet (prompt)").checked).toBe(true);
-			expect(box("a.txt (resource)").checked).toBe(false);
-			expect(box("search (tool)").checked).toBe(false);
+			expect(box("lookup (tool): description").checked).toBe(true);
+			expect(box("greet (prompt): description, input schema").checked).toBe(true);
+			expect(box("Delete a.txt (resource)").checked).toBe(false);
+			expect(box("Delete search (tool)").checked).toBe(false);
 			expect(box("search → find (tool)").checked).toBe(false);
 		});
 
@@ -727,7 +727,7 @@ describe("ImportModal MCP server tab", () => {
 			const client = new QueryClient();
 			const invalidate = vi.spyOn(client, "invalidateQueries");
 			const importMcp = await connectTo([renamedToolMatch()], { client, token: "s3cret" });
-			fireEvent.click(box("greet (prompt)"));
+			fireEvent.click(box("greet (prompt): description, input schema"));
 
 			fireEvent.click(updateButton());
 
@@ -761,11 +761,11 @@ describe("ImportModal MCP server tab", () => {
 			await connectTo([renamedToolMatch()]);
 			// The removal is ticked first: once the rename is, it stands in for that row, so no
 			// request is deleted and the delete confirmation is not asked.
-			fireEvent.click(box("search (tool)"));
+			fireEvent.click(box("Delete search (tool)"));
 			fireEvent.click(box("search → find (tool)"));
 
 			expect(box("find (tool)").checked).toBe(false);
-			expect(box("search (tool)").checked).toBe(false);
+			expect(box("Delete search (tool)").checked).toBe(false);
 			fireEvent.click(updateButton());
 
 			await waitFor(() => expect(importMcpApply).toHaveBeenCalledTimes(1));
@@ -781,18 +781,21 @@ describe("ImportModal MCP server tab", () => {
 		it("is off while nothing is ticked", async () => {
 			await connectTo([renamedToolMatch()]);
 
-			["export (tool)", "find (tool)", "lookup (tool)", "greet (prompt)"].forEach((name) =>
-				fireEvent.click(box(name))
-			);
+			[
+				"export (tool)",
+				"find (tool)",
+				"lookup (tool): description",
+				"greet (prompt): description, input schema",
+			].forEach((name) => fireEvent.click(box(name)));
 
 			expect(updateButton()).toBeDisabled();
-			fireEvent.click(box("a.txt (resource)"));
+			fireEvent.click(box("Delete a.txt (resource)"));
 			expect(updateButton()).toBeEnabled();
 		});
 
 		it("asks before deleting, naming the count, and deletes only what was ticked", async () => {
 			await connectTo([renamedToolMatch()]);
-			fireEvent.click(box("a.txt (resource)"));
+			fireEvent.click(box("Delete a.txt (resource)"));
 
 			fireEvent.click(updateButton());
 
@@ -810,7 +813,7 @@ describe("ImportModal MCP server tab", () => {
 				expect(screen.queryByText(/Delete requests the server/)).toBeNull()
 			);
 			expect(importMcpApply).not.toHaveBeenCalled();
-			expect(box("a.txt (resource)").checked).toBe(true);
+			expect(box("Delete a.txt (resource)").checked).toBe(true);
 
 			fireEvent.click(updateButton());
 			fireEvent.click(
@@ -851,7 +854,7 @@ describe("ImportModal MCP server tab", () => {
 			);
 			await connectTo([renamedToolMatch()]);
 			fireEvent.click(box("export (tool)"));
-			fireEvent.click(box("a.txt (resource)"));
+			fireEvent.click(box("Delete a.txt (resource)"));
 
 			fireEvent.click(updateButton());
 			fireEvent.click(
@@ -872,8 +875,8 @@ describe("ImportModal MCP server tab", () => {
 			);
 			expect(useImportModalStore.getState().isOpen).toBe(true);
 			expect(box("export (tool)").checked).toBe(false);
-			expect(box("a.txt (resource)").checked).toBe(true);
-			expect(box("greet (prompt)").checked).toBe(true);
+			expect(box("Delete a.txt (resource)").checked).toBe(true);
+			expect(box("greet (prompt): description, input schema").checked).toBe(true);
 			expect(useToastStore.getState().toasts).toEqual([]);
 			expect(updateButton()).toBeEnabled();
 		});
@@ -910,7 +913,7 @@ describe("ImportModal MCP server tab", () => {
 		it("starts the next connect with that connect's request, not the dismissed one's", async () => {
 			importMcpApply.mockRejectedValue(new ApiError(409, "CONFLICT", "stale"));
 			await connectTo([renamedToolMatch()], { token: "first-token" });
-			fireEvent.click(box("a.txt (resource)"));
+			fireEvent.click(box("Delete a.txt (resource)"));
 			fireEvent.click(updateButton());
 			fireEvent.click(
 				within(await screen.findByRole("dialog", { name: /Delete requests/ })).getByRole(
@@ -930,7 +933,7 @@ describe("ImportModal MCP server tab", () => {
 			await screen.findByText("search_docs");
 
 			expect(screen.queryByText(/Couldn't update the collection/)).toBeNull();
-			expect(box("a.txt (resource)").checked).toBe(false);
+			expect(box("Delete a.txt (resource)").checked).toBe(false);
 			importMcpApply.mockResolvedValue(APPLIED);
 			fireEvent.click(updateButton());
 			await waitFor(() => expect(importMcpApply).toHaveBeenCalledTimes(2));

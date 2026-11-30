@@ -2568,6 +2568,11 @@ struct Result {
     // row, #2659). Load-run bodies live in `result_bodies`/`body_blobs`
     // instead, read only by GET /runs/:id/samples.
     std::string trace_data;
+    // How many of a design stream's events were errors (#4076), stored beside
+    // the status so GET /runs reads it without a trace. Null for every row that
+    // was not a design stream, and for every row stored before the column,
+    // which is not backfilled.
+    std::optional<int64_t> stream_error_events;
 };
 
 /**

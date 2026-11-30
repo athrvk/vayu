@@ -37,7 +37,7 @@
  * reads as the whole answer, while "4 changed, 0 added, 0 removed, 12 unchanged" is the answer.
  */
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { AlertTriangle, Check, Loader2, RefreshCw, Upload } from "lucide-react";
 
 import { Button, Card, Checkbox, DeleteConfirmDialog, ICON_MOTION } from "@/components/ui";
@@ -512,6 +512,7 @@ function DiffReport({
 							title={entry.name}
 							detail={operationKey(entry.operation)}
 							note="delete"
+							destructive
 							operation={entry.operation}
 							collection={collection}
 						/>
@@ -678,12 +679,15 @@ function Group({
 	hint: string;
 	children: React.ReactNode;
 }) {
+	const hintId = useId();
 	return (
-		<div>
-			<p className="text-label font-semibold">{title}</p>
-			<p className="mb-1.5 text-label text-muted-foreground">{hint}</p>
+		<fieldset className="min-w-0" aria-describedby={hintId}>
+			<legend className="text-label font-semibold">{title}</legend>
+			<p id={hintId} className="mb-1.5 text-label text-muted-foreground">
+				{hint}
+			</p>
 			<ul className="space-y-1.5">{children}</ul>
-		</div>
+		</fieldset>
 	);
 }
 
@@ -693,6 +697,7 @@ function CheckRow({
 	title,
 	detail,
 	note,
+	destructive = false,
 	operation,
 	collection,
 }: {
@@ -701,6 +706,8 @@ function CheckRow({
 	title: string;
 	detail: string;
 	note?: string;
+	/** Ticking deletes a request, so the checkbox's name says so. */
+	destructive?: boolean;
 	operation: SpecOperation;
 	collection: Collection;
 }) {
@@ -710,7 +717,7 @@ function CheckRow({
 				<Checkbox
 					checked={checked}
 					onChange={(e) => onChange(e.target.checked)}
-					aria-label={`${title} (${detail})`}
+					aria-label={`${destructive ? "Delete " : ""}${title} (${detail})`}
 					// `size-target` (issue #1679), not `size-icon`: same reason as
 					// the field-level checkbox above - a bare checkbox is its own
 					// hit target.

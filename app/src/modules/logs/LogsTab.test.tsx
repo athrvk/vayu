@@ -37,7 +37,8 @@
  * `useRevealOpened.ts` and "scrolls the opened row into view" fails; call it without `scrollOwn`
  * and the case where the reveal lands at the end turns Follow back on; reveal the whole row where
  * it is taller than the list (the `isTallerThan` branch of `useRevealOpened`) and "reveals its
- * summary" fails.
+ * summary" fails. For the empty table's hint (#4014): drop the `hasFreeText` condition from
+ * `EmptyLine` in `LogList.tsx` and the plain-line cases (no search, a field term only) fail.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -220,6 +221,41 @@ describe("the table", () => {
 		await openTab([]);
 
 		expect(screen.getByText("No lines to show.")).toBeInTheDocument();
+	});
+
+	describe("when nothing matches", () => {
+		const search = (text: string) =>
+			useLogsStore.setState({
+				controls: { minLevel: "debug", source: null, category: null, search: text },
+			});
+
+		it("names the column terms under a free-text search (#4014)", async () => {
+			search("oauth");
+			await openTab([]);
+
+			const hint = screen.getByText(/^No lines match\./);
+			expect(hint).toHaveTextContent(
+				"No lines match. Free text searches the message and fields; use cat: for a component, src: for a source or level: for a level."
+			);
+			expect(Array.from(hint.querySelectorAll("code"), (code) => code.textContent)).toEqual([
+				"cat:",
+				"src:",
+				"level:",
+			]);
+			expect(screen.queryByText("No lines to show.")).toBeNull();
+		});
+
+		it.each([
+			["no search", ""],
+			["only a field term", "cat:x"],
+			["only blanks", "   "],
+		])("stays the plain line with %s", async (_name, text) => {
+			search(text);
+			await openTab([]);
+
+			expect(screen.getByText("No lines to show.")).toBeInTheDocument();
+			expect(screen.queryByText(/No lines match/)).toBeNull();
+		});
 	});
 });
 

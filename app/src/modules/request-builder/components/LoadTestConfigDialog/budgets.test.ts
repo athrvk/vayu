@@ -32,8 +32,14 @@ import {
 	emptyCustomBudgetRow,
 	summariseBudgets,
 	type BudgetDraft,
+	type BudgetScope,
 	type CustomBudgetDraft,
 } from "./budgets";
+
+const STREAMING: BudgetScope = { streaming: true, mcp: false };
+const MCP: BudgetScope = { streaming: false, mcp: true };
+const STREAMING_MCP: BudgetScope = { streaming: true, mcp: true };
+const PLAIN: BudgetScope = { streaming: false, mcp: false };
 
 const draft = (values: Partial<BudgetDraft> = {}): BudgetDraft => ({
 	...emptyBudgetDraft(),
@@ -285,7 +291,7 @@ describe("the payload the dialog builds", () => {
 			draft(Object.fromEntries(BUDGET_FIELDS.map((f) => [f.key, "1"])) as BudgetDraft),
 			false,
 			[],
-			true
+			STREAMING_MCP
 		);
 		expect(Object.keys(built ?? {})).toHaveLength(BUDGET_FIELDS.length);
 	});
@@ -299,7 +305,7 @@ describe("stream budgets (issue #3234)", () => {
 		streamErroredStreamsMax: "0",
 	});
 
-	it("are the only fields a non-streaming run does not have", () => {
+	it("are the only fields a run without a stream step lacks, besides the MCP ones", () => {
 		const streamOnly = BUDGET_FIELDS.filter((field) => field.streamOnly).map((f) => f.key);
 		expect(streamOnly).toEqual([
 			"streamTimeToFirstEventP95Ms",
@@ -307,8 +313,8 @@ describe("stream budgets (issue #3234)", () => {
 			"streamEventsPerSecondMin",
 			"streamErroredStreamsMax",
 		]);
-		expect(budgetFieldsFor(true)).toHaveLength(BUDGET_FIELDS.length);
-		expect(budgetFieldsFor(false).map((f) => f.key)).toEqual(
+		expect(budgetFieldsFor(STREAMING_MCP)).toHaveLength(BUDGET_FIELDS.length);
+		expect(budgetFieldsFor(MCP).map((f) => f.key)).toEqual(
 			BUDGET_FIELDS.filter((f) => !f.streamOnly).map((f) => f.key)
 		);
 	});
@@ -322,7 +328,7 @@ describe("stream budgets (issue #3234)", () => {
 	});
 
 	it("round-trips into the engine's keys for a streaming request", () => {
-		expect(buildThresholds(streamDraft, false, [], true)).toEqual({
+		expect(buildThresholds(streamDraft, false, [], STREAMING)).toEqual({
 			streamTimeToFirstEventP95Ms: 800,
 			streamTimeToFirstMatchP95Ms: 900,
 			streamEventsPerSecondMin: 200,
@@ -346,14 +352,14 @@ describe("stream budgets (issue #3234)", () => {
 	});
 
 	it("sends none of them for a request that does not stream", () => {
-		expect(buildThresholds(streamDraft, true, [], false)).toBeUndefined();
+		expect(buildThresholds(streamDraft, true, [], MCP)).toBeUndefined();
 		expect(buildThresholds({ ...streamDraft, latencyP99Ms: "50" })).toEqual({
 			latencyP99Ms: 50,
 		});
 	});
 
 	it("keeps the engine's ranges: positive, the first event at most a day, the rate at most 1e9", () => {
-		const bad = (values: Partial<BudgetDraft>) => budgetError(draft(values), true);
+		const bad = (values: Partial<BudgetDraft>) => budgetError(draft(values), STREAMING);
 		expect(bad({ streamTimeToFirstEventP95Ms: "0" })).toMatch(/time to first event p95/i);
 		expect(bad({ streamTimeToFirstEventP95Ms: "86400001" })).toMatch(/at most 86400000ms/);
 		expect(bad({ streamTimeToFirstEventP95Ms: "86400000" })).toBeNull();
@@ -368,7 +374,7 @@ describe("stream budgets (issue #3234)", () => {
 	// Mutation check: set `min: 0, minInclusive: false` on the field and "0" is refused, so the
 	// "no stream may error" budget cannot be typed.
 	it("accepts 0 as the stream errors ceiling, refuses a negative and one over 1e12 (#4077)", () => {
-		const bad = (values: Partial<BudgetDraft>) => budgetError(draft(values), true);
+		const bad = (values: Partial<BudgetDraft>) => budgetError(draft(values), STREAMING);
 		expect(bad({ streamErroredStreamsMax: "0" })).toBeNull();
 		expect(bad({ streamErroredStreamsMax: "3" })).toBeNull();
 		expect(bad({ streamErroredStreamsMax: "-1" })).toMatch(/stream errors/i);
@@ -378,20 +384,20 @@ describe("stream budgets (issue #3234)", () => {
 
 	it("sends a typed 0 stream errors ceiling and drops it for a request that does not stream (#4077)", () => {
 		const zero = draft({ streamErroredStreamsMax: "0" });
-		expect(buildThresholds(zero, false, [], true)).toEqual({ streamErroredStreamsMax: 0 });
-		expect(buildThresholds(zero, false, [], false)).toBeUndefined();
+		expect(buildThresholds(zero, false, [], STREAMING)).toEqual({ streamErroredStreamsMax: 0 });
+		expect(buildThresholds(zero, false, [], MCP)).toBeUndefined();
 	});
 
 	it("does not refuse a remembered value the run will not carry", () => {
 		const stale = draft({ streamEventsPerSecondMin: "0" });
-		expect(budgetError(stale, true)).not.toBeNull();
-		expect(budgetError(stale, false)).toBeNull();
+		expect(budgetError(stale, STREAMING)).not.toBeNull();
+		expect(budgetError(stale, MCP)).toBeNull();
 	});
 
 	it("counts on the closed card only when the request streams", () => {
-		expect(summariseBudgets(streamDraft, [], true)).toBe("4 budgets active");
-		expect(summariseBudgets(streamDraft, [], false)).toBe("No budgets");
-		expect(summariseBudgets(draft({ streamEventsPerSecondMin: "200" }), [], true)).toBe(
+		expect(summariseBudgets(streamDraft, [], STREAMING)).toBe("4 budgets active");
+		expect(summariseBudgets(streamDraft, [], MCP)).toBe("No budgets");
+		expect(summariseBudgets(draft({ streamEventsPerSecondMin: "200" }), [], STREAMING)).toBe(
 			"1 budget active - Events per second at least 200 events/s"
 		);
 	});
@@ -454,11 +460,35 @@ describe("MCP error class budgets (#3830)", () => {
 	const ALL_KEYS = [...COUNT_KEYS, ...RATE_KEYS];
 
 	// Mutation check: drop one of the rows from BUDGET_FIELDS and this reds.
-	it("the editor offers the three classes, as a count and as a rate, on every run", () => {
-		const offered = budgetFieldsFor(false).map((field) => field.key);
+	it("the editor offers the three classes, as a count and as a rate, on an mcp run", () => {
+		const offered = budgetFieldsFor(MCP).map((field) => field.key);
 		for (const key of ALL_KEYS) expect(offered, key).toContain(key);
 		for (const key of ALL_KEYS) {
 			expect(BUDGET_FIELDS.find((f) => f.key === key)?.streamOnly, key).toBeFalsy();
+		}
+	});
+
+	/**
+	 * Mutation check (#4034): drop `mcpOnly` from `mcpErrorClassFields` and this, the payload case
+	 * below and the carried and dialog cases that read `budgetFieldsFor` go red; the six are then
+	 * offered, summarised and sent on a request with no `mcp` step.
+	 */
+	it("the editor offers none of the six to a run with no mcp step, streaming or not", () => {
+		for (const scope of [PLAIN, STREAMING]) {
+			const offered = budgetFieldsFor(scope).map((field) => field.key);
+			for (const key of ALL_KEYS) expect(offered, key).not.toContain(key);
+		}
+		expect(
+			budgetFieldsFor(MCP)
+				.filter((f) => f.mcpOnly)
+				.map((f) => f.key)
+		).toEqual(expect.arrayContaining([...ALL_KEYS]));
+		expect(BUDGET_FIELDS.filter((f) => f.mcpOnly)).toHaveLength(ALL_KEYS.length);
+	});
+
+	it("labels every one of the six as MCP", () => {
+		for (const field of BUDGET_FIELDS.filter((f) => f.mcpOnly)) {
+			expect(field.label, field.key).toMatch(/^MCP (tool|protocol|transport) error/);
 		}
 	});
 
@@ -468,29 +498,31 @@ describe("MCP error class budgets (#3830)", () => {
 	});
 
 	it.each(ALL_KEYS)("%s accepts 0, the budget of 'none may fail'", (key) => {
-		expect(budgetError(draft({ [key]: "0" }))).toBeNull();
-		expect(buildThresholds(draft({ [key]: "0" }))).toEqual({ [key]: 0 });
+		expect(budgetError(draft({ [key]: "0" }), MCP)).toBeNull();
+		expect(buildThresholds(draft({ [key]: "0" }), false, [], MCP)).toEqual({ [key]: 0 });
 	});
 
 	it.each(ALL_KEYS)("%s refuses a negative or non-numeric budget", (key) => {
-		expect(budgetError(draft({ [key]: "-1" }))).not.toBeNull();
-		expect(budgetError(draft({ [key]: "many" }))).toMatch(/must be a number/);
+		expect(budgetError(draft({ [key]: "-1" }), MCP)).not.toBeNull();
+		expect(budgetError(draft({ [key]: "many" }), MCP)).toMatch(/must be a number/);
 	});
 
 	it.each(RATE_KEYS)("%s is a percentage, 0 to 100 inclusive", (key) => {
-		expect(budgetError(draft({ [key]: "100" }))).toBeNull();
-		expect(budgetError(draft({ [key]: "100.5" }))).toMatch(/at most 100%/);
+		expect(budgetError(draft({ [key]: "100" }), MCP)).toBeNull();
+		expect(budgetError(draft({ [key]: "100.5" }), MCP)).toMatch(/at most 100%/);
 	});
 
 	it.each(COUNT_KEYS)("%s is a count with no unit, up to the engine's 1e12", (key) => {
-		expect(budgetError(draft({ [key]: "1000000000000" }))).toBeNull();
-		expect(budgetError(draft({ [key]: "1000000000001" }))).toMatch(/at most 1000000000000,/);
+		expect(budgetError(draft({ [key]: "1000000000000" }), MCP)).toBeNull();
+		expect(budgetError(draft({ [key]: "1000000000001" }), MCP)).toMatch(
+			/at most 1000000000000,/
+		);
 		expect(BUDGET_FIELDS.find((f) => f.key === key)?.unit).toBe("");
 	});
 
 	it("sends each declared budget under the engine's key", () => {
 		const values = Object.fromEntries(ALL_KEYS.map((key, i) => [key, String(i)]));
-		expect(buildThresholds(draft(values))).toEqual({
+		expect(buildThresholds(draft(values), false, [], MCP)).toEqual({
 			maxToolErrors: 0,
 			maxProtocolErrors: 1,
 			maxTransportErrors: 2,
@@ -500,12 +532,29 @@ describe("MCP error class budgets (#3830)", () => {
 		});
 	});
 
+	it("sends none of them for a run with no mcp step, whatever the draft holds", () => {
+		const values = Object.fromEntries(ALL_KEYS.map((key) => [key, "0"]));
+		expect(buildThresholds(draft(values), true, [], PLAIN)).toBeUndefined();
+		expect(
+			buildThresholds(draft({ ...values, latencyP99Ms: "50" }), false, [], STREAMING)
+		).toEqual({
+			latencyP99Ms: 50,
+		});
+	});
+
+	it("does not refuse or count a remembered value the run will not carry", () => {
+		const stale = draft({ maxToolErrors: "-1" });
+		expect(budgetError(stale, MCP)).not.toBeNull();
+		expect(budgetError(stale, PLAIN)).toBeNull();
+		expect(summariseBudgets(draft({ maxToolErrors: "5" }), [], PLAIN)).toBe("No budgets");
+	});
+
 	it("reads a count in the collapsed card with no stray unit", () => {
-		expect(summariseBudgets(draft({ maxToolErrors: "5" }))).toBe(
-			"1 budget active - Tool errors at most 5"
+		expect(summariseBudgets(draft({ maxToolErrors: "5" }), [], MCP)).toBe(
+			"1 budget active - MCP tool errors at most 5"
 		);
-		expect(summariseBudgets(draft({ maxToolErrorRatePct: "5" }))).toBe(
-			"1 budget active - Tool error rate at most 5%"
+		expect(summariseBudgets(draft({ maxToolErrorRatePct: "5" }), [], MCP)).toBe(
+			"1 budget active - MCP tool error rate at most 5%"
 		);
 	});
 });

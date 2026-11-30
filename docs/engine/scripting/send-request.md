@@ -83,7 +83,8 @@ On a Send and in a sequential collection run, its setup and teardown scripts inc
 the method, the URL the transfer dialled (after `auth` and the Postman encoding), the request headers and body, the response status, headers and body, the redirect hops, the timing phases and, for a transfer that failed, the error code at status `0`.
 The records ride the send's `scriptRequests`, in call order, on the live answer and on the stored trace alike, so History shows them later; a setup or teardown script's ride its `lifecycle` row.
 The summary line names its record by index (`scriptRequest`), so the Console draws the two as one expandable row; a record whose line the console cap dropped, or that ran with the console off, has no line.
-The record is masked where it is built, by the rules an export uses plus what `auth` wrote: a credential header's value (`Authorization`, `Cookie`, `Set-Cookie`, `X-Api-Key`, the header an `apikey` auth named, ...) reads `<redacted>` in every header list, request and response and each hop, and a URL's `user:pass@` password and credential query values are blanked to empty as on the line.
+The record is masked where it is built, by the rules an export uses plus what `auth` wrote: a credential header's value (`Authorization`, `Cookie`, `Set-Cookie`, `X-Api-Key`, the header an `apikey` auth named, ...) reads `<redacted>` in every header list, request and response and each hop, and a URL's `user:pass@` password and credential query values read `<redacted>` as on the line.
+That holds for each `url` and for the value of a `Location` or `Content-Location` header, where a redirect that echoes the query would otherwise show them.
 Bodies are kept as sent and received, and all of one send's records share one `maxTraceBodyBytes` for their bodies: a body past what is left is cut and says so (`bodyTruncated`, `bodyBytes`).
 The script itself still receives the whole response.
 A load run records nothing and keeps only the line.

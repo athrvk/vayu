@@ -170,6 +170,7 @@ Closing clears them, the bearer token included (it lives in this state and nowhe
 Cancel leaves them as typed, and a Dismissed preview returns them through `withoutSecrets` (`import-mcp.ts`): the token and the values of the headers the engine blanked are cleared, the rest stays.
 `import-mcp.ts` beside it holds the form's state, `canConnectMcp` (a URL and at least one primitive) and `mcpImportRequest` (the `POST /import/mcp` body: blank and disabled header rows are dropped).
 The connect is `ImportModal`'s `handleConnectMcp`: its own `AbortController` and generation, as the URL download has, and the answer becomes the tab's one batch entry (`mcpBatchEntry`), so the preview and apply are the other tabs' own.
+A failed connect shows `mcpFailureMessage` (`import-mcp.ts`): the engine's message, except for its `mcp_auth_required` refusal, which names the toggle's own labels (`MCP_AUTH_LABELS`, the token only where `mcpSignInAvailable()` is false) before the engine's sentence; `useMcpReimport`'s update failure reads the same helper.
 With **OAuth sign-in** chosen (a `ToggleGroup` beside the token field, off without `window.electronAPI`), the connect first runs `signInToMcpServer` (`import-mcp.ts`: `runInteractiveAuthorization` on a `discoverUrl` config, registered in `oauth-signin-store`, cancelled by the same abort) and sends `mcpOAuthBearer`'s cached token.
 `mcpBatchEntry` then puts the root on the filled config, drops the `mcpToken` variable, and keeps the request without its token beside the config (`BatchEntry.mcpOAuth`).
 The environment and script checkboxes are not drawn on this tab.
@@ -180,8 +181,9 @@ See [import-collections/mcp-server.md](../import-collections/mcp-server.md).
 
 The preview's report on an MCP server that was imported before (issue [#3842](https://github.com/athrvk/vayu/issues/3842)): one block per matched collection, with its added, changed and removed counts stated in full, zeros included, and the entries under each.
 A *Possible rename* list sits between Changed and Removed, its rows reading `old → new` (the diff's `renameCandidates`, a guess from an equal input schema, issue [#3997](https://github.com/athrvk/vayu/issues/3997)).
-Each row has a `Checkbox` (`size-target`, labelled `name (kind)`): added and changed start ticked and removed and a possible rename do not, as in the spec sync's Apply (#3994).
-Ticking a possible rename shows its added and removed halves unticked and disabled without changing their stored ticks, so unticking it restores them.
+Each list is a `fieldset` named by its title and described by its hint, and each row has a `Checkbox` (`size-target`) named from the row's words: `name (kind)`, then `: fields` on a changed row, and `Delete name (kind)` on a removed one (#4037).
+Added and changed start ticked and removed and a possible rename do not, as in the spec sync's Apply (#3994).
+Ticking a possible rename shows its added and removed halves unticked and disabled without changing their stored ticks, so unticking it restores them; each half then reads *Covered by the rename above*, which its checkbox is described by.
 It is controlled: the ticks and the update live in `useMcpReimport.ts`, which `ImportModal` calls, and `mcp-reimport-selection.ts` holds the defaults and `buildMcpSelect`, the `select` body of [`POST /import/mcp/apply`](../../engine/api-reference/import.md#post-importmcpapply).
 The footer's **Update existing** writes the ticks to the one matched collection beside **Import anyway** (a new collection, as before); with several matches each block carries its own button instead, passed in as `onUpdate`.
 A removal asks first through `DeleteConfirmDialog`, naming the count; the update sends the request the connect made (`BatchEntry.mcpRequest`, dropped with the entry; for an OAuth entry the mutation fetches the cached token for `BatchEntry.mcpOAuth` first), and a `409` keeps the ticks and says to connect again.
@@ -334,4 +336,5 @@ Writes per gesture, through the shared `hooks/useDataContractWriter.ts` (declare
 The bound **OpenAPI document** (issue #638): where it came from, its short hash, when it was fetched and bound, and how many of the subtree's requests carry an operation identity.
 Binds a collection that was not imported from a spec - match by method and path shape, counts disclosed, matches stamped and nothing else touched - **Unbind** sends `openapi: null`, and the **Export** menu opens either export dialog - **OpenAPI…** (issue #630) or **Postman Collection v2.1…**.
 The **Sync** section (`SpecSync.tsx`, issues #654 and #655) re-reads the document from the URL or file the binding recorded, reports what moved in three buckets, and applies the items the user ticks in one engine call - checking still writes nothing, and a removal is never ticked for you.
+Each bucket is a `fieldset` named by its title and described by its hint, and the box of a removed operation is named `Delete name (METHOD /path)` (#4037).
 Explicit per action, so it is absent from `TABS_HOLDING_DRAFTS` like Data

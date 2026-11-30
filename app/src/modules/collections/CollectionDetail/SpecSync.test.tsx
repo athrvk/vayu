@@ -33,7 +33,7 @@
  */
 
 import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
@@ -591,12 +591,48 @@ describe("SpecSync", () => {
 		for (const label of [
 			/apply changes to my pets call/i,
 			/apply name to my pets call/i,
-			/list pets \(GET \/pets\)/i,
+			/delete list pets \(GET \/pets\)/i,
 		]) {
 			const box = screen.getByRole("checkbox", { name: label });
 			expect(box.className).toContain("size-target");
 			expect(box.className).not.toContain("size-icon");
 		}
+	});
+
+	it("names each list as a group, and a removal's box says it deletes", async () => {
+		diffSpec.mockResolvedValue(
+			diffResponse({
+				added: [
+					{
+						operation: LIST_OWNERS,
+						folder: "owners",
+						draft: draft({ name: "List owners", url: "{{baseUrl}}/owners" }),
+						safe: true,
+					},
+				],
+				removed: [
+					{ requestId: "req_1", name: "List pets", operation: LIST_PETS, safe: false },
+				],
+			})
+		);
+		renderSync();
+
+		check();
+		await screen.findByText(/the document has changed/i);
+
+		const added = within(screen.getByRole("group", { name: "New operations" }));
+		expect(added.getByRole("checkbox", { name: "List owners (GET /owners)" })).toBeTruthy();
+		const removed = screen.getByRole("group", {
+			name: "Operations the document no longer declares",
+		});
+		expect(removed).toHaveAccessibleDescription(
+			"Unticked by default - deleting a request takes everything saved on it."
+		);
+		const inRemoved = within(removed);
+		expect(inRemoved.getAllByRole("checkbox")).toHaveLength(1);
+		expect(
+			inRemoved.getByRole("checkbox", { name: "Delete List pets (GET /pets)" })
+		).toBeTruthy();
 	});
 
 	it("never deletes without a confirm that names the count", async () => {
@@ -631,7 +667,7 @@ describe("SpecSync", () => {
 
 		check();
 		await screen.findByText(/the document has changed/i);
-		fireEvent.click(screen.getByRole("checkbox", { name: /list pets \(GET \/pets\)/i }));
+		fireEvent.click(screen.getByRole("checkbox", { name: /delete list pets \(GET \/pets\)/i }));
 		apply();
 
 		// The confirm stands between the tick and the call.

@@ -19,6 +19,8 @@
  * the request the diff was computed from), so this draws the rows and reports a tick.
  */
 
+import { useId } from "react";
+
 import { Button, Checkbox } from "@/components/ui";
 import { pluralize } from "@/modules/dashboard/utils/format";
 import type {
@@ -50,6 +52,14 @@ interface DiffRow {
 	detail?: string;
 	/** Shown unticked and untouchable: a ticked rename stands in for this row. */
 	locked?: boolean;
+	/** Ticking deletes a request, so the checkbox's name says so. */
+	destructive?: boolean;
+}
+
+/** The checkbox's name: the row's visible words, led by "Delete" when ticking deletes. */
+function rowName(row: DiffRow): string {
+	const name = `${row.label} (${row.kind})${row.detail ? `: ${row.detail}` : ""}`;
+	return row.destructive ? `Delete ${name}` : name;
 }
 
 function addedRow(entry: ImportMcpDiffAdded): DiffRow {
@@ -80,35 +90,65 @@ interface DiffListProps {
 	disabled: boolean;
 }
 
+/** A list of ticks is a named group, so a screen reader hears which list a box belongs to. */
 function DiffList({ title, hint, rows, ticked, onTick, disabled }: DiffListProps) {
+	const hintId = useId();
 	if (rows.length === 0) return null;
 	return (
-		<div>
-			<p className="text-label font-semibold">{title}</p>
-			<p className="mb-1 text-label text-muted-foreground">{hint}</p>
+		<fieldset className="min-w-0" aria-describedby={hintId}>
+			<legend className="text-label font-semibold">{title}</legend>
+			<p id={hintId} className="mb-1 text-label text-muted-foreground">
+				{hint}
+			</p>
 			<ul className="space-y-0.5">
 				{rows.map((row) => (
-					<li key={row.id} className="text-label">
-						<label className="flex flex-wrap items-center gap-x-2">
-							<Checkbox
-								checked={!row.locked && ticked.has(row.id)}
-								disabled={disabled || row.locked === true}
-								onChange={(e) => onTick(row.id, e.target.checked)}
-								aria-label={`${row.label} (${row.kind})`}
-								// `size-target`, not `size-icon`: a bare checkbox is its own hit target,
-								// and `items-center` keeps one this size level with a single-line label.
-								className="size-target"
-							/>
-							<span className="font-mono break-all">{row.label}</span>
-							<span className="text-muted-foreground">
-								{row.kind}
-								{row.detail ? ` - ${row.detail}` : ""}
-							</span>
-						</label>
-					</li>
+					<DiffListRow
+						key={row.id}
+						row={row}
+						checked={ticked.has(row.id)}
+						onTick={onTick}
+						disabled={disabled}
+					/>
 				))}
 			</ul>
-		</div>
+		</fieldset>
+	);
+}
+
+interface DiffListRowProps {
+	row: DiffRow;
+	checked: boolean;
+	onTick: (id: string, on: boolean) => void;
+	disabled: boolean;
+}
+
+function DiffListRow({ row, checked, onTick, disabled }: DiffListRowProps) {
+	const lockedId = useId();
+	return (
+		<li className="text-label">
+			<label className="flex flex-wrap items-center gap-x-2">
+				<Checkbox
+					checked={!row.locked && checked}
+					disabled={disabled || row.locked === true}
+					onChange={(e) => onTick(row.id, e.target.checked)}
+					aria-label={rowName(row)}
+					{...(row.locked ? { "aria-describedby": lockedId } : {})}
+					// `size-target`, not `size-icon`: a bare checkbox is its own hit target,
+					// and `items-center` keeps one this size level with a single-line label.
+					className="size-target"
+				/>
+				<span className="font-mono break-all">{row.label}</span>
+				<span className="text-muted-foreground">
+					{row.kind}
+					{row.detail ? ` - ${row.detail}` : ""}
+				</span>
+				{row.locked && (
+					<span id={lockedId} className="text-muted-foreground">
+						Covered by the rename above
+					</span>
+				)}
+			</label>
+		</li>
 	);
 }
 
@@ -177,6 +217,7 @@ function MatchReport({
 					...addedRow(entry),
 					id: entry.requestId,
 					locked: halves.removed.has(entry.requestId),
+					destructive: true,
 				}))}
 				ticked={selection.removed}
 				onTick={tick("removed")}

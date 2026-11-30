@@ -383,8 +383,10 @@ A repeat within one level is a `400`, and the `Item N` in a refusal counts withi
 Refused outright beside a `scenario` block, whose steps already carry their own resolved elements from the plan.
 This is the field MCP's `start_load_run` renames a composed request's chain-then-own `elements` onto, since `POST /compose` answers under the plain `elements` key and this endpoint's own `elements` key means something else (the override block above) - see [mcp/request-composition.md](../mcp/request-composition.md#request-composition).
 
-**Only the kinds this run shape's own hooks actually dispatch are accepted**: `extract.*`, `assert.*`, `timer.think`, `script.pre`/`script.post` - the same phase-0 set issue #1514 gave the design send (`extract.*` includes `extract.header`).
-A `control.*` or `metric.*` kind or `timer.pacing`/`timer.throughput` is a `400` naming the element by its kind label and where it was declared (`from the collection 'Orders'` for a collection or a folder under it, `set on this request`, read from the entry's `origin`; `element '<id>'` for an entry that carries none) -
+**Only the kinds whose every dependency this run shape binds are accepted**: `extract.*` (`extract.header` included), `assert.*`, `timer.think`, `metric.record` and `script.pre`/`script.post`.
+Each reads nothing past the submission's request and response and the callbacks the run binds for it.
+`metric.record` (#4020) writes into the run's collector, the one an inline script's `pm.metrics` writes to, so its values reach the report's `customMetrics` and a [`custom.<name>.<stat>`](#the-thresholds-block-passfail-budgets) budget; an `eventJsonpath` source reads the buffered stream under the run's `sseMaxEventBytes`.
+A `control.*` kind or `timer.pacing`/`timer.throughput` is a `400` naming the element by its kind label and where it was declared (`from the collection 'Orders'` for a collection or a folder under it, `set on this request`, read from the entry's `origin`; `element '<id>'` for an entry that carries none) -
 not by position, because a composed list interleaves inherited elements with the request's own (#3050).
 It is never silently accepted and left inert: those need per-VU controller and pacing state (`controller_state`, `SharedThroughputCounters`, `pacing_state`) this run shape's single-submission model has no equivalent of, and admitting one without running it would report `"ok"` in `summary["elements"]` for behaviour that never happened.
 Run a sequence that needs a controller as a `"scenario"` instead, where its steps carry that state.

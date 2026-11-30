@@ -116,7 +116,7 @@ It is **not** gated by the dialog's Load test switch - the engine evaluates `thr
 See [POST /runs](../../engine/api-reference/load-runs.md#post-runs)'s thresholds section for how a collection run's error rate, latency percentiles and throughput are derived from the steps it actually sent.
 
 **Stream budgets** (issue #3234): `streamTimeToFirstEventP95Ms` (a ceiling on `stream.timeToFirstEvent.p95`, ms) and `streamEventsPerSecondMin` (a floor on `stream.eventsPerSecond`), and the two below, judge the report's `stream` section, which only a streaming request's load run and a collection run with a streaming step (#3235, design or load) have.
-On any other run the engine reports them not evaluated, and that counts as failed, so the dialog treats them as a property of the request: `BUDGET_FIELDS` marks them `streamOnly`, and `budgetFieldsFor(streaming)` is the one list the load dialog's fields, validation, closed-card summary and payload read.
+On any other run the engine reports them not evaluated, and that counts as failed, so the dialog treats them as a property of the request: `BUDGET_FIELDS` marks them `streamOnly`, and `budgetFieldsFor({ streaming, mcp })` is the one list the load dialog's fields, validation, closed-card summary and payload read.
 A request that does not stream is offered neither, validates and sends neither (a value the global memo holds for them stays in the memo for the next streaming request, and is not named as carried over).
 `RunCollectionDialog` reads the same list with `anyStreams`, whether a request the run sends streams, so it offers, checks and sends them only then.
 A streaming request's latency budgets read on each stream's full duration, from sending the request to the stream closing, and the section says so under the p99 field.
@@ -131,8 +131,10 @@ A count from 0 to 1e12 with no unit; `0` is a legal ceiling, and a streaming run
 `thresholdsInput` on the MCP side names it as a non-negative number, unlike the three positive stream keys, so `0` reaches the engine.
 
 **MCP error class budgets** (issue #3830): `maxToolErrors`, `maxProtocolErrors` and `maxTransportErrors` (counts, 0 to 1e12) and `maxToolErrorRatePct`, `maxProtocolErrorRatePct` and `maxTransportErrorRatePct` (percent of the run's requests, 0 to 100) are ceilings on the run's failed `mcp` replies of one class, the figures the report's `summary.errorClasses` carries.
-`BUDGET_FIELDS` offers all six on every run, not `streamOnly`: the engine judges them on any run shape, and a run with no failed reply of the class meets even a `0`.
-The fields read "Tool errors at most" and so on, a count with no unit; `THRESHOLD_METRICS` gives the verdict the same words ("Tool errors", "Tool error rate") and the short names `tool errors` ... `transport error rate`.
+The engine judges them on any run shape, and a run with no `mcp` step measures a flat 0, so a budget there can only pass (#4034).
+`BUDGET_FIELDS` marks them `mcpOnly` and `budgetFieldsFor({ streaming, mcp })` offers them only to a run with an `mcp` step, the way `streamOnly` gates the stream budgets: the load dialog reads `isMcpRequest` (the request's body mode is `mcp`), `RunCollectionDialog` reads `anyMcp` off the same stored requests as `anyStreams` (a request whose body mode is `mcp`).
+A run without one is neither offered, validated against, summarised nor sent them, and `carriedForRun` keeps one the memo restores out of the carried-over notice.
+The fields read "MCP tool errors at most" and so on, a count with no unit; `THRESHOLD_METRICS` gives the verdict the same words ("MCP tool errors", "MCP tool error rate") and the same short names.
 `thresholdsInput` on the MCP side names none of them: the open `catchall` carries them to the engine, which bounds them, and `tools/list` does not grow.
 
 **`custom.<name>.<stat>` budgets** (issue #1579) are the only dynamic thing the block can carry: a ceiling on a value the run records itself through a `metric.record` element or a `pm.metrics` call, keyed by the name it was recorded under and one of `p50`, `p95`, `p99`, `max`, `value`, `rate`.

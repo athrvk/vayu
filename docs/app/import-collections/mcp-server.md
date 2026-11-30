@@ -55,7 +55,7 @@ Every row of the report has a checkbox.
 Added and changed rows start ticked; **removed rows start unticked and are never ticked for you**, because deleting a request takes everything saved on it (the rule the OpenAPI sync's Apply uses, see [OpenAPI Collections](../openapi.md)).
 **A possible rename starts unticked too**: an equal input schema does not make two tools one (two unrelated no-argument tools share one), and writing the guess would point the old request, with its arguments and assertions, at another tool.
 Left unticked it is only a note, and the added tool and the removed request keep their own ticks.
-Ticked, the request is renamed in place and keeps its id, arguments, assertions, headers, auth and examples, and its two rows are shown unticked and disabled (they are not also sent); unticking it gives them back the ticks they had.
+Ticked, the request is renamed in place and keeps its id, arguments, assertions, headers, auth and examples, and its two rows are shown unticked and disabled, each reading *Covered by the rename above* (they are not also sent); unticking it gives them back the ticks they had.
 A changed row writes only what its line names (the fields listed), so a request's arguments, headers and auth are kept.
 **Update existing** is off while nothing is ticked, a ticked possible rename included.
 With one ticked removal (one a ticked rename does not stand in for) it first asks *Delete requests the server no longer lists?* and names the count, and **Update and delete** goes on; Cancel writes nothing and keeps the ticks.
@@ -65,6 +65,7 @@ The write is [`POST /import/mcp/apply`](../../engine/api-reference/import.md#pos
 - **An OAuth connect keeps no token.** Its update asks the engine for the token the sign-in cached ([`POST /oauth2/token`](../../engine/api-reference/authentication.md#post-oauth2token)), refreshed when it has expired, and sends that. When none is left to refresh it writes nothing and says *the sign-in to this server has run out*: dismiss the preview and connect again to sign in.
 - **Success** closes the dialog with a toast, *Updated "Acme tools" - 1 request created, 2 updated, 0 deleted.*, and refreshes the collection tree and request lists. No second collection appears.
 - **A stale selection** (a `409`: the server's listing moved since the report, or a row is gone) shows *Couldn't update the collection - ...* with *Nothing was written*, keeps the preview and every tick, and tells the user to dismiss it and connect again to compare. Any other refusal shows the engine's sentence the same way.
+- **A credential the server now refuses** (`mcp_auth_required`, a revoked token) shows the engine's sentence, then *Nothing was written* and the instruction to dismiss the preview and connect again with a bearer token or OAuth sign-in: the update sends the connect's request, so a new credential needs a new connect.
 - **With several collections** holding the URL, each report carries its own **Update existing**, since one footer button could not say which it means; the footer then offers only Import anyway.
 - **While it runs** the ticks, both buttons and the close are held.
 
@@ -122,12 +123,15 @@ The engine does not stop on the abort: it goes on talking to the server until it
 ## Errors
 
 A failure shows the engine's message under the form and leaves what was typed in place, so a typo in the URL is fixed and Connect pressed again. Each message is listed with the route.
-Every failure arrives as the engine's own sentence.
+Every failure arrives as the engine's own sentence, with one exception: a server that refuses for want of a credential (a `401` or `403` that is not `insufficient_scope`; the engine marks it `mcp_auth_required`, see [`POST /import/mcp`](../../engine/api-reference/import.md#post-importmcp)).
+That one reads *This server asks for authentication - add a bearer token, or choose OAuth sign-in, then connect again.* with the engine's sentence after it, for the status.
+Where the dialog is not the desktop app, OAuth sign-in is off and the line names the bearer token only.
 A sign-in that fails, or that the user refuses in the browser, is reported the same way, with the OAuth field names relabelled as an OAuth 2.0 row relabels them, and the server is not asked for its listing.
 
 ## Limits
 
 An OAuth connect takes the scope discovery chose and does not step up: a server that refuses it answers `insufficient_scope: needs "<scopes>"` ([`POST /import/mcp`](../../engine/api-reference/import.md#post-importmcp)), shown as the connect's error, and no wider sign-in is offered from the dialog.
+After an import, the way to widen it is a request in the imported collection: a `403 insufficient_scope` there shows the request builder's **More scope needed** callout, whose Re-authorize signs in asking for the wider scope and writes it to the collection that holds the sign-in ([request builder](../COMPONENTS/request-builder.md)).
 A registered client is bound to the loopback port of the sign-in that registered it ([the two known limitations](../../engine/api-reference/authentication.md#discovered-from-an-mcp-server-url)).
 
 An update writes against the diff as the server lists it at that moment, not as the report showed it: a row that moved in between is refused whole ([above](#updating-the-existing-collection)), and the user compares again.

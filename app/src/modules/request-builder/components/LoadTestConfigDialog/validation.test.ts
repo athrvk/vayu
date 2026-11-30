@@ -7,7 +7,7 @@
 
 import { describe, it, expect } from "vitest";
 import { firstBlockingError, validateLoadTestDraft, type DraftErrors } from "./validation";
-import { emptyBudgetDraft } from "./budgets";
+import { emptyBudgetDraft, type BudgetDraft } from "./budgets";
 import { emptyMonitorDraft } from "./monitor";
 import type { LoadTestProfile } from "./useSavedLoadTestConfig";
 import type { ResolvedElement } from "@/types";
@@ -47,6 +47,7 @@ const validate = (
 		scenarioOnly,
 		streamFieldError,
 		isStreamingRequest: false,
+		isMcpRequest: false,
 		limits: LOAD_TEST_LIMITS,
 		slowThreshold: 1000,
 		retryAfterBackoff: false,
@@ -54,16 +55,20 @@ const validate = (
 		maxInFlight: "",
 	});
 
-const validateStreamBudget = (isStreamingRequest: boolean) =>
+const validateBudgets = (
+	budgets: Partial<BudgetDraft>,
+	{ isStreamingRequest = false, isMcpRequest = false } = {}
+) =>
 	validateLoadTestDraft({
 		profile: PROFILE,
-		budgets: { ...emptyBudgetDraft(), streamEventsPerSecondMin: "0" },
+		budgets: { ...emptyBudgetDraft(), ...budgets },
 		customBudgets: [],
 		monitor: emptyMonitorDraft(),
 		maxSeries: 10,
 		scenarioOnly: [],
 		streamFieldError: null,
 		isStreamingRequest,
+		isMcpRequest,
 		limits: LOAD_TEST_LIMITS,
 		slowThreshold: 1000,
 		retryAfterBackoff: false,
@@ -85,9 +90,20 @@ const NONE: DraftErrors = {
 
 describe("validateLoadTestDraft", () => {
 	it("checks a stream budget only for a request that streams (#3234)", () => {
-		expect(validateStreamBudget(true).budgetsError).toMatch(/events per second/i);
+		const stale = { streamEventsPerSecondMin: "0" };
+		expect(validateBudgets(stale, { isStreamingRequest: true }).budgetsError).toMatch(
+			/events per second/i
+		);
 		// Not shown and not sent, so a value left in the memo is nobody's mistake.
-		expect(validateStreamBudget(false).budgetsError).toBeNull();
+		expect(validateBudgets(stale, { isStreamingRequest: false }).budgetsError).toBeNull();
+	});
+
+	it("checks an MCP error-class budget only for an mcp request (#4034)", () => {
+		const stale = { maxTransportErrors: "-1" };
+		expect(validateBudgets(stale, { isMcpRequest: true }).budgetsError).toMatch(
+			/^MCP transport errors at most must be/
+		);
+		expect(validateBudgets(stale, { isMcpRequest: false }).budgetsError).toBeNull();
 	});
 
 	it("passes a valid draft", () => {
@@ -141,6 +157,7 @@ describe("ceilings from Settings", () => {
 			scenarioOnly: [],
 			streamFieldError: null,
 			isStreamingRequest,
+			isMcpRequest: false,
 			limits: resolveLoadTestLimits({ ...DEFAULT_LOAD_TEST_CEILINGS, ...ceilings }),
 			slowThreshold,
 			retryAfterBackoff: false,
@@ -322,6 +339,7 @@ describe("the Retry-After wait cap (#3782)", () => {
 			scenarioOnly: [],
 			streamFieldError: null,
 			isStreamingRequest: false,
+			isMcpRequest: false,
 			limits: LOAD_TEST_LIMITS,
 			slowThreshold: 1000,
 			retryAfterBackoff,

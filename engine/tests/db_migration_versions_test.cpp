@@ -15,6 +15,7 @@
 #include <filesystem>
 #include <fstream>
 #include <initializer_list>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -582,7 +583,7 @@ TEST_F (DatabaseTest, AVersionFiveDatabaseWithoutTheRunOriginColumnsGetsThem) {
 
     Database db (TEST_DB_PATH);
     db.init ();
-    EXPECT_EQ (vayu::db::SCHEMA_VERSION, 11);
+    EXPECT_EQ (vayu::db::SCHEMA_VERSION, 12);
     EXPECT_EQ (read_user_version (TEST_DB_PATH), vayu::db::SCHEMA_VERSION);
     EXPECT_TRUE (table_has_column (TEST_DB_PATH, "runs", "origin"));
     EXPECT_TRUE (table_has_column (TEST_DB_PATH, "runs", "origin_client"));
@@ -623,7 +624,7 @@ TEST_F (DatabaseTest, AVersionTenDatabaseGainsTheRunOutcomeColumnAndReadsNoVerdi
 
     Database db (TEST_DB_PATH);
     db.init ();
-    EXPECT_EQ (vayu::db::SCHEMA_VERSION, 11);
+    EXPECT_EQ (vayu::db::SCHEMA_VERSION, 12);
     EXPECT_EQ (read_user_version (TEST_DB_PATH), vayu::db::SCHEMA_VERSION);
     EXPECT_TRUE (table_has_column (TEST_DB_PATH, "runs", "outcome"));
     const auto legacy = db.get_run ("legacy");
@@ -631,6 +632,58 @@ TEST_F (DatabaseTest, AVersionTenDatabaseGainsTheRunOutcomeColumnAndReadsNoVerdi
     << "a run stored before the column did not survive";
     EXPECT_EQ (legacy->status, vayu::RunStatus::Completed);
     EXPECT_FALSE (legacy->outcome.has_value ()) << "no backfill";
+}
+
+// Version 12 adds the nullable `results.stream_error_events` (#4076) and
+// backfills nothing: a design result stored before the column reads no count,
+// which GET /runs serves as no key, and a count written afterwards round-trips.
+// Mutation checks: leave `SCHEMA_VERSION` at 11 and the stamp assertion fails;
+// give the column a `default_value (0)` and the stored result reads one.
+TEST_F (DatabaseTest, AVersionElevenDatabaseGainsTheStreamErrorColumnAndReadsNoCount) {
+    {
+        Database db (TEST_DB_PATH);
+        db.init ();
+        seed_running_run (db, "legacy", now_ms (), vayu::RunType::Design);
+        Result result;
+        result.run_id      = "legacy";
+        result.status_code = 200;
+        db.add_result (result);
+    }
+    {
+        sqlite3* handle = nullptr;
+        ASSERT_EQ (sqlite3_open (TEST_DB_PATH, &handle), SQLITE_OK);
+        char* err = nullptr;
+        ASSERT_EQ (sqlite3_exec (handle, "ALTER TABLE results DROP COLUMN stream_error_events",
+                   nullptr, nullptr, &err),
+        SQLITE_OK)
+        << (err != nullptr ? err : "(no message)");
+        sqlite3_free (err);
+        sqlite3_close (handle);
+    }
+    ASSERT_FALSE (table_has_column (TEST_DB_PATH, "results", "stream_error_events"))
+    << "test setup did not remove the column";
+    set_user_version (TEST_DB_PATH, 11);
+
+    Database db (TEST_DB_PATH);
+    db.init ();
+    EXPECT_EQ (vayu::db::SCHEMA_VERSION, 12);
+    EXPECT_EQ (read_user_version (TEST_DB_PATH), vayu::db::SCHEMA_VERSION);
+    EXPECT_TRUE (table_has_column (TEST_DB_PATH, "results", "stream_error_events"));
+    const auto legacy = db.get_results ("legacy");
+    ASSERT_EQ (legacy.size (), 1u)
+    << "a result stored before the column did not survive";
+    EXPECT_EQ (legacy[0].status_code, 200);
+    EXPECT_FALSE (legacy[0].stream_error_events.has_value ()) << "no backfill";
+
+    seed_running_run (db, "streamed", now_ms (), vayu::RunType::Design);
+    Result streamed;
+    streamed.run_id              = "streamed";
+    streamed.stream_error_events = 2;
+    db.add_result (streamed);
+    const auto outcomes = db.get_design_result_outcomes ({ "legacy", "streamed" });
+    ASSERT_EQ (outcomes.size (), 2u);
+    EXPECT_FALSE (outcomes.at ("legacy").stream_error_events.has_value ());
+    EXPECT_EQ (outcomes.at ("streamed").stream_error_events, std::optional<int64_t>{ 2 });
 }
 
 // The two `stream_text_path` columns (#3773) joined version 11. A database

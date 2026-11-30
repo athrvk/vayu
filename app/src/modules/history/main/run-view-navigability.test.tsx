@@ -44,8 +44,12 @@ const reportQuery = {
 	isLoading: false,
 };
 
+// The three the run's `SentRequestScope` resolves its variables from: none are defined here.
 vi.mock("@/queries", () => ({
 	useRunReportQuery: () => reportQuery,
+	useGlobalsQuery: () => ({ data: undefined }),
+	useCollectionsQuery: () => ({ data: undefined }),
+	useEnvironmentsQuery: () => ({ data: undefined }),
 }));
 
 vi.mock("@/services/api", () => ({

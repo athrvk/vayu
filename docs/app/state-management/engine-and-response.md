@@ -165,6 +165,8 @@ Any other row takes the time of the append, except a `line`, which is untimed an
 **Who appends.**
 `modules/console/console-rows.ts` builds every row the ring is handed.
 `sendConsoleRows` is the one builder both Send completions call: the buffered Send in `request-builder/index.tsx` (`handleExecute`, after `responseFromExecuteResult`) and the streamed Send in `context/stream-finalization.ts` (`finalizeStreamRun`, before its overtaken skip, so a stream a newer Send overtook is still listed).
+Each completion hands in the request's saved name (`CompletedSend.requestName`: `fetchedRequest.name` buffered, the name `startStream` recorded in the Send snapshot on a stream), and the Send, script-request and script-line rows, error lines included, carry it as `requestName` beside `requestId` (#4008).
+It is a record of what was sent, copied at append time and never looked up again, so a later rename or trash leaves old rows alone; a Send of an unsaved or unnamed request has none, and neither do its rows.
 A Send's rows run in execution order: the pre-request script's lines and requests, the Send, then the post-response script's, placed by the response pane's own `consoleRows`.
 A script that threw adds its `preScriptError` / `postScriptError` as an `error` line after its phase's rows (#3673), so the Level filter and the text search find it; the engine's message already names an inherited level, so the row carries the source and no scope.
 A History replay maps its answer through the same funnel but appends nothing: it is not a session send.
@@ -189,11 +191,11 @@ Its secrets are those of the step's request's collection chain (the run's collec
 The masker knows the values in scope now: a value rotated since a run was stored is drawn as stored.
 
 **Who reads.**
-The bottom panel's Console tab (`modules/console/ConsoleTab.tsx`) and nothing else: it filters every row before it takes its window, and its Clear is this store's `clear`.
+The bottom panel's Console tab (`modules/console/ConsoleTab.tsx`) and nothing else: it filters every row before it takes its window (the search matches `requestName`), draws it on the Send, script-request and line rows, and opens the request by `requestId` from the Send and step rows; its Clear is this store's `clear`.
 
 **Bounded twice, newest kept.**
 `CONSOLE_MAX_ROWS` (5,000) and `CONSOLE_MAX_BYTES` (32 MiB) of retained text, whichever is reached first, oldest out first; the row just appended is never the victim, even when it alone is over the budget.
-Text is measured as `estimateResponseBytes` measures a response, two bytes per UTF-16 code unit, over every string a row holds (URL, message, header names and values, bodies, and a redirected exchange's hop URLs, status texts and header lines).
+Text is measured as `estimateResponseBytes` measures a response, two bytes per UTF-16 code unit, over every string a row holds (URL, message, request name, header names and values, bodies, and a redirected exchange's hop URLs, status texts and header lines).
 A body kept on a row is cut at `CONSOLE_BODY_MAX_CHARS` (256 Ki code units, 256 KiB of ASCII text), never inside a surrogate pair, and flagged `cut`; the store applies the cut, so no writer can store more.
 A binary response body is never handed over: the body is `{ text: "", omitted: { reason: "binary", bytes } }`, which the row's expansion reads as "not kept" (the ring's budget is text), and which is not an empty body.
 `evictedCount` is what lets the list say once that older rows were dropped.

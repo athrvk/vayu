@@ -68,7 +68,7 @@ export function isRedactionMarker(value: unknown): boolean {
 }
 
 /** What the run resources say about the secrets a run sent. */
-export const WITHHELD_RUN_OUTPUT_SENTENCE = `Unless the user has chosen to ${REVEAL_SETTING_TOKEN}, every secret variable's value and every literal credential a stored collection's or request's auth holds reads \`${REDACTED_MARKER}\` in this result (4 bytes or longer, raw, percent-encoded, JSON- or XML-escaped), and so does the value of a credential-bearing header (\`Authorization\`, \`Proxy-Authorization\`, \`Cookie\`, \`Set-Cookie\`, \`X-Api-Key\`, \`X-Auth-Token\`, \`X-CSRF-Token\`, or one an API-key auth names), in a header map, a header row list (\`headerLines\`, \`requestHeaderLines\`, \`sentHeaderLines\`, a followed redirect's \`redirects[].headerLines\` included) and on a \`rawRequest\` header line, request and response alike. The query value and the headers a request's auth wrote at send time (an OAuth 2.0 token or an API key placed in the URL, whatever its source) read \`${REDACTED_MARKER}\` in the request's \`url\` and \`rawRequest\` request line, and in its header maps and \`rawRequest\` header block; so does the value of a credential-named query parameter (\`api_key\`, \`token\`, \`signature\` and the like, matched on the whole name) in that \`url\` and request line, and in a followed redirect's \`redirects[].url\`, however it came to be there, a pure {{variable}} reference or an empty value being shown as written. A base64 body (\`bodyEncoding: "base64"\`) is searched as the bytes it decodes to, each of those forms matched as UTF-8 and as Latin-1 bytes, and comes back as base64 that still decodes, with \`${REDACTED_MARKER}\` in place of the bytes it matched; its size fields still count the bytes the engine read. Everything else is kept - the shape, the order and the engine's size fields - and the request itself was sent with the real values. If a lookup the masking reads those values from fails, the call answers an error naming it and none of the result.`;
+export const WITHHELD_RUN_OUTPUT_SENTENCE = `Unless the user has chosen to ${REVEAL_SETTING_TOKEN}, every secret variable's value and every literal credential a stored collection's or request's auth holds reads \`${REDACTED_MARKER}\` in this result (4 bytes or longer, raw, percent-encoded, JSON- or XML-escaped), and so does the value of a credential-bearing header (\`Authorization\`, \`Proxy-Authorization\`, \`Cookie\`, \`Set-Cookie\`, \`X-Api-Key\`, \`X-Auth-Token\`, \`X-CSRF-Token\`, or one an API-key auth names), in a header map, a header row list (\`headerLines\`, \`requestHeaderLines\`, \`sentHeaderLines\`, a followed redirect's \`redirects[].headerLines\` included) and on a \`rawRequest\` header line, request and response alike. The query value and the headers a request's auth wrote at send time (an OAuth 2.0 token or an API key placed in the URL, whatever its source) read \`${REDACTED_MARKER}\` in the request's \`url\` and \`rawRequest\` request line, and in its header maps and \`rawRequest\` header block; so does the value of a credential-named query parameter (\`api_key\`, \`token\`, \`signature\` and the like, matched on the whole name) in that \`url\` and request line, and in a followed redirect's \`redirects[].url\`, however it came to be there, and in the value of a \`Location\` or \`Content-Location\` header, a pure {{variable}} reference or an empty value being shown as written. A base64 body (\`bodyEncoding: "base64"\`) is searched as the bytes it decodes to, each of those forms matched as UTF-8 and as Latin-1 bytes, and comes back as base64 that still decodes, with \`${REDACTED_MARKER}\` in place of the bytes it matched; its size fields still count the bytes the engine read. Everything else is kept - the shape, the order and the engine's size fields - and the request itself was sent with the real values. If a lookup the masking reads those values from fails, the call answers an error naming it and none of the result.`;
 
 /** What the engine config resource says about proxy URLs. */
 export const WITHHELD_CONFIG_SENTENCE = `A URL entry's credentials (\`proxyUrl\`'s user:password) are stripped, with \`credentialsWithheld: true\` on the entry, unless the user has chosen to ${REVEAL_SETTING_TOKEN}.`;
@@ -1450,24 +1450,43 @@ function withholdWireHeaders(frame: string, apiKeyHeaders: readonly string[]): s
 	return end === -1 ? masked : masked + frame.slice(end);
 }
 
+/** The header names whose value is a URL the server named, the engine's `is_url_valued_header` (#4052). */
+const URL_VALUED_HEADERS: readonly string[] = ["location", "content-location"];
+
+/**
+ * A header's value as a recorded header set shows it: withheld whole when the header carries a
+ * credential, and for a `Location` or `Content-Location` (a redirect that echoes the query would
+ * otherwise show what the hop's own `url` withholds) the URL masked as {@link maskRunUrl} does.
+ * Anything else, and a value that is not a string, is kept.
+ */
+function withholdHeaderValue(name: unknown, value: unknown, here: RecordMasking): unknown {
+	if (isCredentialHeader(name, value, here.apiKeyHeaders)) return REDACTED_MARKER;
+	const isUrlValued =
+		typeof name === "string" && URL_VALUED_HEADERS.includes(foldHeaderName(name));
+	return isUrlValued && typeof value === "string"
+		? maskLocationUrl(value, here.authQueryNames)
+		: value;
+}
+
 /**
  * A recorded header set - the `{name: value}` map every trace, sample and
- * capture carries, or `{key, value}` rows - with each credential header's
- * value masked. Anything else passes through.
+ * capture carries, or `{key, value}` / `{name, value}` rows - with each
+ * header's value masked by {@link withholdHeaderValue}. Anything else passes
+ * through.
  */
-function withholdHeaderSet(headers: unknown, apiKeyHeaders: readonly string[]): unknown {
+function withholdHeaderSet(headers: unknown, here: RecordMasking): unknown {
 	if (Array.isArray(headers)) {
-		return headers.map((row) =>
-			isRecord(row) && isCredentialHeader(row.key ?? row.name, row.value, apiKeyHeaders)
-				? { ...row, value: REDACTED_MARKER }
-				: row
-		);
+		return headers.map((row) => {
+			if (!isRecord(row)) return row;
+			const value = withholdHeaderValue(row.key ?? row.name, row.value, here);
+			return value === row.value ? row : { ...row, value };
+		});
 	}
 	if (!isRecord(headers)) return headers;
 	return Object.fromEntries(
 		Object.entries(headers).map(([name, value]) => [
 			name,
-			isCredentialHeader(name, value, apiKeyHeaders) ? REDACTED_MARKER : value,
+			withholdHeaderValue(name, value, here),
 		])
 	);
 }
@@ -1530,6 +1549,19 @@ function maskUrlQuery(url: string, authNames: readonly string[]): string {
 	const end = fragmentAt === -1 ? url.length : fragmentAt;
 	const query = maskQueryPairs(url.slice(queryAt + 1, end), authNames);
 	return `${url.slice(0, queryAt + 1)}${query}${url.slice(end)}`;
+}
+
+/**
+ * A `Location` or `Content-Location` value masked as {@link maskRunUrl} masks a URL, and its
+ * fragment too: an implicit-grant redirect returns `#access_token=...`, and the engine's
+ * `redact_url_credentials` reads a fragment as a query. A record's own `url` members keep
+ * {@link maskRunUrl}'s query-only reading.
+ */
+function maskLocationUrl(url: string, authNames: readonly string[]): string {
+	const masked = maskRunUrl(url, authNames);
+	const fragmentAt = masked.indexOf("#");
+	if (fragmentAt === -1) return masked;
+	return `${masked.slice(0, fragmentAt + 1)}${maskQueryPairs(masked.slice(fragmentAt + 1), authNames)}`;
 }
 
 /**
@@ -1650,7 +1682,7 @@ function withholdRunMember(
 			? { ...rule, apiKeyHeaders: here.apiKeyHeaders, authQueryNames: here.authQueryNames }
 			: rule
 	);
-	if (HEADER_SET_MEMBER.test(key)) return withholdHeaderSet(masked, here.apiKeyHeaders);
+	if (HEADER_SET_MEMBER.test(key)) return withholdHeaderSet(masked, here);
 	if (typeof masked !== "string") return masked;
 	if (RUN_URL_MEMBERS.has(key)) return maskRunUrl(masked, here.authQueryNames);
 	if (key !== "rawRequest") return masked;

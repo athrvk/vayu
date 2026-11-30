@@ -2357,9 +2357,9 @@ describe("the stream caps of a collection with a streaming request (#3235)", () 
 	/*
 	 * The engine judges a collection run's stream section (#3234, #3235), so a
 	 * streaming step brings the stream budgets, and the note on what a latency
-	 * budget measures for one. Mutation check: render `budgetFieldsFor(false)`
-	 * again and the offer cases red; build the thresholds without `anyStreams`
-	 * and the payload ones do.
+	 * budget measures for one. Mutation check: offer the stream fields whatever
+	 * `anyStreams` says and the offer cases red; build the thresholds without
+	 * `anyStreams` and the payload ones do.
 	 */
 	const openBudgets = () =>
 		fireEvent.click(screen.getByRole("button", { name: /pass\/fail budgets/i }));

@@ -22,6 +22,7 @@ import {
 	summariseBudgets,
 	type BudgetDraft,
 	type BudgetField,
+	type BudgetScope,
 	type CustomBudgetDraft,
 } from "./budgets";
 import {
@@ -48,6 +49,8 @@ interface BudgetsSectionProps {
 	budgetSources: CarriedBudgets["fixed"];
 	/** Whether the request streams: the stream budgets are offered only then. */
 	isStreamingRequest: boolean;
+	/** Whether the request is an `mcp` one: the MCP error-class budgets are offered only then. */
+	isMcpRequest: boolean;
 }
 
 /** The run's pass/fail limits: the fixed fields, the custom rows, and what a miss does. */
@@ -63,8 +66,10 @@ export function BudgetsSection({
 	mode,
 	budgetSources,
 	isStreamingRequest,
+	isMcpRequest,
 }: BudgetsSectionProps) {
 	const [open, setOpen] = useState(false);
+	const scope: BudgetScope = { streaming: isStreamingRequest, mcp: isMcpRequest };
 	const seedUnsent = isUnsentSeed(mode, isStreamingRequest, budgetSources);
 	const unsentSeedHint = mode === "capacity" ? CAPACITY_SEED_HINT : STREAM_SEED_HINT;
 	const hintFor = (field: BudgetField) =>
@@ -80,7 +85,7 @@ export function BudgetsSection({
 			summary={summariseBudgets(
 				budgetsToSend(budgets, mode, isStreamingRequest, budgetSources),
 				customBudgets,
-				isStreamingRequest
+				scope
 			)}
 		>
 			<p className="text-label leading-relaxed text-muted-foreground">{BUDGETS_EXPLAINER}</p>
@@ -89,7 +94,7 @@ export function BudgetsSection({
 					{CAPACITY_BUDGETS_NOTE}
 				</p>
 			)}
-			{budgetFieldsFor(isStreamingRequest).map((field) => (
+			{budgetFieldsFor(scope).map((field) => (
 				<Fragment key={field.key}>
 					<NumberField
 						id={field.id}

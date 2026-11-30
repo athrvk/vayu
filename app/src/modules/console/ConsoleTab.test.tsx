@@ -56,6 +56,13 @@
  * cases fail; match `row.url` unmasked in `searchableText` (`console-filter.ts`) and the "finds
  * nothing when searching" cases fail; leave a scope out of `useStepSecretMasker` and its own
  * case of each fails.
+ * For a step's script requests (#4057): drop either `StepScope` in `StepRow` and that half's case
+ * fails; drop `masker` from the `ScriptRequestRow` in `ScriptSection` and both fail.
+ * For the request's name (#4008): drop the `requestName` line from `RequestTitle` (`RequestRow`)
+ * or the span in `LineRow` and "draws the name" and "tells two requests apart" fail; drop
+ * `requestName` from `searchableText`'s `send` case and "is found by the search box" fails; drop
+ * the `OpenRequestButton` from `RequestRow` or `StepRow` and that row's "opens the request" case
+ * fails; draw it whatever the `requestId` says and "offers nothing to open" fails.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -649,6 +656,107 @@ describe("a streamed Send's row", () => {
 	});
 });
 
+describe("which request a row came from (#4008)", () => {
+	const sent = (requestId: string | undefined, requestName: string | undefined) =>
+		sendConsoleRows({
+			method: "GET",
+			url: "https://api.test/orders",
+			response: {
+				...liveResponse(),
+				consoleLogs: [{ source: "pre", level: "log", message: "warming up" }],
+			},
+			requestId,
+			requestName,
+			secrets: [],
+		});
+
+	it("draws the name before the method, on the Send and on its script line", () => {
+		append(sent("req_1", "Create order"));
+		render(<ConsoleTab />);
+
+		const [lineRow, sendRow] = listedRows();
+		expect(lineRow).toHaveTextContent("warming up");
+		expect(lineRow).toHaveTextContent("Create order");
+		const name = within(sendRow).getByText("Create order");
+		const method = within(sendRow).getByText("GET");
+		expect(
+			name.compareDocumentPosition(method) & Node.DOCUMENT_POSITION_FOLLOWING
+		).toBeTruthy();
+	});
+
+	it("opens the request in a tab of its own, from the Send row", () => {
+		append(sent("req_1", "Create order"));
+		const openTab = vi.fn();
+		useTabsStore.setState({ openTab });
+		render(<ConsoleTab />);
+
+		fireEvent.click(screen.getByRole("button", { name: "Open the request Create order" }));
+		expect(openTab).toHaveBeenCalledWith({ type: "request", entityId: "req_1" });
+	});
+
+	it("opens the request from a collection-run step's row", () => {
+		append([step({ requestId: "req_9" })]);
+		const openTab = vi.fn();
+		useTabsStore.setState({ openTab });
+		render(<ConsoleTab />);
+
+		fireEvent.click(screen.getByRole("button", { name: "Open the request Get token" }));
+		expect(openTab).toHaveBeenCalledWith({ type: "request", entityId: "req_9" });
+	});
+
+	it("offers nothing to open, and draws no name, for a Send of an unsaved request", () => {
+		append([...sent(undefined, undefined), step()]);
+		render(<ConsoleTab />);
+
+		expect(screen.queryByRole("button", { name: /^Open the request/ })).toBeNull();
+		expect(screen.queryByRole("button", { name: "Open request" })).toBeNull();
+		const [lineRow, sendRow] = listedRows();
+		expect(lineRow.textContent).toMatch(/warming upPre-request script$/);
+		expect(sendRow.textContent).toMatch(/^#\d+GET/);
+	});
+
+	it("opens a saved request whose name was not recorded, under the plain label", () => {
+		append(sent("req_1", undefined));
+		const openTab = vi.fn();
+		useTabsStore.setState({ openTab });
+		render(<ConsoleTab />);
+
+		const [lineRow, sendRow] = listedRows();
+		expect(lineRow.textContent).toMatch(/warming upPre-request script$/);
+		expect(sendRow.textContent).toMatch(/^#\d+GET/);
+		fireEvent.click(screen.getByRole("button", { name: "Open request" }));
+		expect(openTab).toHaveBeenCalledWith({ type: "request", entityId: "req_1" });
+	});
+
+	it("tells two requests that share a URL apart, and opens each by its own id", () => {
+		append([...sent("req_1", "Create order"), ...sent("req_2", "Preview order")]);
+		const openTab = vi.fn();
+		useTabsStore.setState({ openTab });
+		render(<ConsoleTab />);
+
+		const sends = listedRows().filter((row) => row.textContent?.includes("api.test/orders"));
+		expect(sends[0]).toHaveTextContent("Create order");
+		expect(sends[0]).not.toHaveTextContent("Preview order");
+		expect(sends[1]).toHaveTextContent("Preview order");
+
+		fireEvent.click(screen.getByRole("button", { name: "Open the request Preview order" }));
+		expect(openTab).toHaveBeenCalledWith({ type: "request", entityId: "req_2" });
+	});
+
+	it("is found by the search box", () => {
+		append([...sent("req_1", "Create order"), ...sent("req_2", "Preview order")]);
+		render(<ConsoleTab />);
+
+		fireEvent.change(screen.getByRole("textbox", { name: "Search the console" }), {
+			target: { value: "preview" },
+		});
+		expect(
+			listedRows().filter((row) => row.textContent?.includes("api.test/orders"))
+		).toHaveLength(1);
+		expect(screen.queryByText("Create order")).toBeNull();
+	});
+});
+
 /** The run's report, holding the stored row of step 1 of iteration 0. */
 const storedReport = (): RunReport =>
 	({
@@ -683,7 +791,8 @@ const storedReport = (): RunReport =>
 	}) as unknown as RunReport;
 
 describe("a collection-run step's row", () => {
-	const summary = () => screen.getByRole("button", { name: /Get token/ });
+	// Not the Open request button, which names the step too.
+	const summary = () => screen.getByRole("button", { name: /^(?!Open the request).*Get token/ });
 
 	describe("the name in the title", () => {
 		const nameOf = (name: string) => screen.getByText(name);
@@ -870,7 +979,65 @@ describe("a collection-run step's row", () => {
 			open();
 
 			// The list's own masker asks for no collection (`useStepSecretMasker`), so it is left out.
-			expect(scope.resolvedFor.filter((id) => id !== undefined)).toEqual(["col_run"]);
+			expect(new Set(scope.resolvedFor.filter((id) => id !== undefined))).toEqual(
+				new Set(["col_run"])
+			);
+		});
+	});
+
+	describe("a secret variable in a step's script request (#4057)", () => {
+		const SECRET = "tenant-s3cr3t";
+		/** One `pm.sendRequest` from @p source's script, its URL, header and body carrying the secret. */
+		const reportWithScriptRequest = (source: "pre" | "test"): RunReport => {
+			const stored = storedReport();
+			const trace = stored.results![0].trace!;
+			stored.results![0].trace = {
+				...trace,
+				scripts: {
+					...trace.scripts,
+					scriptRequests: [
+						{
+							source,
+							status: 200,
+							request: {
+								method: "POST",
+								url: `https://auth.test/${SECRET}/token`,
+								sentHeaders: { "X-Key": SECRET },
+								body: `key=${SECRET}`,
+							},
+						},
+					],
+				},
+			};
+			stored.metadata = { scenario: { collectionId: "col_run" } } as RunReport["metadata"];
+			return stored;
+		};
+
+		it.each(["pre", "test"] as const)(
+			"hides the value in a %s script's request, scoped to the run's collection",
+			(source) => {
+				scope.variables = { tenant: { value: SECRET, secret: true } };
+				report.answer = { data: reportWithScriptRequest(source) };
+				append([step()]);
+				const { container } = render(<ConsoleTab />);
+				fireEvent.click(summary());
+				fireEvent.click(screen.getByRole("button", { name: /POST/ }));
+
+				expect(screen.getByRole("button", { name: /POST/ }).textContent).toContain("••••");
+				expect(screen.getByText("X-Key:").parentElement?.textContent).toBe("X-Key:••••");
+				expect(container.textContent).not.toContain(SECRET);
+				expect(scope.resolvedFor).toContain("col_run");
+			}
+		);
+
+		it("draws a variable that is not secret as sent", () => {
+			scope.variables = { tenant: { value: SECRET, secret: false } };
+			report.answer = { data: reportWithScriptRequest("pre") };
+			append([step()]);
+			render(<ConsoleTab />);
+			fireEvent.click(summary());
+
+			expect(screen.getByRole("button", { name: /POST/ }).textContent).toContain(SECRET);
 		});
 	});
 

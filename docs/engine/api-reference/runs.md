@@ -114,10 +114,13 @@ The key is **omitted** on a row with no verdict, never `null`.
 It is derived from the row's own status, type and stored summary whenever the engine writes either - the final status, a summary that lands after a Stop's status, and the startup reconcile that marks an abandoned run `failed` - so it never describes a status or summary the row no longer holds.
 It is on the [PUT /runs/:runId/baseline](#put-runsrunidbaseline) row too, which is built by the same function; `GET /runs/:runId` does not carry it.
 
-**`resultSummary`** is what a **design run's** row says about the exchange: `statusCode` and `latencyMs`, and nothing else.
+**`resultSummary`** is what a **design run's** row says about the exchange: `statusCode` and `latencyMs`, and `streamErrorEvents` for a stream that reported errors.
 A design run is one request and one response, so its outcome fits on the row and a page of them costs one extra query.
 The two numbers rather than the whole `result` [GET /runs/:runId](#get-runsrunid) attaches: it carries the exchange's `trace`, request and response bodies included, which is a per-row cost a list cannot take.
 A design run with no stored result - still running, or one whose result write failed - **omits the key** rather than reporting `statusCode: 0`, which is the wire's own way of saying the request never reached a server.
+`streamErrorEvents` (#4076) is how many of a streamed Send's events were errors, by the `isError` rule of [POST /execute](execute.md#post-execute), counted over every event the stream received, past the stored cap included.
+It is **omitted** unless above zero: a clean stream, a buffered Send and a run stored before the count was recorded all carry the two numbers alone.
+It marks the row and changes nothing else: the run's `status` and `outcome` are the stream's own.
 
 A **load run's** row carries its own `resultSummary` once the run is terminal (`completed`, `failed` or `stopped`; #2130), read from the whole-run summary the run stored, never from its result rows, which are many and unbounded:
 
@@ -198,7 +201,7 @@ The database seeds the column with `startTime` when a run is created, which woul
       "baseline": false,
       "origin": { "kind": "mcp", "client": "claude-code" },
       "summary": { "url": "https://api.example.com/users", "method": "GET", "httpVersion": "auto" },
-      "resultSummary": { "statusCode": 200, "latencyMs": 34.2 }
+      "resultSummary": { "statusCode": 200, "latencyMs": 34.2, "streamErrorEvents": 1 }
     }
   ],
   "pagination": {

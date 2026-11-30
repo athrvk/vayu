@@ -17,6 +17,7 @@
 import { useState } from "react";
 import { formatLatencyParts } from "@/lib/format-number";
 import { spokenSymbols } from "@/lib/spoken-text";
+import { countErrorEvents } from "@/lib/stream-events";
 import { pluralize } from "@/modules/dashboard/utils/format";
 import { useRequestBuilderContext } from "../context";
 
@@ -70,6 +71,12 @@ export default function ResponseAnnouncer() {
 						? `${tests.length} ${pluralize(tests.length, "test")} passed`
 						: `${failed} of ${tests.length} tests failed`
 				);
+			}
+			// The stored response's events only: this region has no view of the live stream store, so
+			// a stream's errors are spoken once the response is final, not as they arrive (#4075).
+			const streamErrors = countErrorEvents(response.events ?? []);
+			if (streamErrors > 0) {
+				parts.push(`${streamErrors} stream ${pluralize(streamErrors, "error")}`);
 			}
 			message = `Response ${parts.join(", ")}`;
 		}

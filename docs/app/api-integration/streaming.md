@@ -38,7 +38,7 @@ The stored node's `streamTextPath` rides the same way (`ResponseState.streamText
 
 **An in-band error** (issue #3996) rides each relayed `message` frame and each stored item as `isError: true`, judged by the engine ([the rule](../../engine/api-reference/execute.md)) and never re-derived here.
 `parseMessageFrame` copies it only when it is `true`, `eventsFromTrace` passes items through, and `events-funnels.test.ts` holds the two agreeing.
-The store keeps a running `errorCount` beside `streamText`, for the Events header's "N errors".
+The store keeps a running `errorCount` beside `streamText`, for the Events header's "N errors" and, through `errorTotal` in the response viewer, the Events tab's error dot (#4075).
 
 **A load run counts the streams that carried an error event** (issue #4077) by the same rule: the report's `stream.erroredStreams` and `stream.errorEvents` are the engine's counts, absent on a run with none, and `StreamMetrics` and the stream budget read them without re-deriving a judgement.
 
@@ -239,7 +239,7 @@ A bare `string` is the pre-structured shape an older engine sidecar sends; `cons
 
 `scriptRequests` is every `pm.sendRequest` the scripts made (issue #3633), one record per call in execution order, in the stored trace's own shape (`ScriptRequestRecord` in `types/domain.ts`).
 The call's summary line carries `scriptRequest`, the record's index, and the Console draws the two as one expandable row in the line's position; a record no line points at (the console was off, or its cap dropped the line) is drawn after the last line of its script.
-The engine masks credentials where it builds the record, so the app renders it as written and adds no masking of its own.
+The engine masks credentials by header name and auth parameter where it builds the record; the app also hides a secret variable's value in the request half (URL, header values, body) at render, never in the stored record and never in the response half (#4057).
 Both funnels carry it: `responseFromExecuteResult` from the live body and `scriptsFromTrace` from the stored `scripts` node, and `script-funnels.test.ts` holds them equal.
 A setup or teardown script's records ride its `lifecycle` row instead, with no line index, and the run's Setup / teardown card lists them under the row.
 

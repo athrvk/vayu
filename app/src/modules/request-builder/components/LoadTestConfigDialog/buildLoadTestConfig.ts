@@ -49,6 +49,7 @@ export interface LoadTestDraft {
 	scriptsOverride: ScriptsOverride;
 	dataFile: SelectedDataFile | null;
 	isStreamingRequest: boolean;
+	isMcpRequest: boolean;
 }
 
 /** `MAX_CARRIED_BUDGETS` in `engine/src/http/routes/execution.cpp`. */
@@ -100,12 +101,10 @@ export function buildLoadTestConfig(draft: LoadTestDraft): LoadTestConfig {
 		draft.isStreamingRequest,
 		draft.budgetSources
 	);
-	const thresholds = buildThresholds(
-		budgets,
-		draft.failRun,
-		draft.customBudgets,
-		draft.isStreamingRequest
-	);
+	const thresholds = buildThresholds(budgets, draft.failRun, draft.customBudgets, {
+		streaming: draft.isStreamingRequest,
+		mcp: draft.isMcpRequest,
+	});
 	const carriedBudgets = carriedInThresholds(draft.carriedBudgets, thresholds);
 
 	const config: LoadTestConfig = {

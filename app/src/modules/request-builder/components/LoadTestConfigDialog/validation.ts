@@ -61,6 +61,8 @@ interface DraftToValidate {
 	streamFieldError: string | null;
 	/** Whether the request streams, which is what puts the stream budgets in play. */
 	isStreamingRequest: boolean;
+	/** Whether the request is an `mcp` one, which is what puts the MCP error-class budgets in play. */
+	isMcpRequest: boolean;
 	/** The ranges in force: the shipped ones under the user's Settings ceilings. */
 	limits: LoadTestLimits;
 	slowThreshold: number;
@@ -159,6 +161,7 @@ export function validateLoadTestDraft(draft: DraftToValidate): DraftErrors {
 		scenarioOnly,
 		streamFieldError,
 		isStreamingRequest,
+		isMcpRequest,
 	} = draft;
 	const { mode, duration, concurrency, rampDuration, startConcurrency } = profile;
 	// Before the two range rules, which compare start to target: a start below the floor is wrong
@@ -172,7 +175,9 @@ export function validateLoadTestDraft(draft: DraftToValidate): DraftErrors {
 		profileRangeError: rangeErrorOf(draft, startFloorError),
 		// One slot for both budget families: a custom row is refused on a fixed field's terms, so
 		// the notice reads the same.
-		budgetsError: budgetError(budgets, isStreamingRequest) ?? customBudgetsError(customBudgets),
+		budgetsError:
+			budgetError(budgets, { streaming: isStreamingRequest, mcp: isMcpRequest }) ??
+			customBudgetsError(customBudgets),
 		monitoringError: monitorError(monitor, maxSeries),
 		scenarioOnlyError: scenarioOnlyError(scenarioOnly),
 		streamFieldError,

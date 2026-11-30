@@ -73,7 +73,7 @@ Since issue #1594 the single-request `startLoadTest` payload has an `elements` a
 and `LoadTestConfigDialog` sends the same `elements: {scripts}` override there once the user changes the dialog's Scripts control from its `"asMarked"` default, the one control the single-target payload's own `preRequestScript` warning needs:
 `"allInline"` is what makes a pre-request script actually reach the wire under load, since an unmarked one otherwise never runs on this path either.
 A disabled element is left out of `requestElements` (`withoutDisabled`, issue #3050): the pipeline skips it, and the engine no longer refuses a disabled scenario-only kind there.
-An *enabled* `timer.pacing`, `timer.throughput`, `control.*` or `metric.record`, the request's own or inherited, never reaches the payload - the dialog blocks Start and offers the collection run instead.
+An *enabled* `timer.pacing`, `timer.throughput`, or `control.*`, the request's own or inherited, never reaches the payload - the dialog blocks Start and offers the collection run instead.
 A collection's own `script.setup` / `script.teardown` (the `collectionOnly` kinds) is left out too (`withoutInheritedCollectionOnly`, issue #3070): a single-request run never takes a collection's lifecycle scripts, and the engine validates `requestElements` as a request's own.
 Send and code generation, which compose through `POST /compose`, keep them, and leave out the request's own disabled and incomplete draft elements instead (`sendElementsParts`, issue #3066; see Elements below).
 The load run does not: the engine validates its `requestElements`, and the dialog's notices read the request's full list.
@@ -109,7 +109,7 @@ The key is **absent** for a step that asserted nothing or whose script drew no s
 The Tests cell reads `tests.sampled` against the step's `deferred` count ("23 of 2,270"), with the passed / failed split in its title; a step with no `deferred` (a report stored before the engine wrote it) keeps the plain passed / failed cell.
 The line above the table adds "Iterations cut short" when `iterations - iterationsCompleted - iterationsAbandoned` is above zero, the iterations a deadline or Stop ended.
 
-A **design run's** list row carries one thing the detail route says at greater length: `resultSummary` (`{statusCode, latencyMs}`), the outcome of its single exchange.
+A **design run's** list row carries one thing the detail route says at greater length: `resultSummary` (`{statusCode, latencyMs}`), the outcome of its single exchange, plus `streamErrorEvents` (#4076) when a streaming response carried error events; the key is absent for none or unknown, never `0`, and only a design row has it.
 `GET /runs/:id` attaches the whole `result` instead, trace and bodies included, which is why the list carries the two numbers rather than that - and why the context bar's Recent sends section is one list call and no report fetch.
 A terminal collection run's row carries `{passed, failed, skipped, errored, stopped, verdict}` from its stored summary (#2954, `stopped` #3397: a step a Stop cut short, in no failure count), each key only when recorded;
 the renderer's derivation reads `failed`, `errored` and a `verdict` of `"failed"` (a completed run with any of them gets the failed glyph and a line naming the missed budgets and the step counts, #3458, #3539) and the MCP `list_runs` rows read the whole summary.

@@ -205,7 +205,7 @@ Tabs are persisted, so a run tab left open after its run is gone is not merely s
 - **`useScriptCompletionsQuery()`** / **`useScriptTypeDefinitionsQuery()`** - the `pm.*` completion list and the engine-generated `.d.ts` behind Monaco's hover text and diagnostics.
   Both derive from one engine-side table that changes only with the engine binary, so both take `QUERY_CACHE.SCRIPT_COMPLETIONS_STALE_TIME_MS` and the same gc time; the type definitions also cap retries at `SCRIPT_COMPLETIONS_RETRY`, since losing them costs hover text rather than the editor
 - **`useOAuth2TokenStatusQuery(cacheKey)`**, **`useFetchOAuth2TokenMutation()`**, **`useClearOAuth2TokenMutation()`** - the engine-side OAuth 2.0 token cache
-- **`useOAuth2StepUpQuery(input)`** (`queryKeys.oauth.stepUp(wwwAuthenticate, scope)`) - `POST /oauth2/step-up` for a 403's challenge (#3766), asked by the response pane's step-up callout.
+- **`useOAuth2StepUpQuery(input)`** (`queryKeys.oauth.stepUp(wwwAuthenticate, scope)`) - `POST /oauth2/step-up` for a 403's challenge (#3766), asked by the response pane's step-up callout, for the request's own OAuth 2.0 config or the one it inherits.
   The engine only classifies, so the answer is a function of the key: `staleTime: Infinity`, no poll, disabled for a `null` input.
   Under `oauth.all`, so the MCP feed's OAuth invalidation refetches a mounted one, which answers the same
 - **`queryKeys.compose.forRequest(requestId, environmentId, source)`** - `POST /compose` for a request, behind `compositionOptions` (`code-composition.ts`), which the context bar's Code section, the Params tab's "Sends" line and the tab strip all build their query from, so they share one entry (#2741).

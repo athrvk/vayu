@@ -49,18 +49,26 @@ export const THRESHOLD_METRICS: Record<string, ThresholdMetricMeta> = {
 	},
 	streamErroredStreamsMax: { label: "Stream errors", short: "stream errors", unit: "" },
 	// Counts carry no unit: "≤ 5" is five failed replies, and the check's `actual` is a plain number.
-	maxToolErrors: { label: "Tool errors", short: "tool errors", unit: "" },
-	maxProtocolErrors: { label: "Protocol errors", short: "protocol errors", unit: "" },
-	maxTransportErrors: { label: "Transport errors", short: "transport errors", unit: "" },
-	maxToolErrorRatePct: { label: "Tool error rate", short: "tool error rate", unit: "%" },
+	maxToolErrors: { label: "MCP tool errors", short: "MCP tool errors", unit: "" },
+	maxProtocolErrors: {
+		label: "MCP protocol errors",
+		short: "MCP protocol errors",
+		unit: "",
+	},
+	maxTransportErrors: {
+		label: "MCP transport errors",
+		short: "MCP transport errors",
+		unit: "",
+	},
+	maxToolErrorRatePct: { label: "MCP tool error rate", short: "MCP tool error rate", unit: "%" },
 	maxProtocolErrorRatePct: {
-		label: "Protocol error rate",
-		short: "protocol error rate",
+		label: "MCP protocol error rate",
+		short: "MCP protocol error rate",
 		unit: "%",
 	},
 	maxTransportErrorRatePct: {
-		label: "Transport error rate",
-		short: "transport error rate",
+		label: "MCP transport error rate",
+		short: "MCP transport error rate",
 		unit: "%",
 	},
 };

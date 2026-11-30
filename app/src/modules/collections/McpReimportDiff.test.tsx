@@ -108,10 +108,10 @@ describe("McpReimportDiff selection", () => {
 
 		expect(box("export (tool)").checked).toBe(true);
 		expect(box("find (tool)").checked).toBe(true);
-		expect(box("lookup (tool)").checked).toBe(true);
-		expect(box("greet (prompt)").checked).toBe(true);
-		expect(box("a.txt (resource)").checked).toBe(false);
-		expect(box("search (tool)").checked).toBe(false);
+		expect(box("lookup (tool): description").checked).toBe(true);
+		expect(box("greet (prompt): description").checked).toBe(true);
+		expect(box("Delete a.txt (resource)").checked).toBe(false);
+		expect(box("Delete search (tool)").checked).toBe(false);
 	});
 
 	it("draws a possible rename as old → new, unticked, with a hint that says it is a guess", () => {
@@ -137,17 +137,17 @@ describe("McpReimportDiff selection", () => {
 	it("reports a ticked rename, and shows its two halves unticked and untouchable until it is not", () => {
 		const onChange = vi.fn();
 		render(<Harness matches={[MATCH]} onChange={onChange} />);
-		fireEvent.click(box("a.txt (resource)"));
+		fireEvent.click(box("Delete a.txt (resource)"));
 
 		fireEvent.click(box("search → find (tool)"));
 
 		expect(box("find (tool)").checked).toBe(false);
 		expect(box("find (tool)").disabled).toBe(true);
-		expect(box("search (tool)").checked).toBe(false);
-		expect(box("search (tool)").disabled).toBe(true);
+		expect(box("Delete search (tool)").checked).toBe(false);
+		expect(box("Delete search (tool)").disabled).toBe(true);
 		// Only the two halves: every other row is as it was.
 		expect(box("export (tool)").disabled).toBe(false);
-		expect(box("a.txt (resource)").checked).toBe(true);
+		expect(box("Delete a.txt (resource)").checked).toBe(true);
 		const last = onChange.mock.calls[onChange.mock.calls.length - 1] as [string, McpSelection];
 		expect(buildMcpSelect(MATCH, last[1])).toEqual({
 			added: [{ kind: "tool", key: "export" }],
@@ -160,7 +160,64 @@ describe("McpReimportDiff selection", () => {
 
 		expect(box("find (tool)").checked).toBe(true);
 		expect(box("find (tool)").disabled).toBe(false);
-		expect(box("search (tool)").disabled).toBe(false);
+		expect(box("Delete search (tool)").disabled).toBe(false);
+	});
+
+	it("names each list as a group described by its hint, and a removal's box says it deletes", () => {
+		render(<Harness matches={[MATCH]} />);
+
+		const removed = screen.getByRole("group", { name: "Removed" });
+		expect(removed).toHaveAccessibleDescription(
+			"Unticked by default - deleting a request takes everything saved on it."
+		);
+		const inRemoved = within(removed);
+		expect(inRemoved.getAllByRole("checkbox")).toHaveLength(2);
+		expect(
+			inRemoved.getByRole("checkbox", { name: "Delete a.txt (resource)" })
+		).toBeInTheDocument();
+		expect(
+			inRemoved.getByRole("checkbox", { name: "Delete search (tool)" })
+		).toBeInTheDocument();
+		// An added row is not a deletion, so its name is only what the row reads.
+		expect(
+			within(screen.getByRole("group", { name: "Added" })).getByRole("checkbox", {
+				name: "export (tool)",
+			})
+		).toBeInTheDocument();
+	});
+
+	it("names a changed row by the fields it writes", () => {
+		const changed = {
+			kind: "tool" as const,
+			key: "lookup",
+			name: "lookup",
+			requestId: "req_1",
+			fields: ["description" as const, "inputSchema" as const, "outputSchema" as const],
+		};
+		render(<Harness matches={[{ ...SECOND, added: [], changed: [changed] }]} />);
+
+		expect(
+			within(screen.getByRole("group", { name: "Changed" })).getByRole("checkbox", {
+				name: "lookup (tool): description, input schema, output schema",
+			})
+		).toBeChecked();
+	});
+
+	it("describes each locked half by the rename that covers it, and no other row", () => {
+		render(<Harness matches={[MATCH]} />);
+		fireEvent.click(box("search → find (tool)"));
+
+		for (const name of ["find (tool)", "Delete search (tool)"]) {
+			expect(box(name)).toBeDisabled();
+			expect(box(name)).toHaveAccessibleDescription("Covered by the rename above");
+		}
+		expect(box("export (tool)")).toHaveAccessibleDescription("");
+		expect(box("search → find (tool)")).toHaveAccessibleDescription("");
+
+		fireEvent.click(box("search → find (tool)"));
+
+		expect(box("find (tool)")).toHaveAccessibleDescription("");
+		expect(screen.queryByText("Covered by the rename above")).toBeNull();
 	});
 
 	it("says what a tick does in each group, and that a removal is opt-in", () => {
@@ -188,10 +245,10 @@ describe("McpReimportDiff selection", () => {
 		render(<Harness matches={[MATCH]} onChange={onChange} />);
 
 		fireEvent.click(box("export (tool)"));
-		fireEvent.click(box("a.txt (resource)"));
+		fireEvent.click(box("Delete a.txt (resource)"));
 
 		expect(box("export (tool)").checked).toBe(false);
-		expect(box("a.txt (resource)").checked).toBe(true);
+		expect(box("Delete a.txt (resource)").checked).toBe(true);
 		const last = onChange.mock.calls[onChange.mock.calls.length - 1] as [string, McpSelection];
 		expect(last[0]).toBe("col_1");
 		expect(buildMcpSelect(MATCH, last[1])).toEqual({

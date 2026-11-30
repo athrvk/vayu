@@ -33,6 +33,8 @@ import KeyValueEditor from "@/components/shared/KeyValueEditor";
 import { isCommitEnter } from "@/lib/keyboard";
 import {
 	canConnectMcp,
+	MCP_AUTH_LABELS,
+	mcpSignInAvailable,
 	type McpAuthChoice,
 	type McpFormState,
 	type McpPrimitive,
@@ -55,7 +57,7 @@ interface ImportMcpFormProps {
 const OAUTH_NEEDS_DESKTOP = "OAuth sign-in needs the Vayu desktop app.";
 
 export function ImportMcpForm({ form, onChange, onConnect, busy }: ImportMcpFormProps) {
-	const desktop = window.electronAPI !== undefined;
+	const desktop = mcpSignInAvailable();
 	const connectable = canConnectMcp(form);
 	const commitOnEnter = (e: KeyboardEvent<HTMLInputElement>) => {
 		if (isCommitEnter(e) && connectable && !busy) onConnect();
@@ -112,10 +114,10 @@ export function ImportMcpForm({ form, onChange, onConnect, busy }: ImportMcpForm
 					}
 					disabled={busy}
 				>
-					<ToggleGroupItem value="token">Bearer token</ToggleGroupItem>
+					<ToggleGroupItem value="token">{MCP_AUTH_LABELS.token}</ToggleGroupItem>
 					<DisabledHint reason={!desktop && OAUTH_NEEDS_DESKTOP}>
 						<ToggleGroupItem value="oauth" disabled={!desktop}>
-							OAuth sign-in
+							{MCP_AUTH_LABELS.oauth}
 						</ToggleGroupItem>
 					</DisabledHint>
 				</ToggleGroup>

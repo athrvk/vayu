@@ -312,6 +312,7 @@ describe("no retired word names the count on a surface that shows it (#2128)", (
 						hasPostRequestScript={false}
 						streamFieldError={null}
 						isStreamingRequest={false}
+						isMcpRequest={false}
 					/>
 				);
 				fireEvent.click(screen.getByRole("radio", { name: new RegExp(label, "i") }));

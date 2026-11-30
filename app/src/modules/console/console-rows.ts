@@ -22,7 +22,8 @@
  * `user:<redacted>@host` form the engine writes on a script request's row (#3672). Script requests
  * arrive masked by name by the engine (#3633), hops included, and keep that. No body is judged by
  * name. A Send's followed hops are masked as its row is: each URL as the row's, each header line's
- * value as a response header's.
+ * value as a response header's. A `Location` or `Content-Location` value, a hop's or the response's
+ * own, is masked as a URL is (#4052).
  *
  * On top of that, every secret variable's value in the Send's scope is {@link WITHHELD_MARKER}
  * wherever a request half holds it (#4016): the URL, the request headers and the request body of
@@ -64,6 +65,8 @@ export interface CompletedSend {
 	url: string;
 	response: ResponseState;
 	requestId?: string;
+	/** The request's saved name now: copied onto each row as a record, never looked up again (#4008). */
+	requestName?: string;
 	runId?: string;
 	/** The secret variables' values in the Send's scope (`secretValues`), masked on every row. */
 	secrets: readonly string[];
@@ -120,23 +123,37 @@ function sendResponseBody(response: ResponseState): ConsoleBody | undefined {
 	return bodyOf(response.bodyRaw ?? response.body);
 }
 
+/** The header names whose value is a URL the server named (the engine's `is_url_valued_header`, #4052). */
+const URL_VALUED_HEADERS: ReadonlySet<string> = new Set(["location", "content-location"]);
+
 /**
  * @p value as a header named @p name is masked: by the engine's logger name set
  * ({@link isSecretHeaderName}, the rule a script request's row arrives under, #3672), the snippet
- * list, or one of @p authHeaders. A value sent empty stays empty.
+ * list, or one of @p authHeaders. A `Location` or `Content-Location` value is a URL, so a redirect
+ * that echoes the query shows no credential its hop's `url` withholds: it goes through
+ * {@link maskUrlCredentials} with @p authQueryParam, and a value with none, a relative path
+ * included, is as received (#4052). A value sent empty stays empty.
  */
-function maskedHeaderValue(name: string, value: string, authHeaders: readonly string[]): string {
+function maskedHeaderValue(
+	name: string,
+	value: string,
+	authHeaders: readonly string[],
+	authQueryParam?: string
+): string {
 	if (value !== "" && isSecretHeaderName(name)) return WITHHELD_MARKER;
-	return maskSensitiveHeaderValue(name, value, authHeaders);
+	const byName = maskSensitiveHeaderValue(name, value, authHeaders);
+	if (byName !== value || !URL_VALUED_HEADERS.has(name.trim().toLowerCase())) return byName;
+	return maskUrlCredentials(value, authQueryParam ? [authQueryParam] : []);
 }
 
 function maskedHeaders(
 	headers: Readonly<Record<string, string>>,
-	authHeaders: readonly string[]
+	authHeaders: readonly string[],
+	authQueryParam?: string
 ): Record<string, string> {
 	const masked: Record<string, string> = {};
 	for (const [name, value] of Object.entries(headers)) {
-		masked[name] = maskedHeaderValue(name, value, authHeaders);
+		masked[name] = maskedHeaderValue(name, value, authHeaders, authQueryParam);
 	}
 	return masked;
 }
@@ -144,8 +161,8 @@ function maskedHeaders(
 /**
  * The hops a row keeps: each URL through {@link maskUrlCredentials} as the row's own is, each
  * header line's value as {@link maskedHeaders} masks a header (a hop's `Set-Cookie` is what a
- * redirect most often carries). The engine's hop URL is already marked; a second pass leaves a
- * marked value as it is.
+ * redirect most often carries, its `Location` what echoes a query). The engine's hop URL is
+ * already marked; a second pass leaves a marked value as it is.
  */
 function maskedRedirects(
 	hops: readonly RedirectHop[] | undefined,
@@ -160,7 +177,7 @@ function maskedRedirects(
 		}),
 		headerLines: hop.headerLines.map((line) => ({
 			name: line.name,
-			value: maskedHeaderValue(line.name, line.value, authHeaders),
+			value: maskedHeaderValue(line.name, line.value, authHeaders, authQueryParam),
 		})),
 	}));
 }
@@ -172,18 +189,26 @@ function maskedRedirects(
  * Console's expansion.
  */
 export function maskedExchange(response: ResponseState, masker: SecretMasker): ConsoleExchange {
+	const { authQueryParam } = response;
 	const authHeaders = response.authHeaders ?? [];
 	return {
 		requestHeaders: secretMaskedValues(
-			maskedHeaders(response.requestHeaders ?? {}, authHeaders),
+			maskedHeaders(response.requestHeaders ?? {}, authHeaders, authQueryParam),
 			masker
 		),
 		requestBody: secretMaskedBody(rawRequestBody(response.rawRequest), masker),
-		responseHeaders: maskedHeaders(response.headers, authHeaders),
+		responseHeaders: maskedHeaders(response.headers, authHeaders, authQueryParam),
 		responseBody: sendResponseBody(response),
 		timing: response.timing,
-		redirects: maskedRedirects(response.redirects, authHeaders, response.authQueryParam),
+		redirects: maskedRedirects(response.redirects, authHeaders, authQueryParam),
 	};
+}
+
+/** The two fields that say which request a row came from; each is left off when empty. */
+type RequestOrigin = Pick<ConsoleSendRow, "requestId" | "requestName">;
+
+function requestOrigin({ requestId, requestName }: RequestOrigin): RequestOrigin {
+	return { ...(requestId && { requestId }), ...(requestName && { requestName }) };
 }
 
 function sendRow(send: CompletedSend, masker: SecretMasker): ConsoleSendRow {
@@ -199,7 +224,7 @@ function sendRow(send: CompletedSend, masker: SecretMasker): ConsoleSendRow {
 		sizeBytes: response.size,
 		...(response.errorCode && { errorCode: response.errorCode }),
 		...(response.errorMessage && { errorMessage: response.errorMessage }),
-		...(send.requestId && { requestId: send.requestId }),
+		...requestOrigin(send),
 		...(send.runId && { runId: send.runId }),
 		exchange: maskedExchange(response, masker),
 	};
@@ -215,7 +240,7 @@ function recordSize(record: ScriptRequestRecord): number {
 
 function scriptRequestRow(
 	row: Extract<ResponseConsoleRow, { record: ScriptRequestRecord }>,
-	requestId: string | undefined,
+	origin: RequestOrigin,
 	masker: SecretMasker
 ): ConsoleScriptRequestRow {
 	const { record } = row;
@@ -226,7 +251,7 @@ function scriptRequestRow(
 			Number.isFinite(record.startedAt) && { at: record.startedAt }),
 		source: row.source,
 		...(row.scope && { scope: row.scope }),
-		...(requestId && { requestId }),
+		...origin,
 		...(row.line && { line: masker.apply(row.line.message) }),
 		method: record.request.method ?? "",
 		url: masker.apply(record.request.url ?? ""),
@@ -252,17 +277,17 @@ function scriptRequestRow(
 
 function scriptRow(
 	row: ResponseConsoleRow,
-	requestId: string | undefined,
+	origin: RequestOrigin,
 	masker: SecretMasker
 ): ConsoleRowInput {
-	if (isScriptRequestRow(row)) return scriptRequestRow(row, requestId, masker);
+	if (isScriptRequestRow(row)) return scriptRequestRow(row, origin, masker);
 	return {
 		kind: "line",
 		source: row.source,
 		...(row.scope && { scope: row.scope }),
 		level: row.level,
 		message: row.message,
-		...(requestId && { requestId }),
+		...origin,
 	};
 }
 
@@ -275,26 +300,27 @@ function scriptRow(
 function scriptErrorRow(
 	source: ScriptSource,
 	message: string | undefined,
-	requestId: string | undefined
+	origin: RequestOrigin
 ): ConsoleRowInput[] {
 	if (!message) return [];
-	return [{ kind: "line", source, level: "error", message, ...(requestId && { requestId }) }];
+	return [{ kind: "line", source, level: "error", message, ...origin }];
 }
 
 /** A completed Send as Console rows, in the order it ran. */
 export function sendConsoleRows(send: CompletedSend): ConsoleRowInput[] {
-	const { response, requestId } = send;
+	const { response } = send;
+	const origin = requestOrigin(send);
 	const masker = consoleSecretMasker(send.secrets);
 	const scripted = consoleRows(
 		parseConsoleLogs(response.consoleLogs ?? []),
 		response.scriptRequests
-	).map((row) => ({ source: row.source, row: scriptRow(row, requestId, masker) }));
+	).map((row) => ({ source: row.source, row: scriptRow(row, origin, masker) }));
 	return [
 		...scripted.filter((entry) => entry.source === "pre").map((entry) => entry.row),
-		...scriptErrorRow("pre", response.preScriptError, requestId),
+		...scriptErrorRow("pre", response.preScriptError, origin),
 		sendRow(send, masker),
 		...scripted.filter((entry) => entry.source !== "pre").map((entry) => entry.row),
-		...scriptErrorRow("test", response.postScriptError, requestId),
+		...scriptErrorRow("test", response.postScriptError, origin),
 	];
 }
 

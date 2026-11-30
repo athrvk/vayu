@@ -197,7 +197,8 @@ class SseStreamContext {
     void append (const std::string& event_name, const nlohmann::json& data);
 
     /**
-     * Record one parsed upstream event: count it, publish it to the ring (with
+     * Record one parsed upstream event: count it (and count it again as an
+     * error when its frame carries `isError`), publish it to the ring (with
      * its `text` when the stream declares a text path), and keep its arrival
      * time for the trace while the stored cap allows.
      *
@@ -278,6 +279,13 @@ class SseStreamContext {
         return total_events_.load (std::memory_order_acquire);
     }
 
+    /// How many of `total_events` were error events (`sse_event_is_error`,
+    /// #4076), counted on the same terms: past the stored cap and the ring's
+    /// eviction alike.
+    [[nodiscard]] int64_t error_events () const {
+        return error_events_.load (std::memory_order_acquire);
+    }
+
     /// When each of the first `max_stored_events` events arrived, in arrival
     /// order: the `receivedAt` the trace pairs with the events it parses back.
     [[nodiscard]] std::vector<int64_t> stored_arrivals () const;
@@ -308,6 +316,7 @@ class SseStreamContext {
     std::atomic<int64_t> completed_at_ms_{ 0 };
     std::atomic<int64_t> transfer_started_at_ms_{ 0 };
     std::atomic<int64_t> total_events_{ 0 };
+    std::atomic<int64_t> error_events_{ 0 };
     /// Guarded by `mutex_`; empty until `record_end` or `close`.
     std::optional<SseEndReason> end_reason_;
     /// Guarded by `mutex_`; empty until `request_stop` or `request_shutdown`.

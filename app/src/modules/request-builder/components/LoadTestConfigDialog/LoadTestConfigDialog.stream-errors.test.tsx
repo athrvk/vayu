@@ -58,6 +58,7 @@ function open(isStreamingRequest: boolean) {
 			hasInlinePreScript={false}
 			hasPostRequestScript={false}
 			isStreamingRequest={isStreamingRequest}
+			isMcpRequest={false}
 			streamFieldError={null}
 		/>,
 		{ wrapper: TooltipProvider }

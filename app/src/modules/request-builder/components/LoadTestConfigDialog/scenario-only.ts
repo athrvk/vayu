@@ -10,14 +10,14 @@
  * refusal is not the first the user hears. `GET /elements/kinds` has no flag for this: the engine
  * uses a whitelist in `load_strategy.cpp` (`REQUEST_ELEMENTS_SUPPORTED_KINDS`), so the names are
  * repeated here. `scenario-only.conformance.test.ts` pins them to the engine's catalogue fixture (a
- * new `control.*` or `metric.*` kind is a red test, not a refusal at Start) and to the whitelist.
+ * new `control.*` kind is a red test, not a refusal at Start) and to the whitelist.
  */
 
 import { pickByCount } from "@/modules/dashboard/utils/format";
 import type { ResolvedElement } from "@/types";
 
-/** Kinds that need a scenario's state: a pacing clock, a throughput share, a plan scan, a custom series. */
-const SCENARIO_ONLY_FAMILIES = ["control.", "metric."] as const;
+/** Kinds that need a scenario's state: a pacing clock, a throughput share, a plan scan. */
+const SCENARIO_ONLY_FAMILIES = ["control."] as const;
 const SCENARIO_ONLY_KINDS: ReadonlySet<string> = new Set(["timer.pacing", "timer.throughput"]);
 
 export function isScenarioOnlyKind(kind: string): boolean {

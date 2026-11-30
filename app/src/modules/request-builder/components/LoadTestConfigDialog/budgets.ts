@@ -56,7 +56,25 @@ export interface BudgetField {
 	 * table.
 	 */
 	streamOnly?: boolean;
+	/**
+	 * Judged on a run's MCP error classes, a tally only an `mcp` step feeds (a collection run with
+	 * one, or an `mcp` request's load run); any other run measures a flat 0 and a budget on it can
+	 * only pass. Both dialogs show these only then: use {@link budgetFieldsFor}, not the table.
+	 */
+	mcpOnly?: boolean;
 }
+
+/**
+ * The kinds of step a run has, which decide the budgets it can judge: {@link budgetFieldsFor} offers
+ * a field only to the runs its `streamOnly` / `mcpOnly` flag names.
+ */
+export interface BudgetScope {
+	streaming: boolean;
+	mcp: boolean;
+}
+
+/** A run with neither a streaming step nor an `mcp` one: the fixed budgets every run can judge. */
+export const PLAIN_BUDGET_SCOPE: BudgetScope = { streaming: false, mcp: false };
 
 /** A day. Past it no request completes, so no ceiling above it is a budget. */
 const MAX_LATENCY_MS = 86_400_000;
@@ -65,9 +83,10 @@ const MAX_LATENCY_MS = 86_400_000;
 const MAX_ERROR_COUNT = 1_000_000_000_000;
 
 /**
- * A class of failed `mcp` replies has two ceilings, a count and a share of the run's requests (#3830).
- * Both read the run's `errorClasses`, so they are judged on any run shape and an `mcp` request is
- * not required: a run with no failed reply of the class meets even a 0. Not `streamOnly`.
+ * A class of failed `mcp` replies has two ceilings, a count and a share of the run's requests
+ * (#3830). Both read the run's `errorClasses`, which only an `mcp` step fills: the engine judges
+ * them on any run and a run with no such step meets even a 0, so on one they are a budget that
+ * cannot fail. `mcpOnly` keeps them to the runs that can (#4034), under labels that say MCP.
  */
 function mcpErrorClassFields(spec: {
 	slug: string;
@@ -81,23 +100,25 @@ function mcpErrorClassFields(spec: {
 		{
 			key: count,
 			id: `lt-budget-${slug}-errors`,
-			label: `${name} errors at most`,
+			label: `MCP ${name} errors at most`,
 			unit: "",
 			// As the error rate: "no tool call may fail" is a budget.
 			min: 0,
 			minInclusive: true,
 			max: MAX_ERROR_COUNT,
 			hint: `Failed MCP replies of this class: ${failure}.`,
+			mcpOnly: true,
 		},
 		{
 			key: rate,
 			id: `lt-budget-${slug}-error-rate`,
-			label: `${name} error rate at most`,
+			label: `MCP ${name} error rate at most`,
 			unit: "%",
 			min: 0,
 			minInclusive: true,
 			max: 100,
 			hint: "The same replies as a share of all the run's requests.",
+			mcpOnly: true,
 		},
 	];
 }
@@ -211,21 +232,21 @@ export const BUDGET_FIELDS: readonly BudgetField[] = [
 	},
 	...mcpErrorClassFields({
 		slug: "tool",
-		name: "Tool",
+		name: "tool",
 		count: "maxToolErrors",
 		rate: "maxToolErrorRatePct",
 		failure: "the server's own isError result",
 	}),
 	...mcpErrorClassFields({
 		slug: "protocol",
-		name: "Protocol",
+		name: "protocol",
 		count: "maxProtocolErrors",
 		rate: "maxProtocolErrorRatePct",
 		failure: "a JSON-RPC error answer",
 	}),
 	...mcpErrorClassFields({
 		slug: "transport",
-		name: "Transport",
+		name: "transport",
 		count: "maxTransportErrors",
 		rate: "maxTransportErrorRatePct",
 		failure: "no JSON-RPC reply at all, a failed transfer or an HTTP refusal",
@@ -233,12 +254,14 @@ export const BUDGET_FIELDS: readonly BudgetField[] = [
 ];
 
 /**
- * The fields a run can declare: every fixed budget, less the stream ones unless it streams. A
- * stream budget elsewhere is "not evaluated" and counts as missed, so it is neither offered nor
- * sent.
+ * The fields a run can declare: every fixed budget, less the stream ones unless it streams and the
+ * MCP ones unless it has an `mcp` step. A stream budget elsewhere is "not evaluated" and counts as
+ * missed, and an MCP one cannot fail, so neither is offered or sent.
  */
-export function budgetFieldsFor(streaming: boolean): readonly BudgetField[] {
-	return streaming ? BUDGET_FIELDS : BUDGET_FIELDS.filter((field) => !field.streamOnly);
+export function budgetFieldsFor({ streaming, mcp }: BudgetScope): readonly BudgetField[] {
+	return BUDGET_FIELDS.filter(
+		(field) => (streaming || !field.streamOnly) && (mcp || !field.mcpOnly)
+	);
 }
 
 /** The note under the latency budgets of a streaming run: what their clock measures. */
@@ -295,11 +318,15 @@ export const STREAM_SEED_HINT =
  * The first budget the engine would reject, phrased for the dialog. Blank is always fine: budgets
  * are opt-in, and clearing a field declines one. Anything else must be a number in range, and a bad
  * value is said, not dropped, because silently sending most of what someone typed is worse. A field
- * the run cannot declare (a stream budget with `streaming` false) is not checked: it is neither
- * shown nor sent, so a remembered value there is no one's mistake.
+ * the run cannot declare (a stream budget outside a streaming scope, an MCP one outside an `mcp`
+ * scope) is not checked: it is neither shown nor sent, so a remembered value there is no one's
+ * mistake.
  */
-export function budgetError(draft: BudgetDraft, streaming = false): string | null {
-	for (const field of budgetFieldsFor(streaming)) {
+export function budgetError(
+	draft: BudgetDraft,
+	scope: BudgetScope = PLAIN_BUDGET_SCOPE
+): string | null {
+	for (const field of budgetFieldsFor(scope)) {
 		const raw = draft[field.key].trim();
 		if (raw === "") continue;
 
@@ -410,17 +437,18 @@ export function customBudgetsError(rows: readonly CustomBudgetDraft[]): string |
  * which the engine refuses rather than start an unjudged run. Assumes {@link budgetError} and
  * {@link customBudgetsError} passed; an unparseable field is skipped, not sent as `NaN`, as is a
  * half-blank custom row. `failRun` is folded in only with a budget: the engine refuses
- * `{ failRun: true }` alone, and a custom budget counts as one. A stream budget is sent only when
- * `streaming`: elsewhere it would be not evaluated, so missed.
+ * `{ failRun: true }` alone, and a custom budget counts as one. A budget is sent only when the
+ * `scope` can declare it ({@link budgetFieldsFor}), so a value remembered from another kind of
+ * request never reaches this run.
  */
 export function buildThresholds(
 	draft: BudgetDraft,
 	failRun = false,
 	customBudgets: readonly CustomBudgetDraft[] = [],
-	streaming = false
+	scope: BudgetScope = PLAIN_BUDGET_SCOPE
 ): RunThresholds | undefined {
 	const thresholds: RunThresholds = {};
-	for (const field of budgetFieldsFor(streaming)) {
+	for (const field of budgetFieldsFor(scope)) {
 		const raw = draft[field.key].trim();
 		if (raw === "") continue;
 		const value = Number(raw);
@@ -465,10 +493,10 @@ export function isDeclaredCustomBudget(row: CustomBudgetDraft): boolean {
 export function summariseBudgets(
 	draft: BudgetDraft,
 	customBudgets: readonly CustomBudgetDraft[] = [],
-	streaming = false
+	scope: BudgetScope = PLAIN_BUDGET_SCOPE
 ): string {
 	const declared = [
-		...budgetFieldsFor(streaming)
+		...budgetFieldsFor(scope)
 			.filter((field) => draft[field.key].trim() !== "")
 			.map((field) => describeFixedBudget(field, draft[field.key])),
 		...customBudgets.filter(isDeclaredCustomBudget).map(describeCustomBudget),

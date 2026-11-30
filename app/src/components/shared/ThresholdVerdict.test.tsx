@@ -121,12 +121,12 @@ describe("ThresholdVerdict", () => {
 		// Mutation check: delete a metric's THRESHOLD_METRICS entry and its row reads the raw key.
 		// The counts carry no unit and the rates carry %; both are ceilings.
 		it.each([
-			["maxToolErrors", "Tool errors", "(≤ 5)", "7"],
-			["maxProtocolErrors", "Protocol errors", "(≤ 5)", "7"],
-			["maxTransportErrors", "Transport errors", "(≤ 5)", "7"],
-			["maxToolErrorRatePct", "Tool error rate", "(≤ 5%)", "7%"],
-			["maxProtocolErrorRatePct", "Protocol error rate", "(≤ 5%)", "7%"],
-			["maxTransportErrorRatePct", "Transport error rate", "(≤ 5%)", "7%"],
+			["maxToolErrors", "MCP tool errors", "(≤ 5)", "7"],
+			["maxProtocolErrors", "MCP protocol errors", "(≤ 5)", "7"],
+			["maxTransportErrors", "MCP transport errors", "(≤ 5)", "7"],
+			["maxToolErrorRatePct", "MCP tool error rate", "(≤ 5%)", "7%"],
+			["maxProtocolErrorRatePct", "MCP protocol error rate", "(≤ 5%)", "7%"],
+			["maxTransportErrorRatePct", "MCP transport error rate", "(≤ 5%)", "7%"],
 		])("labels %s as %s, a ceiling in its own unit", (metric, label, limit, actual) => {
 			render(
 				<ThresholdVerdict

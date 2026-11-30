@@ -128,11 +128,12 @@ beforeEach(() => {
 });
 
 describe("the history sidebar's filter selects are named (#3498)", () => {
-	it("names all three, not only Origin", () => {
+	it("names all of them, not only Origin", () => {
 		renderList();
-		expect(screen.getByRole("combobox", { name: "Run type" })).toHaveTextContent("All types");
-		expect(screen.getByRole("combobox", { name: "Status" })).toHaveTextContent("All statuses");
-		expect(originSelect()).toBeInTheDocument();
+		expect(screen.getByRole("combobox", { name: "Run type" })).toHaveTextContent("Type All");
+		expect(screen.getByRole("combobox", { name: "Status" })).toHaveTextContent("Status All");
+		expect(screen.getByRole("combobox", { name: "Outcome" })).toHaveTextContent("Outcome All");
+		expect(originSelect()).toHaveTextContent("Origin All");
 	});
 });
 
@@ -140,7 +141,7 @@ describe("the history sidebar's origin filter", () => {
 	it("asks the engine for every origin until one is chosen", () => {
 		renderList();
 		expect(lastQuery().origin).toBeUndefined();
-		expect(originSelect()).toHaveTextContent("All origins");
+		expect(originSelect()).toHaveTextContent("Origin All");
 	});
 
 	it("asks for agents' runs once Agents is chosen, and for the app's once App is", () => {
@@ -174,7 +175,7 @@ describe("the history sidebar's origin filter", () => {
 
 		expect(lastQuery().origin).toBe("mcp");
 		expect(useHistoryStore.getState().filterClient).toBe("Windsurf");
-		expect(originSelect()).toHaveTextContent("Windsurf");
+		expect(originSelect()).toHaveTextContent("Origin Windsurf");
 		expect(screen.getByText("row-k1")).toBeInTheDocument();
 		expect(screen.getByText("row-k2")).toBeInTheDocument();
 		expect(screen.queryByText("row-c1")).not.toBeInTheDocument();

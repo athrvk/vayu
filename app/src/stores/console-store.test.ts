@@ -152,6 +152,29 @@ describe("a row's retained text", () => {
 		);
 	});
 
+	it.each([
+		["a Send", { ...send("ok") }],
+		[
+			"a script request",
+			{
+				kind: "scriptRequest" as const,
+				source: "pre" as const,
+				method: "GET",
+				url: "https://api.test/u",
+				status: 200,
+				timeMs: 1,
+				sizeBytes: 0,
+				exchange: { requestHeaders: {}, responseHeaders: {} },
+			},
+		],
+		["a script line", { ...line("hi") }],
+	])("counts the request name %s carries (#4008)", (_label, row) => {
+		const named = { ...row, requestName: "Create order" };
+		expect(estimateConsoleRowBytes(named) - estimateConsoleRowBytes(row)).toBe(
+			bytesOf("Create order")
+		);
+	});
+
 	it("adds a hopped row's text to the ring's total", () => {
 		const hopped = send("ok");
 		hopped.exchange.redirects = [

@@ -24,7 +24,12 @@ const restoreIntl = vi.hoisted(() => {
 
 afterAll(restoreIntl);
 
-import { capacitySubtitle, collectionSubtitle, resultSubtitle } from "./result-subtitle";
+import {
+	capacitySubtitle,
+	collectionSubtitle,
+	resultSubtitle,
+	streamErrorsPhrase,
+} from "./result-subtitle";
 
 /**
  * Mutation check (#2820): drop the failed-check push in `resultSubtitle` and
@@ -201,5 +206,27 @@ describe("a capacity run's line (#2930)", () => {
 
 	it("keeps the average-rate line for a capacity row an older engine sent without the block", () => {
 		expect(resultSubtitle(AVERAGED)).toBe("485 req/s · p95 42ms · 0.0% errors");
+	});
+});
+
+describe("streamErrorsPhrase", () => {
+	it("pluralises on the count and groups thousands", () => {
+		expect(streamErrorsPhrase({ statusCode: 200, latencyMs: 5, streamErrorEvents: 1 })).toBe(
+			"The stream reported 1 error"
+		);
+		expect(streamErrorsPhrase({ statusCode: 200, latencyMs: 5, streamErrorEvents: 2 })).toBe(
+			"The stream reported 2 errors"
+		);
+		expect(streamErrorsPhrase({ statusCode: 200, latencyMs: 5, streamErrorEvents: 1234 })).toBe(
+			"The stream reported 1,234 errors"
+		);
+	});
+
+	it("is empty for an absent or zero count and for no summary", () => {
+		expect(streamErrorsPhrase({ statusCode: 200, latencyMs: 5 })).toBe("");
+		expect(streamErrorsPhrase({ statusCode: 200, latencyMs: 5, streamErrorEvents: 0 })).toBe(
+			""
+		);
+		expect(streamErrorsPhrase(undefined)).toBe("");
 	});
 });

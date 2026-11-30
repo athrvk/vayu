@@ -603,6 +603,7 @@ export default function RequestBuilder() {
 					url: result.url ?? composed.url,
 					response,
 					requestId: fetchedRequest.id,
+					requestName: fetchedRequest.name,
 					runId: result.runId,
 					secrets: secretValues(getAllVariables()),
 				});
@@ -630,6 +631,7 @@ export default function RequestBuilder() {
 					url: request.url,
 					response: failed,
 					requestId: fetchedRequest.id,
+					requestName: fetchedRequest.name,
 					secrets: secretValues(getAllVariables()),
 				});
 				return withLeftOut(failed, leftOut);
@@ -724,6 +726,7 @@ export default function RequestBuilder() {
 					url: request.url,
 					response: failed,
 					requestId: fetchedRequest.id,
+					requestName: fetchedRequest.name,
 					secrets: secretValues(getAllVariables()),
 				});
 				return { ok: false, response: withLeftOut(failed, leftOut) };
@@ -1063,6 +1066,7 @@ export default function RequestBuilder() {
 					oauth2Config={pendingOAuth2Config ?? undefined}
 					oauth2DeferredNames={pendingOAuth2DeferredNames}
 					isStreamingRequest={!!pendingLoadTestRequest?.stream}
+					isMcpRequest={pendingLoadTestRequest?.bodyMode === "mcp"}
 					collectionId={fetchedRequest?.collectionId}
 					request={pendingLoadTestAuditRequest}
 					referenceOwner={thresholdOwner}

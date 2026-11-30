@@ -122,7 +122,8 @@ class RunsRouteTest : public ::testing::Test {
     void seed_result (const std::string& run_id,
     int status_code,
     double latency_ms,
-    int64_t timestamp = 1000) {
+    int64_t timestamp                          = 1000,
+    std::optional<int64_t> stream_error_events = std::nullopt) {
         vayu::db::Result result;
         result.run_id      = run_id;
         result.timestamp   = timestamp;
@@ -130,6 +131,7 @@ class RunsRouteTest : public ::testing::Test {
         result.status_text = "OK";
         result.latency_ms  = latency_ms;
         result.trace_data = R"({"response":{"body":")" + std::string (4096, 'x') + R"("}})";
+        result.stream_error_events = stream_error_events;
         db_->add_result (result);
     }
     VAYU_DIAGNOSTIC_POP

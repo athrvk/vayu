@@ -43,11 +43,13 @@ function renderBudgets(
 		budgets = emptyBudgetDraft(),
 		budgetSources = {},
 		isStreamingRequest = false,
+		isMcpRequest = false,
 	}: {
 		mode?: LoadTestConfig["mode"];
 		budgets?: ReturnType<typeof emptyBudgetDraft>;
 		budgetSources?: ComponentProps<typeof BudgetsSection>["budgetSources"];
 		isStreamingRequest?: boolean;
+		isMcpRequest?: boolean;
 	} = {}
 ) {
 	render(
@@ -62,6 +64,7 @@ function renderBudgets(
 			onFailRunChange={() => {}}
 			disabled={disabled}
 			isStreamingRequest={isStreamingRequest}
+			isMcpRequest={isMcpRequest}
 		/>
 	);
 	fireEvent.click(screen.getByRole("button", { name: /pass\/fail budgets/i }));
@@ -111,6 +114,51 @@ describe("BudgetsSection", () => {
 			cleanup();
 
 			renderBudgets(false, { budgets: remembered, isStreamingRequest: false });
+			expect(screen.getByRole("button", { name: /pass\/fail budgets/i })).toHaveTextContent(
+				"No budgets"
+			);
+		});
+	});
+
+	/**
+	 * Mutation check: drop `mcpOnly` from `mcpErrorClassFields` and the no-MCP cases here, and the
+	 * ones in `budgets.test.ts`, go red; the offer is the one table row, not a second list.
+	 */
+	describe("MCP error-class budgets (issue #4034)", () => {
+		const remembered = {
+			...emptyBudgetDraft(),
+			maxToolErrors: "3",
+			maxTransportErrorRatePct: "1",
+		};
+
+		it("offers all six under an MCP label for an mcp request", () => {
+			renderBudgets(false, { isMcpRequest: true });
+			for (const label of [
+				"MCP tool errors at most",
+				"MCP protocol errors at most",
+				"MCP transport errors at most",
+				"MCP tool error rate at most",
+				"MCP protocol error rate at most",
+				"MCP transport error rate at most",
+			]) {
+				expect(screen.getByLabelText(new RegExp(`^${label}`, "i"))).toBeInTheDocument();
+			}
+		});
+
+		it("offers none of them for any other request, whatever it streams", () => {
+			renderBudgets(false, { isMcpRequest: false, isStreamingRequest: true });
+			expect(screen.queryByLabelText(/mcp/i)).not.toBeInTheDocument();
+			expect(screen.queryByLabelText(/tool error/i)).not.toBeInTheDocument();
+		});
+
+		it("counts a remembered one on the closed card only for an mcp request", () => {
+			renderBudgets(false, { budgets: remembered, isMcpRequest: true });
+			expect(screen.getByRole("button", { name: /pass\/fail budgets/i })).toHaveTextContent(
+				"2 budgets active"
+			);
+			cleanup();
+
+			renderBudgets(false, { budgets: remembered, isMcpRequest: false });
 			expect(screen.getByRole("button", { name: /pass\/fail budgets/i })).toHaveTextContent(
 				"No budgets"
 			);

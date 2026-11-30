@@ -20,6 +20,8 @@
  *
  * Mutation check: render every trigger regardless of `visibleIds` and the
  * narrow cases fail (all eight tabs, no "more tabs" button). *
+ * Mutation check (Events): drop `events: errorTotal > 0` from `attention` and the Events trigger
+ * case fails.
  * Mutation check (marks): set the `attention` map to `undefined` and the trigger
  * dot and name cases fail; drop `{tab.mark}` in `TabOverflowMenu` and the item
  * cases fail.
@@ -190,6 +192,18 @@ describe("the response tab strip, fitted to its pane", () => {
 			renderViewer();
 		}
 
+		/**
+		 * A stream puts Events beside Body, so it leaves the strip only when another tab is active
+		 * and the room is all but gone.
+		 */
+		function renderWithEventsHidden() {
+			state.request.id = "req_a";
+			useTabSelectionStore.getState().setResponseTab("req_a", "raw-request");
+			stubStripWidth(120);
+			renderViewer();
+			expect(shownLabels()).not.toContain("Events");
+		}
+
 		const errorDot = (el: HTMLElement) => el.querySelector('[data-slot="tab-error-dot"]');
 		const menuItem = (label: string) => {
 			const item = screen
@@ -256,6 +270,39 @@ describe("the response tab strip, fitted to its pane", () => {
 			openMore(more);
 			expect(menuItem("Tests")).toHaveTextContent("2/2");
 			expect(menuItem("Console")).toHaveTextContent("2");
+		});
+
+		it("flags a stream's error on the trigger when Events is in the menu, and keeps the dot on its item", () => {
+			state.response = {
+				...aResponse(),
+				events: [{ event: "message", data: "x", isError: true }],
+				totalEvents: 1,
+			};
+			renderWithEventsHidden();
+			const more = moreButton() as HTMLElement;
+			expect(more).toHaveAccessibleName(/^\d+ more tabs, Events has an error$/);
+			expect(errorDot(more)).not.toBeNull();
+
+			openMore(more);
+			expect(errorDot(menuItem("Events"))).not.toBeNull();
+		});
+
+		it("leaves the trigger plain for a stream with no error, and counts on the item", () => {
+			state.response = {
+				...aResponse(),
+				events: [
+					{ event: "message", data: "x" },
+					{ event: "message", data: "y" },
+				],
+				totalEvents: 2,
+			};
+			renderWithEventsHidden();
+			const more = moreButton() as HTMLElement;
+			expect(more).toHaveAccessibleName(/^\d+ more tabs$/);
+			expect(errorDot(more)).toBeNull();
+
+			openMore(more);
+			expect(menuItem("Events")).toHaveTextContent("2");
 		});
 
 		it("does not flag a tab that is on the strip", () => {

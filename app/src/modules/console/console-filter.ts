@@ -44,14 +44,15 @@ export function narrowsConsole(filter: ConsoleFilter): boolean {
 }
 
 /**
- * The text a query is matched against: method, URL, status and message, and a step's name. A
+ * The text a query is matched against: method, URL, status and message, a step's name and the
+ * name the request had when a Send, a script's request or a script's line was recorded (#4008). A
  * step's URL is matched as drawn, with @p masker's secret values withheld, so a search never finds
  * what the row hides (#4058); the other rows' text is masked where the row is built.
  */
 function searchableText(row: ConsoleRow, masker?: SecretMasker): (string | undefined)[] {
 	switch (row.kind) {
 		case "line":
-			return [row.message];
+			return [row.message, row.requestName];
 		case "step":
 			return [
 				row.method,
@@ -60,9 +61,16 @@ function searchableText(row: ConsoleRow, masker?: SecretMasker): (string | undef
 				row.name,
 			];
 		case "send":
-			return [row.method, row.url, statusText(row.status), row.errorCode];
+			return [row.method, row.url, statusText(row.status), row.errorCode, row.requestName];
 		case "scriptRequest":
-			return [row.method, row.url, statusText(row.status), row.errorCode, row.line];
+			return [
+				row.method,
+				row.url,
+				statusText(row.status),
+				row.errorCode,
+				row.line,
+				row.requestName,
+			];
 	}
 }
 
