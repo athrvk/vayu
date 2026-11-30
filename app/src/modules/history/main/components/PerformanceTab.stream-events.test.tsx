@@ -68,7 +68,9 @@ describe("PerformanceTab stream events card", () => {
 		renderTab(makeReport(STREAM));
 
 		expect(screen.getByText(/^Stream events/)).toBeInTheDocument();
-		expect(screen.getByText("events/sec").previousSibling).toHaveTextContent("300.0");
+		expect(screen.getByText("events/s", { selector: "div" }).previousSibling).toHaveTextContent(
+			"300.0"
+		);
 		expect(screen.getByText("events").previousSibling).toHaveTextContent("1,200");
 		expect(
 			screen.getByText("Every stream was closed by the server - no cap was reached.")
@@ -79,7 +81,7 @@ describe("PerformanceTab stream events card", () => {
 		renderTab(makeReport());
 
 		expect(screen.queryByText(/^Stream events/)).toBeNull();
-		expect(screen.queryByText("events/sec")).toBeNull();
+		expect(screen.queryByText("events/s")).toBeNull();
 	});
 
 	describe("pace rows (#3776)", () => {
@@ -92,25 +94,27 @@ describe("PerformanceTab stream events card", () => {
 			expect(screen.getByText("max gap").parentElement).toHaveTextContent(
 				"27.0ms34.0ms41.0ms312ms"
 			);
-			expect(screen.getByText("events/s").parentElement).toHaveTextContent("40414242");
+			expect(
+				screen.getByText("events/s", { selector: "span" }).parentElement
+			).toHaveTextContent("40414242");
 		});
 
 		it("draws each row only when its own field is present", () => {
 			renderTab(makeReport({ ...STREAM, maxEventGap }));
 			expect(screen.getByText("max gap")).toBeInTheDocument();
-			expect(screen.queryByText("events/s")).toBeNull();
+			expect(screen.queryByText("events/s", { selector: "span" })).toBeNull();
 			cleanup();
 
 			renderTab(makeReport({ ...STREAM, eventRate }));
 			expect(screen.queryByText("max gap")).toBeNull();
-			expect(screen.getByText("events/s")).toBeInTheDocument();
+			expect(screen.getByText("events/s", { selector: "span" })).toBeInTheDocument();
 		});
 
 		it("draws neither for a stream report that measured no pace", () => {
 			renderTab(makeReport(STREAM));
 			expect(screen.getByText("per stream")).toBeInTheDocument();
 			expect(screen.queryByText("max gap")).toBeNull();
-			expect(screen.queryByText("events/s")).toBeNull();
+			expect(screen.queryByText("events/s", { selector: "span" })).toBeNull();
 		});
 	});
 });

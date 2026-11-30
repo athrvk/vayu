@@ -33,10 +33,10 @@ describe("stream tooltips", () => {
 		expect(tip).toMatch(/buffers the stream/);
 	});
 
-	it("says the event-rate figure is per stream, unlike the whole-run events/sec, and that low values are the concern (issue #3776)", () => {
+	it("says the event-rate figure is per stream, unlike the whole-run events/s, and that low values are the concern (issue #3776)", () => {
 		const tip = String(TOOLTIPS.streamEventRate);
 		expect(tip).toMatch(/each stream's own pace/);
-		expect(tip).toMatch(/whole-run events\/sec/);
+		expect(tip).toMatch(/whole-run events\/s above/);
 		expect(tip).toMatch(/low p50 means the typical stream was slow/);
 	});
 
