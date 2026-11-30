@@ -17,12 +17,12 @@ const element = (overrides: Partial<ResolvedElement> & { kind: string }): Resolv
 });
 
 describe("isScenarioOnlyKind", () => {
-	it.each(["timer.pacing", "timer.throughput", "control.loop", "control.once", "metric.record"])(
+	it.each(["timer.pacing", "timer.throughput", "control.loop", "control.once"])(
 		"flags %s",
 		(kind) => expect(isScenarioOnlyKind(kind)).toBe(true)
 	);
 
-	it.each(["timer.think", "extract.json", "assert.status", "script.pre", "script.post"])(
+	it.each(["timer.think", "extract.json", "assert.status", "metric.record", "script.pre"])(
 		"lets %s through",
 		(kind) => expect(isScenarioOnlyKind(kind)).toBe(false)
 	);
@@ -81,11 +81,11 @@ describe("scenarioOnlyError", () => {
 	it("still places an element whose origin carries no name (a folder reads as a collection)", () => {
 		const error = scenarioOnlyError([
 			element({
-				kind: "metric.record",
+				kind: "control.loop",
 				origin: { kind: "collection", scope: "folder", id: "f" },
 			}),
 		]);
 
-		expect(error).toContain("metric.record (inherited from a collection)");
+		expect(error).toContain("control.loop (inherited from a collection)");
 	});
 });

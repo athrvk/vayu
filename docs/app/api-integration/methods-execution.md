@@ -73,7 +73,7 @@ Since issue #1594 the single-request `startLoadTest` payload has an `elements` a
 and `LoadTestConfigDialog` sends the same `elements: {scripts}` override there once the user changes the dialog's Scripts control from its `"asMarked"` default, the one control the single-target payload's own `preRequestScript` warning needs:
 `"allInline"` is what makes a pre-request script actually reach the wire under load, since an unmarked one otherwise never runs on this path either.
 A disabled element is left out of `requestElements` (`withoutDisabled`, issue #3050): the pipeline skips it, and the engine no longer refuses a disabled scenario-only kind there.
-An *enabled* `timer.pacing`, `timer.throughput`, `control.*` or `metric.record`, the request's own or inherited, never reaches the payload - the dialog blocks Start and offers the collection run instead.
+An *enabled* `timer.pacing`, `timer.throughput`, or `control.*`, the request's own or inherited, never reaches the payload - the dialog blocks Start and offers the collection run instead.
 A collection's own `script.setup` / `script.teardown` (the `collectionOnly` kinds) is left out too (`withoutInheritedCollectionOnly`, issue #3070): a single-request run never takes a collection's lifecycle scripts, and the engine validates `requestElements` as a request's own.
 Send and code generation, which compose through `POST /compose`, keep them, and leave out the request's own disabled and incomplete draft elements instead (`sendElementsParts`, issue #3066; see Elements below).
 The load run does not: the engine validates its `requestElements`, and the dialog's notices read the request's full list.

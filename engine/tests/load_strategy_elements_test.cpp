@@ -268,6 +268,40 @@ TEST (RequestElementsRunOverrideValidationTest, AcceptsAnAssertJsonSchemaElement
     EXPECT_FALSE (reason.has_value ()) << reason.value_or ("");
 }
 
+// A custom metric reads only the response and writes through `record_metric`,
+// both bound on this path (#4020). Mutation check: drop "metric.record" from
+// `REQUEST_ELEMENTS_SUPPORTED_KINDS` and this reddens on the scenario-only
+// refusal.
+TEST (RequestElementsRunOverrideValidationTest, AcceptsAMetricRecordElement) {
+    const nlohmann::json config{ { "requestElements",
+    nlohmann::json::array ({ nlohmann::json{ { "id", "el_tokens" }, { "kind", "metric.record" },
+    { "config",
+    { { "name", "tokens" }, { "type", "trend" },
+    { "source", { { "eventJsonpath", "$.usage.output_tokens" } } } } } } }) } };
+    auto reason = vayu::core::validate_request_elements_run_override (config);
+    EXPECT_FALSE (reason.has_value ()) << reason.value_or ("");
+}
+
+// One name past the collector's cap is refused at the payload gate, not
+// dropped at the first submission. The cap is judged per level
+// (`Registry::validate` over each `split_by_level` array), so this holds for
+// names declared at one level only.
+TEST (RequestElementsRunOverrideValidationTest, RefusesMetricNamesPastTheCollectorsCap) {
+    nlohmann::json elements = nlohmann::json::array ();
+    for (size_t i = 0;
+    i <= vayu::core::constants::metrics_collector::MAX_CUSTOM_METRIC_NAMES; ++i) {
+        elements.push_back (nlohmann::json{ { "id", "el_" + std::to_string (i) },
+        { "kind", "metric.record" },
+        { "config",
+        { { "name", "m" + std::to_string (i) }, { "type", "counter" },
+        { "source", { { "status", true } } } } } });
+    }
+    const nlohmann::json config{ { "requestElements", elements } };
+    auto reason = vayu::core::validate_request_elements_run_override (config);
+    ASSERT_HAS_VALUE (reason);
+    EXPECT_NE (reason->find ("distinct custom metric names"), std::string::npos) << *reason;
+}
+
 // A snapshot assertion reads only the response body and records a test, both
 // bound on this path (#3807). Mutation check: drop "assert.snapshot" from
 // `REQUEST_ELEMENTS_SUPPORTED_KINDS` and this reddens on the scenario-only
