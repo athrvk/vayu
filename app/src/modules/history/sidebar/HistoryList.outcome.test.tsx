@@ -213,9 +213,9 @@ describe("the history sidebar's filter row names each filter (#4026)", () => {
 		useHistoryStore.getState().setFilterOutcome("not_judged");
 		renderList();
 		// The primitive's `[&>span]:line-clamp-1` clips mid-letter with no ellipsis around inline
-		// children; the direct child must be a block with `truncate` (and `block!` beats the clamp).
+		// children; the direct child must be a block with `truncate` (and `!block` beats the clamp).
 		const valueBox = outcomeSelect().querySelector(":scope > span");
-		expect(valueBox).toHaveClass("block!", "truncate", "min-w-0");
+		expect(valueBox).toHaveClass("!block", "truncate", "min-w-0");
 	});
 
 	it("says what an outcome leaves out when it matches no run", () => {

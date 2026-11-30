@@ -140,7 +140,7 @@ function FilterSelect({
 				aria-label={ariaLabel}
 				title={`${prefix} ${valueText}`}
 			>
-				<span className="block! min-w-0 truncate">
+				<span className="!block min-w-0 truncate">
 					<span className="text-muted-foreground">{prefix} </span>
 					<SelectValue>{valueText}</SelectValue>
 				</span>
