@@ -81,7 +81,10 @@ It is absent when no stream delivered a timed event, and it stops at the first e
 `timeToFirstMatch` (issue #3774) is the same clock stopped at the request's first content marker, so that API's first token reads as its real wait; it is absent, never `0`, when no stream matched, and a request that declares no marker has none.
 Two more optional blocks (issue #3776) say how each stream paced its events, each a `StreamDistribution` (`{p50, p95, p99, max, count}`) over the streams that had two timed events to measure between: `maxEventGap`, the largest pause between two consecutive events in a stream, in milliseconds, and `eventRate`, the stream's own events per second.
 Each is absent, never `0`, when no stream measured it, and neither rides a live gate frame.
-`StreamMetrics` (`modules/dashboard/components/charts`) renders them as a row each beside the first-event row, every row drawn only when its field is present, and says plainly when *every* stream was capped, because those counts then measure the caps rather than the target.
+`erroredStreams` and `errorEvents` (issue #4077) count the completions that carried an in-band error event and the error events across them: the stream the gateway failed mid-reply after answering `200`, which the error rate does not count.
+Both are absent, never `0`, on a run with no errored stream, and neither rides a live gate frame; an errored stream alone does not fail the run, the `streamErroredStreamsMax` budget below does.
+`StreamMetrics` says "N of M streams reported an error" in the error text colour above its cap line when `erroredStreams` is positive, and the comparison reads a missing count as 0 once both runs have a `stream` section (`stream.erroredStreams`, `stream.errorEvents`).
+`StreamMetrics` (`modules/dashboard/components/charts`) renders the pace blocks as a row each beside the first-event row, every row drawn only when its field is present, and says plainly when *every* stream was capped, because those counts then measure the caps rather than the target.
 The section is `undefined` for a run that did not stream, which is not the same claim as a stream that delivered nothing, so a report without it renders exactly as it did before.
 
 **Budgets and the verdict.**
@@ -112,7 +115,7 @@ A collection run's list row is marked failed by a missed budget with or without 
 It is **not** gated by the dialog's Load test switch - the engine evaluates `thresholds` for a design-mode run and a load run of the same folder alike - so the same `thresholdValidation` section and `ThresholdVerdict` rendering apply whichever executor ran the sequence: the history Overview for a load run, `ScenarioRunView` above its step list for a collection run.
 See [POST /runs](../../engine/api-reference/load-runs.md#post-runs)'s thresholds section for how a collection run's error rate, latency percentiles and throughput are derived from the steps it actually sent.
 
-**Stream budgets** (issue #3234): `streamTimeToFirstEventP95Ms` (a ceiling on `stream.timeToFirstEvent.p95`, ms) and `streamEventsPerSecondMin` (a floor on `stream.eventsPerSecond`), and the third below, judge the report's `stream` section, which only a streaming request's load run and a collection run with a streaming step (#3235, design or load) have.
+**Stream budgets** (issue #3234): `streamTimeToFirstEventP95Ms` (a ceiling on `stream.timeToFirstEvent.p95`, ms) and `streamEventsPerSecondMin` (a floor on `stream.eventsPerSecond`), and the two below, judge the report's `stream` section, which only a streaming request's load run and a collection run with a streaming step (#3235, design or load) have.
 On any other run the engine reports them not evaluated, and that counts as failed, so the dialog treats them as a property of the request: `BUDGET_FIELDS` marks them `streamOnly`, and `budgetFieldsFor({ streaming, mcp })` is the one list the load dialog's fields, validation, closed-card summary and payload read.
 A request that does not stream is offered neither, validates and sends neither (a value the global memo holds for them stays in the memo for the next streaming request, and is not named as carried over).
 `RunCollectionDialog` reads the same list with `anyStreams`, whether a request the run sends streams, so it offers, checks and sends them only then.
@@ -121,6 +124,11 @@ A streaming request's latency budgets read on each stream's full duration, from 
 `streamTimeToFirstMatchP95Ms` (issue #3774, "Time to first match p95 at most") is the third `streamOnly` budget, a ceiling on `stream.timeToFirstMatch.p95`: the first-token budget, since a budget on `timeToFirstEvent` passes whatever a preamble API's first token costs.
 It is offered for any streaming request (the dialog does not read the request's marker), so its hint says the request must declare a first content marker; a run where no stream matched has no figure, and the engine reports the budget not evaluated, which counts as failed, never as a pass.
 `StreamMetrics` draws the figure as a **first match** row, only when the report carries it; the live panel stays on the first event, because a live frame carries no match.
+
+`streamErroredStreamsMax` (issue #4077, "Stream errors at most") is the fourth `streamOnly` budget, a ceiling on `stream.erroredStreams`: the streams that answered `200` and then carried an in-band error event, which the error rate never counts.
+A count from 0 to 1e12 with no unit; `0` is a legal ceiling, and a streaming run with no errored stream meets even that (the report omits the member, the engine judges it as 0).
+`THRESHOLD_METRICS` gives the verdict "Stream errors" and the short name `stream errors`. An errored stream alone does not fail a run; this budget is what does.
+`thresholdsInput` on the MCP side names it as a non-negative number, unlike the three positive stream keys, so `0` reaches the engine.
 
 **MCP error class budgets** (issue #3830): `maxToolErrors`, `maxProtocolErrors` and `maxTransportErrors` (counts, 0 to 1e12) and `maxToolErrorRatePct`, `maxProtocolErrorRatePct` and `maxTransportErrorRatePct` (percent of the run's requests, 0 to 100) are ceilings on the run's failed `mcp` replies of one class, the figures the report's `summary.errorClasses` carries.
 The engine judges them on any run shape, and a run with no `mcp` step measures a flat 0, so a budget there can only pass (#4034).

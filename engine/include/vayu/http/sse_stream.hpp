@@ -374,6 +374,15 @@ const std::vector<vayu::core::detail::JsonPathStep>& path);
  */
 [[nodiscard]] bool sse_event_is_error (const SseEvent& event);
 
+/**
+ * Whether the raw bytes of one whole frame could hold an event
+ * `sse_event_is_error` marks (#4077): `error` straight after `event:` or
+ * `event: `, or the error key's bytes. False only when the event cannot be
+ * one, so a reader that never assembles events parses only the frames this
+ * passes and judges those by `sse_event_is_error` itself.
+ */
+[[nodiscard]] bool sse_frame_may_hold_error (std::string_view frame);
+
 /// One parsed event in the shape every stored `items` array uses - `event`,
 /// `data`, `sourceId` when the origin sent an id, the in-band
 /// `dataTruncated` / `dataBytes` pair when the per-event cap cut it,

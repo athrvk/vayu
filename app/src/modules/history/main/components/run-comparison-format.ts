@@ -33,6 +33,8 @@ export const METRIC_LABELS: Record<string, string> = {
 	"stream.maxEventGap.p95": "Longest gap between events (P95)",
 	"stream.eventRate.p50": "Events per second, per stream (P50)",
 	"stream.eventsPerSecond": "Events per second (whole run)",
+	"stream.erroredStreams": "Streams with an error event",
+	"stream.errorEvents": "Error events",
 	"stream.events.p50": "Events per stream (P50)",
 };
 

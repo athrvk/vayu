@@ -105,7 +105,8 @@ The gate is the frame carrying `stream_events` (`utils/liveStream.ts`), not a ru
 A figure the frame lacks gets no tile and no point, never a `0`; a measured `0` is drawn.
 The cumulative figures come from the newest frame, the time to first event from the latest gate frame that carries `stream_time_to_first_event` (it rides gate frames alone), and it counts finished streams only, so the tile appears after the first one ends.
 Its wording is not the First byte phase (`TOOLTIPS.liveStreamFirstEvent`).
-`StreamStat` (`charts/StreamStat.tsx`) is the tile the finished report's `StreamMetrics` draws too
+`StreamStat` (`charts/StreamStat.tsx`) is the tile the finished report's `StreamMetrics` draws too.
+The finished report's `StreamMetrics` also says "N of M streams reported an error" (#4077), in the error text colour and above its cap line, when `report.stream.erroredStreams` is positive; the engine omits the member on a run with none, and a live frame carries no such figure, so the live panel has no line for it.
 
 ## `shared.tsx`, `tooltips.tsx`, `format.ts`
 

@@ -169,6 +169,8 @@ The run ended under it, nothing failed, and the app shows the row muted rather t
   "totalEvents": 19200,
   "capped": 480,
   "eventsPerSecond": 320.0,
+  "erroredStreams": 12,
+  "errorEvents": 15,
   "events": { "min": 40, "max": 40, "p50": 40, "p90": 40, "p95": 40, "p99": 40, "count": 480 },
   "timeToFirstEvent": { "p50": 412.0, "p95": 655.0, "p99": 803.0, "max": 910.0, "count": 480 },
   "timeToFirstMatch": { "p50": 1204.0, "p95": 1388.0, "p99": 1910.0, "max": 2480.0, "count": 476 },
@@ -194,6 +196,11 @@ The figures are exact up to 2,046 events per stream and within 0.1% above.
 
 `capped` counts the completions a cap ended rather than the server.
 In the example above every stream hit the event cap - the `events` percentiles all sitting exactly on it is the tell - so those counts measure the caps, not the target.
+
+`erroredStreams` and `errorEvents` (issue #4077) count the streams that failed in band, the gateway that answers `200` and then sends an error mid-reply.
+`erroredStreams` is the completions that carried at least one event marked as an error, by the one rule [`isError`](execute.md#post-execute) states, and `errorEvents` is the marked events summed across them.
+Both are absent on a run whose streams carried none, never `0`, and both are report-only, with no live counterpart.
+They are not a verdict by themselves: an in-band error changes no status, so a `200` stream that carried one counts toward no error rate, and only a `streamErroredStreamsMax` [budget](load-runs.md#the-thresholds-block-passfail-budgets) judges a run on them.
 
 `timeToFirstEvent` (issue #3234) is the per-completion distribution, in milliseconds, of how long each stream took to deliver its first event: from the moment the request was submitted, the origin `latency` is measured from, to the write that completed the first frame carrying a `data` field.
 It is not `timingBreakdown.phases.firstByte`, which ends at the response headers: an LLM gateway answers `200` at once and then thinks, so its wait lands in the download phase and `firstByte` reads fast for a stream whose first token was slow.

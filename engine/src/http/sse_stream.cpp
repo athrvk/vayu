@@ -325,6 +325,11 @@ const std::vector<JsonPathStep>& path) {
     return vayu::core::detail::json_value_to_string (first);
 }
 
+/// The error member's key as `may_hold_error_member` looks for it, and the
+/// one spelling of the name `is_error_event` compares.
+constexpr std::string_view ERROR_KEY_BYTES  = R"("error")";
+constexpr std::string_view ERROR_EVENT_NAME = "error";
+
 /// The byte check before any parse for an error member: an object, and the
 /// key's bytes somewhere in it. A key spelled with an escape (`"\u0065rror"`)
 /// fails it, with or without a text path having parsed the data anyway, so
@@ -332,7 +337,7 @@ const std::vector<JsonPathStep>& path) {
 bool may_hold_error_member (std::string_view data) {
     const auto first = data.find_first_not_of (" \t\r\n");
     return first != std::string_view::npos && data.substr (first).starts_with ('{') &&
-    data.find (R"("error")") != std::string_view::npos;
+    data.find (ERROR_KEY_BYTES) != std::string_view::npos;
 }
 
 /// A top-level `error` member that is neither `null` nor `false`: both are a
@@ -353,7 +358,7 @@ bool holds_error_member (const nlohmann::ordered_json& data) {
 /// check when it is null.
 bool is_error_event (const SseEvent& event,
 const std::optional<nlohmann::ordered_json>* parsed) {
-    if (event.event == "error") {
+    if (event.event == ERROR_EVENT_NAME) {
         return true;
     }
     if (!may_hold_error_member (event.data)) {
@@ -365,6 +370,19 @@ const std::optional<nlohmann::ordered_json>* parsed) {
     }
     const auto data = parse_event_data (event);
     return data && holds_error_member (*data);
+}
+
+/// Whether the name's bytes at @p at in @p frame are the error key or the
+/// value of a name field, which starts after `event:` and at most one space.
+bool marks_error_at (std::string_view frame, std::size_t at) {
+    if (!frame.substr (at).starts_with (ERROR_EVENT_NAME)) {
+        return false;
+    }
+    const auto before = frame.substr (0, at);
+    if (before.ends_with ('"') && frame.substr (at - 1).starts_with (ERROR_KEY_BYTES)) {
+        return true;
+    }
+    return before.ends_with ("event:") || before.ends_with ("event: ");
 }
 
 } // namespace
@@ -380,6 +398,24 @@ sse_event_text (const SseEvent& event, const std::vector<JsonPathStep>& path) {
 
 bool sse_event_is_error (const SseEvent& event) {
     return is_error_event (event, nullptr);
+}
+
+bool sse_frame_may_hold_error (std::string_view frame) {
+    // The search is anchored on the name's `rr`, which JSON and prose hold
+    // far more rarely than its `e`: a search for the whole name stops at
+    // every `e`, which on a token chunk measured six times the cost
+    // (`docs/engine/benchmarks.md`).
+    static constexpr std::string_view ANCHOR = "rr";
+    static constexpr std::size_t ANCHOR_AT   = 1;
+    static_assert (ERROR_EVENT_NAME.substr (ANCHOR_AT).starts_with (ANCHOR));
+    std::size_t found = frame.find (ANCHOR, ANCHOR_AT);
+    while (found != std::string_view::npos) {
+        if (marks_error_at (frame, found - ANCHOR_AT)) {
+            return true;
+        }
+        found = frame.find (ANCHOR, found + 1);
+    }
+    return false;
 }
 
 nlohmann::json sse_event_node (const SseEvent& event,

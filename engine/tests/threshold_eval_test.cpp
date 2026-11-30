@@ -91,6 +91,7 @@ const std::unordered_map<std::string, std::string>& metric_labels () {
         { "streamTimeToFirstEventP95Ms", "Time to first event p95" },
         { "streamTimeToFirstMatchP95Ms", "Time to first match p95" },
         { "streamEventsPerSecondMin", "Events per second" },
+        { "streamErroredStreamsMax", "Stream errors" },
         { "maxToolErrors", "Tool errors" },
         { "maxProtocolErrors", "Protocol errors" },
         { "maxTransportErrors", "Transport errors" },
@@ -195,16 +196,17 @@ TEST (ThresholdEval, AThroughputFloorOfZeroIsRejected) {
 
 TEST (ThresholdEval, EveryKnownBudgetIsAcceptedTogether) {
     nlohmann::json thresholds{ { "latencyP50Ms", 20 }, { "latencyP95Ms", 40 },
-        { "latencyP99Ms", 50 }, { "maxErrorRatePct", 0.1 }, { "minThroughputRps", 10000 },
-        { "maxAssertionFailureRatePct", 5 }, { "streamTimeToFirstEventP95Ms", 800 },
-        { "streamTimeToFirstMatchP95Ms", 900 }, { "streamEventsPerSecondMin", 200 },
+        { "latencyP99Ms", 50 }, { "maxErrorRatePct", 0.1 },
+        { "minThroughputRps", 10000 }, { "maxAssertionFailureRatePct", 5 },
+        { "streamTimeToFirstEventP95Ms", 800 }, { "streamTimeToFirstMatchP95Ms", 900 },
+        { "streamEventsPerSecondMin", 200 }, { "streamErroredStreamsMax", 0 },
         { "maxToolErrors", 5 }, { "maxProtocolErrors", 0 },
         { "maxTransportErrors", 1 }, { "maxToolErrorRatePct", 1 },
         { "maxProtocolErrorRatePct", 0 }, { "maxTransportErrorRatePct", 0.5 } };
     EXPECT_FALSE (validate_thresholds (config_with (thresholds)).has_value ());
     auto outcome = evaluate_thresholds (config_with (thresholds), measured_run ());
     ASSERT_HAS_VALUE (outcome);
-    EXPECT_EQ (outcome->checks.size (), 15u);
+    EXPECT_EQ (outcome->checks.size (), 16u);
 }
 
 // --- The verdict: each budget passes and fails off the run's own numbers ---
@@ -591,6 +593,19 @@ TEST (ThresholdEval, AStreamBudgetOutsideItsRangeIsRejected) {
     expect_rejected ({ { "streamEventsPerSecondMin", 0 } }, "streamEventsPerSecondMin");
     expect_rejected ({ { "streamEventsPerSecondMin", 1e9 + 1 } }, "streamEventsPerSecondMin");
     expect_rejected ({ { "streamEventsPerSecondMin", true } }, "streamEventsPerSecondMin");
+    expect_rejected ({ { "streamErroredStreamsMax", -1 } }, "streamErroredStreamsMax");
+    expect_rejected ({ { "streamErroredStreamsMax", 1e12 + 1 } }, "streamErroredStreamsMax");
+    expect_rejected ({ { "streamErroredStreamsMax", "none" } }, "streamErroredStreamsMax");
+}
+
+// "No stream may error" is a real ask, so the stream errors ceiling takes 0
+// as an error count does. Mutation check: make its `min_inclusive` false and
+// the first expectation fails.
+TEST (ThresholdEval, AStreamErrorsBudgetOfZeroOrTheCountBoundIsAccepted) {
+    EXPECT_FALSE (
+    validate_thresholds (config_with ({ { "streamErroredStreamsMax", 0 } })).has_value ());
+    EXPECT_FALSE (
+    validate_thresholds (config_with ({ { "streamErroredStreamsMax", 1e12 } })).has_value ());
 }
 
 // A ceiling on the first event's p95, at the boundary a pass. Mutation check:
@@ -704,6 +719,42 @@ TEST (ThresholdEval, AFirstEventBudgetIsUnevaluatedWhenNoStreamWasTimed) {
     EXPECT_TRUE (outcome->checks[1].evaluated);
     EXPECT_DOUBLE_EQ (outcome->checks[1].actual, 0.0);
     EXPECT_FALSE (outcome->checks[1].passed);
+}
+
+// #4077: a ceiling on the streams that carried an in-band error event, at the
+// boundary a pass. Mutation check: measure `error_events` (9) in
+// `measured_errored_streams` and the 6-stream limit fails.
+TEST (ThresholdEval, AStreamErrorsBudgetJudgesTheErroredStreams) {
+    RunSummaryInputs inputs = streaming_run ();
+    ASSERT_HAS_VALUE (inputs.stream);
+    inputs.stream->errored_streams = 6;
+    inputs.stream->error_events    = 9;
+
+    auto pass = only_check (
+    evaluate_thresholds (config_with ({ { "streamErroredStreamsMax", 6 } }), inputs));
+    EXPECT_TRUE (pass.evaluated);
+    EXPECT_DOUBLE_EQ (pass.actual, 6.0);
+    EXPECT_TRUE (pass.passed);
+    EXPECT_FALSE (only_check (
+    evaluate_thresholds (config_with ({ { "streamErroredStreamsMax", 5 } }), inputs))
+    .passed);
+}
+
+// A streaming run with no errored stream measured 0 and meets "no stream may
+// error"; a run that did not stream measured nothing, so the same budget is
+// unevaluated and failed. Mutation check: make the row's `has_data` nullptr
+// and the second check reads evaluated and passed.
+TEST (ThresholdEval, AStreamErrorsBudgetOfZeroPassesACleanStreamAndNotANonStreamRun) {
+    const auto clean = only_check (evaluate_thresholds (
+    config_with ({ { "streamErroredStreamsMax", 0 } }), streaming_run ()));
+    EXPECT_TRUE (clean.evaluated);
+    EXPECT_DOUBLE_EQ (clean.actual, 0.0);
+    EXPECT_TRUE (clean.passed);
+
+    const auto unstreamed = only_check (evaluate_thresholds (
+    config_with ({ { "streamErroredStreamsMax", 0 } }), measured_run ()));
+    EXPECT_FALSE (unstreamed.evaluated);
+    EXPECT_FALSE (unstreamed.passed);
 }
 
 // --- MCP error classes (issue #3830): the report's `summary.errorClasses` ---

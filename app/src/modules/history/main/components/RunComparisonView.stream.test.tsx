@@ -45,8 +45,13 @@ type Stream = NonNullable<RunReport["stream"]>;
 const distribution = (p50: number, p95 = p50) => ({ p50, p95, p99: p95, max: p95, count: 5 });
 
 /** A stream block; `eventsPerSecond` and the first-event p50 are the figures the cases move. */
-function streamBlock(eventsPerSecond: number, firstEventP50: number): Stream {
+function streamBlock(
+	eventsPerSecond: number,
+	firstEventP50: number,
+	errors?: { erroredStreams: number; errorEvents: number }
+): Stream {
 	return {
+		...errors,
 		completions: 5,
 		totalEvents: 100,
 		capped: 0,
@@ -185,6 +190,39 @@ describe("RunComparisonView stream", () => {
 		expect(changeCell(table, "Events per second (whole run)").innerHTML).toContain(
 			"text-status-success-text"
 		);
+	});
+
+	// Mutation check: read the two counts through `sharedDelta` and the clean side's missing members
+	// leave no row; give them a direction other than lower-is-better and the colour case turns.
+	it("compares the error counts, a clean run's absent members reading 0 (#4077)", async () => {
+		// The compared run (base) is clean, so its stream block carries neither count.
+		renderCompare(
+			reportWith({ stream: streamBlock(10, 100, { erroredStreams: 3, errorEvents: 5 }) }),
+			reportWith({ stream: streamBlock(10, 100) })
+		);
+
+		const table = await screen.findByRole("region", { name: "Stream" });
+
+		expect(rowsOf(table).filter(([label]) => /error/i.test(label))).toEqual([
+			["Streams with an error event", "0", "3", "+3"],
+			["Error events", "0", "5", "+5"],
+		]);
+		expect(changeCell(table, "Streams with an error event").innerHTML).toContain(
+			"text-status-error-text"
+		);
+	});
+
+	it("draws no error rows when neither run counted an error, and still draws the rest (#4077)", async () => {
+		renderCompare(
+			reportWith({ stream: streamBlock(10, 100) }),
+			reportWith({ stream: streamBlock(10, 100) })
+		);
+
+		const table = await screen.findByRole("region", { name: "Stream" });
+
+		expect(within(table).queryByText("Streams with an error event")).toBeNull();
+		expect(within(table).queryByText("Error events")).toBeNull();
+		expect(within(table).getByText("Events per second (whole run)")).toBeTruthy();
 	});
 
 	it.each([

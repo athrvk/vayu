@@ -311,6 +311,7 @@ constexpr auto BUDGET_METRICS = std::to_array<BudgetMetric> ({
 { "streamTimeToFirstEventP95Ms", "time to first event p95", " ms", false, format_run_figure },
 { "streamTimeToFirstMatchP95Ms", "time to first match p95", " ms", false, format_run_figure },
 { "streamEventsPerSecondMin", "event rate", " events/s", true, format_run_figure },
+{ "streamErroredStreamsMax", "stream errors", "", false, format_run_count },
 { "maxToolErrors", "tool errors", "", false, format_run_count },
 { "maxProtocolErrors", "protocol errors", "", false, format_run_count },
 { "maxTransportErrors", "transport errors", "", false, format_run_count },
@@ -939,6 +940,12 @@ Table stream_totals_table (const ordered& stream) {
     table.rows.push_back (field_row ("Events per second",
     figure_text (number_at (stream, { "eventsPerSecond" }), format_run_figure, " events/s")));
     table.rows.push_back (count_row ("Streams ended at a cap", "capped"));
+    // Absent when no stream carried an in-band error (#4077): then no row,
+    // never a dash.
+    if (member (stream, "erroredStreams").is_number ()) {
+        table.rows.push_back (count_row ("Streams with an error event", "erroredStreams"));
+        table.rows.push_back (count_row ("Error events", "errorEvents"));
+    }
     return table;
 }
 
