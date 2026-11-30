@@ -526,9 +526,11 @@ export default function VariableInput({
 		/*
 		 * Escape closes whichever list is open, and closing is this component's
 		 * state rather than the list's - so it is handled even when the list holds
-		 * nothing to navigate.
+		 * nothing to navigate. An Escape that closed a list is spent: it is marked handled so
+		 * a host that cancels an edit on Escape (`JwtBearerFields`) leaves the text alone.
 		 */
 		if (e.key === "Escape") {
+			if (listOpen) e.preventDefault();
 			setShowSuggestions(false);
 			setShowPlainSuggestions(false);
 			return;

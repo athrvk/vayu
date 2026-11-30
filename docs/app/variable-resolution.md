@@ -1094,8 +1094,8 @@ with `keepSigningKeyReference`, and the request builder's `resolvedAuth` preview
 which is the GraphQL schema cache's identity, with `keepSigningKeyReferenceInAuth`. `POST /oauth2/token` resolves it from the
 `environmentId` and `collectionId` the request names (the active environment and the
 request's collection), and the token cache key never reads it. The preview resolver
-therefore never shows the key, and a hint under the field warns when the variable it
-names is not marked secret.
+therefore never shows the key, and the hint under the field becomes a warning (announced with the field) when the variable it
+names is not marked secret. A bare name typed into the field (`my_key`) is stored as `{{my_key}}` on blur.
 
 ---
 
