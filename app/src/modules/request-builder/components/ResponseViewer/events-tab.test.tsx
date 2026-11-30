@@ -569,6 +569,18 @@ describe("the Events tab", () => {
 			expect(await screen.findByTestId("time-hover-card")).toBeTruthy();
 		});
 
+		it("states the time as text in the expanded row, which a keyboard reaches", () => {
+			state.response = storedStream({ sentAt: SENT_AT });
+			renderViewer();
+			openEventsTab();
+
+			// Mutation check: drop the "Received" line and the time is hover-only.
+			expect(screen.queryByText(/^Received/)).toBeNull();
+			fireEvent.click(rowButtons()[0]);
+			const line = screen.getByText(/^Received/);
+			expect(line.querySelector("time")).not.toBeNull();
+		});
+
 		it("hangs the time on the gap when there is no send time, and shows it on the first event", async () => {
 			state.response = storedStream({});
 			renderViewer();

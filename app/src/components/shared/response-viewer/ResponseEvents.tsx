@@ -407,6 +407,20 @@ const EventRow = memo(function EventRow({
 				</Button>
 				<CollapsibleContent>
 					<div className="px-4 pt-1 pb-3 pl-16">
+						{/*
+						 * The row's hover is not reachable by keyboard or touch, so the expanded
+						 * payload states the time as text.
+						 */}
+						{typeof event.receivedAt === "number" && (
+							<p className="pb-2 text-xs text-muted-foreground">
+								Received{" "}
+								<TimeValue
+									value={event.receivedAt}
+									style="time"
+									className="font-mono"
+								/>
+							</p>
+						)}
 						{event.dataTruncated && (
 							<p className="pb-2 text-xs text-warning-text">
 								Only the first {event.data.length.toLocaleString()} bytes of{" "}
