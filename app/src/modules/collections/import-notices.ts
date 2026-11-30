@@ -643,20 +643,24 @@ function requestsOf(collections: readonly CollectionDraft[]): RequestDraft[] {
 }
 
 /**
- * The line for headers the user typed into the MCP form that the engine carried blank (#3843): a
- * credential-named header (`X-API-Key`, `Cookie`) comes back as a disabled row with no value, so
- * its secret never lands in the collection. Counted by name, as every request repeats the same rows.
+ * The lowercased names of the credential-named headers the engine carried blank in an MCP result
+ * (#3843): each comes back as a disabled row with no value, so its secret never lands in the
+ * collection. A set, as every request repeats the same rows.
  */
-export function mcpBlankedHeaderNotice(result: ImportResult): ImportNotice[] {
-	if (result.meta.format !== IMPORT_MCP_FORMAT) return [];
-	const names = new Set(
+export function blankedHeaderNames(result: ImportResult): Set<string> {
+	if (result.meta.format !== IMPORT_MCP_FORMAT) return new Set();
+	return new Set(
 		requestsOf(result.collections)
 			.flatMap((request) => request.headers)
 			.filter((row) => !row.enabled && row.value === "" && isSecretHeaderName(row.key))
 			.map((row) => row.key.toLowerCase())
 	);
-	if (names.size === 0) return [];
-	const n = names.size;
+}
+
+/** The line for the headers the user typed into the MCP form that the engine carried blank. */
+export function mcpBlankedHeaderNotice(result: ImportResult): ImportNotice[] {
+	const n = blankedHeaderNames(result).size;
+	if (n === 0) return [];
 	return [
 		{
 			tier: "action",

@@ -32,6 +32,17 @@
  * and the matching case fails, the body one beside "leaves no prefix of a secret"; from
  * `scriptRequestRow`'s URL, headers, body or line and "a script request" fails; build the masker
  * with `SECRET_UI_MASK` in `consoleSecretMasker` and every case reads `••••`, not the marker.
+ *
+ * Mutation check for a binary response body (#4011): return `undefined` for a `rawBytes` response
+ * in `sendResponseBody` and "marks a binary body as not kept" fails; drop the `bytes` from the
+ * marker and its size assertion fails; mark a response with no `rawBytes` and "keeps a text body"
+ * and "keeps no marker for an empty body" fail.
+ *
+ * Mutation check for the request name (#4008): drop `...requestOrigin(send)` from `sendRow` and the
+ * Send row of "carries the request's name" fails; pass `{}` for the origin of `scriptRow`, the
+ * pre or post `scriptErrorRow` call, and the line, script-request or error-line expectation of
+ * that case fails; return the name for an empty string in `requestOrigin` and "draws nothing for
+ * an unnamed request" fails.
  */
 
 import { beforeEach, describe, expect, it } from "vitest";
@@ -138,6 +149,47 @@ describe("sendConsoleRows", () => {
 		expect(pre.exchange.requestHeaders).toEqual({ Authorization: "<redacted>" });
 		expect(pre.exchange.requestBody).toEqual({ text: "client_id=x" });
 		expect(pre.exchange.timing).toMatchObject({ totalMs: 9, dnsMs: 1 });
+	});
+
+	describe("the request's name (#4008)", () => {
+		const scripted = (overrides: Partial<ResponseState> = {}) =>
+			response({
+				consoleLogs: logs,
+				scriptRequests: [
+					record("pre", "http://localhost:4000/t"),
+					record("test", "http://localhost:4000/c"),
+				],
+				preScriptError: "pre boom",
+				postScriptError: "post boom",
+				...overrides,
+			});
+
+		it("is carried by every row a Send contributes", () => {
+			const rows = sendConsoleRows(
+				send({ requestName: "Create order", response: scripted() })
+			);
+
+			// Two script requests, two console lines, two error lines and the Send itself.
+			expect(rows.map((row) => row.kind).sort()).toEqual([
+				"line",
+				"line",
+				"line",
+				"line",
+				"scriptRequest",
+				"scriptRequest",
+				"send",
+			]);
+			for (const row of rows) {
+				expect(row).toMatchObject({ requestId: "req_1", requestName: "Create order" });
+			}
+		});
+
+		it.each([undefined, ""])("draws nothing for an unnamed request (%j)", (requestName) => {
+			const rows = sendConsoleRows(send({ requestName, response: scripted() }));
+
+			expect(rows).toHaveLength(7);
+			for (const row of rows) expect(row).not.toHaveProperty("requestName");
+		});
 	});
 
 	describe("a script request's time (#3680)", () => {
@@ -519,6 +571,51 @@ describe("sendConsoleRows", () => {
 		const failed = rows[0] as ConsoleSendRow;
 		expect(failed).toMatchObject({ status: 0, errorCode: "CONNECTION_FAILED" });
 		expect(failed.exchange.responseBody).toBeUndefined();
+	});
+});
+
+describe("a binary response body (#4011)", () => {
+	const png = (): ResponseState =>
+		response({
+			headers: { "content-type": "image/png" },
+			body: "",
+			bodyRaw: undefined,
+			size: 70,
+			rawBytes: { data: new Uint8Array(70), isText: false },
+		});
+	const bodyOfSend = (overrides: Partial<ResponseState>) =>
+		(sendConsoleRows(send({ response: { ...png(), ...overrides } }))[0] as ConsoleSendRow)
+			.exchange.responseBody;
+
+	it("marks a binary body as not kept, with its size and no text", () => {
+		expect(bodyOfSend({})).toEqual({ text: "", omitted: { reason: "binary", bytes: 70 } });
+	});
+
+	it("keeps a text body whole, with no marker", () => {
+		expect(
+			bodyOfSend({ rawBytes: undefined, body: "hello", bodyRaw: "hello", size: 5 })
+		).toEqual({ text: "hello" });
+	});
+
+	it("keeps a text body in a non-UTF-8 charset, whose bytes are decoded text", () => {
+		expect(
+			bodyOfSend({
+				rawBytes: { data: new Uint8Array(5), isText: true },
+				body: "caf\u00e9",
+				bodyRaw: "caf\u00e9",
+				size: 5,
+			})
+		).toEqual({ text: "caf\u00e9" });
+	});
+
+	it("keeps no marker for an empty body", () => {
+		expect(bodyOfSend({ rawBytes: undefined, body: "", size: 0 })).toBeUndefined();
+	});
+
+	it("stays unmarked on a failure that received no header block", () => {
+		expect(
+			bodyOfSend({ headers: {}, status: 0, errorCode: "CONNECTION_FAILED" })
+		).toBeUndefined();
 	});
 });
 

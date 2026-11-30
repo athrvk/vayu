@@ -10,8 +10,9 @@
  *
  * The switch turns `discoverUrl` on; the sign-in then fills what the config
  * leaves blank (see `services/oauth/discovery.ts`). What it filled is named in
- * `discoveredFields` and shown read-only by the form, so a diff of the stored
- * request says what was found. Discover again clears those members, so the next
+ * `discoveredFields` and shown read-only by the form (Scope is the exception:
+ * typing in it removes it from the list), so a diff of the stored request says
+ * what was found. Discover again clears the members still listed, so the next
  * sign-in finds the server's current endpoints and registers a fresh client:
  * the way back from a registered client the server no longer accepts, such as
  * one registered for an earlier loopback port. Turning the switch off keeps

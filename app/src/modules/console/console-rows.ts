@@ -64,6 +64,8 @@ export interface CompletedSend {
 	url: string;
 	response: ResponseState;
 	requestId?: string;
+	/** The request's saved name now: copied onto each row as a record, never looked up again (#4008). */
+	requestName?: string;
 	runId?: string;
 	/** The secret variables' values in the Send's scope (`secretValues`), masked on every row. */
 	secrets: readonly string[];
@@ -106,13 +108,17 @@ function rawRequestBody(rawRequest: string | undefined): ConsoleBody | undefined
 }
 
 /**
- * The response body a Send row keeps: the received text. A binary body keeps
- * none (its size is on the row), and a failure that received no header block
- * keeps none either, since the pane's body is then the error message.
+ * The response body a Send row keeps: the received text. A binary body is kept as a marker with
+ * its size and no text (the ring's budget is text; History's trace holds the bytes), so the row
+ * can say it was not kept rather than read as an empty body. A failure that received no header
+ * block keeps none, since the pane's body is then the error message.
  */
 function sendResponseBody(response: ResponseState): ConsoleBody | undefined {
 	const answered = !response.errorCode || Object.keys(response.headers).length > 0;
-	if (!answered || response.rawBytes) return undefined;
+	if (!answered) return undefined;
+	if (response.rawBytes && !response.rawBytes.isText) {
+		return { text: "", omitted: { reason: "binary", bytes: response.size } };
+	}
 	return bodyOf(response.bodyRaw ?? response.body);
 }
 
@@ -182,6 +188,13 @@ export function maskedExchange(response: ResponseState, masker: SecretMasker): C
 	};
 }
 
+/** The two fields that say which request a row came from; each is left off when empty. */
+type RequestOrigin = Pick<ConsoleSendRow, "requestId" | "requestName">;
+
+function requestOrigin({ requestId, requestName }: RequestOrigin): RequestOrigin {
+	return { ...(requestId && { requestId }), ...(requestName && { requestName }) };
+}
+
 function sendRow(send: CompletedSend, masker: SecretMasker): ConsoleSendRow {
 	const { response } = send;
 	const authParams = response.authQueryParam ? [response.authQueryParam] : [];
@@ -195,7 +208,7 @@ function sendRow(send: CompletedSend, masker: SecretMasker): ConsoleSendRow {
 		sizeBytes: response.size,
 		...(response.errorCode && { errorCode: response.errorCode }),
 		...(response.errorMessage && { errorMessage: response.errorMessage }),
-		...(send.requestId && { requestId: send.requestId }),
+		...requestOrigin(send),
 		...(send.runId && { runId: send.runId }),
 		exchange: maskedExchange(response, masker),
 	};
@@ -211,7 +224,7 @@ function recordSize(record: ScriptRequestRecord): number {
 
 function scriptRequestRow(
 	row: Extract<ResponseConsoleRow, { record: ScriptRequestRecord }>,
-	requestId: string | undefined,
+	origin: RequestOrigin,
 	masker: SecretMasker
 ): ConsoleScriptRequestRow {
 	const { record } = row;
@@ -222,7 +235,7 @@ function scriptRequestRow(
 			Number.isFinite(record.startedAt) && { at: record.startedAt }),
 		source: row.source,
 		...(row.scope && { scope: row.scope }),
-		...(requestId && { requestId }),
+		...origin,
 		...(row.line && { line: masker.apply(row.line.message) }),
 		method: record.request.method ?? "",
 		url: masker.apply(record.request.url ?? ""),
@@ -248,17 +261,17 @@ function scriptRequestRow(
 
 function scriptRow(
 	row: ResponseConsoleRow,
-	requestId: string | undefined,
+	origin: RequestOrigin,
 	masker: SecretMasker
 ): ConsoleRowInput {
-	if (isScriptRequestRow(row)) return scriptRequestRow(row, requestId, masker);
+	if (isScriptRequestRow(row)) return scriptRequestRow(row, origin, masker);
 	return {
 		kind: "line",
 		source: row.source,
 		...(row.scope && { scope: row.scope }),
 		level: row.level,
 		message: row.message,
-		...(requestId && { requestId }),
+		...origin,
 	};
 }
 
@@ -271,26 +284,27 @@ function scriptRow(
 function scriptErrorRow(
 	source: ScriptSource,
 	message: string | undefined,
-	requestId: string | undefined
+	origin: RequestOrigin
 ): ConsoleRowInput[] {
 	if (!message) return [];
-	return [{ kind: "line", source, level: "error", message, ...(requestId && { requestId }) }];
+	return [{ kind: "line", source, level: "error", message, ...origin }];
 }
 
 /** A completed Send as Console rows, in the order it ran. */
 export function sendConsoleRows(send: CompletedSend): ConsoleRowInput[] {
-	const { response, requestId } = send;
+	const { response } = send;
+	const origin = requestOrigin(send);
 	const masker = consoleSecretMasker(send.secrets);
 	const scripted = consoleRows(
 		parseConsoleLogs(response.consoleLogs ?? []),
 		response.scriptRequests
-	).map((row) => ({ source: row.source, row: scriptRow(row, requestId, masker) }));
+	).map((row) => ({ source: row.source, row: scriptRow(row, origin, masker) }));
 	return [
 		...scripted.filter((entry) => entry.source === "pre").map((entry) => entry.row),
-		...scriptErrorRow("pre", response.preScriptError, requestId),
+		...scriptErrorRow("pre", response.preScriptError, origin),
 		sendRow(send, masker),
 		...scripted.filter((entry) => entry.source !== "pre").map((entry) => entry.row),
-		...scriptErrorRow("test", response.postScriptError, requestId),
+		...scriptErrorRow("test", response.postScriptError, origin),
 	];
 }
 

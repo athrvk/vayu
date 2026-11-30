@@ -46,6 +46,11 @@ export interface ConsoleBody {
 	cut?: true;
 	/** `text` is the bytes in base64, as the engine recorded a binary body. */
 	base64?: true;
+	/**
+	 * Set on a response body the ring was never handed: `text` is empty, and `bytes` is the size the
+	 * body had. The row's reader says so instead of reading the empty text as an empty body.
+	 */
+	omitted?: { reason: "binary"; bytes: number };
 }
 
 /**
@@ -82,6 +87,11 @@ export interface ConsoleSendRow extends ConsoleRequestSummary {
 	kind: "send";
 	/** The stored request that was sent. */
 	requestId?: string;
+	/**
+	 * The name that request had when it was sent: a record, so a later rename or trash does not
+	 * change the row. Absent for an unsaved or unnamed request.
+	 */
+	requestName?: string;
 	/** The run the send was filed under, when the app learned it (a stream's, or a recorded buffered Send's). */
 	runId?: string;
 	exchange: ConsoleExchange;
@@ -95,6 +105,8 @@ export interface ConsoleScriptRequestRow extends ConsoleRequestSummary {
 	scope?: ElementScope;
 	/** The request whose Send ran the script. */
 	requestId?: string;
+	/** Its name when the Send ran; see {@link ConsoleSendRow.requestName}. */
+	requestName?: string;
 	/** The summary line the script printed for this call, which this row stands in for. */
 	line?: string;
 	exchange: ConsoleExchange;
@@ -107,7 +119,10 @@ export interface ConsoleLineRow {
 	scope?: ElementScope;
 	level: ConsoleLevel;
 	message: string;
+	/** The request whose Send ran the script. */
 	requestId?: string;
+	/** Its name when the Send ran; see {@link ConsoleSendRow.requestName}. */
+	requestName?: string;
 }
 
 /**
@@ -207,12 +222,13 @@ function exchangeBytes(exchange: ConsoleExchange): number {
 export function estimateConsoleRowBytes(row: ConsoleRowInput): number {
 	switch (row.kind) {
 		case "line":
-			return textBytes(row.message);
+			return textBytes(row.message) + textBytes(row.requestName);
 		case "step":
 			return textBytes(row.name) + textBytes(row.url);
 		case "send":
 			return (
 				textBytes(row.url) +
+				textBytes(row.requestName) +
 				textBytes(row.statusText) +
 				textBytes(row.errorMessage) +
 				exchangeBytes(row.exchange)
@@ -220,6 +236,7 @@ export function estimateConsoleRowBytes(row: ConsoleRowInput): number {
 		case "scriptRequest":
 			return (
 				textBytes(row.url) +
+				textBytes(row.requestName) +
 				textBytes(row.line) +
 				textBytes(row.statusText) +
 				textBytes(row.errorMessage) +

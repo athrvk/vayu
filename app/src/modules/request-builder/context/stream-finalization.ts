@@ -73,6 +73,7 @@ export async function finalizeStreamRun(
 				url: result?.trace?.request?.url ?? "",
 				response: stored,
 				requestId: claim.requestId,
+				requestName: claim.requestName ?? undefined,
 				runId,
 				secrets,
 			});

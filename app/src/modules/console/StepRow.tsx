@@ -58,7 +58,7 @@ import type { ResponseState } from "@/modules/request-builder/types";
 import { secretValues, type SecretMasker } from "@/modules/request-builder/utils/secret-display";
 import { consoleSecretMasker, maskedExchange } from "./console-rows";
 import { ExchangeView, SummedPhasesNote } from "./ExchangeView";
-import { OpenRunButton } from "./RowActions";
+import { OpenRequestButton, OpenRunButton } from "./RowActions";
 
 type StepRowData = ConsoleRow & ConsoleStepRow;
 
@@ -144,14 +144,14 @@ function StepScope({
 }
 
 /** The stored exchange, masked against the secret variables of the enclosing `StepScope`. */
-function StepExchange({ response }: { response: ResponseState }) {
+function StepExchange({ response, runId }: { response: ResponseState; runId: string }) {
 	const getAllVariables = useSentRequestScope();
 	const exchange = useMemo(
 		() =>
 			maskedExchange(response, consoleSecretMasker(secretValues(getAllVariables?.() ?? {}))),
 		[response, getAllVariables]
 	);
-	return <ExchangeView exchange={exchange} />;
+	return <ExchangeView exchange={exchange} runId={runId} />;
 }
 
 /** The title's URL is the frame's, masked by name only, so @p masker hides the secret values (#4058). */
@@ -224,7 +224,14 @@ export const StepRow = memo(function StepRow({ row, isExpanded, onToggle, masker
 			timingNote={<SummedPhasesNote redirects={response?.redirects} />}
 			isExpanded={isExpanded}
 			onToggle={() => onToggle(row.id)}
-			actions={<OpenRunButton runId={row.runId} />}
+			actions={
+				<>
+					{row.requestId && (
+						<OpenRequestButton requestId={row.requestId} requestName={row.name} />
+					)}
+					<OpenRunButton runId={row.runId} />
+				</>
+			}
 		>
 			<StepScope requestId={row.requestId} runCollectionId={runCollectionId}>
 				{!stored && (
@@ -236,7 +243,7 @@ export const StepRow = memo(function StepRow({ row, isExpanded, onToggle, masker
 					/>
 				)}
 				{stored && !response && <Note>This step recorded no exchange.</Note>}
-				{response && <StepExchange response={response} />}
+				{response && <StepExchange response={response} runId={row.runId} />}
 				{response?.postScriptError && (
 					<ScriptError which="test" message={response.postScriptError} />
 				)}

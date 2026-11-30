@@ -83,6 +83,29 @@ describe("the Console's filter", () => {
 		expect(consoleRowMatcher(query("422"))(step)).toBe(true);
 	});
 
+	it("finds a Send, a script request and a script line by the request's name (#4008)", () => {
+		const named = { requestName: "Create order" };
+		const sent: ConsoleRow = { ...failedSend, ...named };
+		const scripted: ConsoleRow = { ...scriptRequest, ...named };
+		const printed: ConsoleRow = {
+			...at,
+			kind: "line",
+			source: "pre",
+			level: "log",
+			message: "hello",
+			...named,
+		};
+
+		for (const row of [sent, scripted, printed]) {
+			expect(consoleRowMatcher(query("create order"))(row)).toBe(true);
+			expect(consoleRowMatcher(query("refund"))(row)).toBe(false);
+		}
+		expect(filterConsoleRows([failedSend, sent, scripted], query("create order"))).toEqual([
+			sent,
+			scripted,
+		]);
+	});
+
 	it("shows no request row while a level is chosen", () => {
 		const errors: ConsoleFilter = { ...NO_CONSOLE_FILTER, level: "error" };
 		expect(consoleRowMatcher(errors)(failedSend)).toBe(false);

@@ -8,8 +8,9 @@
 /**
  * The Import dialog's MCP server tab (#3843): where a live server is, what to send it, and which of
  * its primitives to list. Controlled: the dialog owns the state, because a tab switch must leave the
- * entered values in place and a reset must clear them, the token included. The token lives in this
- * state and nowhere else - no store, no query key, no log.
+ * entered values in place. Closing the dialog clears them, the token included; a Cancel leaves the
+ * form as typed and a Dismissed preview returns it minus the token (`withoutSecrets`). The token
+ * lives in this state and nowhere else - no store, no query key, no log.
  *
  * The server is signed in to with a static bearer token or an OAuth sign-in at Connect (#3983).
  * The sign-in opens the system browser through the desktop bridge, so without `electronAPI` the

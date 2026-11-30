@@ -29,7 +29,7 @@ import {
 	CollapsibleTrigger,
 } from "@/components/ui";
 import { DISCOVERED_FIELD_LABELS, OAUTH2_FIELD_LABELS } from "@/constants/oauth2-fields";
-import { withDiscoveredValues } from "@/services/oauth/discovery";
+import { markTyped, withDiscoveredValues } from "@/services/oauth/discovery";
 import type { OAuth2Config, OAuth2DiscoveredField, OAuth2GrantType, OAuth2ParamRow } from "@/types";
 import { LabelledField, type LabelledControlProps } from "../LabelledField";
 import DiscoveryFields from "./DiscoveryFields";
@@ -142,7 +142,9 @@ export default function OAuth2Form({
 	);
 
 	// A member discovery wrote is the server's answer, shown read-only so it is
-	// not mistaken for a typed one; Discover again is how it changes. With
+	// not mistaken for a typed one; Discover again is how it changes. Scope is
+	// the exception: it stays editable, and typing in it takes it out of
+	// `discoveredFields`, so Discover again keeps the typed scope. With
 	// discovery on, a blank member says it is found at sign-in, and one typed
 	// there wins over what discovery would find.
 	const discoverable = (
@@ -150,7 +152,7 @@ export default function OAuth2Form({
 		c: LabelledControlProps,
 		placeholder: string
 	) =>
-		discovered.has(key) ? (
+		discovered.has(key) && key !== "scope" ? (
 			<Input
 				id={c.id}
 				readOnly
@@ -162,7 +164,7 @@ export default function OAuth2Form({
 			<TextInput
 				{...c}
 				value={value[key] ?? ""}
-				onChange={(v) => set(key, v)}
+				onChange={(v) => onChange(markTyped({ ...value, [key]: v }, key))}
 				placeholder={discovering ? DISCOVERY_PLACEHOLDERS[key] : placeholder}
 			/>
 		);

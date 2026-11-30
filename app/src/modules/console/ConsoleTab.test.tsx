@@ -11,22 +11,25 @@
 /**
  * The bottom panel's Console tab (#3634), over the session ring.
  *
- * jsdom has no `IntersectionObserver`, and `useGrowingWindow` then renders
- * every row; an observer that never fires is stubbed in, so the window stays
- * at its first slice and a filter case can name a row that is not drawn until
- * the filter finds it. The report query is mocked at its module, the one the
- * step row reads, and so are the request query and the variable resolver its
- * expansion masks secret variables from.
+ * jsdom has no `IntersectionObserver`, and `useTwoEndedWindow` then renders
+ * every row; `stubSentinelObserver` stands in, firing only for the sentinel a
+ * case names, so the window stays at its first step and a filter case can name
+ * a row that is not drawn until the filter finds it. The report query is mocked
+ * at its module, the one the step row reads, and so are the request query and
+ * the variable resolver its expansion masks secret variables from.
  *
  * Mutation checks: take the window before the filter in `ConsoleList` (filter
- * `listed.slice(-visible)` instead of the ring) and the three "not yet drawn"
- * cases fail; build the Send row's exchange without `maskedHeaderValue` in
+ * `shown` instead of the ring) and the three "not yet drawn" cases fail; build
+ * the Send row's exchange without `maskedHeaderValue` in
  * `console-rows.ts` and the cURL and expansion cases fail, the token in the
  * copy and in the Headers tab; do the same to the step's stored exchange in
  * `StepRow` and "opens to the stored exchange" fails; draw `EvictedNotice` whatever
- * `hasMore` says and "above the oldest row held" fails; drop the `useHoldPlace`
- * hook from `ConsoleList` and the reader's place case reads a `scrollTop` of 0;
- * drop the `isExpanded`
+ * `hasAbove` says and "above the oldest row held" fails; drop the `useHoldPlace`
+ * hook from `ConsoleList` and the reader's place case reads a `scrollTop` of 0.
+ * For the window over a full ring (#4012): raise `TWO_ENDED_WINDOW_MAX_ROWS`
+ * past the fixture and the newest row stays mounted beside the oldest; drop
+ * `canResume` and the end of the window follows with rows still below it; drop
+ * the bottom sentinel and the window cannot come back down. Drop the `isExpanded`
  * gate on the report query in `StepRow` and "asks for the report only once the
  * row is open" fails; drop `scriptMs=` from the `SampledExchange` in `StepRow` or
  * `RequestRow` and that row's "script time" cases fail. For the row a reader opens while the
@@ -44,24 +47,34 @@
  * For a step's secret variables (#4016): pass `consoleSecretMasker([])` to `maskedExchange` in
  * `StepExchange` and "masks a secret variable in the stored request" fails; drop the
  * `?? runCollectionId` fallback there and "falls back to the run's collection" fails.
+ * For a binary response body (#4011): return `undefined` for a `rawBytes` response in
+ * `sendResponseBody` (`console-rows.ts`) and "says the console does not keep it" fails, the viewer
+ * printing "No response body"; drop the `emptyBody=` from `ExchangeView` and the same case fails;
+ * drop the `runId ?` gate in `UnkeptBody` and "stops at the size" fails; drop the `runId=` from
+ * `RequestRow` and "says the console does not keep it" fails.
  * For the title's URL (#4058): draw `row.url` unmasked in `StepTitle` and the "draws the marker"
  * cases fail; match `row.url` unmasked in `searchableText` (`console-filter.ts`) and the "finds
  * nothing when searching" cases fail; leave a scope out of `useStepSecretMasker` and its own
  * case of each fails.
  * For a step's script requests (#4057): drop either `StepScope` in `StepRow` and that half's case
  * fails; drop `masker` from the `ScriptRequestRow` in `ScriptSection` and both fail.
+ * For the request's name (#4008): drop the `requestName` line from `RequestTitle` (`RequestRow`)
+ * or the span in `LineRow` and "draws the name" and "tells two requests apart" fail; drop
+ * `requestName` from `searchableText`'s `send` case and "is found by the search box" fails; drop
+ * the `OpenRequestButton` from `RequestRow` or `StepRow` and that row's "opens the request" case
+ * fails; draw it whatever the `requestId` says and "offers nothing to open" fails.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { render } from "@/test/render-with-tooltips";
-import { GROWING_WINDOW_STEP } from "@/hooks/useGrowingWindow";
+import { TWO_ENDED_WINDOW_MAX_ROWS, TWO_ENDED_WINDOW_STEP } from "@/hooks/useTwoEndedWindow";
 import { useScenarioRunStore, useTabsStore, useToastStore } from "@/stores";
 import { useConsoleStore, type ConsoleRowInput } from "@/stores/console-store";
 import type { RunReport } from "@/types";
 import type { ResponseState } from "@/modules/request-builder/types";
 import { makeScrollable, stubRowLayout } from "@/test/row-layout.testkit";
-import { stubSentinelObserver } from "@/test/sentinel-observer.testkit";
+import { stubSentinelObserver, type SentinelObserver } from "@/test/sentinel-observer.testkit";
 import { modelScroller, placeInViewport, stubResizeObserver } from "@/test/scroller-model.testkit";
 import { WITHHELD_MARKER } from "@/lib/withheld-value";
 import { sendConsoleRows } from "./console-rows";
@@ -132,13 +145,6 @@ vi.mock("@/hooks/useVariableResolver", () => {
 	};
 });
 
-/** An observer that never reports the sentinel, so the window keeps its first slice. */
-class NeverIntersecting {
-	observe() {}
-	disconnect() {}
-	unobserve() {}
-}
-
 const line = (message: string, level: "log" | "warn" | "error" = "log"): ConsoleRowInput => ({
 	kind: "line",
 	source: "pre",
@@ -189,11 +195,20 @@ const step = (overrides: Partial<Extract<ConsoleRowInput, { kind: "step" }>> = {
 
 const append = (rows: ConsoleRowInput[]) => act(() => useConsoleStore.getState().append(rows));
 
-/** More quiet lines than the window's first slice holds, so the row before them is not drawn. */
-const filler = () => Array.from({ length: GROWING_WINDOW_STEP + 1 }, (_, i) => line(`quiet ${i}`));
+/** @p count quiet lines, `quiet 0` the oldest. */
+const quiet = (count: number) => Array.from({ length: count }, (_, i) => line(`quiet ${i}`));
 
-const listedRows = () =>
-	within(screen.getByRole("list", { name: "Console rows" })).queryAllByRole("listitem");
+/** More quiet lines than the window's first step holds, so the row before them is not drawn. */
+const filler = () => quiet(TWO_ENDED_WINDOW_STEP + 1);
+
+const rowList = () => screen.getByRole("list", { name: "Console rows" });
+const listedRows = () => within(rowList()).queryAllByRole("listitem");
+/** The sentinels sit either side of the list, each only while rows are held past its end. */
+const topSentinel = () => rowList().previousElementSibling as Element;
+const bottomSentinel = () => rowList().nextElementSibling;
+
+/** Every sentinel waits for a case to reach it, so the window keeps its first step until then. */
+let observer: SentinelObserver;
 
 /** The body the viewer's editor holds, which it pretty-prints. */
 const editorJson = () => JSON.parse(screen.getByTestId("code-editor").textContent ?? "");
@@ -204,7 +219,7 @@ function choose(selectName: string, optionName: string) {
 }
 
 beforeEach(() => {
-	vi.stubGlobal("IntersectionObserver", NeverIntersecting);
+	observer = stubSentinelObserver();
 	useConsoleStore.getState().clear();
 	useToastStore.setState({ toasts: [] });
 	useScenarioRunStore.setState({ runId: null, isStreaming: false });
@@ -246,7 +261,7 @@ describe("the Console's list", () => {
 	it("draws only the newest slice of a long ring", () => {
 		append([line("the oldest line"), ...filler()]);
 		render(<ConsoleTab />);
-		expect(listedRows()).toHaveLength(GROWING_WINDOW_STEP);
+		expect(listedRows()).toHaveLength(TWO_ENDED_WINDOW_STEP);
 		expect(screen.queryByText("the oldest line")).toBeNull();
 	});
 
@@ -270,23 +285,102 @@ describe("the Console's list", () => {
 
 describe("growing the window above the reader", () => {
 	it("keeps the reader's place, so the next scroll up grows the window again", () => {
-		const observer = stubSentinelObserver();
 		stubRowLayout(20);
-		append(Array.from({ length: 3 * GROWING_WINDOW_STEP }, (_, i) => line(`quiet ${i}`)));
+		append(quiet(3 * TWO_ENDED_WINDOW_STEP));
 		render(<ConsoleTab />);
-		const list = screen.getByRole("list", { name: "Console rows" });
-		const scroller = list.parentElement as HTMLElement;
+		const scroller = rowList().parentElement as HTMLElement;
 		makeScrollable(scroller, 0);
 
-		act(() => observer.reach(list.previousElementSibling as Element));
-		expect(listedRows()).toHaveLength(2 * GROWING_WINDOW_STEP);
-		expect(scroller.scrollTop).toBe(GROWING_WINDOW_STEP * 20);
+		act(() => observer.reach(topSentinel()));
+		expect(listedRows()).toHaveLength(2 * TWO_ENDED_WINDOW_STEP);
+		expect(scroller.scrollTop).toBe(TWO_ENDED_WINDOW_STEP * 20);
 
 		scroller.scrollTop = 0;
-		act(() => observer.reach(list.previousElementSibling as Element));
-		expect(listedRows()).toHaveLength(3 * GROWING_WINDOW_STEP);
-		expect(scroller.scrollTop).toBe(GROWING_WINDOW_STEP * 20);
+		act(() => observer.reach(topSentinel()));
+		expect(listedRows()).toHaveLength(3 * TWO_ENDED_WINDOW_STEP);
+		expect(scroller.scrollTop).toBe(TWO_ENDED_WINDOW_STEP * 20);
 		expect(screen.getByText("quiet 0")).toBeInTheDocument();
+	});
+});
+
+describe("the window over a ring past its cap (#4012)", () => {
+	const ROW_HEIGHT = 20;
+	/**
+	 * One step past the cap, so reaching the oldest row has the window give up the newest. Fixed
+	 * rather than derived from the cap, so a cap raised past it mounts the whole ring and fails.
+	 */
+	const HELD = 800;
+	const NEWEST = `quiet ${HELD - 1}`;
+
+	/** The ring past its cap, mounted at its end and scrolled up off it; the extent is the rows'. */
+	function scrolledUpRing() {
+		stubRowLayout(ROW_HEIGHT);
+		append(quiet(HELD));
+		act(() => useConsoleStore.setState({ evictedCount: 3 }));
+		render(<ConsoleTab />);
+		const scroller = rowList().parentElement as HTMLElement;
+		makeScrollable(scroller, 0);
+		Object.defineProperty(scroller, "scrollHeight", {
+			configurable: true,
+			get: () => listedRows().length * ROW_HEIGHT,
+		});
+		Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 100 });
+		// Off the end, and not where the pin at mount left it (jsdom's 0), or it reads as the pin's.
+		scroller.scrollTop = 10 * ROW_HEIGHT;
+		fireEvent.scroll(scroller);
+		return scroller;
+	}
+
+	function scrollToEnd(scroller: HTMLElement) {
+		scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight;
+		fireEvent.scroll(scroller);
+	}
+
+	const notice = () => screen.queryByText(/^3 older rows dropped/);
+
+	it("reaches the oldest row by scrolling up, never mounting more than the cap", () => {
+		const scroller = scrolledUpRing();
+		let most = listedRows().length;
+
+		for (let reach = 0; reach < HELD / TWO_ENDED_WINDOW_STEP && !notice(); reach++) {
+			expect(screen.queryByText("quiet 0")).toBeNull();
+			scroller.scrollTop = 0;
+			act(() => observer.reach(topSentinel()));
+			most = Math.max(most, listedRows().length);
+		}
+
+		expect(screen.getByText("quiet 0")).toBeInTheDocument();
+		expect(notice()).toBeInTheDocument();
+		expect(screen.queryByText(NEWEST)).toBeNull();
+		expect(most).toBeLessThanOrEqual(TWO_ENDED_WINDOW_MAX_ROWS);
+	});
+
+	it("follows again only at the end of the ring, and then mounts one step", () => {
+		const scroller = scrolledUpRing();
+		for (let reach = 0; reach < HELD / TWO_ENDED_WINDOW_STEP && !notice(); reach++) {
+			scroller.scrollTop = 0;
+			act(() => observer.reach(topSentinel()));
+		}
+
+		// The end of the window, with the newest rows still below it, is not the end.
+		scrollToEnd(scroller);
+		expect(screen.getByText("quiet 0")).toBeInTheDocument();
+		expect(bottomSentinel()).not.toBeNull();
+
+		act(() => observer.reach(bottomSentinel() as Element));
+		expect(screen.getByText(NEWEST)).toBeInTheDocument();
+		expect(listedRows().length).toBeLessThanOrEqual(TWO_ENDED_WINDOW_MAX_ROWS);
+		expect(notice()).toBeNull();
+		expect(bottomSentinel()).toBeNull();
+
+		const newestListed = () => listedRows()[listedRows().length - 1];
+		scrollToEnd(scroller);
+		expect(listedRows()).toHaveLength(TWO_ENDED_WINDOW_STEP);
+		expect(newestListed()).toHaveTextContent(NEWEST);
+
+		append([line("after the resume")]);
+		expect(listedRows()).toHaveLength(TWO_ENDED_WINDOW_STEP);
+		expect(newestListed()).toHaveTextContent("after the resume");
 	});
 });
 
@@ -381,14 +475,12 @@ describe("Clear and the dropped rows", () => {
 	});
 
 	it("says it above the oldest row held, not above the window", () => {
-		const observer = stubSentinelObserver();
 		append([line("the oldest line"), ...filler()]);
 		act(() => useConsoleStore.setState({ evictedCount: 3 }));
 		render(<ConsoleTab />);
-		const list = screen.getByRole("list", { name: "Console rows" });
 		expect(screen.queryByText(/older rows? dropped/)).toBeNull();
 
-		act(() => observer.reach(list.previousElementSibling as Element));
+		act(() => observer.reach(topSentinel()));
 
 		expect(screen.getByText("the oldest line")).toBeInTheDocument();
 		expect(screen.getByText(/^3 older rows dropped/)).toBeInTheDocument();
@@ -490,6 +582,60 @@ describe("a Send row", () => {
 	});
 });
 
+describe("a Send answered with a binary body (#4011)", () => {
+	const png = (): ResponseState => ({
+		...liveResponse(),
+		headers: { "content-type": "image/png" },
+		body: "",
+		bodyRaw: undefined,
+		size: 70,
+		rawBytes: { data: new Uint8Array(70), isText: false },
+	});
+
+	function expand(response: ResponseState, runId?: string) {
+		append(
+			sendConsoleRows({
+				method: "GET",
+				url: "https://api.test/logo.png",
+				response,
+				...(runId && { runId }),
+				secrets: [],
+			})
+		);
+		render(<ConsoleTab />);
+		fireEvent.click(screen.getByRole("button", { name: /api\.test\/logo\.png/ }));
+	}
+
+	it("says the console does not keep it, and points at Open run when the row has one", () => {
+		expand(png(), "run_42");
+		expect(
+			screen.getByText(
+				"The console does not keep a binary body (70 B). Open the run to see it."
+			)
+		).toBeInTheDocument();
+		expect(screen.queryByText("No response body")).toBeNull();
+		expect(screen.getByRole("button", { name: "Open run" })).toBeInTheDocument();
+	});
+
+	it("stops at the size when the row has no run", () => {
+		expand(png());
+		expect(
+			screen.getByText("The console does not keep a binary body (70 B).")
+		).toBeInTheDocument();
+		expect(screen.queryByText(/Open the run/)).toBeNull();
+		expect(screen.queryByText("No response body")).toBeNull();
+	});
+
+	it.each([
+		["a 204", { status: 204, statusText: "No Content", size: 0 }],
+		["an empty 200", { size: 0 }],
+	])("still says a body that is empty is: %s", (_name, overrides) => {
+		expand({ ...liveResponse(), body: "", bodyRaw: "", ...overrides });
+		expect(screen.getByText("No response body")).toBeInTheDocument();
+		expect(screen.queryByText(/does not keep/)).toBeNull();
+	});
+});
+
 describe("a streamed Send's row", () => {
 	it("opens its run in History", () => {
 		append(
@@ -507,6 +653,107 @@ describe("a streamed Send's row", () => {
 
 		fireEvent.click(screen.getByRole("button", { name: "Open run" }));
 		expect(openTab).toHaveBeenCalledWith({ type: "run", entityId: "run_42" });
+	});
+});
+
+describe("which request a row came from (#4008)", () => {
+	const sent = (requestId: string | undefined, requestName: string | undefined) =>
+		sendConsoleRows({
+			method: "GET",
+			url: "https://api.test/orders",
+			response: {
+				...liveResponse(),
+				consoleLogs: [{ source: "pre", level: "log", message: "warming up" }],
+			},
+			requestId,
+			requestName,
+			secrets: [],
+		});
+
+	it("draws the name before the method, on the Send and on its script line", () => {
+		append(sent("req_1", "Create order"));
+		render(<ConsoleTab />);
+
+		const [lineRow, sendRow] = listedRows();
+		expect(lineRow).toHaveTextContent("warming up");
+		expect(lineRow).toHaveTextContent("Create order");
+		const name = within(sendRow).getByText("Create order");
+		const method = within(sendRow).getByText("GET");
+		expect(
+			name.compareDocumentPosition(method) & Node.DOCUMENT_POSITION_FOLLOWING
+		).toBeTruthy();
+	});
+
+	it("opens the request in a tab of its own, from the Send row", () => {
+		append(sent("req_1", "Create order"));
+		const openTab = vi.fn();
+		useTabsStore.setState({ openTab });
+		render(<ConsoleTab />);
+
+		fireEvent.click(screen.getByRole("button", { name: "Open the request Create order" }));
+		expect(openTab).toHaveBeenCalledWith({ type: "request", entityId: "req_1" });
+	});
+
+	it("opens the request from a collection-run step's row", () => {
+		append([step({ requestId: "req_9" })]);
+		const openTab = vi.fn();
+		useTabsStore.setState({ openTab });
+		render(<ConsoleTab />);
+
+		fireEvent.click(screen.getByRole("button", { name: "Open the request Get token" }));
+		expect(openTab).toHaveBeenCalledWith({ type: "request", entityId: "req_9" });
+	});
+
+	it("offers nothing to open, and draws no name, for a Send of an unsaved request", () => {
+		append([...sent(undefined, undefined), step()]);
+		render(<ConsoleTab />);
+
+		expect(screen.queryByRole("button", { name: /^Open the request/ })).toBeNull();
+		expect(screen.queryByRole("button", { name: "Open request" })).toBeNull();
+		const [lineRow, sendRow] = listedRows();
+		expect(lineRow.textContent).toMatch(/warming upPre-request script$/);
+		expect(sendRow.textContent).toMatch(/^#\d+GET/);
+	});
+
+	it("opens a saved request whose name was not recorded, under the plain label", () => {
+		append(sent("req_1", undefined));
+		const openTab = vi.fn();
+		useTabsStore.setState({ openTab });
+		render(<ConsoleTab />);
+
+		const [lineRow, sendRow] = listedRows();
+		expect(lineRow.textContent).toMatch(/warming upPre-request script$/);
+		expect(sendRow.textContent).toMatch(/^#\d+GET/);
+		fireEvent.click(screen.getByRole("button", { name: "Open request" }));
+		expect(openTab).toHaveBeenCalledWith({ type: "request", entityId: "req_1" });
+	});
+
+	it("tells two requests that share a URL apart, and opens each by its own id", () => {
+		append([...sent("req_1", "Create order"), ...sent("req_2", "Preview order")]);
+		const openTab = vi.fn();
+		useTabsStore.setState({ openTab });
+		render(<ConsoleTab />);
+
+		const sends = listedRows().filter((row) => row.textContent?.includes("api.test/orders"));
+		expect(sends[0]).toHaveTextContent("Create order");
+		expect(sends[0]).not.toHaveTextContent("Preview order");
+		expect(sends[1]).toHaveTextContent("Preview order");
+
+		fireEvent.click(screen.getByRole("button", { name: "Open the request Preview order" }));
+		expect(openTab).toHaveBeenCalledWith({ type: "request", entityId: "req_2" });
+	});
+
+	it("is found by the search box", () => {
+		append([...sent("req_1", "Create order"), ...sent("req_2", "Preview order")]);
+		render(<ConsoleTab />);
+
+		fireEvent.change(screen.getByRole("textbox", { name: "Search the console" }), {
+			target: { value: "preview" },
+		});
+		expect(
+			listedRows().filter((row) => row.textContent?.includes("api.test/orders"))
+		).toHaveLength(1);
+		expect(screen.queryByText("Create order")).toBeNull();
 	});
 });
 
@@ -544,7 +791,8 @@ const storedReport = (): RunReport =>
 	}) as unknown as RunReport;
 
 describe("a collection-run step's row", () => {
-	const summary = () => screen.getByRole("button", { name: /Get token/ });
+	// Not the Open request button, which names the step too.
+	const summary = () => screen.getByRole("button", { name: /^(?!Open the request).*Get token/ });
 
 	describe("the name in the title", () => {
 		const nameOf = (name: string) => screen.getByText(name);

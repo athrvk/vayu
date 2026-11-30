@@ -1168,6 +1168,9 @@ export default function RequestBuilderProvider({
 			// on the request that ran.
 			const executingRequest = commitBulkDraftsForSend();
 			const executingId = executingRequest.id;
+			// The Console row names the request as saved, as the buffered sites do with the
+			// fetched request's name, never the draft's, which changes per keystroke (#4008).
+			const savedName = baseline.name;
 			// What save-as-example records as this response's request (#1763), taken here, not at
 			// Save, so edits made while reading stay out; only a saved request can hold an example.
 			const sent = executingId ? sentRequestOf(executingRequest) : undefined;
@@ -1220,6 +1223,7 @@ export default function RequestBuilderProvider({
 						eventsUrl: started.eventsUrl,
 						leftOut: started.leftOut,
 						sent,
+						requestName: savedName,
 					});
 				} catch (error) {
 					console.error("Request execution failed:", error);
@@ -1267,6 +1271,7 @@ export default function RequestBuilderProvider({
 			onExecuteStream,
 			storeSetResponse,
 			forgetRowIndex,
+			baseline.name,
 		]
 	);
 
