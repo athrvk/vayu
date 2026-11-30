@@ -31,6 +31,7 @@ On Windows the only protection is not installing an older version over a newer w
 | `9` | [`requests.timeout_ms`](collections-and-requests.md#requests) added (#2937): a request's own timeout, NULL for the `defaultTimeout` setting... [Details](#version-9-in-full) | none: `sync_schema ()` adds the nullable columns and creates the index, the migration only stamps |
 | `10` | [`spec_declined_operations`](specs.md#spec_declined_operations) added (#3031): the operations a person declined by deleting the request for them... [Details](#version-10-in-full) | none: `sync_schema ()` creates the table, the migration only stamps |
 | `11` | [`runs.outcome`](runs.md#runs) added (#3547): the verdict a run's list row draws, so `GET /runs` can filter on it. [Details](#version-11-in-full) | none: `sync_schema ()` adds the nullable columns, the migration only stamps; rows stored before them stay NULL |
+| `12` | [`results.stream_error_events`](run-artifacts.md#results) added (#4076): how many of a design stream's events were errors, which a `GET /runs` row serves. [Details](#version-12-in-full) | none: `sync_schema ()` adds the nullable column, the migration only stamps; rows stored before it stay NULL |
 
 The #1765 columns joined version `2` rather than bumping to `3` because no released build has ever stamped `2`: the version shipped only on the unreleased branch that carried both changes.
 `sync_schema ()` runs on every start whatever the stamp, so a development database an earlier build of that branch already stamped `2` still gets the four columns.
@@ -84,6 +85,10 @@ The two #3773 `stream_text_path` columns and the #3774 `requests.stream_first_co
 **Merge gate:** the `git grep` against the last tag must still show `10`; if a release shipped `11` without these columns, they need their own bump to `12` and a row of their own here.
 The release that carries `11` names #3773 and #3774 beside #3547 under Changed.
 
+Version `12` is a bump of its own: `0.52.0`, the last release, stamps `11`.
+**Merge gate:** the `git grep` against the last tag must show `11`; a change that joins `12` later must check the tag the same way.
+The release that carries `12` says so under Changed, naming #4076.
+
 ## Version `2` in full
 
 ...`requests.disable_cookies`, `disabled_system_headers`, `disable_url_encoding` and `postman_protocol_behavior` added (#1765)
@@ -122,3 +127,7 @@ An engine at `9` does not know the table, so it would re-create every declined o
 An engine at `10` would rebuild `runs` without the column.
 [`requests.stream_text_path`](collections-and-requests.md#requests) and [`result_bodies.stream_text_path`](run-artifacts.md#result_bodies) added (#3773): a stream's declared text path, on the request and on each captured sample.
 [`requests.stream_first_content_marker`](collections-and-requests.md#requests) added (#3774): the literal a run times its stream to
+
+## Version `12` in full
+
+An engine at `11` would rebuild `results` without the column, and every design stream's error count with it.

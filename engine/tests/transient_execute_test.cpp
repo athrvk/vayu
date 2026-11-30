@@ -47,6 +47,7 @@
 
 #include <array>
 #include <chrono>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -406,6 +407,8 @@ TEST_F (RecordDesignResultTest, AnOrdinaryRecordCarriesNoEventsNode) {
     ASSERT_EQ (results.size (), 1u);
     auto trace = json::parse (results[0].trace_data);
     EXPECT_FALSE (trace.contains ("events"));
+    // Not a stream, so no error count at all: NULL, never 0 (#4076).
+    EXPECT_FALSE (results[0].stream_error_events.has_value ());
 }
 
 // A stream that the user stopped is `Stopped` - neither the `Completed` nor the
@@ -419,6 +422,7 @@ TEST_F (RecordDesignResultTest, AStreamRecordCarriesItsEventsAndItsOwnStatus) {
     record.events = json{ { "totalEvents", 9 }, { "endReason", "stopped" },
         { "maxEventBytes", 64 }, { "receivedAt", json::array ({ 1000 }) } };
     record.status = vayu::RunStatus::Stopped;
+    record.error_events = 3;
 
     record_design_result (*db_, id, sent_request (), ok_response (), &record);
 
@@ -427,6 +431,8 @@ TEST_F (RecordDesignResultTest, AStreamRecordCarriesItsEventsAndItsOwnStatus) {
     auto trace = json::parse (results[0].trace_data);
     ASSERT_TRUE (trace.contains ("events"));
     EXPECT_EQ (trace["events"], record.events);
+    // On the row, where GET /runs reads it, and not in the trace (#4076).
+    EXPECT_EQ (results[0].stream_error_events, std::optional<int64_t>{ 3 });
 
     auto row = db_->get_run (id);
     ASSERT_HAS_VALUE (row);

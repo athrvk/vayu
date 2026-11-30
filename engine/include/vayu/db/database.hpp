@@ -39,7 +39,7 @@ namespace vayu::db {
  * past (4, 6, 7; the version is its done-marker). A newer stamp is refused at
  * startup. Each version's change: `docs/engine/db-schema/schema-versions.md`.
  */
-inline constexpr int SCHEMA_VERSION = 11;
+inline constexpr int SCHEMA_VERSION = 12;
 
 /**
  * @brief A TEXT column's bytes as the `const char*` every caller wants.
@@ -122,12 +122,15 @@ struct RunStatusTransition {
     std::optional<RunStatus> current;
 };
 
-/// A design run's exchange as two numbers, not a `Result`: GET /runs reads a
+/// A design run's exchange as a few numbers, not a `Result`: GET /runs reads a
 /// page of these, and `trace_data` (bodies included) would make a list page
 /// megabytes.
 struct DesignResultOutcome {
     int status_code;
     double latency_ms;
+    /// `Result::stream_error_events`: null for a buffered send and for a row
+    /// stored before the column.
+    std::optional<int64_t> stream_error_events;
 };
 
 /**
@@ -945,14 +948,14 @@ class Database {
      */
     std::vector<Result> get_results_without_traces (const std::string& run_id);
     /**
-     * @brief Status code and latency for a page of **design** runs, in one
-     *        query.
+     * @brief Status code, latency and stream error count for a page of
+     *        **design** runs, in one query.
      *
      * GET /runs attaches each design row's outcome (`resultSummary`); load and
      * collection rows take theirs from the stored `summary`, never results
-     * (#2130, #2954). Not `get_results` in a loop: two columns (no
-     * `trace_data`), one statement per page, and a statement matching only
-     * design-run results, so a load run's unbounded error rows cannot be pulled
+     * (#2130, #2954). Not `get_results` in a loop: no `trace_data`, one
+     * statement per page, and a statement matching only design-run results,
+     * so a load run's unbounded error rows cannot be pulled
      * by the query itself (GET /runs/:id's guard is caller-side, and has to
      * be). A run with no result row yet is absent, not zeroed: "no outcome" is
      * not "HTTP 0 in 0ms".

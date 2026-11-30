@@ -920,18 +920,18 @@ Database::get_design_result_outcomes (const std::vector<std::string>& run_ids) {
     std::lock_guard<std::recursive_mutex> lock (impl_->mutex);
     // The design-run subquery is inside the statement on purpose, making "a
     // load run's results are never read" a property of the query, not of every
-    // caller passing the right ids. Three columns, so a page costs no
-    // trace_data.
-    auto rows = impl_->storage.select (
-    columns (&Result::run_id, &Result::status_code, &Result::latency_ms),
+    // caller passing the right ids. No trace_data, so a page costs no bodies.
+    auto rows =
+    impl_->storage.select (columns (&Result::run_id, &Result::status_code,
+                           &Result::latency_ms, &Result::stream_error_events),
     where (in (&Result::run_id, run_ids) &&
     in (&Result::run_id, select (&Run::id, where (c (&Run::type) == RunType::Design)))));
 
-    for (const auto& row : rows) {
+    for (const auto& [run_id, status_code, latency_ms, stream_error_events] : rows) {
         // A design run has exactly one result; keep the first if a row ever
         // duplicates rather than letting the last write win silently.
-        outcomes.emplace (std::get<0> (row),
-        DesignResultOutcome{ std::get<1> (row), std::get<2> (row) });
+        outcomes.emplace (run_id,
+        DesignResultOutcome{ status_code, latency_ms, stream_error_events });
     }
     return outcomes;
 }

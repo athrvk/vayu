@@ -136,6 +136,7 @@ Struct is `db::Result`.
 | `latency_ms`  | REAL       | **Perceived** latency (`completion − submitted_at`), not wire time. [Details](#latency_ms-in-full) |
 | `error`       | TEXT       | Error message for failures; empty on success                 |
 | `trace_data`  | TEXT       | JSON (headers/body/timing breakdown) - design mode + errors + slow samples |
+| `stream_error_events` | INTEGER NULL | A design stream's error events (`isError`, [execute](../api-reference/execute.md#post-execute)), `0` for a clean one; NULL on any other row and on rows stored before it (#4076) |
 
 A load run's captured response headers and bodies are **not** here - they live in [`result_bodies`](#result_bodies) / [`body_blobs`](#body_blobs).
 That split is load-bearing: `Database::get_results` loads every row for a run with no limit and `calculate_detailed_report` JSON-parses each `trace_data` on every report fetch of a finished run.
