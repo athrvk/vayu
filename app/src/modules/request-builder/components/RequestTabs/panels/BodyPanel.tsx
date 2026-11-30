@@ -392,6 +392,7 @@ export default function BodyPanel() {
 					key={memoryKey}
 					tool={request.mcpTool}
 					onToolChange={(tool) => updateField("mcpTool", tool)}
+					body={request.body ?? ""}
 					requestId={request.id ?? null}
 				/>
 			)}
