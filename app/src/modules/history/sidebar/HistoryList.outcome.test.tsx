@@ -20,6 +20,11 @@
  * `outcome=failed` case reddens; leave it out of `isNarrowed` or the Clear
  * handler and the empty-state cases redden; drop the client-side pass in
  * `filterRuns` and the rows case reddens.
+ *
+ * Naming the filters (#4026). Mutation check (second test group): drop `truncate` from the value box and the ellipsis case fails. Mutation check: drop the prefix span from `FilterSelect` and the
+ * two-"Failed" case and the `title` case redden; swap the grid container back to a wrapping flex
+ * row and the layout case reddens; check `isNarrowed` before the outcome in `emptyDescription` and
+ * the empty-state description case reddens.
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -122,7 +127,7 @@ describe("the history sidebar's outcome filter", () => {
 	it("asks the engine for every outcome until one is chosen", () => {
 		renderList();
 		expect(lastQuery().outcome).toBeUndefined();
-		expect(outcomeSelect()).toHaveTextContent("All outcomes");
+		expect(outcomeSelect()).toHaveTextContent("Outcome All");
 	});
 
 	it("offers the three verdicts after any, in the order a reader hunts them", () => {
@@ -160,7 +165,7 @@ describe("the history sidebar's outcome filter", () => {
 	it("leaves the Status select as it was", () => {
 		renderList();
 		choose("Passed");
-		expect(screen.getByRole("combobox", { name: "Status" })).toHaveTextContent("All statuses");
+		expect(screen.getByRole("combobox", { name: "Status" })).toHaveTextContent("Status All");
 		expect(useHistoryStore.getState().filterStatus).toBe("all");
 	});
 
@@ -168,11 +173,70 @@ describe("the history sidebar's outcome filter", () => {
 		queryState.rows = [];
 		renderList();
 		choose("Failed");
-		expect(screen.getByText(/Try widening the search/i)).toBeInTheDocument();
+		expect(screen.getByText(/No run has this outcome/i)).toBeInTheDocument();
 
 		fireEvent.click(screen.getByRole("button", { name: "Clear the filters" }));
 		expect(useHistoryStore.getState().filterOutcome).toBe("all");
 		expect(lastQuery().outcome).toBeUndefined();
 		expect(screen.queryByRole("button", { name: "Clear the filters" })).toBeNull();
+	});
+});
+
+describe("the history sidebar's filter row names each filter (#4026)", () => {
+	it("tells Status Failed from Outcome Failed in the triggers", () => {
+		useHistoryStore.getState().setFilterStatus("failed");
+		useHistoryStore.getState().setFilterOutcome("failed");
+		renderList();
+		const status = screen.getByRole("combobox", { name: "Status" });
+		const outcome = outcomeSelect();
+		expect(status).toHaveTextContent("Status Failed");
+		expect(outcome).toHaveTextContent("Outcome Failed");
+		expect(status.textContent).not.toBe(outcome.textContent);
+	});
+
+	it("keeps the whole text on the trigger's title for when the cell truncates it", () => {
+		useHistoryStore.getState().setFilterOutcome("not_judged");
+		renderList();
+		expect(outcomeSelect()).toHaveAttribute("title", "Outcome Not judged");
+	});
+
+	it("lays the four triggers out as a two-column grid that cannot wrap them", () => {
+		renderList();
+		const container = outcomeSelect().parentElement;
+		expect(container).toHaveClass("grid", "grid-cols-2");
+		expect(container).not.toHaveClass("flex-wrap");
+		expect(outcomeSelect().className).toContain("min-w-0");
+		expect(outcomeSelect().className).not.toContain("min-w-[120px]");
+	});
+
+	it("ends a value the cell cannot hold in an ellipsis, not a clipped letter", () => {
+		useHistoryStore.getState().setFilterOutcome("not_judged");
+		renderList();
+		// The primitive's `[&>span]:line-clamp-1` clips mid-letter with no ellipsis around inline
+		// children; the direct child must be a block with `truncate` (and `!block` beats the clamp).
+		const valueBox = outcomeSelect().querySelector(":scope > span");
+		expect(valueBox).toHaveClass("!block", "truncate", "min-w-0");
+	});
+
+	it("says what an outcome leaves out when it matches no run", () => {
+		queryState.rows = [];
+		renderList();
+		choose("Passed");
+		expect(
+			screen.getByText(
+				"No run has this outcome. A Send, a clean collection run and a run recorded before this version have no outcome."
+			)
+		).toBeInTheDocument();
+		expect(screen.queryByText(/Try widening the search/i)).not.toBeInTheDocument();
+	});
+
+	it("keeps the generic advice when another filter, not the outcome, empties the list", () => {
+		queryState.rows = [];
+		useHistoryStore.getState().setFilterType("load");
+		renderList();
+		expect(
+			screen.getByText("Try widening the search or clearing the filters.")
+		).toBeInTheDocument();
+		expect(screen.queryByText(/No run has this outcome/i)).not.toBeInTheDocument();
 	});
 });

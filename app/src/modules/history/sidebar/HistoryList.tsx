@@ -66,6 +66,98 @@ import { useGrowingWindow } from "@/hooks/useGrowingWindow";
 const CLIENT_VALUE_PREFIX = "client:";
 
 /**
+ * What each filter Select is called: `prefix` is read in the trigger ("Status Failed") and
+ * `ariaLabel` is its accessible name. One table, so the two cannot drift apart.
+ */
+const FILTER_NAMES = {
+	type: { prefix: "Type", ariaLabel: "Run type" },
+	status: { prefix: "Status", ariaLabel: "Status" },
+	outcome: { prefix: "Outcome", ariaLabel: "Outcome" },
+	origin: { prefix: "Origin", ariaLabel: "Origin" },
+} as const;
+
+/** The trigger's value while nothing narrows the dimension; its menu entry reads "All types" etc. */
+const ALL_TRIGGER_TEXT = "All";
+
+/** A Send, a clean collection run and a run stored before the outcome column carry no outcome. */
+const OUTCOME_EMPTY_DESCRIPTION =
+	"No run has this outcome. A Send, a clean collection run and a run recorded before this version have no outcome.";
+
+const TYPE_OPTIONS = [
+	{ value: "load", label: RUN_TYPE_NAME.load },
+	{ value: "design", label: RUN_TYPE_NAME.design },
+	{ value: "scenario", label: RUN_TYPE_NAME.scenario },
+];
+
+const STATUS_OPTIONS = [
+	{ value: "pending", label: "Pending" },
+	{ value: "running", label: "Running" },
+	{ value: "completed", label: "Completed" },
+	{ value: "stopped", label: "Stopped" },
+	{ value: "failed", label: "Failed" },
+];
+
+const OUTCOME_OPTIONS = [
+	{ value: "failed", label: "Failed" },
+	{ value: "not_judged", label: "Not judged" },
+	{ value: "passed", label: "Passed" },
+];
+
+interface FilterOption {
+	value: string;
+	label: string;
+}
+
+/**
+ * One filter Select. The trigger names its dimension ("Status Failed" against "Outcome Failed"),
+ * because a bare "Failed" in two neighbouring triggers says nothing about which one it answers.
+ * The dimension and the value share one clamped span, so a long value truncates while the full
+ * text stays on `title`. `SelectValue` is given its text rather than echoing the item's, so the
+ * "all" entry ("All statuses" in the menu) reads "All" after the prefix.
+ */
+function FilterSelect({
+	filter,
+	value,
+	onValueChange,
+	allLabel,
+	options,
+}: {
+	filter: keyof typeof FILTER_NAMES;
+	value: string;
+	onValueChange: (value: string) => void;
+	allLabel: string;
+	options: FilterOption[];
+}) {
+	const { prefix, ariaLabel } = FILTER_NAMES[filter];
+	const valueText =
+		value === "all"
+			? ALL_TRIGGER_TEXT
+			: (options.find((o) => o.value === value)?.label ?? value);
+	return (
+		<Select value={value} onValueChange={onValueChange}>
+			<SelectTrigger
+				className="min-w-0 px-2 text-xs"
+				aria-label={ariaLabel}
+				title={`${prefix} ${valueText}`}
+			>
+				<span className="!block min-w-0 truncate">
+					<span className="text-muted-foreground">{prefix} </span>
+					<SelectValue>{valueText}</SelectValue>
+				</span>
+			</SelectTrigger>
+			<SelectContent>
+				<SelectItem value="all">{allLabel}</SelectItem>
+				{options.map((o) => (
+					<SelectItem key={o.value} value={o.value}>
+						{o.label}
+					</SelectItem>
+				))}
+			</SelectContent>
+		</Select>
+	);
+}
+
+/**
  * The engine stops a live run before deleting it, and refuses the delete with a 409 if the run's
  * worker has not finished writing within its wait (deleting rows under a live writer orphans
  * metrics against a deleted run id). Nothing is removed then, so the user is told to try again
@@ -179,6 +271,13 @@ export default function HistoryList() {
 		}
 		setFilterOrigin(value as FilterOrigin);
 	};
+	const originOptions: FilterOption[] = [
+		{ value: "app", label: "App" },
+		{ value: "mcp", label: "Agents" },
+		...(showClientEntries
+			? clientNames.map((name) => ({ value: CLIENT_VALUE_PREFIX + name, label: name }))
+			: []),
+	];
 	const originNarrowing = filterOrigin !== "all" || filterClient !== null;
 	const isNarrowed =
 		searchQuery !== "" ||
@@ -186,6 +285,17 @@ export default function HistoryList() {
 		filterStatus !== "all" ||
 		filterOutcome !== "all" ||
 		originNarrowing;
+	// Order matters: with a search or a Select narrowing the list, "pin a run" would be advice for
+	// a state the user is not in. An Outcome is checked first because it can leave out runs the
+	// user has no way to give one (`OUTCOME_EMPTY_DESCRIPTION`), which "widen the search" hides.
+	const emptyDescription =
+		filterOutcome !== "all"
+			? OUTCOME_EMPTY_DESCRIPTION
+			: isNarrowed
+				? "Try widening the search or clearing the filters."
+				: pinnedOnly
+					? "Pin a run to keep it here."
+					: "Every send, collection run and load test is recorded here.";
 	/*
 	 * Only the first `visible` rows are mounted; the rest arrive as the end is reached
 	 * (`useGrowingWindow` says why a growing window, not a virtual one: rows vary in height).
@@ -357,70 +467,35 @@ export default function HistoryList() {
 						/>
 					</div>
 
-					<div className="flex gap-2 flex-wrap">
-						<Select
+					<div className="grid grid-cols-2 gap-2">
+						<FilterSelect
+							filter="type"
 							value={filterType}
 							onValueChange={(v) => setFilterType(v as FilterType)}
-						>
-							<SelectTrigger className="flex-1 min-w-[120px]" aria-label="Run type">
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value="all">All types</SelectItem>
-								<SelectItem value="load">{RUN_TYPE_NAME.load}</SelectItem>
-								<SelectItem value="design">{RUN_TYPE_NAME.design}</SelectItem>
-								<SelectItem value="scenario">{RUN_TYPE_NAME.scenario}</SelectItem>
-							</SelectContent>
-						</Select>
-
-						<Select
+							allLabel="All types"
+							options={TYPE_OPTIONS}
+						/>
+						<FilterSelect
+							filter="status"
 							value={filterStatus}
 							onValueChange={(v) => setFilterStatus(v as FilterStatus)}
-						>
-							<SelectTrigger className="flex-1 min-w-[120px]" aria-label="Status">
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value="all">All statuses</SelectItem>
-								<SelectItem value="pending">Pending</SelectItem>
-								<SelectItem value="running">Running</SelectItem>
-								<SelectItem value="completed">Completed</SelectItem>
-								<SelectItem value="stopped">Stopped</SelectItem>
-								<SelectItem value="failed">Failed</SelectItem>
-							</SelectContent>
-						</Select>
-
-						<Select
+							allLabel="All statuses"
+							options={STATUS_OPTIONS}
+						/>
+						<FilterSelect
+							filter="outcome"
 							value={filterOutcome}
 							onValueChange={(v) => setFilterOutcome(v as FilterOutcome)}
-						>
-							<SelectTrigger className="flex-1 min-w-[120px]" aria-label="Outcome">
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value="all">All outcomes</SelectItem>
-								<SelectItem value="failed">Failed</SelectItem>
-								<SelectItem value="not_judged">Not judged</SelectItem>
-								<SelectItem value="passed">Passed</SelectItem>
-							</SelectContent>
-						</Select>
-
-						<Select value={originValue} onValueChange={handleOriginChange}>
-							<SelectTrigger className="flex-1 min-w-[120px]" aria-label="Origin">
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value="all">All origins</SelectItem>
-								<SelectItem value="app">App</SelectItem>
-								<SelectItem value="mcp">Agents</SelectItem>
-								{showClientEntries &&
-									clientNames.map((name) => (
-										<SelectItem key={name} value={CLIENT_VALUE_PREFIX + name}>
-											{name}
-										</SelectItem>
-									))}
-							</SelectContent>
-						</Select>
+							allLabel="All outcomes"
+							options={OUTCOME_OPTIONS}
+						/>
+						<FilterSelect
+							filter="origin"
+							value={originValue}
+							onValueChange={handleOriginChange}
+							allLabel="All origins"
+							options={originOptions}
+						/>
 					</div>
 
 					<div className="flex items-center gap-2 flex-wrap">
@@ -521,16 +596,7 @@ export default function HistoryList() {
 											? "No runs found"
 											: "No runs yet"
 								}
-								description={
-									// Order matters: with a search or a Select
-									// narrowing the list, "pin a run" would be
-									// advice for a state the user is not in.
-									isNarrowed
-										? "Try widening the search or clearing the filters."
-										: pinnedOnly
-											? "Pin a run to keep it here."
-											: "Every send, collection run and load test is recorded here."
-								}
+								description={emptyDescription}
 								action={
 									// Only when a control is doing the narrowing:
 									// "Clear the filters" is not an offer to make
