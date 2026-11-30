@@ -15,10 +15,10 @@ import { StreamStat } from "./StreamStat";
 /**
  * The column template every row of the card shares. Each row is its own grid, so a
  * `max-content` label column would size per row and the p50..max columns would stop lining up;
- * the label column is fixed instead, at the width of the longest label ("per stream" plus its
- * `InfoChip`, which measures 74px), and the labels are `whitespace-nowrap` so none wraps into it.
+ * the label column is fixed instead, at the width of the longest label ("first match" plus its
+ * `InfoChip`, which measures 81px), and the labels are `whitespace-nowrap` so none wraps into it.
  */
-const ROW_TEMPLATE = "grid-cols-[80px_repeat(4,1fr)]";
+const ROW_TEMPLATE = "grid-cols-[84px_repeat(4,1fr)]";
 
 /**
  * What a streaming load run's transfers delivered, from `report.stream` (issue #576). Renders

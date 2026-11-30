@@ -107,7 +107,7 @@ The cumulative figures come from the newest frame, the time to first event from 
 Its wording is not the First byte phase (`TOOLTIPS.liveStreamFirstEvent`).
 `StreamStat` (`charts/StreamStat.tsx`) is the tile the finished report's `StreamMetrics` draws too.
 The finished report's `StreamMetrics` also says "N of M streams reported an error" (#4077), in the error text colour and above its cap line, when `report.stream.erroredStreams` is positive; the engine omits the member on a run with none, and a live frame carries no such figure, so the live panel has no line for it.
-The report card's header and figure rows each form their own grid on one shared column template (`ROW_TEMPLATE`) with a fixed 80px label column, sized to the longest label ("per stream" plus its `InfoChip` measures 74px) and `whitespace-nowrap`, so no label wraps and every row is one line tall. Its rate tile and rate row both read "events/s"; the live tile and chart keep "events/sec".
+The report card's header and figure rows each form their own grid on one shared column template (`ROW_TEMPLATE`) with a fixed 84px label column, sized to the longest label ("first match" plus its `InfoChip` measures 81px) and `whitespace-nowrap`, so no label wraps and every row is one line tall. Its rate tile and rate row both read "events/s"; the live tile and chart keep "events/sec".
 
 ## `shared.tsx`, `tooltips.tsx`, `format.ts`
 
