@@ -203,7 +203,7 @@ The repair pass, its `scriptsFoldedIntoElements` marker and its `.pre-elements-f
 `migrate_before_sync (path, busy_timeout)` (`engine/src/db/db_maintenance.cpp`, declared in `database_impl.hpp` so `Database::Database`'s constructor - `engine/src/db/database.cpp` - can call it before *any* `sync_schema ()`, including the constructor's own validation probe) opens `path` with a raw `sqlite3` connection, independent of `sqlite_orm`:
 
 1. **Read `PRAGMA user_version`.**
-   Newer than this engine's `SCHEMA_VERSION` (currently `11`, see [Schema versions](schema-versions.md#schema-versions)) throws `std::runtime_error` naming both versions - not inside the constructor's probe/recovery try-catch, so the exception reaches the daemon's own startup failure path, naming both versions, rather than surfacing from the probe as a generic refusal to examine the file.
+   Newer than this engine's `SCHEMA_VERSION` (currently `12`, see [Schema versions](schema-versions.md#schema-versions)) throws `std::runtime_error` naming both versions - not inside the constructor's probe/recovery try-catch, so the exception reaches the daemon's own startup failure path, naming both versions, rather than surfacing from the probe as a generic refusal to examine the file.
    Equal to `SCHEMA_VERSION` is a fast no-op.
    Anything older is copied first ([the copy before a migration](#the-copy-before-a-migration)).
    `0` (every database written before this issue, folded by #1513's pass or not) proceeds to fold.
