@@ -340,6 +340,10 @@ function ScenarioStepCard({
 							body: response.body,
 							bodyRaw: response.bodyRaw,
 							rawBytes: response.rawBytes,
+							// The stored `mcp` node says the reply is MCP; a cut body is no
+							// whole result to read.
+							mcp: response.mcp !== undefined,
+							bodyIncomplete: response.bodyTruncated || response.bodyCapped,
 							headers: response.headers,
 							headerLines: response.headerLines,
 							status: response.status,

@@ -6,8 +6,9 @@
  */
 
 /**
- * The MCP tool result above the raw reply in the request builder's Body tab (#3841): `content[]`
- * blocks as what they are, `structuredContent` as a JSON body, `isError` as a banner.
+ * The MCP tool result above the raw reply, in the request builder's Body tab and in
+ * `UnifiedResponseViewer`'s Response tab, wherever the reply carries the engine's `mcp` node
+ * (#3841, #4038): `content[]` blocks as what they are, `structuredContent` as a JSON body, `isError` as a banner.
  * `readMcpResult` reads; this draws. It renders nothing for a reply the pane cannot read whole (one
  * the engine capped or storage truncated, or one without a text view), as a half-read envelope
  * would show a result the server did not send; the raw body is always below. Every string is the

@@ -35,6 +35,14 @@ export interface ResponseData {
 	headers: Record<string, string>;
 	/** `ResponseState.headerLines`. Absent for a sample that kept the folded map only. */
 	headerLines?: HeaderLine[];
+	/**
+	 * The reply is MCP: `ResponseState.mcp` is present, the engine's `mcp` node (#4038). Draws the
+	 * tool result above the body in the Response tab; a caller that cannot say leaves it unset and
+	 * the body keeps the tab alone.
+	 */
+	mcp?: boolean;
+	/** The body is a prefix (the engine stopped reading it, or storage cut it): no result is read from it. */
+	bodyIncomplete?: boolean;
 	status?: number;
 	statusText?: string;
 	time?: number;

@@ -202,7 +202,8 @@ Another, the pane's own 2 MB formatting limit, is rendered by `shared/response-v
 For a stream the list is reordered, Events directly after Body (`responseTabSet`), so the tab a stream opens on is the last to overflow rather than the first (#3691).
 Save as example is a `shrink-0` sibling outside the measured wrapper, so it keeps its room.
 A hidden Headers, Console, Tests or Events tab keeps its count, error dot or result chip on its menu item, and a script error (Console), a failing test run (Tests) or a stream error (Events, #4075) in the menu also puts an error dot on the `+N` trigger. → `tab-overflow.test.tsx`.
-For an `mcp` request the Body tab draws `McpResultView` between those notices and the raw reply (see the Shared Response Viewer section; #3841), under the same builder-only rule.
+For a reply carrying the engine's `mcp` node (`ResponseState.mcp`, kept present by `mcpReplyOf` in both funnels, #4038) the Body tab draws `McpResultView` between those notices and the raw reply (see the Shared Response Viewer section; #3841).
+It follows the reply shown, not the draft's body type, so changing the type after a Send leaves it in place; only a live stream's placeholder reply, which has no node yet, takes the draft's `mcp` mode.
 
 ## `components/LoadTestConfigDialog/`
 
