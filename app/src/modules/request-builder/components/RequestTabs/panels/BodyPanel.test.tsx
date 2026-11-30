@@ -197,7 +197,7 @@ describe("the MCP mode", () => {
 		expect(screen.getByText("application/json")).toBeInTheDocument();
 	});
 
-	it("offers the tool fields and says the engine adds the headers", () => {
+	it("offers the tool fields and says the engine adds the headers, open while no tool is stored", () => {
 		renderPanel({ bodyMode: "mcp" });
 		expect(screen.getByLabelText("MCP tool")).toBeInTheDocument();
 		expect(screen.getByText(/Vayu.s engine adds Accept/)).toBeInTheDocument();
@@ -208,10 +208,23 @@ describe("the MCP mode", () => {
 		expect(screen.getByText(/no Mcp-Param-\* header is sent/)).toBeInTheDocument();
 	});
 
-	it("drops that sentence once a tool is stored, and shows its name", () => {
+	it("drops that sentence once a tool is stored, and names the tool on a closed card", () => {
 		renderPanel({ bodyMode: "mcp", mcpTool: { name: "execute_sql" } });
 		expect(screen.queryByText(/no Mcp-Param-\* header is sent/)).not.toBeInTheDocument();
+		expect(screen.getByRole("button", { name: /^MCP tool/ })).toHaveTextContent("execute_sql");
+		expect(screen.queryByLabelText("MCP tool")).not.toBeInTheDocument();
+	});
+
+	it("shows the stored name in its field once the card is opened", () => {
+		renderPanel({ bodyMode: "mcp", mcpTool: { name: "execute_sql" } });
+		fireEvent.click(screen.getByRole("button", { name: /^MCP tool/ }));
 		expect(screen.getByLabelText("MCP tool")).toHaveValue("execute_sql");
+	});
+
+	it("keeps the body editor beside the closed card, not below the fields", () => {
+		renderPanel({ bodyMode: "mcp", mcpTool: { name: "execute_sql" } });
+		expect(screen.queryByLabelText("MCP tool input schema")).not.toBeInTheDocument();
+		expect(screen.getByLabelText("Request body")).toBeInTheDocument();
 	});
 
 	it("offers the resolved preview, because it is a code mode", () => {

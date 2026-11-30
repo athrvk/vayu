@@ -19,7 +19,9 @@ import {
 	calledTool,
 	describes,
 	fieldsOf,
+	problemsOf,
 	readFields,
+	toolSummary,
 } from "./mcp-tool";
 import type { McpTool } from "@/types";
 
@@ -255,5 +257,43 @@ describe("calledTool", () => {
 	it("passes no judgement on a name a data row binds at send", () => {
 		expect(calledTool(call({ name: "{{data.tool}}" }))).toBeUndefined();
 		expect(calledTool(call({ name: "search_{{suffix}}" }))).toBeUndefined();
+	});
+});
+
+describe("toolSummary", () => {
+	it("names the tool and each schema it states", () => {
+		expect(toolSummary({ name: "search" })).toBe("search");
+		expect(toolSummary({ name: "search", inputSchema: SCHEMA })).toBe("search · input schema");
+		expect(toolSummary({ name: "search", inputSchema: SCHEMA, outputSchema: OUTPUT })).toBe(
+			"search · input schema · output schema"
+		);
+		expect(toolSummary({ name: "search", outputSchema: OUTPUT })).toBe(
+			"search · output schema"
+		);
+	});
+
+	it("says none is set for no tool and for a blank name", () => {
+		expect(toolSummary(undefined)).toBe("None set");
+		expect(toolSummary({ name: " ", inputSchema: SCHEMA })).toBe("None set");
+	});
+
+	it("skips a schema the stored tool carries as null", () => {
+		expect(toolSummary({ name: "t", inputSchema: null } as unknown as McpTool)).toBe("t");
+	});
+});
+
+describe("problemsOf", () => {
+	it("is empty for fields the engine would take", () => {
+		expect(problemsOf(readFields({ name: "t", schema: "{}", outputSchema: "" }))).toEqual([]);
+	});
+
+	it("names each field that holds the commit back, in the editors' order", () => {
+		expect(problemsOf(readFields({ name: "", schema: "{}", outputSchema: "" }))).toEqual([
+			"Name needed",
+		]);
+		expect(problemsOf(readFields({ name: "t", schema: "[", outputSchema: "[]" }))).toEqual([
+			"Invalid input schema",
+			"Invalid output schema",
+		]);
 	});
 });

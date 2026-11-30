@@ -27,7 +27,7 @@ optional `openIds` / `onOpenChange` props through `useOpenElementRows`
 calls `onOpenChange(id, true)` for a row it adds or duplicates and
 `onOpenChange(id, false)` for one it removes, so the set never holds an id the
 list no longer has. A host with no id (the stored-run copy, an unsaved
-request) passes neither prop and keeps component-local state. Alt+Up/Alt+Down on the header's
+request) passes neither prop and keeps component-local state. The same per-request set also holds the reserved id `mcp-tool` for the MCP tool card in the Body tab (see [state-management](../state-management/preferences.md)); the list never reads it. Alt+Up/Alt+Down on the header's
 own two toggle buttons moves the row, mirroring the menu's Move items.
 **Rename's autofocus is timed off `RowActionsMenu`'s `onCloseAutoFocus`**, not
 a guessed delay: selecting Rename only flags the row's own pending-rename ref,
