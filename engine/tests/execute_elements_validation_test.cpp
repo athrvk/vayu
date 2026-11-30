@@ -24,7 +24,10 @@
  * every entry as a request's (drop the `is_collection_origin` branch) and
  * `ACollectionLevelSetupScriptStillSends` fails. Drop the `true` in
  * `record_assertion` (`assert_kinds.cpp`) and
- * `AnElementAssertionIsNamedElementBesideAScriptsTest` fails.
+ * `AnElementAssertionIsNamedElementBesideAScriptsTest` fails. Drop it in
+ * `record_unrunnable_assertion` (`assert_kinds.cpp`) and
+ * `AnUnrunnableAssertionIsNamedElement` fails; drop it in `mark_required_miss`
+ * (`extract_kinds.cpp`) and `AMissedRequiredExtractIsNamedElement` fails.
  */
 
 #ifndef NOMINMAX
@@ -303,6 +306,38 @@ TEST_F (ExecuteElementsValidation, AnElementAssertionIsNamedElementBesideAScript
     std::ranges::sort (sources);
     EXPECT_EQ (sources, (std::vector<std::string>{ "element", "test" }))
     << answer["testResults"].dump ();
+}
+
+// The two failure writers beside `record_assertion` name their entry too. Each
+// case below passes validation and fails when it runs.
+TEST_F (ExecuteElementsValidation, AnUnrunnableAssertionIsNamedElement) {
+    // `{{nobody}}` is answered by no variable, so the assertion has nothing to compare.
+    const json unrunnable = { { "id", "el_contains" },
+        { "kind", "assert.contains" }, { "config", { { "text", "{{nobody}}" } } } };
+
+    const auto [status, answer] = execute (json::array ({ unrunnable }));
+
+    EXPECT_EQ (status, 200) << answer.dump ();
+    ASSERT_TRUE (answer.contains ("testResults")) << answer.dump ();
+    ASSERT_EQ (answer["testResults"].size (), 1U) << answer.dump ();
+    const auto& result = answer["testResults"][0];
+    EXPECT_EQ (result["passed"], false) << result.dump ();
+    EXPECT_EQ (result["source"], "element") << result.dump ();
+}
+
+TEST_F (ExecuteElementsValidation, AMissedRequiredExtractIsNamedElement) {
+    const json extract = { { "id", "el_header" }, { "kind", "extract.header" },
+        { "config", { { "header", "X-Not-Sent" }, { "variable", "v" }, { "required", true } } } };
+
+    const auto [status, answer] = execute (json::array ({ extract }));
+
+    EXPECT_EQ (status, 200) << answer.dump ();
+    ASSERT_TRUE (answer.contains ("testResults")) << answer.dump ();
+    ASSERT_EQ (answer["testResults"].size (), 1U) << answer.dump ();
+    const auto& result = answer["testResults"][0];
+    EXPECT_EQ (result["name"], "extract v") << result.dump ();
+    EXPECT_EQ (result["passed"], false) << result.dump ();
+    EXPECT_EQ (result["source"], "element") << result.dump ();
 }
 
 } // namespace
