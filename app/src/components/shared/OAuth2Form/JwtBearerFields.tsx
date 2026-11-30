@@ -228,7 +228,7 @@ export default function JwtBearerFields(props: JwtBearerFieldsProps) {
 			<SigningKeyField {...props} />
 
 			<div className="grid grid-cols-3 gap-4">
-				<LabelledField label="Signing algorithm" className="space-y-1.5">
+				<LabelledField label={OAUTH2_FIELD_LABELS.signingAlgorithm} className="space-y-1.5">
 					{(c) => (
 						<Select
 							value={value.signingAlgorithm ?? "RS256"}
@@ -246,7 +246,7 @@ export default function JwtBearerFields(props: JwtBearerFieldsProps) {
 						</Select>
 					)}
 				</LabelledField>
-				<LabelledField label="Key ID" className="space-y-1.5">
+				<LabelledField label={OAUTH2_FIELD_LABELS.keyId} className="space-y-1.5">
 					{(c) => (
 						<TextInput
 							{...c}
@@ -257,7 +257,7 @@ export default function JwtBearerFields(props: JwtBearerFieldsProps) {
 					)}
 				</LabelledField>
 				<LabelledField
-					label="Assertion lifetime (seconds)"
+					label={`${OAUTH2_FIELD_LABELS.assertionLifetimeSeconds} (seconds)`}
 					hint={`1 to ${MAX_LIFETIME_SECONDS}.`}
 					className="space-y-1.5"
 				>

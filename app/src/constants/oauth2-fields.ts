@@ -10,14 +10,16 @@
  * on screen. The engine's messages are written against the JSON contract, which is right for an API
  * (`accessTokenUrl must be an http(s) URL` is exactly what an MCP client or a curl user needs) and
  * the wrong string in front of someone looking at a form field labelled **Access token URL**. Those
- * messages reach three toasts unaltered (the token action in `TokenStatusRow`, and the
- * `AUTH_FAILED` path in the request builder and `DesignRunView`), so the renderer relabels on the
- * way out, in one place, rather than each toast site paraphrasing.
+ * messages would reach the screen unaltered at every site that prints one (the token action in
+ * `TokenStatusRow`, the `AUTH_FAILED` toasts in the request builder and `DesignRunView`, and the
+ * Send error pane, `ClientErrorView`), so the renderer relabels on the way out, in one place,
+ * rather than each site paraphrasing.
  *
- * Only the eight fields that actually appear in an engine message are listed: `OAuth2Form` has ~25,
- * and registering the rest would add entries no code path ever reads, this codebase's most repeated
- * defect. Each key here has two real readers (the form's own field label and
- * {@link humanizeOAuth2Error}), and six also name a missing field in the token status row.
+ * Only the twelve fields that actually appear in an engine message are listed: `OAuth2Form` has
+ * ~25, and registering the rest would add entries no code path ever reads, this codebase's most
+ * repeated defect. Each key here is read by {@link humanizeOAuth2Error} and by the form's own
+ * field label, except `privateKeyFile`: the form shows a chosen file in the Private key field, so
+ * its label is only ever the error's. Six also name a missing field in the token status row.
  *
  * `subject` is an ordinary English word, so a provider's own prose that says "subject" comes out
  * capitalised: the price of naming the member the engine's `subject is required` refusal points at.
@@ -39,6 +41,10 @@ export const OAUTH2_FIELD_LABELS = {
 	subject: "Subject",
 	assertionAudience: "Assertion audience",
 	privateKey: "Private key",
+	privateKeyFile: "Private key file",
+	signingAlgorithm: "Signing algorithm",
+	keyId: "Key ID",
+	assertionLifetimeSeconds: "Assertion lifetime",
 } as const;
 
 export type OAuth2LabelledField = keyof typeof OAUTH2_FIELD_LABELS;
@@ -58,17 +64,24 @@ export const DISCOVERED_FIELD_LABELS: Record<OAuth2DiscoveredField, string> = {
 	scope: "Scope",
 };
 
-// Whole words only, so `clientIdentifier` in a provider's own message survives.
+/** The `jwt_bearer` grant as `OAuth2Form`'s grant select labels it. */
+export const JWT_BEARER_GRANT_LABEL = "JWT bearer";
+
+// Whole words only, so `clientIdentifier` in a provider's own message survives, and
+// `privateKey` cannot match inside `privateKeyFile`.
 const FIELD_PATTERN = new RegExp(`\\b(${Object.keys(OAUTH2_FIELD_LABELS).join("|")})\\b`, "g");
+
+// The grant's API value, in the three phrases the engine writes it ("for the jwt_bearer grant",
+// "the jwt_bearer grant needs", "the jwt_bearer assertion"); a bare `jwt_bearer` is left alone.
+const GRANT_PATTERN = /\bjwt_bearer(?= (?:grant|assertion)\b)/g;
 
 /**
  * Rewrite the JSON field names in an engine (or provider) OAuth 2.0 error into
- * the labels the user sees. Anything unrecognised passes through untouched, so a
+ * the labels the user sees, and the `jwt_bearer` grant value into the grant's label. Anything unrecognised passes through untouched, so a
  * provider's own `invalid_client` prose still reads as the provider's.
  */
 export function humanizeOAuth2Error(message: string): string {
-	return message.replace(
-		FIELD_PATTERN,
-		(field) => OAUTH2_FIELD_LABELS[field as OAuth2LabelledField]
-	);
+	return message
+		.replace(FIELD_PATTERN, (field) => OAUTH2_FIELD_LABELS[field as OAuth2LabelledField])
+		.replace(GRANT_PATTERN, JWT_BEARER_GRANT_LABEL);
 }
