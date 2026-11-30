@@ -18,9 +18,10 @@
  *   (`"jsonrpc":"2.0"`, and an `id` when none is named) is completed engine-side at the chokepoint
  *   every client shares, so a structured editor has nothing to edit. GraphQL is the opposite (two
  *   documents), which is why this mode is a `BODY_MODES` row and a language, not a component.
- * - **MCP is that JSON pane with a tool above it** (`McpToolFields`): the engine completes the call
- *   and derives every MCP header, so the mode adds the tool its `Mcp-Param-*` headers are read
- *   from, and a note on where the derived headers appear.
+ * - **MCP is that JSON pane with a tool card above it** (`McpToolFields`): the engine completes the
+ *   call and derives every MCP header, so the mode adds the tool its `Mcp-Param-*` headers are read
+ *   from, and a note on where the derived headers appear. The card is closed over a stored tool,
+ *   so the body the user edits on every call stays on the first screen of the tab.
  * - **GraphQL adds a Content-Type header, says so, and leaving GraphQL removes it.** The header is
  *   required; the next mode change takes back the row it wrote (`body/content-type.ts`, by row id,
  *   since a typed Content-Type is indistinguishable by value and must survive).

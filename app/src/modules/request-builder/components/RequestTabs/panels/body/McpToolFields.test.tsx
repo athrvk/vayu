@@ -9,15 +9,18 @@
  */
 
 /**
- * The MCP tool fields write the stored tool and read it back (#3762). Monaco
- * does not run in jsdom, so the schema editor is a textarea here.
+ * The MCP tool fields write the stored tool and read it back (#3762), inside a card that is closed
+ * over a stored tool (#4036). Monaco does not run in jsdom, so the schema editor is a textarea
+ * here, which also means its model disposal on unmount is not exercised: what these cases hold is
+ * that the text lives in this component, not in the editor.
  */
 
 import { useState } from "react";
-import { describe, it, expect, vi } from "vitest";
+import { beforeEach, describe, it, expect, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
+import { useTabSelectionStore } from "@/stores";
 import type { McpTool } from "@/types";
-import McpToolFields from "./McpToolFields";
+import McpToolFields, { MCP_TOOL_ROW_ID } from "./McpToolFields";
 import { SCHEMA_WITHOUT_NAME } from "./mcp-tool";
 
 vi.mock("@/components/ui", async (importOriginal) => ({
@@ -98,6 +101,14 @@ const callBody = (name: string) =>
 	JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name } });
 const MISMATCH = /so no Mcp-Param-\* header is sent/;
 
+/** The card's own toggle: its header, named by the title and the summary beside it. */
+function toggleCard() {
+	fireEvent.click(screen.getByRole("button", { name: /^MCP tool/ }));
+}
+function openCard() {
+	toggleCard();
+	expect(screen.getByLabelText("MCP tool")).toBeInTheDocument();
+}
 function setName(value: string) {
 	fireEvent.change(screen.getByLabelText("MCP tool"), { target: { value } });
 }
@@ -107,6 +118,10 @@ function setSchema(value: string) {
 function setOutputSchema(value: string) {
 	fireEvent.change(screen.getByLabelText("MCP tool output schema"), { target: { value } });
 }
+
+beforeEach(() => {
+	useTabSelectionStore.getState().clearAll();
+});
 
 describe("McpToolFields", () => {
 	it("stores a tool once it is named, then adds the schema to it", () => {
@@ -139,6 +154,7 @@ describe("McpToolFields", () => {
 		render(
 			<Harness writes={writes} initial={{ name: "t", inputSchema: { type: "object" } }} />
 		);
+		openCard();
 
 		expect(screen.getByLabelText("MCP tool")).toHaveValue("t");
 		expect(
@@ -156,6 +172,7 @@ describe("McpToolFields", () => {
 	it("clears the stored tool when both fields are emptied", () => {
 		const writes: Array<McpTool | undefined> = [];
 		render(<Harness writes={writes} initial={{ name: "t" }} />);
+		openCard();
 
 		setName("");
 
@@ -165,6 +182,7 @@ describe("McpToolFields", () => {
 	it("keeps the stored tool while the schema is not valid JSON, and says so", () => {
 		const writes: Array<McpTool | undefined> = [];
 		render(<Harness writes={writes} initial={{ name: "t" }} />);
+		openCard();
 
 		setSchema('{"type":');
 
@@ -204,6 +222,7 @@ describe("McpToolFields", () => {
 
 	it("names the schema editor's group and describes it by the schema's error", () => {
 		render(<Harness writes={[]} initial={{ name: "t" }} />);
+		openCard();
 		const group = screen.getByRole("group", { name: "Input schema" });
 		expect(group).not.toHaveAttribute("aria-describedby");
 
@@ -215,6 +234,7 @@ describe("McpToolFields", () => {
 	it("stores the output schema, and keeps it through an edit of the name or the input schema", () => {
 		const writes: Array<McpTool | undefined> = [];
 		render(<Harness writes={writes} initial={{ name: "t" }} />);
+		openCard();
 
 		setOutputSchema(OUTPUT);
 		setName("t2");
@@ -233,6 +253,7 @@ describe("McpToolFields", () => {
 		render(
 			<Harness writes={writes} initial={{ name: "t", outputSchema: JSON.parse(OUTPUT) }} />
 		);
+		openCard();
 
 		expect(
 			JSON.parse(
@@ -247,6 +268,7 @@ describe("McpToolFields", () => {
 	it("says what is wrong with an output schema that is not an object, on its own group", () => {
 		const writes: Array<McpTool | undefined> = [];
 		render(<Harness writes={writes} initial={{ name: "t" }} />);
+		openCard();
 		const group = screen.getByRole("group", { name: "Output schema" });
 
 		setOutputSchema("[]");
@@ -287,6 +309,7 @@ describe("McpToolFields", () => {
 		(_, stored) => {
 			const writes: Array<McpTool | undefined> = [];
 			render(<Harness writes={writes} initial={stored as McpTool} />);
+			openCard();
 
 			expect(screen.getByLabelText("MCP tool")).toHaveValue((stored as McpTool).name);
 			expect(writes).toEqual([]);
@@ -302,6 +325,7 @@ describe("McpToolFields", () => {
 			inputSchema: { type: "object" },
 		};
 		render(<Harness writes={writes} initial={stored} />);
+		openCard();
 
 		setName("search2");
 
@@ -312,6 +336,7 @@ describe("McpToolFields", () => {
 		const writes: Array<McpTool | undefined> = [];
 		const stored = { name: "t", title: "T", inputSchema: { type: "object" } };
 		render(<Harness writes={writes} initial={stored} />);
+		openCard();
 
 		setSchema("");
 
@@ -329,6 +354,7 @@ describe("McpToolFields", () => {
 				onToolChange={(t) => writes.push(t)}
 			/>
 		);
+		openCard();
 
 		rerender(
 			<McpToolFields
@@ -347,14 +373,15 @@ describe("McpToolFields", () => {
 });
 
 describe("McpToolFields, a body calling another tool", () => {
-	it("names both tools in the MCP headers callout", () => {
+	it("names both tools on a line under the card, readable while it is closed", () => {
 		render(<Harness writes={[]} initial={{ name: "search" }} body={callBody("other_tool")} />);
 
+		expect(screen.queryByLabelText("MCP tool")).not.toBeInTheDocument();
 		expect(
 			screen.getByText(
 				/The body calls "other_tool" and the tool is "search", so no Mcp-Param-\* header is sent\./
 			)
-		).toBeInTheDocument();
+		).toBeVisible();
 	});
 
 	it("says nothing when the body calls the stored tool", () => {
@@ -378,12 +405,207 @@ describe("McpToolFields, a body calling another tool", () => {
 		expect(screen.queryByText(/The body calls/)).not.toBeInTheDocument();
 	});
 
+	it("says no tool is set under the card while it is closed over no tool", () => {
+		render(<Harness writes={[]} />);
+		toggleCard();
+
+		expect(screen.queryByLabelText("MCP tool")).not.toBeInTheDocument();
+		expect(
+			screen.getByText(/With no tool set, no Mcp-Param-\* header is sent\./)
+		).toBeVisible();
+	});
+
 	it("follows the tool name as it is typed", () => {
 		render(<Harness writes={[]} initial={{ name: "search" }} body={callBody("other_tool")} />);
+		openCard();
 		expect(screen.getByText(MISMATCH)).toBeInTheDocument();
 
 		setName("other_tool");
 
 		expect(screen.queryByText(MISMATCH)).not.toBeInTheDocument();
+	});
+});
+
+const header = () => screen.getByRole("button", { name: /^MCP tool/ });
+const fieldsShown = () => screen.queryByLabelText("MCP tool") !== null;
+const STORED: McpTool = {
+	name: "search",
+	inputSchema: JSON.parse(SCHEMA),
+	outputSchema: JSON.parse(OUTPUT),
+};
+
+describe("McpToolFields, the card", () => {
+	it("renders closed over a stored tool, naming it and its schemas in the header", () => {
+		render(<Harness writes={[]} initial={STORED} />);
+
+		expect(header()).toHaveTextContent("search · input schema · output schema");
+		expect(header()).toHaveAttribute("aria-expanded", "false");
+		expect(fieldsShown()).toBe(false);
+		expect(screen.queryByLabelText("MCP tool input schema")).not.toBeInTheDocument();
+		expect(screen.queryByLabelText("MCP tool output schema")).not.toBeInTheDocument();
+	});
+
+	it("shows the stored text once it is opened", () => {
+		render(<Harness writes={[]} initial={STORED} />);
+
+		openCard();
+
+		expect(screen.getByLabelText("MCP tool")).toHaveValue("search");
+		expect(
+			JSON.parse(
+				(screen.getByLabelText("MCP tool input schema") as HTMLTextAreaElement).value
+			)
+		).toEqual(JSON.parse(SCHEMA));
+		expect(
+			JSON.parse(
+				(screen.getByLabelText("MCP tool output schema") as HTMLTextAreaElement).value
+			)
+		).toEqual(JSON.parse(OUTPUT));
+	});
+
+	it("keeps the headers note inside the card", () => {
+		render(<Harness writes={[]} initial={STORED} />);
+		expect(screen.queryByText(/engine adds Accept/)).not.toBeInTheDocument();
+
+		openCard();
+
+		expect(screen.getByText(/engine adds Accept/)).toBeInTheDocument();
+	});
+
+	it("renders open over no tool, saying none is set", () => {
+		render(<Harness writes={[]} />);
+
+		expect(header()).toHaveAttribute("aria-expanded", "true");
+		expect(header()).toHaveTextContent("None set");
+		expect(fieldsShown()).toBe(true);
+	});
+
+	it("does not collapse when typing a name commits a tool", () => {
+		const writes: Array<McpTool | undefined> = [];
+		render(<Harness writes={writes} />);
+
+		setName("execute_sql");
+
+		expect(writes).toEqual([{ name: "execute_sql" }]);
+		expect(header()).toHaveTextContent("execute_sql");
+		expect(fieldsShown()).toBe(true);
+	});
+
+	it("keeps an edit that is typed but not re-indented through a close and a reopen", () => {
+		render(<Harness writes={[]} initial={STORED} />);
+		openCard();
+		const typed = '{"type":"object","a":1}';
+		setSchema(typed);
+
+		toggleCard();
+		expect(fieldsShown()).toBe(false);
+		toggleCard();
+
+		expect(screen.getByLabelText("MCP tool input schema")).toHaveValue(typed);
+	});
+
+	it("names an invalid schema on the header and cannot be closed over it", () => {
+		render(<Harness writes={[]} initial={STORED} />);
+		openCard();
+
+		setSchema('{"type":');
+		expect(header()).toHaveTextContent("Invalid input schema");
+		toggleCard();
+
+		expect(fieldsShown()).toBe(true);
+		expect(screen.getByRole("alert")).toHaveTextContent(
+			"The input schema must be a JSON object."
+		);
+		expect(useTabSelectionStore.getState().getOpenElementRows("req_1")).toEqual(
+			new Set([MCP_TOOL_ROW_ID])
+		);
+	});
+
+	it("names an invalid output schema, and a schema with no name", () => {
+		render(<Harness writes={[]} initial={{ name: "t" }} />);
+		openCard();
+
+		setOutputSchema("[]");
+		expect(header()).toHaveTextContent("Invalid output schema");
+
+		setOutputSchema("");
+		setName("");
+		setSchema("{}");
+		expect(header()).toHaveTextContent("Name needed");
+	});
+
+	it("opens a stored tool whose fields are already wrong, and stays open once they are fixed", () => {
+		render(<Harness writes={[]} initial={{ name: " ", inputSchema: { type: "object" } }} />);
+
+		expect(header()).toHaveAttribute("aria-expanded", "true");
+		expect(header()).toHaveTextContent("Name needed");
+
+		setName("fixed");
+
+		expect(fieldsShown()).toBe(true);
+	});
+
+	it("keeps the editors' boxes on the card's own surface rule", () => {
+		render(<Harness writes={[]} />);
+
+		const box = screen.getByLabelText("MCP tool input schema").closest("div");
+		expect(box).toHaveClass("border-rule");
+		expect(box).not.toHaveClass("border-input");
+		expect(box?.closest(".surface-card")).not.toBeNull();
+	});
+});
+
+describe("McpToolFields, remembering the card", () => {
+	it("keeps an opened card open when the request's panel is mounted again", () => {
+		const first = render(<Harness writes={[]} initial={STORED} requestId="req_1" />);
+		openCard();
+		first.unmount();
+
+		render(<Harness writes={[]} initial={STORED} requestId="req_1" />);
+
+		expect(fieldsShown()).toBe(true);
+	});
+
+	it("keeps it closed again after it was opened and closed", () => {
+		const first = render(<Harness writes={[]} initial={STORED} requestId="req_1" />);
+		openCard();
+		toggleCard();
+		first.unmount();
+
+		render(<Harness writes={[]} initial={STORED} requestId="req_1" />);
+
+		expect(fieldsShown()).toBe(false);
+	});
+
+	it("leaves another request's card to its own default", () => {
+		const first = render(<Harness writes={[]} initial={STORED} requestId="req_1" />);
+		openCard();
+		first.unmount();
+
+		render(<Harness writes={[]} initial={STORED} requestId="req_2" />);
+
+		expect(fieldsShown()).toBe(false);
+	});
+
+	it("files the choice under the request, as a row the Elements list never draws", () => {
+		render(<Harness writes={[]} initial={STORED} requestId="req_1" />);
+		openCard();
+
+		expect(useTabSelectionStore.getState().getOpenElementRows("req_1")).toEqual(
+			new Set([MCP_TOOL_ROW_ID])
+		);
+	});
+
+	it("keeps the choice of a request with no id to the component, and files nothing", () => {
+		const props = { tool: STORED, body: "", requestId: null, onToolChange: () => {} };
+		const first = render(<McpToolFields {...props} />);
+		openCard();
+		expect(fieldsShown()).toBe(true);
+		first.unmount();
+
+		render(<McpToolFields {...props} />);
+
+		expect(fieldsShown()).toBe(false);
+		expect(useTabSelectionStore.getState().openElementRows.size).toBe(0);
 	});
 });

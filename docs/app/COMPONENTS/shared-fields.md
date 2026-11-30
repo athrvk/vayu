@@ -1,6 +1,6 @@
 ---
 description: >-
-  Shared form components of the Vayu desktop app: drawer section, field error, allowed origins and number fields, the external change callout and script snippets.
+  Shared form components of the Vayu desktop app: drawer section, field error, allowed origins and number fields, the disclosure card, the external change callout and script snippets.
 ---
 
 # Shared: Fields and Snippets
@@ -73,6 +73,17 @@ A numeric `value` makes it a number field (#3079): the typed text is held in the
 `onChange` hears only non-empty text, so clearing it to type a new value never writes `Number("")` (0) back and
 gives `050`; on blur an empty field returns to `value`. `min` and `max` are advisory only: the browser does not enforce them on a typed value (there is no `<form>`), so a caller that must refuse an out-of-range value checks it itself (`rangeError`, `utils/loadTestValidation.ts`). A string `value` (the budget fields, where "" means no
 budget) is passed through untouched.
+
+## Disclosure Card (`components/shared/DisclosureCard.tsx`)
+
+A header with a one-line summary, and contents on demand, as one card. It is the design system's `Card`
+(so it declares `surface-card`, and the `border-rule` divider inside it resolves against a card) rendered
+by the `Collapsible` root, so the open state lands on the card's element. The caller owns `open` and
+`onOpenChange`; the optional `summary` is readable while the card is closed (a count, a lone value), which
+is what keeps a state inside a closed card from going unseen. Callers: the three `LoadTestConfigDialog`
+disclosures (Recording & limits, Pass/fail budgets, Server monitoring) and `RunCollectionDialog`'s Pass/fail
+budgets. It lives here because `modules/collections` imports it: a second module reaching into another
+module's folder for a component is the sign it is shared.
 
 ## Shared External Change Callout (`components/shared/ExternalChangeCallout.tsx`)
 

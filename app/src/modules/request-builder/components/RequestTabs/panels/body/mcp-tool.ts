@@ -149,6 +149,25 @@ function editable(tool: McpTool | undefined) {
 	};
 }
 
+/** What a closed card says of the stored tool: its name, then each schema it states. */
+export function toolSummary(tool: McpTool | undefined): string {
+	const stored = editable(tool);
+	if (!stored) return "None set";
+	const parts = [stored.name];
+	if (stored.inputSchema) parts.push("input schema");
+	if (stored.outputSchema) parts.push("output schema");
+	return parts.join(" · ");
+}
+
+/** What holds the fields back from being stored, one short phrase each, in the editors' order. */
+export function problemsOf(reading: McpToolReading): string[] {
+	const problems: string[] = [];
+	if (reading.nameError) problems.push("Name needed");
+	if (reading.schemaError) problems.push("Invalid input schema");
+	if (reading.outputSchemaError) problems.push("Invalid output schema");
+	return problems;
+}
+
 /**
  * Whether the fields still describe @p tool, judged on what they edit. A request switch or
  * external write changes the tool under them; typing does not, since the fields produced it.

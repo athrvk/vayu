@@ -38,7 +38,7 @@ Each page below holds one module, or a few small ones, of the sections that foll
 | [Shared: Breadcrumb, Toasts and Run Status](shared-run-status.md) | Tab Breadcrumb, Toaster, Run Status Pill, Run Outcome Banner, Stop Run Button, Sample Retention Note, Error Summary |
 | [Shared: Run Results](shared-run-results.md) | Threshold Verdict, Capacity Summary, Contract Coverage, Sampled Schema Validation, Test Validation Summary, Scenario step cells |
 | [Shared: Warnings and Banners](shared-warnings-and-banners.md) | Element Tally, Extractor Misses, Unresolved Tokens, Captured Data Warning, Stored Exchange Warning, Exchange Warnings, Recovery Banner, Update Banner, Non-Loopback Badge |
-| [Shared: Fields and Snippets](shared-fields.md) | Drawer Section, Field Error, Allowed Origins Field, Number Field, Shared External Change Callout, Shared Script Snippets |
+| [Shared: Fields and Snippets](shared-fields.md) | Drawer Section, Field Error, Allowed Origins Field, Number Field, Disclosure Card, Shared External Change Callout, Shared Script Snippets |
 | [Shared: ElementList](shared-element-list.md) | `components/shared/ElementList/` |
 | [Shared: Response Viewer and Auth](shared-response-viewer.md) | Shared Response Viewer, Shared Auth Fields, Shared OAuth 2.0 Form |
 | [Shared: Key/Value Editor](shared-key-value-editor.md) | `components/shared/KeyValueEditor/` |

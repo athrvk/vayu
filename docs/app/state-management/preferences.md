@@ -31,6 +31,8 @@ useTabSelectionStore.getState().clearAll();
 
 `setElementRowOpen(entityId, elementId, open)` replaces the entity's set with a copy (a subscriber holds it by reference) and is a no-op when the row is already in that state.
 `ElementsPanel` and the collection's `ElementsTab` read the set by selector through `useOpenElementRows` and hand it to `ElementList` as `openIds`; a host with no entity id passes nothing and the list keeps local state.
+The set also holds one id that is not an element: `mcp-tool`, the request builder's MCP tool card (`McpToolFields`, `MCP_TOOL_ROW_ID`), read and written directly with `getOpenElementRows` / `setElementRowOpen` because `useOpenElementRows` hides the untouched case.
+`ElementList` looks up only its own element ids, so it never reads this one; the set records open rows only, so closing the card over no tool is not remembered.
 
 **Why a store at all.**
 `Shell.tsx` mounts one workspace tab's surface at a time, so `RequestBuilderProvider`, `ResponseViewer`, `CollectionDetail` and the `ElementList` rows inside the Elements tabs all unmount whenever the user looks at a different tab and remount when they come back - and each held its active sub-tab in a bare `useState`, which is gone the moment the component is.

@@ -26,6 +26,16 @@ const card = (open: boolean, summary?: string) =>
 		</DisclosureCard>
 	);
 
+describe("DisclosureCard surface", () => {
+	// Asserting `border-rule` on the divider alone passes while the surface is undeclared and the
+	// divider falls back to `--border`, which equals `--card` in dark; the root's declaration is
+	// the load-bearing half (surface-rule.test.tsx).
+	it.each([true, false])("declares surface-card on its root when open is %s", (open) => {
+		const { container } = card(open);
+		expect((container.firstElementChild as HTMLElement).className).toMatch(/\bsurface-card\b/);
+	});
+});
+
 describe("DisclosureCard summary", () => {
 	it("is on the trigger while the card is closed, and the contents are not", () => {
 		card(false, "2 budgets active");
