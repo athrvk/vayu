@@ -23,6 +23,7 @@ import { mcpUpdateFailureMessage, mcpUpdateToastMessage, useMcpReimport } from "
 import { mcpBatchEntry, type BatchEntry } from "@/services/importers/batch";
 import { apiService } from "@/services/api";
 import { ApiError } from "@/services/http-client";
+import { IMPORT_MCP_AUTH_REQUIRED_CODE } from "@/constants/import";
 import { result as emptyResult } from "./import-preview.testkit";
 import type {
 	ImportMcpApplyResponse,
@@ -196,6 +197,19 @@ describe("useMcpReimport", () => {
 		expect([...result.current.selectionFor(MATCH).removed]).toEqual(["req_9"]);
 	});
 
+	it("reads a server's auth refusal as a reconnect line, with nothing landed", async () => {
+		importMcpApply.mockRejectedValue(
+			new ApiError(502, IMPORT_MCP_AUTH_REQUIRED_CODE, "tools/list failed: HTTP 401")
+		);
+		const { result } = mount(entryFor([MATCH]));
+
+		expect(await settle(() => result.current.update("col_1"))).toBeNull();
+
+		const said = mcpUpdateFailureMessage(result.current.error as Error);
+		expect(said).toContain("Couldn't update the collection - tools/list failed: HTTP 401.");
+		expect(said).toContain("dismiss this preview and connect again with a bearer token");
+	});
+
 	it("starts a new comparison from the defaults, with no error carried over", async () => {
 		importMcpApply.mockRejectedValue(new Error("down"));
 		const hook = mount(entryFor([MATCH]));
@@ -303,6 +317,34 @@ describe("what an update says", () => {
 		);
 		expect(stale).toContain("Nothing was written");
 		expect(stale).toContain("connect again to compare");
+	});
+
+	it("says a refused credential needs a new connect, naming the form's controls", () => {
+		const refused = new ApiError(
+			502,
+			IMPORT_MCP_AUTH_REQUIRED_CODE,
+			"tools/list failed: HTTP 401 with no JSON-RPC response"
+		);
+		vi.stubGlobal("electronAPI", { log: vi.fn() });
+		const desktop = mcpUpdateFailureMessage(refused);
+		vi.stubGlobal("electronAPI", undefined);
+		const browser = mcpUpdateFailureMessage(refused);
+		vi.unstubAllGlobals();
+
+		expect(desktop).toBe(
+			"Couldn't update the collection - tools/list failed: HTTP 401 with no JSON-RPC response. Nothing was written: the server asks for authentication, so dismiss this preview and connect again with a bearer token or OAuth sign-in."
+		);
+		expect(browser).toBe(
+			"Couldn't update the collection - tools/list failed: HTTP 401 with no JSON-RPC response. Nothing was written: the server asks for authentication, so dismiss this preview and connect again with a bearer token."
+		);
+	});
+
+	it("keeps an update's scope refusal as the engine said it", () => {
+		expect(
+			mcpUpdateFailureMessage(
+				new ApiError(502, "UNKNOWN_ERROR", 'insufficient_scope: needs "tools:write"')
+			)
+		).toBe('Couldn\'t update the collection - insufficient_scope: needs "tools:write"');
 	});
 
 	it("passes any other failure through as the engine said it", () => {

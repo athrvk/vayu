@@ -68,6 +68,7 @@ import {
 	emptyMcpForm,
 	withoutSecrets,
 	existingMcpImports,
+	mcpFailureMessage,
 	mcpImportRequest,
 	mcpOAuthBearer,
 	signInToMcpServer,
@@ -657,7 +658,11 @@ export function ImportModal() {
 			});
 		} catch (e) {
 			// A cancel (`supersede`) moved the generation, so `patchTab` drops its AbortError.
-			patchTab("mcp", at, { progress: null, error: (e as Error).message, phase: "error" });
+			patchTab("mcp", at, {
+				progress: null,
+				error: mcpFailureMessage(e as Error, "connect"),
+				phase: "error",
+			});
 		} finally {
 			if (inFlight.current.mcp === abort) delete inFlight.current.mcp;
 		}

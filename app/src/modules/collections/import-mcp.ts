@@ -17,9 +17,11 @@
  */
 
 import { withTrailingBlank } from "@/components/shared/KeyValueEditor/key-value";
+import { IMPORT_MCP_AUTH_REQUIRED_CODE } from "@/constants/import";
 import { humanizeOAuth2Error } from "@/constants/oauth2-fields";
 import { logError } from "@/errors/error-logger";
 import { apiService } from "@/services/api";
+import { ApiError } from "@/services/http-client";
 import { runInteractiveAuthorization } from "@/services/oauth/authorize";
 import { defaultOAuth2Config } from "@/services/oauth/defaults";
 import {
@@ -33,6 +35,14 @@ import { blankedHeaderNames } from "./import-notices";
 import type { ImportMcpDiffMatch, ImportMcpRequest, KeyValueItem, OAuth2Config } from "@/types";
 
 export type McpPrimitive = "tools" | "resources" | "prompts";
+
+/**
+ * Whether the OAuth sign-in option is on. The sign-in opens the system browser through the desktop
+ * bridge, so without `electronAPI` the form turns it off and the failure lines stop naming it.
+ */
+export function mcpSignInAvailable(): boolean {
+	return window.electronAPI !== undefined;
+}
 
 /** A static bearer token the user typed, or an OAuth sign-in at Connect. */
 export type McpAuthChoice = "token" | "oauth";
@@ -172,4 +182,41 @@ export async function existingMcpImports(
 		}
 		return [];
 	}
+}
+
+/** The labels of the form's two credential controls (`ImportMcpForm`'s toggle), which the lines below quote. */
+export const MCP_AUTH_LABELS: Record<McpAuthChoice, string> = {
+	token: "Bearer token",
+	oauth: "OAuth sign-in",
+};
+
+/** The engine's `mcp_auth_required` refusal: a `401`, or a `403` that is not `insufficient_scope`. */
+export function isMcpAuthRequired(error: unknown): error is ApiError {
+	return error instanceof ApiError && error.errorCode === IMPORT_MCP_AUTH_REQUIRED_CODE;
+}
+
+/** What a failed call was: the connect, or the update of a collection an earlier connect built. */
+export type McpFailureStep = "connect" | "update";
+
+/**
+ * The line a failed MCP call shows. A protected server's refusal names the form's own credential
+ * controls (the OAuth one only where it is on) and keeps the engine's sentence for the status;
+ * every other failure is the engine's message as it came. An update's line is the tail of
+ * `mcpUpdateFailureMessage`'s, which supplies the "Couldn't update" opener, and says the preview
+ * is dismissed first because the update sends the connect's request, so a new token needs a new
+ * connect.
+ */
+export function mcpFailureMessage(error: Error, step: McpFailureStep): string {
+	if (!isMcpAuthRequired(error)) return error.message;
+	const token = MCP_AUTH_LABELS.token.toLowerCase();
+	const signIn = mcpSignInAvailable();
+	const said = error.message.replace(/\.$/, "");
+	if (step === "update") {
+		const choices = signIn ? `a ${token} or ${MCP_AUTH_LABELS.oauth}` : `a ${token}`;
+		return `${said}. Nothing was written: the server asks for authentication, so dismiss this preview and connect again with ${choices}.`;
+	}
+	const choices = signIn
+		? `add a ${token}, or choose ${MCP_AUTH_LABELS.oauth}`
+		: `add a ${token}`;
+	return `This server asks for authentication - ${choices}, then connect again. It answered: ${said}`;
 }
