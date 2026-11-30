@@ -15,6 +15,11 @@
  * A streaming exchange can read 200 and still have reported errors, so the status glyph says
  * nothing of it. `resultSummary.streamErrorEvents` is on a design row only; the mark and the
  * activator's name read the same words from `streamErrorsPhrase`.
+ *
+ * Mutation checks, each reverted: ignoring the field in the mark fails the present-mark cases;
+ * dropping the name clause fails the accessible-name cases; dropping the `design` narrowing
+ * fails the load-run case; a non-empty phrase for a count of 0 fails the zero cases; a fixed
+ * plural fails the singular case.
  */
 import { describe, it, expect } from "vitest";
 import { screen } from "@testing-library/react";
