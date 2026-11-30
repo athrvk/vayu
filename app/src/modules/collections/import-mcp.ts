@@ -165,22 +165,30 @@ export async function mcpOAuthBearer(
 	return { mode: "bearer", token: accessToken };
 }
 
+/** What `existingMcpImports` found: the matches, or that the comparison could not be made. */
+export type McpComparison =
+	{ kind: "compared"; matches: ImportMcpDiffMatch[] } | { kind: "failed" };
+
 /**
  * The collections an earlier import of this server built, compared with what it lists now (#3842).
  * Never throws: the comparison is a courtesy beside an import that does not need it, so a failure
- * reads as "nothing to compare" and is logged, not shown. A cancel is no failure and is not logged.
+ * is answered as `failed` (logged, and the preview says so, #4100) rather than failing the connect.
+ * A cancel is no failure: it is answered as no matches and not logged, and the caller's superseded
+ * generation drops the answer before anything shows it.
  */
 export async function existingMcpImports(
 	request: ImportMcpRequest,
 	signal: AbortSignal
-): Promise<ImportMcpDiffMatch[]> {
+): Promise<McpComparison> {
 	try {
-		return (await apiService.importMcpDiff(request, { signal })).matches;
+		return {
+			kind: "compared",
+			matches: (await apiService.importMcpDiff(request, { signal })).matches,
+		};
 	} catch (e) {
-		if (!signal.aborted) {
-			logError(e as Error, "low", { component: "renderer", action: "import-mcp-diff" });
-		}
-		return [];
+		if (signal.aborted) return { kind: "compared", matches: [] };
+		logError(e as Error, "low", { component: "renderer", action: "import-mcp-diff" });
+		return { kind: "failed" };
 	}
 }
 

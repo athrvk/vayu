@@ -430,7 +430,7 @@ describe("ImportModal MCP server tab", () => {
 			expect(screen.queryByRole("button", { name: /Import anyway/ })).toBeNull();
 		});
 
-		it("still previews and imports when the comparison fails, without a word of it", async () => {
+		it("still previews and imports when the comparison fails, and says it could not check", async () => {
 			vi.spyOn(apiService, "importMcp").mockResolvedValue(serverTree());
 			vi.spyOn(apiService, "importMcpDiff").mockRejectedValue(
 				new ApiError(502, "BAD_GATEWAY", "The server did not answer")
@@ -440,11 +440,23 @@ describe("ImportModal MCP server tab", () => {
 			fireEvent.click(connectButton());
 			await screen.findByText("search_docs");
 
+			expect(
+				screen.getByText(
+					"Couldn't check for an earlier import of this server - Import creates a new collection."
+				)
+			).toBeInTheDocument();
 			expect(report()).toBeNull();
 			expect(screen.queryByText(/did not answer/)).toBeNull();
 			expect(useToastStore.getState().toasts).toEqual([]);
+			expect(screen.queryByRole("button", { name: /Import anyway/ })).toBeNull();
 			fireEvent.click(screen.getByRole("button", { name: /^Import →$/ }));
 			await waitFor(() => expect(applied.mutate).toHaveBeenCalledTimes(1));
+		});
+
+		it("does not say it could not check when the comparison answered", async () => {
+			await connectWith([]);
+
+			expect(screen.queryByText(/Couldn't check for an earlier import/)).toBeNull();
 		});
 
 		it("does not ask for a comparison when the connect itself failed", async () => {
@@ -557,6 +569,30 @@ describe("ImportModal MCP server tab", () => {
 			expect(screen.queryByText("search_docs")).toBeNull();
 			expect(screen.queryByRole("button", { name: /^Import →$/ })).toBeNull();
 			expect(urlInput().value).toBe(SERVER);
+		});
+
+		it("says nothing of the comparison when the cancel lands mid-lookup", async () => {
+			vi.spyOn(apiService, "importMcp").mockResolvedValue(serverTree());
+			const diff = vi.spyOn(apiService, "importMcpDiff").mockImplementation(
+				(_request, options) =>
+					new Promise((_resolve, reject) => {
+						options?.signal?.addEventListener("abort", () =>
+							reject(new DOMException("aborted", "AbortError"))
+						);
+					})
+			);
+			openMcpTab();
+			typeUrl();
+			fireEvent.click(connectButton());
+			await waitFor(() => expect(diff).toHaveBeenCalledTimes(1));
+
+			fireEvent.click(cancelButton());
+
+			await waitFor(() => expect(urlInput().disabled).toBe(false));
+			await drainAbandonedConnect();
+			expect(screen.queryByText(/Couldn't check for an earlier import/)).toBeNull();
+			expect(screen.queryByText("search_docs")).toBeNull();
+			expect(screen.queryByRole("alert")).toBeNull();
 		});
 
 		it("is offered on the MCP tab alone, and only while a connect is running", async () => {
