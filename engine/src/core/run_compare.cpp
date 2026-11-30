@@ -443,16 +443,27 @@ ordered metric_delta (const ComparedMetric& metric, const json& base, const json
 /// A row for @p keys only when both reports carry a finite number there: a run
 /// that never streamed, or never recorded the metric, has no figure, and
 /// reading it as 0 would show a change that never happened (#3781).
-void push_shared_delta (ordered& rows,
-std::string metric,
+std::optional<ordered> shared_delta_row (std::string metric,
 std::span<const std::string_view> keys,
 std::string_view direction,
 const json& base,
 const json& target) {
     const json* b = finite_number (walk_keys (base, keys));
     const json* t = finite_number (walk_keys (target, keys));
-    if (b != nullptr && t != nullptr) {
-        rows.push_back (delta_row (std::move (metric), b, t, direction));
+    if (b == nullptr || t == nullptr) {
+        return std::nullopt;
+    }
+    return delta_row (std::move (metric), b, t, direction);
+}
+
+void push_shared_delta (ordered& rows,
+std::string metric,
+std::span<const std::string_view> keys,
+std::string_view direction,
+const json& base,
+const json& target) {
+    if (auto row = shared_delta_row (std::move (metric), keys, direction, base, target)) {
+        rows.push_back (std::move (*row));
     }
 }
 
@@ -544,7 +555,9 @@ std::span<const std::string_view> custom_metric_fields (std::string_view type) {
 /// report's object keeps its keys sorted), each on its type's figures. A name
 /// recorded as one type by one run and another by the other compares nothing:
 /// a trend's percentile is not a counter's total. No direction is recorded for
-/// a custom metric, so none is claimed.
+/// a custom metric, so none is claimed. Each row carries the report's `type`
+/// (#4088): a rate's `value` is a percentage and a counter's a total, and the
+/// metric name alone does not say which.
 ordered custom_metric_deltas (const json& base, const json& target) {
     ordered out       = ordered::array ();
     const json* names = walk (base, { "customMetrics" });
@@ -559,8 +572,14 @@ ordered custom_metric_deltas (const json& base, const json& target) {
         }
         for (const std::string_view field : custom_metric_fields (*type)) {
             const std::array<std::string_view, 3> keys = { "customMetrics", name, field };
-            push_shared_delta (out, "customMetrics." + name + "." + std::string (field),
+            auto row =
+            shared_delta_row ("customMetrics." + name + "." + std::string (field),
             keys, NEUTRAL, base, target);
+            if (!row) {
+                continue;
+            }
+            (*row)["type"] = *type;
+            out.push_back (std::move (*row));
         }
     }
     return out;

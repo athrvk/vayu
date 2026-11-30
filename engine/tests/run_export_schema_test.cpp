@@ -736,7 +736,7 @@ TEST_F (RunExportSchemaTest, AComparisonCarryingStreamAndCustomMetricRowsValidat
         "delta":2.5,"pctChange":25,"direction":"higher-is-better"})"));
     ASSERT_EQ (comparison["customMetrics"].size (), 3U) << comparison.dump (2);
     EXPECT_EQ (comparison["customMetrics"][0], json::parse (R"({"metric":"customMetrics.hits.value","base":5,"target":8,
-        "delta":3,"pctChange":60,"direction":"neutral"})"));
+        "delta":3,"pctChange":60,"direction":"neutral","type":"counter"})"));
     EXPECT_EQ (comparison["customMetrics"][1]["metric"], "customMetrics.ttfb.p50");
 }
 

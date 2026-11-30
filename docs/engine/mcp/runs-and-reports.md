@@ -112,6 +112,7 @@ description: >-
   The two error counts are written only when non-zero, so once both runs carry a `stream` block a side without one reads `0`, and the row exists when either side has it.
   `customMetrics` has a row for each name **both** runs recorded as the same `type`, in name order: `customMetrics.<name>.p50` and `.p95` for a `trend`, `customMetrics.<name>.value` for a `counter` or `rate`.
   Every one is `neutral`, because the data carries no direction. A name one run lacks, or recorded as another type, has no row.
+  Each `customMetrics` row adds `type` (`counter`, `rate` or `trend`, #4088), which no other row carries: a rate's `value` is a percentage (0 to 100), a counter's a total.
 - **Run housekeeping** (issue #755) is the History surface an agent could otherwise only page through: `list_runs` takes the engine's own filters (`type`, `status`, `outcome`, `requestId`, `collectionId`, `q` over the stored config, `baseline`) plus `limit`/`offset`, so finding one run is a query rather than a scan of 100-row blobs.
   Order is fixed newest-first - `GET /runs` takes no sort parameter, and the app's oldest-first view sorts client-side.
   `collectionId` matches a **collection run** and a **load run over a collection** (both store `scenario.collectionId`), never a single-request design or load run.

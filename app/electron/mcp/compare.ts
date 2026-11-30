@@ -67,6 +67,9 @@ function str(obj: unknown, ...path: string[]): string | null {
  */
 export type MetricDirection = "lower-is-better" | "higher-is-better" | "neutral";
 
+/** The report's `customMetrics.<name>.type`. */
+export type CustomMetricType = "counter" | "rate" | "trend";
+
 /** A single before/after metric with absolute and percentage delta. */
 export interface MetricDelta {
 	metric: string;
@@ -75,6 +78,11 @@ export interface MetricDelta {
 	delta: number | null;
 	pctChange: number | null;
 	direction: MetricDirection;
+	/**
+	 * On a `customMetrics` row only (#4088): a rate's `value` is a percentage and a counter's a
+	 * total, and the metric name does not say which.
+	 */
+	type?: CustomMetricType;
 }
 
 function delta(
@@ -567,11 +575,17 @@ function streamDeltas(base: Report, target: Report): MetricDelta[] {
 	);
 }
 
-/** The figures a custom metric of `type` is compared on; none for a type the engine does not name. */
-function customMetricFields(type: string): readonly string[] {
-	if (type === "trend") return ["p50", "p95"];
-	if (type === "counter" || type === "rate") return ["value"];
-	return [];
+/** The figures a custom metric of each type is compared on. */
+const CUSTOM_METRIC_FIELDS: Record<CustomMetricType, readonly string[]> = {
+	counter: ["value"],
+	rate: ["value"],
+	trend: ["p50", "p95"],
+};
+
+/** The metric's type, or `null` when absent or a type the engine does not name. */
+function customMetricType(report: Report, name: string): CustomMetricType | null {
+	const type = str(report, "customMetrics", name, "type");
+	return type === "counter" || type === "rate" || type === "trend" ? type : null;
 }
 
 /** The report's `customMetrics` names, or none when the block is absent or not an object. */
@@ -590,14 +604,14 @@ function customMetricNames(report: Report): string[] {
  */
 function customMetricDeltas(base: Report, target: Report): MetricDelta[] {
 	return customMetricNames(base).flatMap((name) => {
-		const type = str(base, "customMetrics", name, "type");
-		if (type === null || type !== str(target, "customMetrics", name, "type")) return [];
-		return customMetricFields(type).flatMap((field) =>
+		const type = customMetricType(base, name);
+		if (type === null || type !== customMetricType(target, name)) return [];
+		return CUSTOM_METRIC_FIELDS[type].flatMap((field) =>
 			sharedDelta(`customMetrics.${name}.${field}`, "neutral", base, target, [
 				"customMetrics",
 				name,
 				field,
-			])
+			]).map((row) => ({ ...row, type }))
 		);
 	});
 }

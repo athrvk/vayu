@@ -479,3 +479,48 @@ describe("custom metric names", () => {
 		expect(rowsOf(both, both)).toEqual(["customMetrics.http.reqs.value"]);
 	});
 });
+
+/*
+ * Which unit a custom value reads in is the type's (#4088), so the type rides on the custom rows,
+ * and only there: the fixture pins the member's value, these pin where it is absent.
+ */
+describe("custom metric type", () => {
+	const report = (rateValue: number) => ({
+		latency: { p50: 10 },
+		summary: { avgRps: 5, errorRate: 1, totalRequests: 100 },
+		stream: { eventsPerSecond: 4 },
+		customMetrics: {
+			hits: { type: "counter", count: 2, value: 12 },
+			ok: { type: "rate", count: 10, value: rateValue },
+			ttfb: { type: "trend", count: 3, p50: 1, p95: 2 },
+		},
+	});
+	const comparison = compareReports("a", "b", report(80), report(85.5));
+
+	test("each custom row carries its metric's type", () => {
+		expect(comparison.customMetrics.map((row) => [row.metric, row.type])).toEqual([
+			["customMetrics.hits.value", "counter"],
+			["customMetrics.ok.value", "rate"],
+			["customMetrics.ttfb.p50", "trend"],
+			["customMetrics.ttfb.p95", "trend"],
+		]);
+	});
+
+	test("no other row carries the member at all", () => {
+		const others = [
+			...comparison.latency,
+			...comparison.throughput,
+			...comparison.reliability,
+			...comparison.stream,
+		];
+		expect(others.length).toBeGreaterThan(0);
+		for (const row of others) expect(row).not.toHaveProperty("type");
+	});
+
+	test("a type the engine does not name, an inherited name included, compares nothing", () => {
+		const of = (type: string) => ({ customMetrics: { m: { type, count: 1, value: 1 } } });
+		for (const type of ["gauge", "toString", "constructor"]) {
+			expect(compareReports("a", "b", of(type), of(type)).customMetrics).toEqual([]);
+		}
+	});
+});

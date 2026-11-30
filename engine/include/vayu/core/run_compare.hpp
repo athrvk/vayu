@@ -100,7 +100,9 @@ inline constexpr auto COMPARED_METRICS = std::to_array<ComparedMetric> ({
  *   `customMetrics.<name>.value` for a `counter` or `rate`, every one
  *   `neutral` (the data carries no direction), each only when both sides are
  *   numeric. A name one run lacks, or recorded as another type, has no row
- *   (#3781).
+ *   (#3781). Each row adds `type`, the report's `counter`, `rate` or `trend`
+ *   (#4088), which no other array's row carries: a rate's `value` is a
+ *   percentage, and the name does not say so.
  */
 [[nodiscard]] nlohmann::ordered_json
 compare_run_reports (const nlohmann::json& base, const nlohmann::json& target);

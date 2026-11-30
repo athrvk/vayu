@@ -1,5 +1,5 @@
 {
-  "$comment": "Cross-language conformance fixture for the run comparison (issue #2127). Read by the app's vitest suite (app/electron/mcp/compare.conformance.test.ts, which replays every case through BOTH app/electron/mcp/compare.ts and app/src/lib/run-compare.ts) and by the engine gtest suite (engine/tests/run_export_test.cpp, via VAYU_ENGINE_SOURCE_DIR, through vayu::core::compare_run_reports). `expected` is compareReports' answer less the two run ids; the engine writes its `comparability` as `differences[]` ({field: code, base, target}, no message) and its `latency`, `throughput` and `reliability` as one `deltas[]` in that order. A report flagged `summary.summaryMissing` has its counts and latency read as absent, and one flagged `summary.partial` its latency alone, each side judged on its own (#2904). The engine writes such a report with no `latency` object (#2938); the cases that still carry a block of zeros are documents exported before that, and read the same. `errorClasses` is `{}` unless both reports carry `summary.errorClasses` as an object (#3828): a run stored before the engine counted them is not a run with zero failures. `stream` and `customMetrics` are each `[]` unless a row qualifies, in `deltas[]`'s row shape (#3781): a `stream` row is read from the report's top-level `stream` (never `summary.stream`) and written only when BOTH reports carry a finite number at its path, an absent side being no row rather than 0, except `stream.erroredStreams` and `stream.errorEvents` (#4077), which the engine writes only when non-zero: once both reports carry a `stream` object, a side without a finite count reads 0, and the row is written when at least one side carries one; a `customMetrics` row is written for each name both reports carry as the same type (a `trend`'s `p50` and `p95`, a `counter`'s or `rate`'s `value`), in name order, and always neutral. A case whose input JSON cannot spell (NaN, Infinity) stays inline in the app test.",
+  "$comment": "Cross-language conformance fixture for the run comparison (issue #2127). Read by the app's vitest suite (app/electron/mcp/compare.conformance.test.ts, which replays every case through BOTH app/electron/mcp/compare.ts and app/src/lib/run-compare.ts) and by the engine gtest suite (engine/tests/run_export_test.cpp, via VAYU_ENGINE_SOURCE_DIR, through vayu::core::compare_run_reports). `expected` is compareReports' answer less the two run ids; the engine writes its `comparability` as `differences[]` ({field: code, base, target}, no message) and its `latency`, `throughput` and `reliability` as one `deltas[]` in that order. A report flagged `summary.summaryMissing` has its counts and latency read as absent, and one flagged `summary.partial` its latency alone, each side judged on its own (#2904). The engine writes such a report with no `latency` object (#2938); the cases that still carry a block of zeros are documents exported before that, and read the same. `errorClasses` is `{}` unless both reports carry `summary.errorClasses` as an object (#3828): a run stored before the engine counted them is not a run with zero failures. `stream` and `customMetrics` are each `[]` unless a row qualifies, in `deltas[]`'s row shape (#3781): a `stream` row is read from the report's top-level `stream` (never `summary.stream`) and written only when BOTH reports carry a finite number at its path, an absent side being no row rather than 0, except `stream.erroredStreams` and `stream.errorEvents` (#4077), which the engine writes only when non-zero: once both reports carry a `stream` object, a side without a finite count reads 0, and the row is written when at least one side carries one; a `customMetrics` row is written for each name both reports carry as the same type (a `trend`'s `p50` and `p95`, a `counter`'s or `rate`'s `value`), in name order, always neutral, and carrying that `type` after `direction` (#4088). A case whose input JSON cannot spell (NaN, Infinity) stays inline in the app test.",
   "cases": [
     {
       "name": "a clean regression",
@@ -2639,8 +2639,8 @@
         "errorClasses": {},
         "stream": [],
         "customMetrics": [
-          {"metric":"customMetrics.ttfb.p50","base":10,"target":12,"delta":2,"pctChange":20,"direction":"neutral"},
-          {"metric":"customMetrics.ttfb.p95","base":20,"target":18,"delta":-2,"pctChange":-10,"direction":"neutral"}
+          {"metric":"customMetrics.ttfb.p50","base":10,"target":12,"delta":2,"pctChange":20,"direction":"neutral","type":"trend"},
+          {"metric":"customMetrics.ttfb.p95","base":20,"target":18,"delta":-2,"pctChange":-10,"direction":"neutral","type":"trend"}
         ],
         "compressionNegotiationDiffers": false,
         "comparability": []
@@ -2671,9 +2671,9 @@
         "errorClasses": {},
         "stream": [],
         "customMetrics": [
-          {"metric":"customMetrics.hits.value","base":100,"target":150,"delta":50,"pctChange":50,"direction":"neutral"},
-          {"metric":"customMetrics.lat.p50","base":5,"target":6,"delta":1,"pctChange":20,"direction":"neutral"},
-          {"metric":"customMetrics.ok.value","base":0.9,"target":0.8,"delta":-0.09999999999999998,"pctChange":-11.111111111111107,"direction":"neutral"}
+          {"metric":"customMetrics.hits.value","base":100,"target":150,"delta":50,"pctChange":50,"direction":"neutral","type":"counter"},
+          {"metric":"customMetrics.lat.p50","base":5,"target":6,"delta":1,"pctChange":20,"direction":"neutral","type":"trend"},
+          {"metric":"customMetrics.ok.value","base":0.9,"target":0.8,"delta":-0.09999999999999998,"pctChange":-11.111111111111107,"direction":"neutral","type":"rate"}
         ],
         "compressionNegotiationDiffers": false,
         "comparability": []
@@ -2791,7 +2791,7 @@
         "errorClasses": {},
         "stream": [],
         "customMetrics": [
-          {"metric":"customMetrics.errors.value","base":0,"target":2,"delta":2,"pctChange":null,"direction":"neutral"}
+          {"metric":"customMetrics.errors.value","base":0,"target":2,"delta":2,"pctChange":null,"direction":"neutral","type":"counter"}
         ],
         "compressionNegotiationDiffers": false,
         "comparability": []
@@ -2882,10 +2882,10 @@
           {"metric":"stream.eventsPerSecond","base":10,"target":5,"delta":-5,"pctChange":-50,"direction":"higher-is-better"}
         ],
         "customMetrics": [
-          {"metric":"customMetrics.alpha.p50","base":1,"target":2,"delta":1,"pctChange":100,"direction":"neutral"},
-          {"metric":"customMetrics.alpha.p95","base":2,"target":4,"delta":2,"pctChange":100,"direction":"neutral"},
-          {"metric":"customMetrics.beta.value","base":0.5,"target":0.75,"delta":0.25,"pctChange":50,"direction":"neutral"},
-          {"metric":"customMetrics.zeta.value","base":4,"target":2,"delta":-2,"pctChange":-50,"direction":"neutral"}
+          {"metric":"customMetrics.alpha.p50","base":1,"target":2,"delta":1,"pctChange":100,"direction":"neutral","type":"trend"},
+          {"metric":"customMetrics.alpha.p95","base":2,"target":4,"delta":2,"pctChange":100,"direction":"neutral","type":"trend"},
+          {"metric":"customMetrics.beta.value","base":0.5,"target":0.75,"delta":0.25,"pctChange":50,"direction":"neutral","type":"rate"},
+          {"metric":"customMetrics.zeta.value","base":4,"target":2,"delta":-2,"pctChange":-50,"direction":"neutral","type":"counter"}
         ],
         "compressionNegotiationDiffers": false,
         "comparability": []

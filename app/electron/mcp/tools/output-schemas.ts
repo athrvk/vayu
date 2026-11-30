@@ -33,6 +33,9 @@ const metricDeltaSchema = z
 		// latency is good and falling throughput is not; `neutral` marks the metric
 		// (total requests) where neither direction is a verdict.
 		direction: z.enum(["lower-is-better", "higher-is-better", "neutral"]),
+		// On a `customMetrics` row only (issue #4088): a rate's `value` is a
+		// percentage and a counter's a total, which the name does not say.
+		type: z.enum(["counter", "rate", "trend"]).optional(),
 	})
 	.meta({ id: "MetricDelta" });
 
