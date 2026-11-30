@@ -43,10 +43,12 @@ interface UpdateState {
 	error: Error | null;
 	/** The match whose update waits on the delete confirm. */
 	confirming: string | null;
+	/** The updates that landed, by collection: a match is written once, then reads its result. */
+	applied: Record<string, McpApplied>;
 }
 
 function freshState(comparison: BatchEntry | null): UpdateState {
-	return { comparison, selections: {}, error: null, confirming: null };
+	return { comparison, selections: {}, error: null, confirming: null, applied: {} };
 }
 
 /** `POST /oauth2/token`'s refusal of a config with no token left to refresh. */
@@ -97,6 +99,8 @@ export interface McpReimport {
 	/** The removals a confirmed update would delete, while the confirm is open. */
 	confirming: { collectionId: string; deleteCount: number } | null;
 	cancelConfirm: () => void;
+	/** What an update of this collection wrote, once it has landed; `undefined` before. */
+	appliedFor: (collectionId: string) => McpApplied | undefined;
 	confirmUpdate: () => Promise<McpApplied | null>;
 	isPending: boolean;
 	error: Error | null;
@@ -144,8 +148,16 @@ export function useMcpReimport(entry: BatchEntry | null): McpReimport {
 			patch({ error: e instanceof Error ? e : new Error(String(e)), confirming: null });
 			return null;
 		}
-		patch({ confirming: null });
-		return { match, response };
+		const landed = { match, response };
+		setStored((previous) => {
+			const base = previous.comparison === entry ? previous : freshState(entry);
+			return {
+				...base,
+				confirming: null,
+				applied: { ...base.applied, [collectionId]: landed },
+			};
+		});
+		return landed;
 	};
 
 	const update = async (collectionId: string): Promise<McpApplied | null> => {
@@ -172,6 +184,7 @@ export function useMcpReimport(entry: BatchEntry | null): McpReimport {
 				}
 			: null,
 		cancelConfirm: () => patch({ confirming: null }),
+		appliedFor: (collectionId) => state.applied[collectionId],
 		confirmUpdate: async () => (state.confirming === null ? null : write(state.confirming)),
 		isPending: apply.isPending,
 		error: state.error,

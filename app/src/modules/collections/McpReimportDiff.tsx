@@ -249,6 +249,11 @@ interface McpReimportDiffProps {
 	 * button cannot say which of several collections it updates, so the dialog passes this only then.
 	 */
 	onUpdate?: (collectionId: string) => void;
+	/**
+	 * What an earlier update of a match wrote, as one line. A match with a result is drawn as that
+	 * line alone, so a landed update cannot be applied twice and the other matches stay tickable.
+	 */
+	resultFor?: (match: ImportMcpDiffMatch) => string | undefined;
 }
 
 export function McpReimportDiff({
@@ -257,6 +262,7 @@ export function McpReimportDiff({
 	onSelectionChange,
 	disabled = false,
 	onUpdate,
+	resultFor,
 }: McpReimportDiffProps) {
 	return (
 		<section
@@ -274,16 +280,26 @@ export function McpReimportDiff({
 					{pluralize(matches.length, "it is", "they are")}.
 				</p>
 			</div>
-			{matches.map((match) => (
-				<MatchReport
-					key={match.collectionId}
-					match={match}
-					selection={selectionFor(match)}
-					onSelectionChange={(next) => onSelectionChange(match.collectionId, next)}
-					disabled={disabled}
-					{...(onUpdate ? { onUpdate: () => onUpdate(match.collectionId) } : {})}
-				/>
-			))}
+			{matches.map((match) => {
+				const result = resultFor?.(match);
+				if (result) {
+					return (
+						<div key={match.collectionId} role="group" aria-label={match.name}>
+							<p className="text-label text-muted-foreground">{result}</p>
+						</div>
+					);
+				}
+				return (
+					<MatchReport
+						key={match.collectionId}
+						match={match}
+						selection={selectionFor(match)}
+						onSelectionChange={(next) => onSelectionChange(match.collectionId, next)}
+						disabled={disabled}
+						{...(onUpdate ? { onUpdate: () => onUpdate(match.collectionId) } : {})}
+					/>
+				);
+			})}
 		</section>
 	);
 }
