@@ -73,3 +73,5 @@ Render the two sites that carried it (`ElementList`'s quick-add buttons, `Inheri
 Applied bare, a checkbox at Rounded became a circle indistinguishable from a radio button, while the same class on the 24-28px row-enable checkbox stayed an ordinary rounded square: one token, two unrelated shapes.
 The fix is `rounded-[min(var(--radius-md),25%)]`: Square (`--radius: 0`) is unaffected at every size, Rounded caps at a quarter of the box instead of degenerating into a circle, and the cap only ever removes roundness from a small instance - it never adds any to a large one.
 The next control that varies its own box size (a radio, a colour swatch) should reach for the same `min(token, %)` shape rather than relearning this.
+The marks scale the same way (`size-[65%]`), and the mixed state is the `indeterminate` prop: a `Minus` on the checked fill, shown by `peer-indeterminate`, for a box that stands for a list some of whose rows are ticked (#4101).
+The prop sets the input's `indeterminate` property on every render, since HTML has no attribute for it and a click clears it natively.

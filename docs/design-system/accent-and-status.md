@@ -37,7 +37,7 @@ Both halves meet **4.5:1 in every scheme and both themes** (#3499): `--primary` 
 The light `--primary` is set by the darkest light surface (`--muted`, 93%) and the fill by the white label, so in six schemes the light fill sits three to six points lighter than the light text accent; they are two jobs, not one colour.
 `color-scheme-contrast.test.ts` measures every cell from the stylesheet.
 
-Rule: white-labelled solid fills use `bg-primary-fill` - a checked checkbox under its white check and an on switch under its thumb included (#2305); everything else accent uses `--primary`.
+Rule: white-labelled solid fills use `bg-primary-fill` - a checked or mixed checkbox under its white mark and an on switch under its thumb included (#2305); everything else accent uses `--primary`.
 `--primary-foreground` (white) sits on the fill.
 
 ```css
