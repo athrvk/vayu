@@ -683,6 +683,51 @@ TEST (VayuExtensions, ARecordKeepsTheChallengeHeadersAndMasksTheCredentials) {
     EXPECT_EQ (response["redirects"][0]["headers"]["Cookie"], "<redacted>");
 }
 
+// A redirect that echoes the query puts the credential in the hop's `Location`,
+// which is not a secret name: the value is masked as a URL, in a folded map and
+// a line list, for the shared names and the call's own `auth_query_param`. A
+// value with no credential (a relative path included), an empty one and one
+// already marked are kept as they are.
+// Mutation check: drop the `is_url_valued_header` branch from
+// `mask_header_set` and the credential cases fail.
+TEST (VayuExtensions, ARecordMasksACredentialQueryValueInALocationHeader) {
+    nlohmann::json record = nlohmann::json::parse (R"({
+        "response": {
+            "headers": {"Content-Location": "https://h/x?token=T&page=2"},
+            "redirects": [{"url": "https://h/a", "headerLines": [
+                {"name": "Location", "value": "https://h/x?api_key=SECRET"},
+                {"name": "location", "value": "https://h/x?ticket=S&page=2"},
+                {"name": "LOCATION", "value": "https://h/x?page=2&sort=asc"},
+                {"name": "Location", "value": "/next?page=2#top"},
+                {"name": "Location", "value": ""},
+                {"name": "Location", "value": "https://h/x?api_key=<redacted>"}]}]}})");
+    ext::mask_script_request_record (record, {}, "ticket");
+
+    const auto& response = record["response"];
+    EXPECT_EQ (response["headers"]["Content-Location"], "https://h/x?token=<redacted>&page=2");
+    const auto& lines = response["redirects"][0]["headerLines"];
+    EXPECT_EQ (lines[0]["value"], "https://h/x?api_key=<redacted>");
+    EXPECT_EQ (lines[1]["value"], "https://h/x?ticket=<redacted>&page=2");
+    EXPECT_EQ (lines[2]["value"], "https://h/x?page=2&sort=asc");
+    EXPECT_EQ (lines[3]["value"], "/next?page=2#top");
+    EXPECT_EQ (lines[4]["value"], "");
+    EXPECT_EQ (lines[5]["value"], "https://h/x?api_key=<redacted>");
+}
+
+// The extra parameter name is the call's own: absent from the argument, `ticket`
+// is just a query parameter and survives.
+TEST (VayuExtensions, ALocationHeaderKeepsAParamNamedByNoSecretAndNotTheCallsAuth) {
+    const char* const source =
+    R"({"response": {"headers": {"Location": "https://h/x?ticket=S"}}})";
+    nlohmann::json plain = nlohmann::json::parse (source);
+    ext::mask_script_request_record (plain, {}, "");
+    EXPECT_EQ (plain["response"]["headers"]["Location"], "https://h/x?ticket=S");
+
+    nlohmann::json claimed = nlohmann::json::parse (source);
+    ext::mask_script_request_record (claimed, {}, "ticket");
+    EXPECT_EQ (claimed["response"]["headers"]["Location"], "https://h/x?ticket=<redacted>");
+}
+
 // A header the call's own auth wrote stays masked even under a challenge name:
 // the exemption is for what a server sends, not for a key a caller chose.
 TEST (VayuExtensions, ARecordStillMasksAChallengeNamedHeaderTheCallsAuthWrote) {

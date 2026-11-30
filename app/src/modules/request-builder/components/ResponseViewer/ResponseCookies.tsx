@@ -14,7 +14,9 @@
  * (`schemeDowngrade`, #2949) is announced above both groups whether or not it set a cookie: the
  * common downgrade is a bare `301`, and this tab is the hops' only reader. Parsing is
  * `parse-set-cookie.ts`; the attributes (Path, HttpOnly, Secure, SameSite), the reason a developer
- * opens this tab, have their own column.
+ * opens this tab, have their own column. A hop's label prints its URL and `Location` through
+ * `maskUrlCredentials` (#4052): a redirect that echoes the query would otherwise show on screen
+ * what the Console and an MCP read withhold, with the response's `authQueryParam` as an extra name.
  */
 
 import { Callout, EmptyState, HeaderValue } from "@/components/shared";
@@ -27,6 +29,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui";
+import { maskUrlCredentials } from "@/lib/url-credentials";
 import type { HeaderLine, RedirectHop } from "@/types/domain";
 import { parseSetCookie, parseSetCookieLine, type ParsedCookie } from "./parse-set-cookie";
 
@@ -36,6 +39,8 @@ export interface ResponseCookiesProps {
 	headerLines?: HeaderLine[];
 	/** The redirect hops followed before this response (issue #2461); absent when none were. */
 	redirects?: RedirectHop[];
+	/** The query parameter this send's auth wrote (#3634), masked in a hop's URL and `Location`. */
+	authQueryParam?: string;
 }
 
 /**
@@ -67,21 +72,28 @@ interface HopCookies {
  * answered, engine-resolved; the `Location` beside it may be relative. Engines before #2949 send no
  * `url`.
  */
-function hopLabel(hop: RedirectHop): string {
+function hopLabel(hop: RedirectHop, authQueryParam: string | undefined): string {
+	const extraNames = authQueryParam ? [authQueryParam] : [];
 	const location = hop.headerLines.find((line) => line.name.toLowerCase() === "location");
 	const answer = `${hop.status} ${hop.statusText}`.trim();
-	const from = hop.url ? `${answer} from ${hop.url}` : answer;
-	return location?.value ? `${from}, to ${location.value}` : from;
+	const from = hop.url ? `${answer} from ${maskUrlCredentials(hop.url, extraNames)}` : answer;
+	return location?.value ? `${from}, to ${maskUrlCredentials(location.value, extraNames)}` : from;
 }
 
-function DowngradeNotice({ hops }: { hops: RedirectHop[] }) {
+function DowngradeNotice({
+	hops,
+	authQueryParam,
+}: {
+	hops: RedirectHop[];
+	authQueryParam: string | undefined;
+}) {
 	return (
 		<Callout severity="warning" title="Redirected from https to http">
 			The next request went out in clear text. Authorization and Cookie are withheld on this
 			change; an API key sent as a header is not.
 			<ul className="mt-1.5 space-y-0.5 font-mono break-all">
 				{hops.map((hop, i) => (
-					<li key={i}>{hopLabel(hop)}</li>
+					<li key={i}>{hopLabel(hop, authQueryParam)}</li>
 				))}
 			</ul>
 		</Callout>
@@ -89,9 +101,15 @@ function DowngradeNotice({ hops }: { hops: RedirectHop[] }) {
 }
 
 /** The hops that set a cookie, in the order they arrived; a hop that set none has nothing to list. */
-function hopsWithCookies(redirects: RedirectHop[] | undefined): HopCookies[] {
+function hopsWithCookies(
+	redirects: RedirectHop[] | undefined,
+	authQueryParam: string | undefined
+): HopCookies[] {
 	return (redirects ?? [])
-		.map((hop) => ({ label: hopLabel(hop), cookies: cookiesFromLines(hop.headerLines) }))
+		.map((hop) => ({
+			label: hopLabel(hop, authQueryParam),
+			cookies: cookiesFromLines(hop.headerLines),
+		}))
 		.filter((hop) => hop.cookies.length > 0);
 }
 
@@ -137,9 +155,14 @@ function CookieTable({ cookies }: { cookies: ParsedCookie[] }) {
 	);
 }
 
-export default function ResponseCookies({ headers, headerLines, redirects }: ResponseCookiesProps) {
+export default function ResponseCookies({
+	headers,
+	headerLines,
+	redirects,
+	authQueryParam,
+}: ResponseCookiesProps) {
 	const cookies = headerLines ? cookiesFromLines(headerLines) : cookiesFromFolded(headers);
-	const hops = hopsWithCookies(redirects);
+	const hops = hopsWithCookies(redirects, authQueryParam);
 	const downgrades = (redirects ?? []).filter((hop) => hop.schemeDowngrade === true);
 	const noCookies = cookies.length === 0 && hops.length === 0;
 
@@ -159,7 +182,9 @@ export default function ResponseCookies({ headers, headerLines, redirects }: Res
 		 * header is told apart by its label styling, and rows light up on hover.
 		 */
 		<div className="p-4 overflow-auto h-full space-y-6">
-			{downgrades.length > 0 && <DowngradeNotice hops={downgrades} />}
+			{downgrades.length > 0 && (
+				<DowngradeNotice hops={downgrades} authQueryParam={authQueryParam} />
+			)}
 			{noCookies && <EmptyState variant="inline" title="No cookies in response" />}
 			{cookies.length > 0 && (
 				<section className="space-y-2">

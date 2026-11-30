@@ -27,6 +27,12 @@
  * Set-Cookie line" fails; drop `redirects:` from `scriptRequestRow` and "copies the hops the
  * engine masked" fails.
  *
+ * Mutation check for a `Location` that echoes the query (#4052): drop the `URL_VALUED_HEADERS`
+ * branch in `maskedHeaderValue` and every case in "a Location that echoes the query" holding a
+ * credential fails, the final response's one included; pass no `authQueryParam` to `maskedHeaders`
+ * for `responseHeaders` and "masks the final response's own Location" fails, to `maskedRedirects`
+ * or `maskedHeaderValue` and "masks the query name only the send's auth claims" fails.
+ *
  * Mutation check for secret variables (#4016): drop the masker from the Send row's URL in
  * `sendRow` and "a query parameter" fails; from `maskedExchange`'s request headers or request body
  * and the matching case fails, the body one beside "leaves no prefix of a secret"; from
@@ -514,6 +520,91 @@ describe("sendConsoleRows", () => {
 				{ name: "X-Tenant-Key", value: "<redacted>" },
 				{ name: "WWW-Authenticate", value: 'Bearer realm="api"' },
 			]);
+		});
+
+		describe("a Location that echoes the query (#4052)", () => {
+			const locationOf = (
+				name: string,
+				value: string,
+				overrides: Partial<ResponseState> = {}
+			) =>
+				hopsOf({
+					redirects: [hop({ headerLines: [{ name, value }] })],
+					...overrides,
+				})?.[0].headerLines[0].value;
+
+			it.each([
+				[
+					"Location",
+					"https://api.test/x?api_key=SECRET",
+					"https://api.test/x?api_key=<redacted>",
+				],
+				[
+					"location",
+					"https://api.test/x?access_token=AT&page=2",
+					"https://api.test/x?access_token=<redacted>&page=2",
+				],
+				[
+					"Content-Location",
+					"https://api.test/x?token=T",
+					"https://api.test/x?token=<redacted>",
+				],
+				[
+					" LOCATION ",
+					"https://api.test/x?api_key=SECRET",
+					"https://api.test/x?api_key=<redacted>",
+				],
+				["Location", "https://u:pw@api.test/x", "https://u:<redacted>@api.test/x"],
+			])("masks a hop's %s value, %s", (name, value, expected) => {
+				expect(locationOf(name, value)).toBe(expected);
+			});
+
+			it("masks the query name only the send's auth claims", () => {
+				expect(
+					locationOf("Location", "https://api.test/x?tenant=T&page=1", {
+						authQueryParam: "tenant",
+					})
+				).toBe("https://api.test/x?tenant=<redacted>&page=1");
+				expect(
+					locationOf("Location", "https://api.test/x?tenant=T&page=1", {
+						authQueryParam: undefined,
+					})
+				).toBe("https://api.test/x?tenant=T&page=1");
+			});
+
+			it.each([
+				["a credential-free URL", "https://api.test/x?page=2&sort=asc"],
+				["a relative path", "/next?page=2#top"],
+				["an empty value", ""],
+				["a value already marked", "https://api.test/x?api_key=<redacted>"],
+				["a lone {{variable}}", "https://api.test/x?api_key={{key}}"],
+			])("keeps %s as received", (_label, value) => {
+				expect(locationOf("Location", value)).toBe(value);
+			});
+
+			it("leaves a header that merely carries a URL in its value to the by-name rules", () => {
+				expect(locationOf("Referer", "https://api.test/x?api_key=SECRET")).toBe(
+					"https://api.test/x?api_key=SECRET"
+				);
+			});
+
+			it("masks the final response's own Location and Content-Location as a hop's", () => {
+				const sent = send({
+					response: response({
+						authQueryParam: "tenant",
+						headers: {
+							Location: "https://api.test/x?api_key=SECRET&page=2",
+							"content-location": "https://api.test/y?tenant=T",
+							Link: "https://api.test/z?api_key=SECRET",
+						},
+					}),
+				});
+				const headers = (sendConsoleRows(sent)[0] as ConsoleSendRow).exchange
+					.responseHeaders;
+				expect(headers.Location).toBe("https://api.test/x?api_key=<redacted>&page=2");
+				expect(headers["content-location"]).toBe("https://api.test/y?tenant=<redacted>");
+				expect(headers.Link).toBe("https://api.test/z?api_key=SECRET");
+			});
 		});
 
 		it("keeps a hop with no URL without inventing one", () => {
