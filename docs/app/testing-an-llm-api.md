@@ -80,7 +80,11 @@ A server that fails partway through a reply often says so inside the stream, as
 an `event: error` frame or as a data object carrying an `error` member, with a
 `200` status. The engine marks such an event, the Text view then shows a callout
 above the reply, the Rows view puts an **error** chip on the row, and the
-strip's header counts them ("2 errors"). The
+strip's header counts them ("2 errors"). The Events tab itself carries a red
+dot in place of its event count, so a failure shows while another tab is
+selected, and a finished response's spoken summary adds "1 stream error" or
+"N stream errors". In the Text view the "closed by the server" note is left out
+beside an error callout; the Rows view keeps it. The
 [execute reference](../engine/api-reference/execute.md) states what counts.
 
 ## 4. Assert
@@ -197,19 +201,18 @@ Vayu has no price table and no model list. Prices change and differ by account,
 so cost is something you compute from the usage the API reports, with the price
 as a variable you own.
 
-Both recipes record a custom metric, and a custom metric belongs to a run: put
-the request in a collection and use **Run collection**, sequential or load. A
-single Send has no run to record into, and a single-request load run refuses a
-`metric.record` element: the Load test dialog blocks Start with "A single-request
-load test can't run ... Disable or remove it, or run the collection instead."
-A `pm.metrics` call in a post-request script works on a single-request load run
-only when the script runs inline ([Record cost](#record-cost)).
+Both recipes record a custom metric, and a custom metric belongs to a run: use
+a **Load test** on the request, or put it in a collection and use **Run
+collection**, sequential or load. A single Send has no run to record into.
+A `metric.record` element records on either kind of load run. A `pm.metrics`
+call in a post-request script works on a single-request load run only when the
+script runs inline ([Record cost](#record-cost)).
 
 ### Record token counts
 
 Add a **Record a custom metric** element (`metric.record`) to the request, with
-the counter type so the run reports a total, and run the collection that holds
-it:
+the counter type so the run reports a total, and run a load test of the request
+or of the collection that holds it:
 
 | Reply | Source | Path |
 |---|---|---|
@@ -283,6 +286,6 @@ budgets** list: add `cost_microusd`, the stat `value` and a ceiling, which is
 the threshold `custom.cost_microusd.value`. A run that spent more than the
 ceiling fails that budget.
 
-The metric has to be recorded for the budget to judge it: from a `metric.record`
-element that means a collection run, and from a script on a single-request load
-run it means the script runs inline (see [Record cost](#record-cost)).
+The metric has to be recorded for the budget to judge it: a `metric.record`
+element records on any load run, and a script on a single-request load run
+records only when it runs inline (see [Record cost](#record-cost)).

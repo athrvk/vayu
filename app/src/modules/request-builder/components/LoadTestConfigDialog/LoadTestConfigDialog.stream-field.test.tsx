@@ -60,6 +60,7 @@ function open(streamFieldError: string | null) {
 			hasInlinePreScript={false}
 			hasPostRequestScript={false}
 			isStreamingRequest
+			isMcpRequest={false}
 			streamFieldError={streamFieldError}
 		/>,
 		{ wrapper: TooltipProvider }

@@ -177,7 +177,7 @@ const CASES: Array<[name: string, input: RunOutcomeInput, expected: unknown]> = 
 		},
 		{
 			outcome: "failed",
-			reason: "6 of 6 budgets missed: tool errors, protocol errors, transport errors, tool error rate, protocol error rate, transport error rate",
+			reason: "6 of 6 budgets missed: MCP tool errors, MCP protocol errors, MCP transport errors, MCP tool error rate, MCP protocol error rate, MCP transport error rate",
 		},
 	],
 	[

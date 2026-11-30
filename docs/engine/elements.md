@@ -433,8 +433,8 @@ unwrapped final response the other body readers do, which holds no events, so it
 there.
 
 `metric.record` writes through `ElementContext::record_metric`, a callback bound only when a run's `MetricsCollector` is
-reachable (the sequential run, a scenario load run, design mode's `script.pre`/`script.post`); a
-bare design send has none, and the element reports `skipped` there rather than recording nowhere
+reachable (the sequential run, a scenario load run, a single-request load run's `requestElements`,
+design mode's `script.pre`/`script.post`); a bare design send has none, and the element reports `skipped` there rather than recording nowhere
 silently. `pm.metrics.trend`/`.counter`/`.rate` (`docs/engine/scripting/execution-metrics-data.md`) write through the same
 callback from a script, so both surfaces share one collector-side implementation
 (`MetricsCollector::record_custom_metric`). Every run is capped at
@@ -831,16 +831,16 @@ the same `in_flight()` and would drop arrivals for slots no request holds
 `retryAfterBackoff` (#3782, not an element kind), one deadline per completion
 for the longer of the two waits. What issue #1573 wires for this run shape stays
 separate: `lifecycleElements` (previous paragraph) is a run's own boundary,
-not a step's. `validate_request_elements_run_override` refuses a `control.*`
-kind, `timer.pacing` and `timer.throughput` outright (a `400` naming the
-element's label and where it was declared, #3050; a disabled entry is not
-refused, the pipeline skips it) rather than accepting one that would
-silently no-op or misbehave - a lone request has no sequence for a jump, a per-VU controller
-state, or a shared pacing clock for `apply` to read, and admitting the kind
-without running it correctly would report `"ok"` for behaviour that never
-happened. The controller and pacing family stays a scenario-only concern;
-only `extract.*`, `assert.*`, `timer.think` and `script.pre`/`script.post`
-- the same phase-0 set #1514 gave the design send - are accepted here.
+not a step's. `validate_request_elements_run_override` accepts a kind only
+when this path binds its every dependency: `extract.*`, `assert.*`,
+`timer.think`, `script.pre`/`script.post`, and `metric.record` (#4020), whose
+one dependency is the `record_metric` callback bound to the run's collector.
+It refuses a `control.*` kind, `timer.pacing` and `timer.throughput` outright
+(a `400` naming the element's label and where it was declared, #3050; a
+disabled entry is not refused, the pipeline skips it): a lone request has no
+sequence for a jump, no per-VU controller state and no shared pacing clock for
+`apply` to read, and admitting the kind without running it would report
+`"ok"` for behaviour that never happened.
 
 ## Related issues
 

@@ -234,6 +234,10 @@ const std::string& body) {
 
 } // namespace
 
+bool mcp_is_insufficient_scope (const Response& response) {
+    return insufficient_scope_message (response).has_value ();
+}
+
 std::optional<ordered_json> mcp_request_id (const Request& request) {
     // In place, because an `ordered_json` converts to an optional two ways.
     const auto id_of = [] (const ordered_json& id) {

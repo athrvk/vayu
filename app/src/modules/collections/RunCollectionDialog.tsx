@@ -112,6 +112,7 @@ import {
 	budgetFieldsFor,
 	summariseBudgets,
 	type BudgetDraft,
+	type BudgetScope,
 	type CustomBudgetDraft,
 	budgetError,
 	buildThresholds,
@@ -358,6 +359,11 @@ export default function RunCollectionDialog({
 	const anyStreams = auditedCollectionIds.some((id) =>
 		requestsByCollection.get(id)?.some((request) => request.stream)
 	);
+	// The same rows decide the MCP error-class budgets, which only an `mcp` step's replies can miss.
+	const anyMcp = auditedCollectionIds.some((id) =>
+		requestsByCollection.get(id)?.some((request) => request.body?.mode === "mcp")
+	);
+	const budgetScope: BudgetScope = { streaming: anyStreams, mcp: anyMcp };
 
 	/*
 	 * Only a duration-based load run can be cut short by a token's lifetime (issue #3199): the
@@ -407,9 +413,10 @@ export default function RunCollectionDialog({
 	const streamCapsError = anyStreams ? scenarioStreamCapError(profile, limits) : null;
 
 	// The stream budgets are judged on the report's `stream` section, which only
-	// a run with a streaming step has; read off `anyStreams` like the caps, so a
-	// value typed while one was in scope is neither checked nor sent once none is.
-	const budgetsError = budgetError(budgets, anyStreams) ?? customBudgetsError(customBudgets);
+	// a run with a streaming step has, the MCP ones on a tally only an `mcp` step
+	// feeds; read off `anyStreams` / `anyMcp` like the caps, so a value typed while
+	// one was in scope is neither checked nor sent once none is.
+	const budgetsError = budgetError(budgets, budgetScope) ?? customBudgetsError(customBudgets);
 
 	const settingsValid = loadTest
 		? !profileError && !streamCapsError && !dataFileError && !budgetsError
@@ -470,7 +477,7 @@ export default function RunCollectionDialog({
 
 	const handleRun = () => {
 		if (!canRun) return;
-		const thresholds = buildThresholds(budgets, failRun, customBudgets, anyStreams);
+		const thresholds = buildThresholds(budgets, failRun, customBudgets, budgetScope);
 		// Top-level, where the engine reads it (`validate_elements_run_override` reads the run
 		// payload, not `scenario`), and, unlike `mode`/`concurrency`/`duration` below, not gated by
 		// `loadTest`: the sequential runner honours `timers` too. Each field is omitted at the
@@ -758,12 +765,12 @@ export default function RunCollectionDialog({
 						open={budgetsOpen}
 						onOpenChange={setBudgetsOpen}
 						title="Pass/fail budgets"
-						summary={summariseBudgets(budgets, customBudgets, anyStreams)}
+						summary={summariseBudgets(budgets, customBudgets, budgetScope)}
 					>
 						<p className="text-label leading-relaxed text-muted-foreground">
 							{BUDGETS_EXPLAINER}
 						</p>
-						{budgetFieldsFor(anyStreams).map((field) => (
+						{budgetFieldsFor(budgetScope).map((field) => (
 							<Fragment key={field.key}>
 								<NumberField
 									id={`run-collection-${field.id}`}

@@ -97,7 +97,7 @@ The same false-success reasoning `pm.execution` documents: a call accepted and q
 | `counter(name)` with an empty `name` | `TypeError` |
 | `counter(name, increment)` with a negative, `NaN`, infinite or non-numeric `increment` (an explicit `undefined` is the default `1`) | `TypeError`, and nothing is recorded |
 
-Everywhere else - the sequential run, a scenario load run's inline `step.before`/`step.after` hooks, and design mode's `script.pre`/`script.post` - all three methods record into that run's own collector, the same `MetricsCollector::record_custom_metric` the `metric.record` element writes through.
+Everywhere else - the sequential run, a scenario load run's inline `step.before`/`step.after` hooks, a single-request load run's inline `script.pre`/`script.post`, and design mode's `script.pre`/`script.post` - all three methods record into that run's own collector, the same `MetricsCollector::record_custom_metric` the `metric.record` element writes through.
 
 ## Data rows (`pm.iterationData`)
 

@@ -509,25 +509,29 @@ const nlohmann::json& config) {
 namespace {
 
 /**
- * The kinds `run_request_elements_step_before` / `_after_submission` can run
- * (#1594's scope: `extract.*`, `assert.*`, `timer.think`, `script.pre` /
- * `script.post`, the phase-0 set #1514 gave the design send). Every other kind
- * `Registry::validate` accepts under `ElementOwner::Request` needs state this
- * run shape never binds: `control.*` needs `controller_state` /
- * `SharedThroughputCounters` (a plan-wide scan a lone request never builds),
- * and `timer.pacing` / `timer.throughput` need `pacing_state` and the load
- * path's `scheduled_ready_delay_ms` dispatch
- * (`ScenarioLoadDriver::finish_step`'s job, with no single-request
- * counterpart).
+ * The kinds `run_request_elements_step_before` / `_after_submission` can run:
+ * each reads nothing past the request, the response and the callbacks those
+ * two bind. `extract.*` writes through `set_variable`, `assert.*` records an
+ * outcome, `timer.think` returns its wait for `reserve_think_wait`, and
+ * `metric.record` (#4020) writes through `record_metric`, which
+ * `_after_submission` binds to the run's collector, the one an inline
+ * `pm.metrics` call on this path writes to. `script.pre` / `script.post` are
+ * admitted by `HotPathClass` below.
  *
- * Accepting one would not fail loudly: `apply` would get a null
- * `controller_state`, most kinds would no-op or run unconditionally past a null
- * check, and `summary["elements"]` would report `"ok"` for behaviour that never
- * happened (`control.once` running on every submission is the sharpest case).
- * Refusing the kind by name is the "written and read by nothing" guard;
- * widening the set is deliberate follow-up work.
+ * Every other kind `Registry::validate` accepts under `ElementOwner::Request`
+ * needs state this run shape never builds: `control.*` needs
+ * `controller_state` / `SharedThroughputCounters` (a plan-wide scan a lone
+ * request never builds), and `timer.pacing` / `timer.throughput` need
+ * `pacing_state` and the load path's `scheduled_ready_delay_ms` dispatch
+ * (`ScenarioLoadDriver::finish_step`'s job, with no single-request
+ * counterpart). Accepting one would not fail loudly: `apply` would get a null
+ * `controller_state`, most kinds would no-op or run unconditionally past a
+ * null check, and `summary["elements"]` would report `"ok"` for behaviour
+ * that never happened (`control.once` running on every submission is the
+ * sharpest case). So a kind joins this list only once its every dependency is
+ * bound on this path.
  */
-constexpr std::array<std::string_view, 12> REQUEST_ELEMENTS_SUPPORTED_KINDS{
+constexpr std::array<std::string_view, 13> REQUEST_ELEMENTS_SUPPORTED_KINDS{
     "extract.json",
     "extract.header",
     "extract.regex",
@@ -540,6 +544,7 @@ constexpr std::array<std::string_view, 12> REQUEST_ELEMENTS_SUPPORTED_KINDS{
     "assert.duration",
     "assert.size",
     "timer.think",
+    "metric.record",
     // script.pre / script.post checked separately below - HotPathClass::Script,
     // not a literal comparison, per the extensibility contract's rule 1.
 };
@@ -581,12 +586,14 @@ std::string element_whereabouts (const nlohmann::json& entry) {
     return std::format ("element '{}'", entry.value ("id", ""));
 }
 
-/// The refusal for an entry whose kind has no home on a single-request run, or
-/// nullopt when supported or switched off. A disabled element is skipped before
-/// its `apply` runs (`compile_elements`), so a composed chain carrying one is
-/// no reason to refuse the run (#3050). The entry is named by label and origin,
-/// not position: a composed list interleaves inherited elements with the
-/// request's own, so an index points at nothing the user sees.
+/// The refusal for an entry whose kind needs state a single-request run never
+/// builds (`control.*`, `timer.pacing`, `timer.throughput`; the list above says
+/// what each needs), or nullopt when supported or switched off. A disabled
+/// element is skipped before its `apply` runs (`compile_elements`), so a
+/// composed chain carrying one is no reason to refuse the run (#3050). The
+/// entry is named by label and origin, not position: a composed list
+/// interleaves inherited elements with the request's own, so an index points
+/// at nothing the user sees.
 std::optional<std::string> refuse_scenario_only_element (const nlohmann::json& entry) {
     if (!entry.value ("enabled", true)) {
         return std::nullopt;
@@ -989,7 +996,8 @@ const ResultAnnotations& annotations) {
         [context] (const std::string& name, vayu::core::CustomMetricType type, double value) {
             context->metrics_collector->record_custom_metric (name, type, value);
         },
-        .max_body_bytes = context->max_element_body_bytes,
+        .max_body_bytes  = context->max_element_body_bytes,
+        .max_event_bytes = context->sse_limits.max_event_bytes,
     };
     pages.bind (ctx);
 

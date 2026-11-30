@@ -581,6 +581,7 @@ An `assert.*` or `extract.*` element's entry carries the `scope` of the level th
   The three challenge headers, `WWW-Authenticate`, `Proxy-Authenticate` and `Authentication-Info`, are the exception: they name a scheme the server wants rather than carry a credential, so a record shows them (unless `options.auth` wrote one of those names itself), where the logger and an export still withhold them.
   Each `url`, the request's and each hop's, has a `user:pass@` password and the value of a credential-named query parameter, or of the one `options.auth` placed (`request.authQueryParam`), replaced by the same marker (`user:<redacted>@host`, `?client_secret=<redacted>&page=2`) as the summary line's URL is, so a withheld value never reads as one resolved empty;
   a hop's `url` carries no userinfo at all, as in the main trace's `redirects`, whose `redirects[].url` reads the same marker.
+  The value of a `Location` or `Content-Location` header, in any header set, is masked the same way, since a redirect that echoes the query would otherwise show the credential its `url` withholds; a value with none, a relative path included, is kept as is.
   An export blanks the same values to `""` instead.
   Bodies are not judged: a token endpoint's answer keeps its token.
   This is deliberately not the main exchange's rule, whose trace stays raw.
@@ -646,7 +647,7 @@ The same `headers` fold holds for the response headers stored on a design run's 
 The stored `trace_data.response` also carries `headerLines`, written only when non-empty; a load-run sample keeps the folded map alone, because the load path is the hot path and records no lines.
 
 **`redirects` lists the redirect responses the send followed** (issue #2461), in the order they arrived, each as `{status, statusText, headerLines, url, schemeDowngrade}` with `headerLines` shaped as above.
-`headers` and `headerLines` hold the final hop only, so a `Set-Cookie` or `Location` on an earlier hop - the `302` that answers a login and sets the session cookie - is readable nowhere else.
+`headers` and `headerLines` hold the final hop only, so a `Set-Cookie` or `Location` on an earlier hop - the `302` that answers a login and sets the session cookie - is readable nowhere else (this trace's hops are raw; a `pm.sendRequest` record's mask a credential query value in `Location`, per `scriptRequests` below).
 `url` is the URL of the request that hop answered:
 the URL the send went to for the first hop, the previous hop's `Location` resolved against it for each later one (userinfo is removed), with the value of the request's auth-written query parameter,
 and of any query parameter named like a credential, written as `<redacted>` (`?client_secret=<redacted>&page=2`), the form the answer's own `url` and the stored `request.url` read; `""` when libcurl reported none.

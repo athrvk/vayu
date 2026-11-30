@@ -35,6 +35,7 @@
 #include "temp_database.hpp"
 #include "vayu/core/import_document.hpp"
 #include "vayu/core/mcp_diff.hpp"
+#include "vayu/core/mcp_import.hpp"
 #include "vayu/db/database.hpp"
 #include "vayu/http/routes.hpp"
 #include "vayu/http/transport_policy.hpp"
@@ -299,6 +300,25 @@ TEST_F (ImportMcpDiffTest, ResourcesAndPromptsAreKeyedByTheirOwnIdentity) {
     // none of their requests removed.
     const json tools_only = only_match (json{ { "url", server.url () } });
     EXPECT_EQ (tools_only.at ("identical"), true) << tools_only.dump ();
+}
+
+// A token revoked since the import: `server/discover` still answers, the list
+// does not, and the re-read says so with the code the connect carries.
+// Mutation check: drop the code argument in `call_refusal` and the code is
+// `bad_gateway`.
+TEST_F (ImportMcpDiffTest, ATokenRefusedAtTheListIsAnAuthRefusal) {
+    McpFixtureServer server;
+    server.set_tools (json::array ({ tool ("alpha", "x") }));
+    import_and_apply (json{ { "url", server.url () } });
+
+    server.reply_in_turn (vayu::tests::McpReplyShape::Json,
+    { vayu::tests::McpReplyOutcome::Result, vayu::tests::McpReplyOutcome::Unauthorized });
+    const auto [status, answer] = diff (json{ { "url", server.url () } });
+    EXPECT_EQ (status, 502) << answer.dump ();
+    EXPECT_EQ (answer.at ("error").at ("message"),
+    "tools/list failed: HTTP 401 with no JSON-RPC response");
+    EXPECT_EQ (answer.at ("error").at ("code").get<std::string> (),
+    std::string (vayu::core::MCP_AUTH_REQUIRED_CODE));
 }
 
 TEST_F (ImportMcpDiffTest, ABodyThatNamesNoUsableServerIsRefusedBeforeAnyCall) {

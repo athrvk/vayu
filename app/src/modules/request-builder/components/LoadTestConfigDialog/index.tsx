@@ -101,6 +101,11 @@ export interface LoadTestConfigDialogProps {
 	 */
 	isStreamingRequest: boolean;
 	/**
+	 * The request is an `mcp` one. It gates the MCP error-class budgets, which only an `mcp` step's
+	 * replies can miss (#4034).
+	 */
+	isMcpRequest: boolean;
+	/**
 	 * The request's collection, for the data file's contract (#993, #2050). Only the contract is
 	 * resolved from it (the nearest declaring ancestor, `resolveDataContract`, as everywhere), so a
 	 * file missing a declared column is said here, not at the first bind, and a picked file
@@ -198,6 +203,7 @@ export default function LoadTestConfigDialog({
 	oauth2Config,
 	oauth2DeferredNames = NO_NAMES,
 	isStreamingRequest,
+	isMcpRequest,
 	collectionId,
 	request,
 	referenceOwner,
@@ -265,6 +271,7 @@ export default function LoadTestConfigDialog({
 		scenarioOnly: scenarioOnlyElements,
 		streamFieldError,
 		isStreamingRequest,
+		isMcpRequest,
 		limits,
 		slowThreshold,
 		maxInFlight,
@@ -288,7 +295,7 @@ export default function LoadTestConfigDialog({
 
 	// The carried fields the user has not edited since the dialog opened.
 	const carried = stillCarried(
-		carriedForRun(initial.carried, isStreamingRequest),
+		carriedForRun(initial.carried, { streaming: isStreamingRequest, mcp: isMcpRequest }),
 		{ budgets: initial.budgets, customBudgets: initial.customBudgets },
 		{ budgets, customBudgets }
 	);
@@ -376,6 +383,7 @@ export default function LoadTestConfigDialog({
 				scriptsOverride,
 				dataFile: dataFile.file,
 				isStreamingRequest,
+				isMcpRequest,
 			})
 		);
 	};
@@ -535,6 +543,7 @@ export default function LoadTestConfigDialog({
 								mode={profile.mode}
 								budgetSources={carried.fixed}
 								isStreamingRequest={isStreamingRequest}
+								isMcpRequest={isMcpRequest}
 							/>
 
 							<MonitoringSection

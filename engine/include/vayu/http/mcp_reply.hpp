@@ -103,6 +103,11 @@ class McpReplyStream {
 const Response& response,
 const McpReplyStream* live = nullptr);
 
+/// True when @p response is a `401` or `403` whose Bearer challenge says
+/// `insufficient_scope` (RFC 6750 section 3.1), which is when the reader names
+/// the missing scopes in its message.
+[[nodiscard]] bool mcp_is_insufficient_scope (const Response& response);
+
 /// Sets @p response's `mcp_reply` from the buffered reply when @p request is an
 /// `mcp` request; leaves every other request's response untouched.
 void attach_mcp_reply (const Request& request, Response& response);
