@@ -205,7 +205,9 @@ A History replay puts the run's recorded list back on its seeded rows.
   timing: { totalMs: 150, engineMs: 3.4, scriptMs: 118.6, dnsMs: 10, connectMs: 20, ... },
   testResults: [
     { name: "Token was issued", passed: true, source: "pre", scope: "collection" },
-    { name: "Status 200", passed: true, source: "test", scope: "request" }
+    { name: "Status 200", passed: true, source: "test", scope: "request" },
+    { name: "assert.status", passed: false, error: "expected 404 to equal 200",
+      source: "element", scope: "request" }
   ],
   consoleLogs: [
     { source: "pre", scope: "collection", level: "info",
@@ -226,6 +228,7 @@ A History replay puts the run's recorded list back on its seeded rows.
 
 `testResults` entries name the script that asserted them, in execution order: `pm.test` runs in a pre-request script too, and the Tests pane groups the list by `source` so an assertion made before the request went out does not read as one about the response (issue #810).
 An entry restored from a trace written before that carries no `source`, and is read as the test script's.
+`source: "element"` marks an `assert.*` element's verdict or a required extractor's miss (issue #4028); the Tests pane counts it and draws no row, because the matching row of the Elements list carries the same message.
 
 Both lists also name the **level** that wrote an entry, in `scope`: `collection` (the root), `folder` (any collection below it) or `request` (issue #2522).
 A request runs every level's scripts and the engine reports all of them.
@@ -319,7 +322,7 @@ The status and headers are the server's own, so this is a successful response ca
 It is always present on the live body - absent means an engine too old to say, not "not capped" - and the stored trace carries the same key under `trace.response.bodyCapped`, written only when it happened, so `responseFromExecuteResult` normalises its `false` to `undefined` and the two funnels agree (`body-capped-funnels.test.ts`).
 
 `mcp` is what an `mcp` reply says beside its body (#3824): `pages`, the list requests the step made, the first included, when a paged list was read (by an `assert.snapshot` following `nextCursor`, or by a `snapshotList` Send), and `list`, every page of a paged list the Send asked for with `snapshotList` ([the mcp reply](../../engine/api-reference/request-body.md#the-mcp-reply)).
-The live body and the stored `trace.response.mcp` are one engine spelling, and both funnels read it through `mcpReplyOf` (`execute-mapping.ts`), which keeps those two members alone and leaves `ResponseState.mcp` absent when neither is there, so a restored response records the same baseline the live one did (`mcp-reply-funnels.test.ts`).
+The live body and the stored `trace.response.mcp` are one engine spelling, and both funnels read it through `mcpReplyOf` (`execute-mapping.ts`), which keeps those two members and the node's presence (`ResponseState.mcp` is `{}` for a healthy single-page reply, #4038, and absent when there is no node), so a restored response records the same baseline the live one did (`mcp-reply-funnels.test.ts`).
 The Elements section prints `pages` on the snapshot row and the baseline action records `list` ([shared ElementList](../COMPONENTS/shared-element-list.md)).
 
 `headerLines` is the response's headers as received (issue #2460): one `{ name, value }` per wire line, in order, the name in the server's case and the value trimmed by the engine, so a `Set-Cookie` sent twice is two entries and a comma inside one cookie's value is not mistaken for the boundary between two.

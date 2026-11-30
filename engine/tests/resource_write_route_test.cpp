@@ -67,8 +67,8 @@
 #include "competing_writer.hpp"
 #include "nested_json.hpp"
 #include "optional_assert.hpp"
+#include "resource_write_route_fixture.hpp"
 #include "string_field_refusal.hpp"
-#include "temp_database.hpp"
 #include "vayu/core/constants.hpp"
 #include "vayu/db/database.hpp"
 #include "vayu/http/entity_tag.hpp"
@@ -76,69 +76,6 @@
 #include "wide_json.hpp"
 
 using nlohmann::json;
-
-namespace vayu::http::routes {
-// Defined in collections.cpp / requests.cpp / environments.cpp. Each returns
-// {http_status, json_body} - the same pair the HTTP handler writes out.
-std::pair<int, nlohmann::json>
-create_collection_response (vayu::db::Database& db, const nlohmann::json& json);
-std::pair<int, nlohmann::json> update_collection_response (vayu::db::Database& db,
-const std::string& id,
-const nlohmann::json& json);
-std::pair<int, nlohmann::json>
-create_request_response (vayu::db::Database& db, const nlohmann::json& json);
-std::pair<int, nlohmann::json> update_request_response (vayu::db::Database& db,
-const std::string& id,
-const nlohmann::json& json);
-std::pair<int, nlohmann::json>
-create_environment_response (vayu::db::Database& db, const nlohmann::json& json);
-std::pair<int, nlohmann::json> update_environment_response (vayu::db::Database& db,
-const std::string& id,
-const nlohmann::json& json);
-std::pair<int, nlohmann::json>
-delete_environment_response (vayu::db::Database& db, const std::string& id);
-// The same three cores with their `before_write` seam - invoked inside the lock
-// scope with the merged row staged and immediately before it is written, which
-// is the only way to drive a second writer into the window (#1440). A separate
-// overload rather than a defaulted parameter, so the three-argument
-// declarations every other test file carries keep naming the same symbol.
-std::pair<int, nlohmann::json> update_collection_response (vayu::db::Database& db,
-const std::string& id,
-const nlohmann::json& json,
-const std::function<void ()>& before_write);
-std::pair<int, nlohmann::json> update_request_response (vayu::db::Database& db,
-const std::string& id,
-const nlohmann::json& json,
-const std::function<void ()>& before_write);
-std::pair<int, nlohmann::json> update_environment_response (vayu::db::Database& db,
-const std::string& id,
-const nlohmann::json& json,
-const std::function<void ()>& before_write);
-// The same three with the request's `If-Match` (#2433), judged in that scope.
-std::pair<int, nlohmann::json> update_collection_response (vayu::db::Database& db,
-const std::string& id,
-const nlohmann::json& json,
-const std::optional<vayu::http::IfMatch>& if_match,
-const std::function<void ()>& before_write);
-std::pair<int, nlohmann::json> update_request_response (vayu::db::Database& db,
-const std::string& id,
-const nlohmann::json& json,
-const std::optional<vayu::http::IfMatch>& if_match,
-const std::function<void ()>& before_write);
-std::pair<int, nlohmann::json> update_environment_response (vayu::db::Database& db,
-const std::string& id,
-const nlohmann::json& json,
-const std::optional<vayu::http::IfMatch>& if_match,
-const std::function<void ()>& before_write);
-// Defined in requests.cpp - the list serializer, which is separate code from
-// the single-request one and has been the half a new field missed before.
-std::string list_requests_body (vayu::db::Database& db, const std::string& collection_id);
-// Defined in config.cpp - used here only to flip the "defaultHttpVersion"
-// global mid-test, proving the httpVersion seed is read live rather than
-// baked in at process start.
-std::pair<int, nlohmann::json>
-apply_config_update (vayu::db::Database& db, const std::string& body);
-} // namespace vayu::http::routes
 
 namespace {
 
@@ -159,88 +96,6 @@ using vayu::http::routes::update_request_response;
  */
 constexpr const char* ENGINE_OWNS_ID =
 "id is assigned by the engine; omit it (bulk import: POST /import/apply)";
-
-class ResourceWriteRouteTest : public ::testing::Test {
-    protected:
-    static constexpr const char* DB_PATH = "test_resource_write_route.db";
-
-    void SetUp () override {
-        cleanup ();
-        db_ = std::make_unique<vayu::db::Database> (DB_PATH);
-        db_->init ();
-    }
-    void TearDown () override {
-        db_.reset ();
-        cleanup ();
-    }
-    static void cleanup () {
-        vayu::tests::remove_database_files (DB_PATH);
-    }
-
-    /** Creates a collection and returns its id - the parent most tests need. */
-    std::string make_collection (const std::string& name = "Parent") {
-        auto [status, body] = create_collection_response (*db_, json{ { "name", name } });
-        EXPECT_EQ (status, 200);
-        return body["id"].get<std::string> ();
-    }
-
-    /** Creates a request in `collection_id` and returns its id. */
-    std::string make_request (const std::string& collection_id) {
-        auto [status, body] = create_request_response (*db_,
-        json{ { "collectionId", collection_id }, { "name", "R" },
-        { "method", "GET" }, { "url", "https://example.com" } });
-        EXPECT_EQ (status, 200);
-        return body["id"].get<std::string> ();
-    }
-
-    /**
-     * Values that are valid JSON but not an object - each one used to be dumped
-     * into the blob column verbatim. `"bearer"` is the realistic one: an `auth`
-     * written as a bare mode string rather than `{"mode":"bearer",...}`.
-     */
-    static const std::vector<json>& wrong_shapes () {
-        static const std::vector<json> values{ json (42), json ("bearer"),
-            json::array ({ 1, 2 }), json (true) };
-        return values;
-    }
-
-    /** A key no `{{ }}` token can reach (#3251) and the words its 400 uses. */
-    struct UnaddressableKey {
-        std::string key;
-        std::string reason;
-    };
-    static const std::vector<UnaddressableKey>& unaddressable_keys () {
-        static const std::vector<UnaddressableKey> keys{
-            { " x ", "leading or trailing whitespace" },
-            { "x ", "leading or trailing whitespace" },
-            { "\tx", "leading or trailing whitespace" },
-            { "x\r\n", "leading or trailing whitespace" },
-            { "", "empty or whitespace-only" },
-            { "   ", "empty or whitespace-only" },
-        };
-        return keys;
-    }
-
-    static json variables_named (const std::string& key) {
-        json variables = json::object ();
-        variables[key] = { { "value", "v" }, { "enabled", true } };
-        return json{ { "variables", variables } };
-    }
-
-    /** The 400 for @p bad: it says why and quotes the key it refused. */
-    static void expect_refused_key (int status, const json& body, const UnaddressableKey& bad) {
-        EXPECT_EQ (status, 400) << "key = '" << bad.key << "'";
-        if (status != 400) {
-            return; // an accepted write has no error body to read
-        }
-        const std::string message = body["error"]["message"].get<std::string> ();
-        EXPECT_NE (message.find ("'variables'"), std::string::npos) << message;
-        EXPECT_NE (message.find ("key '" + bad.key + "'"), std::string::npos) << message;
-        EXPECT_NE (message.find (bad.reason), std::string::npos) << message;
-    }
-
-    std::unique_ptr<vayu::db::Database> db_;
-};
 
 // ---------------------------------------------------------------------------
 // Collections
@@ -1131,101 +986,6 @@ TEST_F (ResourceWriteRouteTest, RequestInvalidMethodIsRejected) {
     EXPECT_EQ (status, 400);
     EXPECT_NE (body["error"]["message"].get<std::string> ().find ("method"),
     std::string::npos);
-}
-
-// ---------------------------------------------------------------------------
-// Requests - methodSource (issue #1505). Which app setting last wrote
-// `method`, still unclaimed by the user - nullable like `specOperation`,
-// validated like it too, on the same null-vs-absent rule.
-// ---------------------------------------------------------------------------
-
-TEST_F (ResourceWriteRouteTest, RequestCreateAbsentMethodSourceIsNull) {
-    const std::string collection = make_collection ();
-    auto [status, body]          = create_request_response (*db_,
-    json{ { "collectionId", collection }, { "name", "R" }, { "method", "GET" },
-    { "url", "https://example.com" } });
-    ASSERT_EQ (status, 200);
-    ASSERT_TRUE (body.contains ("methodSource"));
-    EXPECT_TRUE (body["methodSource"].is_null ());
-    const auto stored_request = db_->get_request (body["id"].get<std::string> ());
-    ASSERT_HAS_VALUE (stored_request);
-    EXPECT_FALSE (stored_request->method_source.has_value ());
-}
-
-TEST_F (ResourceWriteRouteTest, RequestCreateStoresMethodSourceGraphql) {
-    const std::string collection = make_collection ();
-    auto [status, body]          = create_request_response (*db_,
-    json{ { "collectionId", collection }, { "name", "R" }, { "method", "POST" },
-    { "url", "https://example.com" }, { "methodSource", "graphql" } });
-    ASSERT_EQ (status, 200);
-    EXPECT_EQ (body["methodSource"], "graphql");
-    const auto stored_request = db_->get_request (body["id"].get<std::string> ());
-    ASSERT_HAS_VALUE (stored_request);
-    ASSERT_HAS_VALUE (stored_request->method_source);
-    EXPECT_EQ (*stored_request->method_source, "graphql");
-}
-
-TEST_F (ResourceWriteRouteTest, RequestUpdateKeepsMethodSourceWhenAbsent) {
-    const std::string collection = make_collection ();
-    const std::string id         = make_request (collection);
-    ASSERT_EQ (update_request_response (*db_, id,
-               json{ { "method", "POST" }, { "methodSource", "graphql" } })
-               .first,
-    200);
-
-    auto [status, body] =
-    update_request_response (*db_, id, json{ { "name", "Renamed" } });
-    ASSERT_EQ (status, 200);
-    EXPECT_EQ (body["methodSource"], "graphql")
-    << "an untouched marker must survive a patch";
-}
-
-TEST_F (ResourceWriteRouteTest, RequestUpdateNullMethodSourceClears) {
-    const std::string collection = make_collection ();
-    const std::string id         = make_request (collection);
-    ASSERT_EQ (update_request_response (*db_, id,
-               json{ { "method", "POST" }, { "methodSource", "graphql" } })
-               .first,
-    200);
-
-    auto [status, body] =
-    update_request_response (*db_, id, json{ { "methodSource", nullptr } });
-    ASSERT_EQ (status, 200);
-    EXPECT_TRUE (body["methodSource"].is_null ())
-    << "leaving GraphQL - or any other write - clears the marker";
-}
-
-TEST_F (ResourceWriteRouteTest, RequestInvalidMethodSourceIsRejected) {
-    const std::string collection = make_collection ();
-    const std::string id         = make_request (collection);
-    auto [status, body] =
-    update_request_response (*db_, id, json{ { "methodSource", "typed-it-myself" } });
-    EXPECT_EQ (status, 400);
-    EXPECT_NE (
-    body["error"]["message"].get<std::string> ().find ("methodSource"), std::string::npos);
-
-    const auto stored_request = db_->get_request (id);
-    ASSERT_HAS_VALUE (stored_request);
-    EXPECT_FALSE (stored_request->method_source.has_value ())
-    << "a rejected marker must not be stored under any other name";
-}
-
-TEST_F (ResourceWriteRouteTest, MethodSourceReadsBackThroughBothSerializers) {
-    // The two-serializer rule: `serialize` answers the single-request route and
-    // `serialize_to_stream` the list - see VerifySSLReadsBackThroughBothSerializers
-    // above for why both are asserted rather than one.
-    const std::string collection = make_collection ();
-    auto [status, created]       = create_request_response (*db_,
-    json{ { "collectionId", collection }, { "name", "R" }, { "method", "POST" },
-    { "url", "https://example.com" }, { "methodSource", "graphql" } });
-    ASSERT_EQ (status, 200);
-
-    const json listed =
-    json::parse (vayu::http::routes::list_requests_body (*db_, collection));
-    ASSERT_EQ (listed.size (), 1u);
-    ASSERT_TRUE (listed[0].contains ("methodSource"))
-    << "the list serializer dropped the field the single-request one carries";
-    EXPECT_EQ (listed[0]["methodSource"], created["methodSource"]);
 }
 
 // ---------------------------------------------------------------------------

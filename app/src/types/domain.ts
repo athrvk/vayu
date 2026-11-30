@@ -57,9 +57,9 @@ export type HeaderRowSource = AutoHeaderSource | "legacy-default";
 
 /**
  * The setting that wrote `Request.method` and still owns it (#1505), `AutoHeaderSource`'s rule:
- * GraphQL sets `POST` on a fresh `GET`; a hand pick or leaving GraphQL clears it.
+ * GraphQL and MCP set `POST` on a fresh `GET`; a hand pick or leaving the mode clears it.
  */
-export type MethodSource = "graphql";
+export type MethodSource = "graphql" | "mcp";
 
 /** Which saved example a mock server answers with (issue #481 phase 3). */
 export type MockResponseMode = "first" | "fixed" | "random";
@@ -1994,10 +1994,11 @@ export interface RedirectHop {
 }
 
 /**
- * The part of an `mcp` request's `mcp` node the app reads, one engine spelling live
- * (`HttpResponse.mcp`) and stored (the trace's `response.mcp`): `serialize_mcp_reply`,
- * `docs/engine/api-reference/request-body.md#the-mcp-reply`. The failure class beside these is not
- * read here, so it is not typed.
+ * An `mcp` request's `mcp` node, one engine spelling live (`HttpResponse.mcp`) and stored (the
+ * trace's `response.mcp`): `serialize_mcp_reply`,
+ * `docs/engine/api-reference/request-body.md#the-mcp-reply`. The node being present is what the
+ * app reads as "this reply is MCP" (an empty object for a healthy single-page reply); the members
+ * below are the ones it reads beside that. The failure class is not read here, so it is not typed.
  */
 export interface McpReplyNode {
 	/**
@@ -2107,9 +2108,12 @@ export interface TestResult {
 	/**
 	 * Which script called `pm.test` (#810). Absent is `"test"`: before #810 only post-request
 	 * assertions were listed. The phase keeps a pre-request assertion from reading as one about the
-	 * response.
+	 * response. `"element"` is an `assert.*` element's verdict or a required extractor's miss
+	 * (#4028): not a script's, and the same step's `elements` row already says it, so the Tests tab
+	 * draws no row for it. It is a member of this field and not of {@link ScriptSource}, which
+	 * indexes the Console's sections.
 	 */
-	source?: ScriptSource;
+	source?: ScriptSource | "element";
 	/** The level whose script asserted (#2522); absent means the request's own. */
 	scope?: ElementScope;
 }

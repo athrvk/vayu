@@ -47,6 +47,15 @@ const TEST_RESULTS: TestResult[] = [
 		source: "test",
 		scope: "request",
 	},
+	// An assert.* element's verdict (issue #4028): neither script's, and the pane
+	// tells it from a `pm.test` by this value alone.
+	{
+		name: "assert.status",
+		passed: false,
+		error: "expected 404 to equal 200",
+		source: "element",
+		scope: "request",
+	},
 ];
 
 const CONSOLE_LOGS: ConsoleLogEntry[] = [
@@ -177,8 +186,18 @@ describe("funnel parity", () => {
 
 		const scopes = (r: { testResults?: TestResult[] } | null | undefined) =>
 			r?.testResults?.map((t) => t.scope);
-		expect(scopes(live)).toEqual(["collection", "folder", "request"]);
+		expect(scopes(live)).toEqual(["collection", "folder", "request", "request"]);
 		expect(scopes(restored)).toEqual(scopes(live));
+	});
+
+	it("carries each entry's source, an element's included, live and restored alike", () => {
+		const live = responseFromExecuteResult(executeResult(SCRIPTS));
+		const restored = responseFromRunResult(runResult(SCRIPTS));
+
+		const sources = (r: { testResults?: TestResult[] } | null | undefined) =>
+			r?.testResults?.map((t) => t.source);
+		expect(sources(live)).toEqual(["pre", "test", "test", "element"]);
+		expect(sources(restored)).toEqual(sources(live));
 	});
 
 	it("shows the same assertions live and restored", () => {

@@ -228,6 +228,7 @@ add_executable(vayu_tests
     requests_route_test.cpp
     reservoir_test.cpp
     residual_token_test.cpp
+    resource_write_route_method_source_test.cpp
     resource_write_route_test.cpp
     response_capture_test.cpp
     retry_after_backoff_test.cpp

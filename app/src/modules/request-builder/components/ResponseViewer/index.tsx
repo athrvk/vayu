@@ -752,10 +752,13 @@ export default function ResponseViewer() {
 							)}
 							{/*
 							 * An MCP tool result above the raw reply, which keeps the rest of the
-							 * height. Only the builder knows the request is MCP (`bodyMode`);
-							 * History and the Console mount the body pane without it.
+							 * height. It follows the reply shown (its `mcp` node), not the draft's
+							 * body type, which an edit after the Send can change. A live stream's
+							 * reply has no node until the run's record replaces it, so only that
+							 * one falls back to the draft.
 							 */}
-							{request.bodyMode === "mcp" && (
+							{(shown.mcp !== undefined ||
+								(!response && request.bodyMode === "mcp")) && (
 								<McpResultView
 									body={shown.body}
 									bodyRaw={shown.bodyRaw}

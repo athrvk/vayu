@@ -20,7 +20,7 @@
     "engine/tests/openapi_export_test.cpp": 1621,
     "engine/tests/postman_export_test.cpp": 2306,
     "engine/tests/request_composer_test.cpp": 2831,
-    "engine/tests/resource_write_route_test.cpp": 2633,
+    "engine/tests/resource_write_route_test.cpp": 2393,
     "engine/tests/run_config_validation_test.cpp": 1934,
     "engine/tests/run_export_html_test.cpp": 1524,
     "engine/tests/run_export_markdown_test.cpp": 1722,

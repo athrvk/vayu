@@ -126,12 +126,12 @@ Two things it is deliberate about:
   Silently replacing it would be a worse version of the bug this exists to fix.
   A disabled declaration does not count: it is not sent, so the header the mode needs is still missing.
 
-`AutoMethod` is not a header row at all (issue #1228).
-A new request is a GET, and GraphQL over GET is a different transport - the document travels as query parameters and a mutation cannot be sent that way - so picking the GraphQL body mode on a request still holding that default would build one the server answers with a bare `400`.
-The mode now sets `POST` the same reversible way it sets the `Content-Type` header above, and leaving the mode puts the method back.
-It has the same reload gap issue #1481 fixed for the two header rows, closed the same way by issue #1505: ownership lives on `RequestState.methodSource?: MethodSource` (`"graphql"`, the domain type mirroring `HeaderRowSource`), a value on the request itself rather than a ref-held record, so it is exactly as durable as `request.method` beside it.
-`switchGraphQLMethod` in `panels/body/graphql-method.ts` is the rule that reads and writes it, called from `BodyPanel.handleModeChange` alongside `switchAutoHeader`, and it keeps the same two guarantees stated as bullets above, read against a scalar field instead of a row:
-a method the user has since chosen - `methodSource` no longer `"graphql"` - is no longer this side effect's to revert, and `MethodSelector`'s `onValueChange` clears the marker in the same call that sets the hand-picked method, the exact moment `KeyValueEditor`'s `handleUpdate` clears a header row's `source` on a retype.
+`AutoMethod` is not a header row at all (issues #1228, #4035).
+A new request is a GET, and GraphQL over GET is a different transport - the document travels as query parameters and a mutation cannot be sent that way - so picking the GraphQL body mode on a request still holding that default would build one the server answers with a bare `400`; an MCP call over Streamable HTTP is a `POST` and a GET opens the server's stream instead.
+The GraphQL and MCP modes now set `POST` the same reversible way it sets the `Content-Type` header above, and leaving the mode puts the method back.
+It has the same reload gap issue #1481 fixed for the two header rows, closed the same way by issue #1505: ownership lives on `RequestState.methodSource?: MethodSource` (`"graphql"` or `"mcp"`, the domain type mirroring `HeaderRowSource`), a value on the request itself rather than a ref-held record, so it is exactly as durable as `request.method` beside it.
+`switchBodyModeMethod` in `panels/body/body-mode-method.ts` is the rule that reads and writes it, called from `BodyPanel.handleModeChange` alongside `switchAutoHeader`, and it keeps the same two guarantees stated as bullets above, read against a scalar field instead of a row:
+a method the user has since chosen - `methodSource` no longer the mode's - is no longer this side effect's to revert, and `MethodSelector`'s `onValueChange` clears the marker in the same call that sets the hand-picked method, the exact moment `KeyValueEditor`'s `handleUpdate` clears a header row's `source` on a retype.
 A GET still reaches GraphQL through the door this side effect does not touch - the user picks GET back, or an import wrote one - which is when the Query pane header's `BadgeText` names the transport that will be used.
 
 **Which identity a builder files under is one value, resolved once** (issue #1272): `memoryKey ?? request.id ?? UNSAVED_AUTO_KEY`, read by every per-builder map the provider still holds - now only the Send-with-row picker's row memory below, since the three reversible-setting records above all moved onto the request's own state.

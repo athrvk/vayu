@@ -16,12 +16,13 @@
  *
  * The tool exists for `Mcp-Param-*`: the engine mirrors each argument its `inputSchema` marks
  * `x-mcp-header`. Without a stored tool none is sent, which the note says then, as nothing else
- * would. Fields are typed by hand; importing an MCP server will fill them (#3765). The output
- * schema is the one input the engine never reads: the builder uses it to prefill an
- * `assert.jsonschema` for `structuredContent` (#3806). It sits by the input schema because
- * `tools/list` states both and an edit of either must keep the other. The schema editor is not a
- * native control, so `LabelledField`'s `<label for>` cannot name it; label and error reach it
- * through a named group, as in `GenericElementForm`'s map field.
+ * would, and likewise when the body calls a different tool than the stored one (#4035). Fields are
+ * typed by hand; importing an MCP server will fill them (#3765). The output schema is the one input
+ * the engine never reads: the builder uses it to prefill an `assert.jsonschema` for
+ * `structuredContent` (#3806). It sits by the input schema because `tools/list` states both and an
+ * edit of either must keep the other. The schema editor is not a native control, so
+ * `LabelledField`'s `<label for>` cannot name it; label and error reach it through a named group,
+ * as in `GenericElementForm`'s map field.
  */
 
 import { useState } from "react";
@@ -31,12 +32,20 @@ import { FieldError } from "@/components/shared/FieldError";
 import { LabelledField } from "@/components/shared/LabelledField";
 import type { McpTool } from "@/types";
 import { requestModelPath, type EditorPane } from "../../../../utils/editor-models";
-import { describes, fieldsOf, readFields, type McpToolFields as Fields } from "./mcp-tool";
+import {
+	calledTool,
+	describes,
+	fieldsOf,
+	readFields,
+	type McpToolFields as Fields,
+} from "./mcp-tool";
 
 export interface McpToolFieldsProps {
 	/** The tool the request stores, or undefined when it stores none. */
 	tool: McpTool | undefined;
 	onToolChange: (tool: McpTool | undefined) => void;
+	/** The body text, read for the tool a `tools/call` names. */
+	body: string;
 	requestId: string | null;
 }
 
@@ -46,7 +55,7 @@ const SCHEMA_ERROR_ID = "mcp-tool-schema-error";
 const OUTPUT_LABEL_ID = "mcp-tool-output-schema-label";
 const OUTPUT_ERROR_ID = "mcp-tool-output-schema-error";
 
-export default function McpToolFields({ tool, onToolChange, requestId }: McpToolFieldsProps) {
+export default function McpToolFields({ tool, onToolChange, body, requestId }: McpToolFieldsProps) {
 	const [fields, setFields] = useState<Fields>(() => fieldsOf(tool));
 	const [seenTool, setSeenTool] = useState(tool);
 
@@ -62,6 +71,8 @@ export default function McpToolFields({ tool, onToolChange, requestId }: McpTool
 	}
 
 	const { nameError, schemaError, outputSchemaError } = readFields(fields, tool);
+	const called = calledTool(body);
+	const mismatched = tool !== undefined && called !== undefined && called !== tool.name;
 
 	const edit = (next: Fields) => {
 		setFields(next);
@@ -77,6 +88,8 @@ export default function McpToolFields({ tool, onToolChange, requestId }: McpTool
 				Mcp-Param-* header when it sends, so none is typed here. They appear under the
 				response&apos;s request headers.
 				{!tool && " With no tool set, no Mcp-Param-* header is sent."}
+				{mismatched &&
+					` The body calls "${called}" and the tool is "${tool.name}", so no Mcp-Param-* header is sent.`}
 			</Callout>
 
 			<div className="grid gap-3 md:grid-cols-[minmax(12rem,16rem)_1fr]">

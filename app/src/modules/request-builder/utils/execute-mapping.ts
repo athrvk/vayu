@@ -392,17 +392,17 @@ export function authProvenance(
 }
 
 /**
- * The `mcp` node's members the pane reads, as `ResponseState` carries them: the live body's `mcp`
- * or the trace's `response.mcp`, written by one engine function (`serialize_mcp_reply`). `pages`
- * only past one and `list` only in the engine's shape, so a key stays absent otherwise and both
- * funnels agree; nothing is derived.
+ * The `mcp` node as `ResponseState` carries it: the live body's `mcp` or the trace's `response.mcp`,
+ * written by one engine function (`serialize_mcp_reply`). The node's presence is the fact that the
+ * reply is MCP, so any object node gives a `mcp` (`{}` for a healthy single-page reply) and every
+ * other body gives none; its members are `pages` only past one and `list` only in the engine's
+ * shape, so both funnels agree and nothing is derived.
  */
 export function mcpReplyOf(node: unknown): Pick<ResponseState, "mcp"> {
-	if (typeof node !== "object" || node === null) return {};
+	if (typeof node !== "object" || node === null || Array.isArray(node)) return {};
 	const { pages, list } = node as Record<string, unknown>;
 	const whole = wholeListOf(list);
 	const paged = typeof pages === "number" && pages > 1;
-	if (!paged && !whole) return {};
 	return { mcp: { ...(paged && { pages }), ...(whole && { list: whole }) } };
 }
 

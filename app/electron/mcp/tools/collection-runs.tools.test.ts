@@ -665,6 +665,42 @@ describe("run_collection_smoke", () => {
 		]);
 	});
 
+	test("an element's failed assertion is listed bare, counted, and never read as pre-request", async () => {
+		// Issue #4028: the engine stamps `source: "element"` on an assert.* verdict.
+		// It is not a pm.test of either script, so it takes neither label.
+		const client = fakeClient({
+			listRequests: vi.fn().mockResolvedValue([{ id: "r1", name: "asserts" }]),
+			composeRequest: vi
+				.fn()
+				.mockResolvedValue({ method: "GET", url: "https://api.example.com/ok" }),
+			executeRequest: vi.fn().mockResolvedValue({
+				status: 200,
+				testResults: [
+					{
+						name: "assert.status",
+						passed: false,
+						error: "expected 404 to equal 200",
+						source: "element",
+					},
+				],
+			}),
+		});
+		const res = await dispatchTool(
+			"run_collection_smoke",
+			{ collectionId: "c1" },
+			ctxWith(client, { allowlist: ["api.example.com"] })
+		);
+		const summary = res.structuredContent as {
+			results: Array<{ tests?: { total: number; failed: number; failures?: string[] } }>;
+		};
+
+		expect(summary.results[0].tests).toEqual({
+			total: 1,
+			failed: 1,
+			failures: ["assert.status: expected 404 to equal 200"],
+		});
+	});
+
 	/**
 	 * Nothing caps `testResults` upstream, so a script writing hundreds of
 	 * failing assertions would otherwise put all of them on one row of a matrix

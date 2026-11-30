@@ -7,9 +7,9 @@
 
 /**
  * The fallback memory key. The settings that write a reversible side effect (the body mode's
- * `Content-Type`, the Event stream toggle's `Accept`, the GraphQL mode's `POST`) mark ownership on
+ * `Content-Type`, the Event stream toggle's `Accept`, the GraphQL and MCP modes' `POST`) mark ownership on
  * the request itself: header rows on `KeyValueEntry.source` (`utils/auto-header.ts`, #1481), the
- * method on `RequestState.methodSource` (`panels/body/graphql-method.ts`, #1505), as durable as the
+ * method on `RequestState.methodSource` (`panels/body/body-mode-method.ts`, #1505), as durable as the
  * request, where a ref-held record lost ownership on reload. {@link UNSAVED_AUTO_KEY} remains for
  * the Send-with-row picker's provider-held per-request row memory (#1271).
  */

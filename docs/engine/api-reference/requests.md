@@ -228,10 +228,11 @@ A Postman collection has no per-request timeout, so `POST /export/postman` lists
 `null` (or absent on create) means the request declares no operation, and both request serializers emit `specOperation: null` for it - the key is always present, so a client never has to tell "no operation" from "not serialized".
 Two requests may name the same operation.
 
-**`methodSource` names which app setting last wrote `method`, still unclaimed by the user** (issue #1505).
-The only value a client writes is `"graphql"` - the GraphQL body mode setting `method` to `POST` on a fresh `GET` - and `null` (or absent on create) means no marker: either the user chose `method` themselves, or nothing has set it.
-`"graphql"` is the only accepted value; anything else is a `400`.
-The app clears the marker itself the moment `method` is written by anything other than the GraphQL switch, so a method the user has since picked is never reverted - the same "still ours" contract `KeyValueEntry.source` (issue #1481) gives a header row.
+**`methodSource` names which app setting last wrote `method`, still unclaimed by the user** (issues #1505, #4035).
+A value names the body mode that set `method` to `POST` on a fresh `GET`: `"graphql"` for the GraphQL body mode, `"mcp"` for the MCP one.
+`null` (or absent on create) means no marker: either the user chose `method` themselves, or nothing has set it.
+`"graphql"` and `"mcp"` are the only accepted values; anything else, a non-string included, is a `400` (`Invalid 'methodSource': must be 'graphql', 'mcp' or null`).
+The app clears the marker itself the moment `method` is written by anything other than the body-mode switch that set it, so a method the user has since picked is never reverted - the same "still ours" contract `KeyValueEntry.source` (issue #1481) gives a header row.
 
 **`mockResponseMode` names which saved example a mock server answers with** (issue #481 phase 3): `"first"` (the default, absent or `null` on create both mean this), `"fixed"` (the example named by `mockExampleId`) or `"random"`.
 Anything else is a `400`, the same way an unrecognized `methodSource` is.
@@ -266,7 +267,7 @@ the last two are `413` over the field cap.
 **Response:** The created request object, carrying the engine-generated `id`.
 
 **Errors:** `400` if the body carries an `id` ([the engine owns it](resource-writes.md#the-engine-owns-every-id)), if a required field is missing or `null`, if `collectionId` names a collection that does not exist (message `Collection '<id>' does not exist`),
-on an unrecognized `method`, on a `params` / `headers` entry that is not `{key: string, value: string, enabled: bool}`, on a `methodSource` that is not `"graphql"` or `null`,
+on an unrecognized `method`, on a `params` / `headers` entry that is not `{key: string, value: string, enabled: bool}`, on a `methodSource` that is not `"graphql"`, `"mcp"` or `null`,
 on a `mockResponseMode` that is not `"first"` / `"fixed"` / `"random"`, on a `mockExampleId` that is not a non-empty string or `null`,
 on an `order` that is not an integer from `0` to `2147483647` or an append that finds no slot left ([Ordering](resource-writes.md#ordering)), on an `auth` whose `mode` is not a [known one](resource-writes.md#auth-modes) (#3464), or on an `httpVersion` that is not `"auto"` / `"http1.1"` / `"http2"` (the body names the field and lists the valid values);
 `413` naming the field, its size and the cap, when a serialized `params` / `headers` / `body` / `auth` is over the engine's field cap (issue #1485, [see Resource writes](resource-writes.md#a-stored-json-field-has-a-write-time-cap)).
@@ -322,7 +323,7 @@ So a changed credential never leaves the old one behind in the stored block, whi
 
 **Errors:** `404` if the request does not exist; `412` if `If-Match` no longer names the stored row;
 `400` on a malformed `If-Match`, on a `null` `collectionId` / `name` / `method` / `url`, a `collectionId` naming a collection that does not exist, an unrecognized `method`, a malformed `params` / `headers` entry,
-a malformed `specOperation`, a `methodSource` that is not `"graphql"` or `null`, a `mockResponseMode` that is not `"first"` / `"fixed"` / `"random"`, a `mockExampleId` that is not a non-empty string or `null`,
+a malformed `specOperation`, a `methodSource` that is not `"graphql"`, `"mcp"` or `null`, a `mockResponseMode` that is not `"first"` / `"fixed"` / `"random"`, a `mockExampleId` that is not a non-empty string or `null`,
 an `auth` whose `mode` is not a [known one](resource-writes.md#auth-modes) (#3464), a malformed protocol setting (see [POST /requests](#post-requests)), or an `httpVersion` that is not `"auto"` / `"http1.1"` / `"http2"`;
 `413` naming the field, its size and the cap, when a serialized `params` / `headers` / `body` / `auth` is over the engine's field cap (issue #1485, [see Resource writes](resource-writes.md#a-stored-json-field-has-a-write-time-cap)).
 

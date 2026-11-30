@@ -713,6 +713,29 @@ TEST (ScriptResultNode, APostRequestOnlyListIsUnchangedApartFromTheSource) {
     EXPECT_EQ (node["testResults"][0]["source"], "test");
 }
 
+// An element's result is `"element"` whichever phase's list holds it, and a
+// `pm.test` beside it keeps its phase, so a consumer lists each kind once
+// (#4028).
+TEST (ScriptResultNode, NamesAnElementsResultElementAndAScriptsItsPhase) {
+    auto element_assertion =
+    failing ("Status code is one of [500]", "expected status one of [500], got 200");
+    element_assertion.element = true;
+    auto element_in_pre       = passing ("extract id");
+    element_in_pre.element    = true;
+
+    const auto node =
+    script_node (script_with ({ element_in_pre, passing ("pre test") }),
+    script_with ({ element_assertion, passing ("post test") }));
+
+    const auto& tests = node["testResults"];
+    ASSERT_EQ (tests.size (), 4u) << tests.dump ();
+    EXPECT_EQ (tests[0]["source"], "element");
+    EXPECT_EQ (tests[1]["source"], "pre");
+    EXPECT_EQ (tests[2]["source"], "element");
+    EXPECT_EQ (tests[2]["error"], "expected status one of [500], got 200");
+    EXPECT_EQ (tests[3]["source"], "test");
+}
+
 // Absent, not empty: the pane reads an absent list as "no results", and an
 // empty one would put a Tests tab's worth of nothing on every scriptless send.
 TEST (ScriptResultNode, OmitsTheListWhenNeitherScriptAsserted) {
