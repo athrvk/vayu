@@ -27,7 +27,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup, act } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup, act, within } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui";
 import { useExecutionEventsStore } from "@/stores";
 import { TIMING } from "@/config/timing";
@@ -1120,5 +1120,155 @@ describe("the Events tab's in-band error", () => {
 		openEventsTab();
 
 		expect(screen.queryByText(/\d errors?$/)).toBeNull();
+	});
+});
+
+/**
+ * A mid-stream error is flagged on the tab, not only inside the pane (#4075): a stream that
+ * failed with Body selected read as healthy, and the Text view said "closed by the server" beside
+ * the error it had just reported.
+ */
+describe("the Events tab's error mark", () => {
+	const marked = flagged(event('{"error":{"message":"Overloaded"}}'));
+	const token = (text: string): StreamEvent => ({
+		event: "message",
+		data: '{"choices":[{"delta":{}}]}',
+		text,
+	});
+	const stored = (events: StreamEvent[], overrides: Partial<ResponseState> = {}) =>
+		okResponse({
+			events,
+			totalEvents: events.length,
+			eventsTruncated: false,
+			streamEndReason: "completed",
+			...overrides,
+		});
+	const selectTab = (name: RegExp) => {
+		const trigger = screen.getByRole("tab", { name });
+		trigger.focus();
+		fireEvent.mouseDown(trigger);
+	};
+	const eventsTab = () => screen.getByRole("tab", { name: /events/i });
+	const dotOnEvents = () => within(eventsTab()).queryByRole("img", { name: "Stream error" });
+	const countOnEvents = () =>
+		eventsTab().querySelector('[data-slot="tab-count"]')?.textContent ?? "";
+	const startLive = () => {
+		state.response = okResponse();
+		useExecutionEventsStore.getState().startStream({
+			requestId: "req_1",
+			runId: "run_1",
+			eventsUrl: "/runs/run_1/events",
+		});
+	};
+
+	beforeEach(() => {
+		cleanup();
+		useExecutionEventsStore.getState().clear();
+		state.response = null;
+		state.isExecuting = false;
+		state.request = { id: "req_1" };
+	});
+
+	// Mutation check: keep `<TabCount>` unconditional in `eventsMark` and the dot cases fail.
+	it("draws a dot on the trigger while Body is selected, in place of the count", () => {
+		state.response = stored([event("fine"), marked]);
+		renderViewer();
+		// A stream opens on Events, so Body is picked: the mark is for the tab that is not showing.
+		selectTab(/body/i);
+
+		expect(screen.getByRole("tab", { name: /body/i })).toHaveAttribute("aria-selected", "true");
+		expect(dotOnEvents()).not.toBeNull();
+		expect(countOnEvents()).toBe("");
+	});
+
+	it("shows the event count and no dot when no event is an error", () => {
+		state.response = stored([event("a"), event("b"), event("c")]);
+		renderViewer();
+
+		expect(dotOnEvents()).toBeNull();
+		expect(countOnEvents()).toBe("3");
+	});
+
+	it("draws the dot for a live stream's error, from the store's count", () => {
+		startLive();
+		useExecutionEventsStore.getState().addEvents("run_1", [event("fine"), marked]);
+		renderViewer();
+		expect(dotOnEvents()).not.toBeNull();
+	});
+
+	// Mutation check: read the store's `errorCount` unguarded and this draws a dot.
+	it("draws no dot for a stream another request started", () => {
+		// No stored list: the live count is the only thing that could draw it.
+		state.response = okResponse();
+		useExecutionEventsStore.getState().startStream({
+			requestId: "req_other",
+			runId: "run_1",
+			eventsUrl: "/runs/run_1/events",
+		});
+		useExecutionEventsStore.getState().addEvents("run_1", [marked]);
+		renderViewer();
+
+		expect(dotOnEvents()).toBeNull();
+	});
+
+	// Mutation check: take `errorTotal` from `errorCount` alone and the stored half fails.
+	it("keeps the dot when the live feed hands over to the stored record", () => {
+		startLive();
+		useExecutionEventsStore.getState().addEvents("run_1", [event("fine"), marked]);
+		const { rerender } = renderViewer();
+		expect(dotOnEvents()).not.toBeNull();
+
+		// The store keeps the run's id after the stream ends, so it is still this request's feed.
+		useExecutionEventsStore.getState().endStream("run_1", "completed", 2);
+		state.response = stored([event("fine"), marked]);
+		rerender(
+			<TooltipProvider>
+				<ResponseViewer />
+			</TooltipProvider>
+		);
+		expect(dotOnEvents()).not.toBeNull();
+	});
+
+	describe("the end-reason note beside the Text view's error callout", () => {
+		const withText = (overrides: Partial<ResponseState>) =>
+			stored([token("Hel"), marked], { streamText: "Hel", ...overrides });
+
+		// Mutation check: drop `showText && errorTotal > 0` from `completedIsMoot` and the first
+		// two cases fail.
+		it("leaves out the completed note, which the error callout contradicts", () => {
+			state.response = withText({});
+			renderViewer();
+			openEventsTab();
+
+			expect(screen.getByText("The server sent an error event")).toBeTruthy();
+			expect(screen.queryByText("Stream closed by the server")).toBeNull();
+		});
+
+		it("keeps the completed note in the Rows view, where no callout says otherwise", () => {
+			state.response = withText({});
+			renderViewer();
+			openEventsTab();
+			fireEvent.click(screen.getByRole("radio", { name: /rows/i }));
+
+			expect(screen.getByText("Stream closed by the server")).toBeTruthy();
+		});
+
+		it("keeps the completed note when no event is an error", () => {
+			state.response = stored([token("Hel")], { streamText: "Hel" });
+			renderViewer();
+			openEventsTab();
+
+			expect(screen.queryByText("The server sent an error event")).toBeNull();
+			expect(screen.getByText("Stream closed by the server")).toBeTruthy();
+		});
+
+		it("keeps the note for every other end reason", () => {
+			state.response = withText({ streamEndReason: "idleTimeout" });
+			renderViewer();
+			openEventsTab();
+
+			expect(screen.getByText("The server sent an error event")).toBeTruthy();
+			expect(screen.getByText("Stream went quiet")).toBeTruthy();
+		});
 	});
 });

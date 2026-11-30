@@ -38,7 +38,7 @@ The stored node's `streamTextPath` rides the same way (`ResponseState.streamText
 
 **An in-band error** (issue #3996) rides each relayed `message` frame and each stored item as `isError: true`, judged by the engine ([the rule](../../engine/api-reference/execute.md)) and never re-derived here.
 `parseMessageFrame` copies it only when it is `true`, `eventsFromTrace` passes items through, and `events-funnels.test.ts` holds the two agreeing.
-The store keeps a running `errorCount` beside `streamText`, for the Events header's "N errors".
+The store keeps a running `errorCount` beside `streamText`, for the Events header's "N errors" and, through `errorTotal` in the response viewer, the Events tab's error dot (#4075).
 
 **The first content marker** (issue #3774) is the request's declared literal for the first token: the bytes a load run watches each stream's raw wire for, so the report's `stream.timeToFirstMatch` (and the `streamTimeToFirstMatchP95Ms` budget) times the first content and not a preamble event, which `timeToFirstEvent` reads as near zero.
 It is stored beside the path (`requests.stream_first_content_marker`; `streamFirstContentMarker` on `POST`/`PUT /requests`, `null` clears, an absent key keeps), held as a string (empty is none) and, unlike the path, **never trimmed**, since the engine matches its bytes as written.

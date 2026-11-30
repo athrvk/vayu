@@ -437,9 +437,12 @@ export default function ResponseEvents({
 	const received = totalEvents ?? events.length;
 	const otherMediaType = nonEventStreamType(contentType);
 	// "Closed by the server, everything it sent is here" would sit beside the media-type sentence
-	// that says what it sent was not a stream; the other reasons are facts about this side.
+	// that says what it sent was not a stream, and beside the Text view's error callout, which
+	// already says it did not all go well (#4075); the other reasons are facts about this side. The
+	// Rows view keeps the note: an error chip on one row is not a statement about the whole stream.
+	const completedIsMoot = !!otherMediaType || (showText && errorTotal > 0);
 	const note =
-		endReason && !(endReason === "completed" && otherMediaType)
+		endReason && !(endReason === "completed" && completedIsMoot)
 			? END_REASON_NOTE[endReason]
 			: null;
 	// A declared path that read nothing off a finished stream. A reply that was not a stream is

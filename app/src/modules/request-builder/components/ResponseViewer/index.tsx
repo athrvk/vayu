@@ -13,6 +13,7 @@
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { BookmarkPlus, Loader2, Send } from "lucide-react";
 import { formatBytes } from "@/lib/format-number";
+import { countErrorEvents } from "@/lib/stream-events";
 import { cn } from "@/lib/utils";
 import {
 	Tabs,
@@ -417,6 +418,9 @@ export default function ResponseViewer() {
 	// Live: the store's running count, but only for this request's own feed. Otherwise left to the
 	// list to count over the events it holds.
 	const errorCount = !storedEvents && streamIsMine ? liveErrorCount : undefined;
+	// One count for the tab's mark, the "+N" flag and the list's header, so the three agree: the
+	// running count while live, the kept list's once stored.
+	const errorTotal = errorCount ?? countErrorEvents(events);
 	const endReason = storedEvents
 		? shown.streamEndReason
 		: (streamIsMine && liveEndReason) || undefined;
@@ -462,7 +466,14 @@ export default function ResponseViewer() {
 		<TabCount value={consoleLogCount} />
 	);
 	const testsMark = <TestsResultChip results={testResults} />;
-	const eventsMark = <TabCount value={totalEvents ?? events.length} />;
+	const eventsMark =
+		errorTotal > 0 ? (
+			// A mid-stream failure must show from any tab, as Console's script error does (#4075): a
+			// dot, not a count, and it outranks the count.
+			<TabErrorDot label="Stream error" />
+		) : (
+			<TabCount value={totalEvents ?? events.length} />
+		);
 	const marks: Partial<Record<ResponseTab, ReactNode>> = {
 		headers: headersMark,
 		console: consoleMark,
@@ -473,6 +484,7 @@ export default function ResponseViewer() {
 	const attention: Partial<Record<ResponseTab, boolean>> = {
 		console: hasScriptError,
 		tests: testResults.some((t) => !t.passed),
+		events: errorTotal > 0,
 	};
 
 	/*
@@ -850,7 +862,7 @@ export default function ResponseViewer() {
 						eventsTruncated={eventsTruncated}
 						streamText={streamText}
 						streamTextPath={streamTextPath}
-						errorCount={errorCount}
+						errorCount={errorTotal}
 						endReason={endReason}
 						isStreaming={isStreaming}
 						isStream={isStream}
