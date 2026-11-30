@@ -42,11 +42,13 @@ vi.mock("@/components/ui", async (importOriginal) => ({
 function Harness({
 	initial,
 	writes,
+	body = "",
 	requestId = "req_1",
 	store = (next) => next,
 }: {
 	initial?: McpTool;
 	writes: Array<McpTool | undefined>;
+	body?: string;
 	requestId?: string;
 	store?: (next: McpTool | undefined) => McpTool | undefined;
 }) {
@@ -54,6 +56,7 @@ function Harness({
 	return (
 		<McpToolFields
 			tool={tool}
+			body={body}
 			requestId={requestId}
 			onToolChange={(next) => {
 				writes.push(next);
@@ -89,6 +92,10 @@ const UNWRITTEN_TOOLS: Array<[string, unknown]> = [
 
 const SCHEMA = '{"type":"object","properties":{"region":{"x-mcp-header":"Region"}}}';
 const OUTPUT = '{"type":"object","properties":{"rows":{"type":"array"}}}';
+
+const callBody = (name: string) =>
+	JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name } });
+const MISMATCH = /so no Mcp-Param-\* header is sent/;
 
 function setName(value: string) {
 	fireEvent.change(screen.getByLabelText("MCP tool"), { target: { value } });
@@ -243,6 +250,7 @@ describe("McpToolFields", () => {
 		const { rerender } = render(
 			<McpToolFields
 				tool={undefined}
+				body=""
 				requestId="req_1"
 				onToolChange={(t) => writes.push(t)}
 			/>
@@ -251,6 +259,7 @@ describe("McpToolFields", () => {
 		rerender(
 			<McpToolFields
 				tool={{ name: "from_agent" }}
+				body=""
 				requestId="req_1"
 				onToolChange={(t) => writes.push(t)}
 			/>
@@ -302,6 +311,7 @@ describe("McpToolFields", () => {
 		const { rerender } = render(
 			<McpToolFields
 				tool={{ name: "a", title: "A" }}
+				body=""
 				requestId="req_1"
 				onToolChange={(t) => writes.push(t)}
 			/>
@@ -310,6 +320,7 @@ describe("McpToolFields", () => {
 		rerender(
 			<McpToolFields
 				tool={{ name: "b", description: "from the agent" }}
+				body=""
 				requestId="req_1"
 				onToolChange={(t) => writes.push(t)}
 			/>
@@ -319,5 +330,47 @@ describe("McpToolFields", () => {
 		setName("typed");
 		expect(screen.getByLabelText("MCP tool")).toHaveValue("typed");
 		expect(writes).toEqual([{ name: "typed", description: "from the agent" }]);
+	});
+});
+
+describe("McpToolFields, a body calling another tool", () => {
+	it("names both tools in the MCP headers callout", () => {
+		render(<Harness writes={[]} initial={{ name: "search" }} body={callBody("other_tool")} />);
+
+		expect(
+			screen.getByText(
+				/The body calls "other_tool" and the tool is "search", so no Mcp-Param-\* header is sent\./
+			)
+		).toBeInTheDocument();
+	});
+
+	it("says nothing when the body calls the stored tool", () => {
+		render(<Harness writes={[]} initial={{ name: "search" }} body={callBody("search")} />);
+
+		expect(screen.queryByText(MISMATCH)).not.toBeInTheDocument();
+	});
+
+	it("says nothing about a name a data row binds at send", () => {
+		render(<Harness writes={[]} initial={{ name: "search" }} body={callBody("{{tool}}")} />);
+
+		expect(screen.queryByText(MISMATCH)).not.toBeInTheDocument();
+	});
+
+	it("keeps the no-tool sentence alone when no tool is stored", () => {
+		render(<Harness writes={[]} body={callBody("other_tool")} />);
+
+		expect(
+			screen.getByText(/With no tool set, no Mcp-Param-\* header is sent\./)
+		).toBeInTheDocument();
+		expect(screen.queryByText(/The body calls/)).not.toBeInTheDocument();
+	});
+
+	it("follows the tool name as it is typed", () => {
+		render(<Harness writes={[]} initial={{ name: "search" }} body={callBody("other_tool")} />);
+		expect(screen.getByText(MISMATCH)).toBeInTheDocument();
+
+		setName("other_tool");
+
+		expect(screen.queryByText(MISMATCH)).not.toBeInTheDocument();
 	});
 });

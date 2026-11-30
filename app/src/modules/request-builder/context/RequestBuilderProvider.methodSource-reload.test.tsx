@@ -9,7 +9,7 @@
  */
 
 /**
- * `graphql-method.test.ts` proves `switchGraphQLMethod` is correct in
+ * `body-mode-method.test.ts` proves `switchBodyModeMethod` is correct in
  * isolation - fed a `methodSource` by hand, it reverts `method` from `POST`
  * to `GET`. What it cannot prove is that a `methodSource` a fresh mount was
  * actually seeded with - the shape a reload delivers, through
@@ -20,7 +20,7 @@
  * So this file drives the seam the unit test cannot reach: mount the real
  * `RequestBuilderProvider` with `initialRequest` carrying `methodSource`, the
  * way `index.tsx` hands it a freshly fetched request, and make the same two
- * calls `BodyPanel.handleModeChange` makes - `switchGraphQLMethod` then
+ * calls `BodyPanel.handleModeChange` makes - `switchBodyModeMethod` then
  * `setRequest` - through the real context, not a hand-built `RequestState`.
  * Mocked down to the same seams `RequestBuilderProvider.name-sync.test.tsx`
  * uses.
@@ -31,7 +31,7 @@ import { TestQueryClient } from "@/test/TestQueryClient";
 import { render, screen, act } from "@testing-library/react";
 import RequestBuilderProvider from "./RequestBuilderProvider";
 import { useRequestBuilderContext } from "./RequestBuilderContext";
-import { switchGraphQLMethod } from "../components/RequestTabs/panels/body/graphql-method";
+import { switchBodyModeMethod } from "../components/RequestTabs/panels/body/body-mode-method";
 import type { BodyMode } from "@/types";
 import type { RequestState } from "../types";
 
@@ -65,15 +65,15 @@ vi.mock("@/queries", () => ({
 /** Shows what the builder holds, and makes `BodyPanel`'s own two calls. */
 function MethodProbe() {
 	const { request, setRequest } = useRequestBuilderContext();
-	const leaveGraphQL = () => {
-		const next = switchGraphQLMethod("none" as BodyMode, request.method, request.methodSource);
+	const leaveMode = () => {
+		const next = switchBodyModeMethod("none" as BodyMode, request.method, request.methodSource);
 		setRequest({ method: next.method, methodSource: next.methodSource });
 	};
 	return (
 		<>
 			<span data-testid="method">{request.method}</span>
 			<span data-testid="source">{String(request.methodSource)}</span>
-			<button onClick={leaveGraphQL}>leave graphql</button>
+			<button onClick={leaveMode}>leave mode</button>
 		</>
 	);
 }
@@ -115,7 +115,19 @@ describe("methodSource survives a fresh mount and drives the real provider", () 
 			<Harness initialRequest={{ id: "req_1", method: "POST", methodSource: "graphql" }} />
 		);
 
-		act(() => screen.getByText("leave graphql").click());
+		act(() => screen.getByText("leave mode").click());
+
+		expect(method()).toBe("GET");
+		expect(source()).toBe("undefined");
+	});
+
+	it("carries the MCP marker and reverts the method on leaving MCP the same way", () => {
+		render(<Harness initialRequest={{ id: "req_1", method: "POST", methodSource: "mcp" }} />);
+
+		expect(method()).toBe("POST");
+		expect(source()).toBe("mcp");
+
+		act(() => screen.getByText("leave mode").click());
 
 		expect(method()).toBe("GET");
 		expect(source()).toBe("undefined");
@@ -124,7 +136,7 @@ describe("methodSource survives a fresh mount and drives the real provider", () 
 	it("does not revert a method the user chose, even one a fresh mount carries no marker for", () => {
 		render(<Harness initialRequest={{ id: "req_1", method: "PUT" }} />);
 
-		act(() => screen.getByText("leave graphql").click());
+		act(() => screen.getByText("leave mode").click());
 
 		expect(method()).toBe("PUT");
 	});

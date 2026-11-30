@@ -16,6 +16,7 @@ import {
 	OUTPUT_SCHEMA_NOT_AN_OBJECT,
 	SCHEMA_NOT_AN_OBJECT,
 	SCHEMA_WITHOUT_NAME,
+	calledTool,
 	describes,
 	fieldsOf,
 	readFields,
@@ -217,5 +218,42 @@ describe("describes", () => {
 	it("treats a schema stranded without a name as storing no tool", () => {
 		expect(describes({ name: "", schema: "{}", outputSchema: "" }, undefined)).toBe(true);
 		expect(describes({ name: "", schema: "{}", outputSchema: "" }, { name: "t" })).toBe(false);
+	});
+});
+
+describe("calledTool", () => {
+	const call = (params: unknown, method = "tools/call") =>
+		JSON.stringify({ jsonrpc: "2.0", id: 1, method, params });
+
+	it("names the tool a tools/call body calls", () => {
+		expect(calledTool(call({ name: "search", arguments: { q: "x" } }))).toBe("search");
+	});
+
+	it("passes no judgement on another method, even one carrying a name", () => {
+		expect(calledTool(call({ name: "search" }, "tools/list"))).toBeUndefined();
+		expect(calledTool(call({ name: "readme" }, "prompts/get"))).toBeUndefined();
+	});
+
+	it("passes no judgement on text that is not JSON yet", () => {
+		expect(calledTool('{"method": "tools/call", "params": {"name": "sea')).toBeUndefined();
+		expect(calledTool("")).toBeUndefined();
+	});
+
+	it("passes no judgement on JSON that is not a call object", () => {
+		expect(calledTool("[1, 2]")).toBeUndefined();
+		expect(calledTool("null")).toBeUndefined();
+		expect(calledTool("42")).toBeUndefined();
+	});
+
+	it("passes no judgement without a string name", () => {
+		expect(calledTool(call({ arguments: {} }))).toBeUndefined();
+		expect(calledTool(call({ name: 7 }))).toBeUndefined();
+		expect(calledTool(call(undefined))).toBeUndefined();
+		expect(calledTool(call("search"))).toBeUndefined();
+	});
+
+	it("passes no judgement on a name a data row binds at send", () => {
+		expect(calledTool(call({ name: "{{data.tool}}" }))).toBeUndefined();
+		expect(calledTool(call({ name: "search_{{suffix}}" }))).toBeUndefined();
 	});
 });

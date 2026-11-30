@@ -90,8 +90,8 @@ A reader that needs one request's body, headers or scripts reads `getRequest`, w
 A request carries **`specOperation`** - which operation of the bound spec it is (issue #637): `{operationId?, method, path}`, where `path` is the document's **templated** path and not the URL the request sends.
 The engine serializes `null` for a request that names none, and `RequestTransformer` turns that into an absent key; on `updateRequest` the field is `SpecOperation | null`, so stamping and clearing an identity are the same verb.
 
-A request also carries **`methodSource`** - which app setting last wrote `method`, still unclaimed by the user (issue #1505): `MethodSource` (`"graphql"`, the GraphQL body mode's auto-`POST`) or absent.
-Same null-vs-absent rule as `specOperation`: the engine serializes `null` for no marker, `RequestTransformer` turns that into an absent key and drops a value it does not recognize, and `updateRequest`'s field is `MethodSource | null`, so leaving GraphQL - or picking a method by hand - clears the marker the same way.
+A request also carries **`methodSource`** - which app setting last wrote `method`, still unclaimed by the user (issue #1505): `MethodSource` (`"graphql"` or `"mcp"`, the auto-`POST` of the GraphQL and MCP body modes) or absent.
+Same null-vs-absent rule as `specOperation`: the engine serializes `null` for no marker, `RequestTransformer` turns that into an absent key and drops a value it does not recognize, and `updateRequest`'s field is `MethodSource | null`, so leaving the mode - or picking a method by hand - clears the marker the same way.
 
 A request carries **`timeout`** - its own timeout in milliseconds, `1`-`86400000` (issue #2937) - or `null` when it states none and sends with the `defaultTimeout` setting read at each send.
 The engine always serializes it, and `RequestTransformer` keeps `null` as `null` rather than filling in a default (a non-number reads as `null` too).

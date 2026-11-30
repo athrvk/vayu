@@ -301,10 +301,10 @@ bool is_create) {
 /**
  * Applies `methodSource`, which app setting last wrote `method` while the user
  * has not claimed it (#1505), under `specOperation`'s rule: absent-on-create
- * and `null` mean no marker. The only value a client writes is `"graphql"` (the
- * GraphQL body mode's auto-`POST`), validated rather than opaque: an
- * unrecognised marker would outlive the setting meant to own it and revert a
- * method the user picked.
+ * and `null` mean no marker. A value names the body mode whose auto-`POST` set
+ * the method, `"graphql"` or `"mcp"` (#4035), and is validated rather than
+ * opaque: an unrecognised marker would outlive the setting meant to own it and
+ * revert a method the user picked.
  */
 static RouteResult apply_method_source_field (const nlohmann::json& json,
 std::optional<std::string>& out,
@@ -320,10 +320,11 @@ bool is_create) {
         out = std::nullopt;
         return {};
     }
-    if (!value.is_string () || value.get<std::string> () != "graphql") {
-        return route_error (400, "Invalid 'methodSource': must be 'graphql' or null");
+    const auto* source = value.get_ptr<const std::string*> ();
+    if (source == nullptr || (*source != "graphql" && *source != "mcp")) {
+        return route_error (400, "Invalid 'methodSource': must be 'graphql', 'mcp' or null");
     }
-    out = value.get<std::string> ();
+    out = *source;
     return {};
 }
 

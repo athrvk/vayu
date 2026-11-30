@@ -60,7 +60,7 @@ import type { SchemaTreeNode } from "@/lib/graphql/schema-tree";
 import { CopyForAgentButton } from "@/components/shared/CopyForAgentButton";
 import { SchemaExplorer } from "./graphql-explorer/SchemaExplorer";
 import { BadgeText, SchemaStatusBadge } from "./SchemaStatusBadge";
-import { sendsGraphQLInTheUrl } from "./graphql-method";
+import { sendsGraphQLInTheUrl } from "./body-mode-method";
 import { useClientSettingsStore, useLayoutStore } from "@/stores";
 import {
 	GRAPHQL_PANE_HEADER_HEIGHT,
@@ -152,7 +152,7 @@ function VariablesFormBadge({ form }: { form: VariablesForm }) {
 
 /**
  * What a `GET` will do with this document, when that is about to happen. Silent on other methods:
- * choosing GraphQL on a default `GET` moves it to `POST` (`graphql-method.ts`), so this renders for
+ * choosing GraphQL on a default `GET` moves it to `POST` (`body-mode-method.ts`), so this renders for
  * a `GET` the user chose or an import wrote. A transport, not an error (`GET` is fine for a query,
  * wrong for a mutation), so the sentence names both and the method selector is one click away.
  */

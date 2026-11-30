@@ -18,13 +18,13 @@
  * now mark ownership on the request's own state instead of in a provider-held
  * ref - the two header rows carry it on the row itself (`KeyValueEntry.source`,
  * see `utils/auto-header.ts`, issue #1481), and `method` carries it on
- * `RequestState.methodSource` (`graphql-method.ts`, issue #1505). A ref could
+ * `RequestState.methodSource` (`body-mode-method.ts`, issue #1505). A ref could
  * not survive a reload, so a stale auto-written value was then indistinguishable
  * from one the user chose; a value on the request itself is exactly as durable
  * as the rest of the request. There is nothing left here to say about any of
  * the three: none of them can leak between requests because none of them is
  * held anywhere but the request's own state, which `utils/auto-header.test.ts`,
- * `content-type.test.tsx` and `graphql-method.test.ts` already cover as pure
+ * `content-type.test.tsx` and `body-mode-method.test.ts` already cover as pure
  * logic.
  *
  * What is left in this file is the Send-with-row picker's row memory (issue

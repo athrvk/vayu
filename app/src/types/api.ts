@@ -306,7 +306,7 @@ export interface UpdateRequestRequest {
 	/** Absent keeps the operation, `null` clears it: stamp and un-stamp are one verb. */
 	specOperation?: SpecOperation | null;
 	/**
-	 * Absent keeps the marker, `null` clears it (as `specOperation`); leaving GraphQL or picking a
+	 * Absent keeps the marker, `null` clears it (as `specOperation`); leaving the mode or picking a
 	 * method by hand sends the `null`.
 	 */
 	methodSource?: MethodSource | null;

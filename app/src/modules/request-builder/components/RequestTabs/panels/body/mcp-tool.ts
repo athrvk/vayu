@@ -14,6 +14,7 @@
  * before the name, half-typed JSON) stay in the fields with their reason.
  */
 
+import { containsVariableToken } from "@/constants/variables";
 import { isPlainObject } from "@/lib/elements";
 import type { McpTool } from "@/types";
 
@@ -108,6 +109,29 @@ function withSchema(
 ): void {
 	if (schema) tool[key] = schema;
 	else delete tool[key];
+}
+
+/**
+ * The tool a `tools/call` body names, or undefined when the body passes no judgement: not JSON
+ * (yet), another method, no string `params.name`, or a name holding a `{{variable}}`, which a
+ * data-bound run resolves per row at send. The engine mirrors `Mcp-Param-*` headers only while this
+ * name is the stored tool's (`append_param_headers`, `engine/src/http/mcp_body.cpp`).
+ */
+export function calledTool(body: string): string | undefined {
+	const call = parseObject(body);
+	if (call?.method !== "tools/call") return undefined;
+	const name = isPlainObject(call.params) ? call.params.name : undefined;
+	if (typeof name !== "string" || containsVariableToken(name)) return undefined;
+	return name;
+}
+
+function parseObject(text: string): Record<string, unknown> | undefined {
+	try {
+		const parsed: unknown = JSON.parse(text);
+		return isPlainObject(parsed) ? parsed : undefined;
+	} catch {
+		return undefined;
+	}
 }
 
 /**
