@@ -128,6 +128,7 @@ A sign-in that fails, or that the user refuses in the browser, is reported the s
 ## Limits
 
 An OAuth connect takes the scope discovery chose and does not step up: a server that refuses it answers `insufficient_scope: needs "<scopes>"` ([`POST /import/mcp`](../../engine/api-reference/import.md#post-importmcp)), shown as the connect's error, and no wider sign-in is offered from the dialog.
+After an import, the way to widen it is a request in the imported collection: a `403 insufficient_scope` there shows the request builder's **More scope needed** callout, whose Re-authorize signs in asking for the wider scope and writes it to the collection that holds the sign-in ([request builder](../COMPONENTS/request-builder.md)).
 A registered client is bound to the loopback port of the sign-in that registered it ([the two known limitations](../../engine/api-reference/authentication.md#discovered-from-an-mcp-server-url)).
 
 An update writes against the diff as the server lists it at that moment, not as the report showed it: a row that moved in between is refused whole ([above](#updating-the-existing-collection)), and the user compares again.

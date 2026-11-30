@@ -58,6 +58,7 @@ a Send and a run read it like any other and need no discovery (while `discoverUr
 A config with discovery on and no cache key yet (`awaitsDiscovery`) has no token to look up: the token row offers the sign-in under `oauth2SignInKey` (`discover:<url>`), and the load-test guards say to sign in first.
 `missingOAuth2Fields` asks such a config for the server URL only.
 `clearDiscovered` (the form's Discover again) removes what discovery wrote and keeps what was typed, so the next sign-in discovers, and registers, again.
+Scope is the one found member the form leaves editable: typing in it drops `scope` from `discoveredFields` (`markTyped`; the list itself is dropped when it empties), so Discover again keeps the typed scope.
 
 `runInteractiveAuthorization(config, signal?)` resolves with `{ cacheKey, resolved? }`, `resolved` only for a discovered start; the embedded window's partition and a fallback `cacheKey` are computed from the config with the discovered values filled in, the values the engine exchanged the code with.
 It stops on an `AbortSignal`: the poll delay and the embedded-window wait both end at once, every engine call is preceded by a check, and it rejects with `InteractiveAuthCancelledError` (a subclass of `InteractiveAuthError` that callers skip reporting).
@@ -66,8 +67,8 @@ The renderer cannot close the embedded window or the system browser tab, so an a
 
 **Step-up (#3766).**
 A 403 whose `WWW-Authenticate` the engine classifies as `insufficient_scope` is a step-up.
-The response pane sends each received `WWW-Authenticate` line (`stepUpChallenges`, `ResponseViewer/step-up.ts`; a 403 only, and nothing is asked about any other status) with the scope the request's own OAuth 2.0 config requests, through `useOAuth2StepUpQuery`.
-The answer's `scope` is the held scopes plus the required ones, and that is what the callout's Re-authorize signs in with (`useOAuth2SignIn`, the token row's path) and then writes into the config's `scope`.
+The response pane sends each received `WWW-Authenticate` line (`stepUpChallenges`, `ResponseViewer/step-up.ts`; a 403 only, and nothing is asked about any other status) with the scope the request's effective OAuth 2.0 config requests (its own, or the one it inherits from a collection), through `useOAuth2StepUpQuery`.
+The answer's `scope` is the held scopes plus the required ones, and that is what the callout's Re-authorize signs in with (`useOAuth2SignIn`, the token row's path) and then writes into the config's `scope`: the request's own config, or the owning collection's auth (`PUT /collections/:id`) when the config is inherited.
 The engine retries and re-authorizes nothing, and neither does the app on its own; a load run cannot take a browser step at all.
 
 > **`HttpClient.delete`** takes an optional `params` argument so the token-clear

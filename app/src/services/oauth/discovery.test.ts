@@ -9,6 +9,10 @@
  * Discovery is a fill step (#3766): the engine fills what the config left
  * blank, and the app writes exactly that back, so a typed member is never
  * overwritten and the stored config ends up keying the token the engine cached.
+ * `markTyped` (#4031) is how a found member the user types over stops being one.
+ *
+ * Mutation check: a `markTyped` that returns the config unchanged fails its
+ * cases and the `clearDiscovered` case that keeps a typed-over scope.
  */
 
 import { describe, it, expect } from "vitest";
@@ -19,6 +23,7 @@ import {
 	clearDiscovered,
 	discoveredValues,
 	discoveryOn,
+	markTyped,
 	oauth2SignInKey,
 	withDiscoveredValues,
 } from "./discovery";
@@ -108,7 +113,54 @@ describe("withDiscoveredValues", () => {
 	});
 });
 
+describe("markTyped", () => {
+	const FOUND: OAuth2Config = {
+		...BLANK,
+		accessTokenUrl: RESOLVED.accessTokenUrl,
+		scope: "mcp:read",
+		discoveredFields: ["accessTokenUrl", "scope"],
+	};
+
+	it("takes one member out of discoveredFields and leaves the rest of the config alone", () => {
+		expect(markTyped(FOUND, "scope")).toEqual({
+			...FOUND,
+			discoveredFields: ["accessTokenUrl"],
+		});
+	});
+
+	it("drops discoveredFields when the member was the last one", () => {
+		const marked = markTyped({ ...FOUND, discoveredFields: ["scope"] }, "scope");
+
+		expect("discoveredFields" in marked).toBe(false);
+		expect(marked.scope).toBe("mcp:read");
+	});
+
+	it("is the same config when the member was not named, or nothing was", () => {
+		expect(markTyped(FOUND, "clientId")).toBe(FOUND);
+		expect(markTyped(BLANK, "scope")).toBe(BLANK);
+	});
+
+	it("does not change the config it was given", () => {
+		markTyped(FOUND, "scope");
+
+		expect(FOUND.discoveredFields).toEqual(["accessTokenUrl", "scope"]);
+	});
+});
+
 describe("clearDiscovered", () => {
+	it("keeps a scope that was typed over a found one, and clears the members still found", () => {
+		const found: OAuth2Config = {
+			...BLANK,
+			accessTokenUrl: RESOLVED.accessTokenUrl,
+			scope: "mcp:read",
+			discoveredFields: ["accessTokenUrl", "scope"],
+		};
+
+		const cleared = clearDiscovered(markTyped(found, "scope"));
+
+		expect(cleared).toEqual({ ...BLANK, accessTokenUrl: "", scope: "mcp:read" });
+	});
+
 	it("clears what discovery wrote and keeps what was typed", () => {
 		const config: OAuth2Config = {
 			...BLANK,

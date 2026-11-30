@@ -12,7 +12,12 @@
 /**
  * Discovery from a server URL (#3766): the switch, what a sign-in writes into
  * the stored config, and the members it wrote showing as found rather than
- * typed until Discover again clears them.
+ * typed until Discover again clears them. A found Scope is the exception
+ * (#4031): editable, and typing in it removes it from `discoveredFields`.
+ *
+ * Mutation checks: restoring the read-only branch for scope (drop
+ * `&& key !== "scope"` in `discoverable`) fails the editable-Scope and typing
+ * cases; writing the typed value without `markTyped` fails the typing cases.
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -133,6 +138,64 @@ describe("what discovery found", () => {
 				/Found by discovery: Authorization URL, Access token URL and Client ID/
 			)
 		).toBeInTheDocument();
+	});
+
+	describe("a discovered scope", () => {
+		const WITH_SCOPE: OAuth2Config = {
+			...DISCOVERED,
+			scope: "mcp:read mcp:write",
+			discoveredFields: ["accessTokenUrl", "scope"],
+		};
+
+		it("is an editable Scope, while the token URL beside it stays read-only", () => {
+			open(WITH_SCOPE);
+
+			const scope = screen.getByLabelText("Scope");
+			expect(scope).not.toHaveAttribute("readonly");
+			expect(scope).toHaveValue("mcp:read mcp:write");
+			expect(screen.getByLabelText("Access token URL")).toHaveAttribute("readonly");
+		});
+
+		it("leaves discoveredFields when typed in, and keeps the other found members listed", () => {
+			const onChange = open(WITH_SCOPE);
+
+			fireEvent.change(screen.getByLabelText("Scope"), { target: { value: "mcp:read" } });
+
+			expect(onChange).toHaveBeenCalledTimes(1);
+			expect(onChange.mock.lastCall?.[0]).toEqual({
+				...WITH_SCOPE,
+				scope: "mcp:read",
+				discoveredFields: ["accessTokenUrl"],
+			});
+		});
+
+		it("drops discoveredFields when the scope was the only member found", () => {
+			const onChange = open({ ...WITH_SCOPE, discoveredFields: ["scope"] });
+
+			fireEvent.change(screen.getByLabelText("Scope"), { target: { value: "mcp:read" } });
+
+			const written = onChange.mock.lastCall?.[0] as OAuth2Config;
+			expect(written.scope).toBe("mcp:read");
+			expect("discoveredFields" in written).toBe(false);
+		});
+
+		it("is no longer listed as found once it is typed", () => {
+			open({ ...WITH_SCOPE, discoveredFields: ["accessTokenUrl"] });
+
+			expect(screen.getByText(/Found by discovery: Access token URL$/)).toBeInTheDocument();
+		});
+
+		it("survives Discover again once typed, as a member the user owns", () => {
+			const onChange = open({
+				...WITH_SCOPE,
+				scope: "mcp:read",
+				discoveredFields: ["accessTokenUrl"],
+			});
+
+			fireEvent.click(screen.getByRole("button", { name: "Discover again" }));
+
+			expect((onChange.mock.lastCall?.[0] as OAuth2Config).scope).toBe("mcp:read");
+		});
 	});
 
 	it("is cleared by Discover again, typed members kept", () => {

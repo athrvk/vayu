@@ -35,7 +35,7 @@ happens around it.
 | **CI gate on a run** | A thresholds block judges the run; the command line starts a run and does not exit on a verdict | Thresholds and baseline regression exit `10`\*\*\* |
 | **Per-call output** | Aggregates plus a bounded set of kept traces (failures, status exemplars, slowest, a sample); no record of every call | One NDJSON line per call from the CLI\*\*\* |
 | **Failure classes in reports** | `tool`, `protocol` and `transport` counts per run, compared run to run, each with its own budget | `isError` results counted apart from thrown errors\*\*\* |
-| **Authorization** | Request auth, plus a sign-in discovered from an MCP server URL (on a request or an import) and a Re-authorize offer in the request builder; a run never re-authorizes | Full OAuth flow, re-authorization and step-up\*\*\*\* |
+| **Authorization** | Request auth, plus a sign-in discovered from an MCP server URL (on a request or an import) and a Re-authorize offer in the request builder, for an own or inherited config; a run never re-authorizes | Full OAuth flow, re-authorization and step-up\*\*\*\* |
 | **Scale-out** | One process on one machine | `--load-workers` child processes\*\*\* |
 
 \* **Source:** the Inspector's [overview](https://modelcontextprotocol.io/docs/2026-07-28/tools/inspector):
@@ -180,7 +180,8 @@ the better tool, and several of these are not close:
   flow in all three clients and steps up on `insufficient_scope`. Vayu's request builder
   discovers a server's OAuth endpoints (protected-resource and authorization-server
   metadata, PKCE, dynamic registration) and offers a Re-authorize after a `403
-  insufficient_scope`, but that is a button, not an automatic flow. A run reports the `403`
+  insufficient_scope`, for a request's own config or one it inherits from a collection, but
+  that is a button, not an automatic flow. A run reports the `403`
   as a `transport` failure naming the missing scope, never re-authorizes, and a load run
   cannot sign in. Detail:
   [discovery from an MCP server URL](../engine/api-reference/authentication.md#discovered-from-an-mcp-server-url).
