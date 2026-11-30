@@ -46,6 +46,13 @@
  * `appendSendToConsole` calls and that path's "masks a secret variable" case fails;
  * do the same in `finalizeStreamRun`'s append and the streamed one does.
  * The provider's hand-off to `useStreamFinalization` is `execute-stream-branch.test.tsx`'s.
+ *
+ * Mutation check for the request's name (#4008): drop `requestName: fetchedRequest.name` from any
+ * one of `index.tsx`'s three `appendSendToConsole` calls and that path's case of "the request's
+ * name on the Console's send paths" fails; drop `requestName:` from `finalizeStreamRun`'s append
+ * and "is on a finished stream's row" and "the same exchange gives the same rows on both paths"
+ * fail; drop `requestName` from `claimableRun` (`execution-events-store.ts`) and the same two do
+ * through the store. The provider's `startStream` call is `execute-stream-branch.test.tsx`'s.
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -213,11 +220,15 @@ async function sendStream() {
 	});
 }
 
-/** The store as a finished stream of `req_1` leaves it, ready to be claimed once. */
-function streamEnded(runId: string) {
+/**
+ * The store as a finished stream of `req_1` leaves it, ready to be claimed once: it holds the name
+ * the provider's `startStream` recorded (#4008).
+ */
+function streamEnded(runId: string, requestName: string | null = "Get token") {
 	useExecutionEventsStore.setState({
 		runId,
 		requestId: "req_1",
+		requestName,
 		endReason: "completed",
 		finalized: false,
 		sendCounts: { req_1: 1 },
@@ -455,6 +466,47 @@ describe("the session Console's two send paths", () => {
 	it("mapping an answer alone appends nothing, so a History replay is not listed", () => {
 		responseFromExecuteResult(executeAnswer);
 		expect(useConsoleStore.getState().rows).toEqual([]);
+	});
+});
+
+describe("the request's name on the Console's send paths (#4008)", () => {
+	const named = (name: string) =>
+		expect.objectContaining({ requestId: "req_1", requestName: name });
+
+	it("is the saved name on the buffered Send's row", async () => {
+		await sendBuffered();
+
+		expect(useConsoleStore.getState().rows).toEqual([named("Get token")]);
+	});
+
+	it("is on a buffered Send that got no answer", async () => {
+		executeRequest.mockReset().mockRejectedValue(new Error("engine is down"));
+
+		await sendBuffered();
+
+		expect(useConsoleStore.getState().rows[0]).toEqual(named("Get token"));
+	});
+
+	it("is on a stream the engine refused", async () => {
+		executeStreamRequest.mockRejectedValue(new ApiError(400, "unsendable_file", "no file"));
+
+		await sendStream();
+
+		expect(useConsoleStore.getState().rows[0]).toEqual(named("Get token"));
+	});
+
+	it("is on a finished stream's row, as the Send recorded it", async () => {
+		streamEnded("run_1", "Get token (as sent)");
+		await finalizeStreamRun("run_1", vi.fn(), []);
+
+		expect(useConsoleStore.getState().rows[0]).toEqual(named("Get token (as sent)"));
+	});
+
+	it("is absent from a stream that recorded none", async () => {
+		streamEnded("run_1", null);
+		await finalizeStreamRun("run_1", vi.fn(), []);
+
+		expect(useConsoleStore.getState().rows[0]).not.toHaveProperty("requestName");
 	});
 });
 

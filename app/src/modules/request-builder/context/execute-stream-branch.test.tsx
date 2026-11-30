@@ -138,6 +138,9 @@ function WarningsBand() {
 	return <ExchangeWarnings warnings={useRequestBuilderContext().response?.warnings} />;
 }
 
+/** A saved name that is not the id, so an assertion on the name cannot pass on the id. */
+const savedNameOf = (id: string) => `Request ${id}`;
+
 function renderFor(
 	id: string,
 	onExecuteStream: (r: RequestState) => Promise<StreamStartResult | null>
@@ -145,7 +148,9 @@ function renderFor(
 	return (
 		<TestQueryClient>
 			<RequestBuilderProvider
-				initialRequest={{ id, name: id, stream: true } as Partial<RequestState>}
+				initialRequest={
+					{ id, name: savedNameOf(id), stream: true } as Partial<RequestState>
+				}
 				onExecute={async () => null}
 				onExecuteStream={onExecuteStream}
 			>
@@ -314,6 +319,42 @@ describe("the streaming send branch", () => {
 		expect(stored?.totalEvents).toBe(9);
 		// The cold-start restore reads this query, so a finished run must reach it.
 		expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["runs", "last", "A"] });
+	});
+
+	it("records the sent request's name, and the stream's Console row carries it (#4008)", async () => {
+		getRunReport.mockResolvedValue(reportWithEvents("ignored"));
+		render(renderFor("A", started));
+		await act(async () => {
+			await ctx().executeRequest();
+		});
+
+		// Mutation check: drop `requestName:` from the provider's `startStream` call and neither
+		// the store nor the row has the name.
+		expect(useExecutionEventsStore.getState().requestName).toBe(savedNameOf("A"));
+		act(() => {
+			useExecutionEventsStore.getState().endStream("run_1", "completed", 9);
+		});
+
+		await waitFor(() => expect(useConsoleStore.getState().rows).toHaveLength(1));
+		expect(useConsoleStore.getState().rows[0]).toMatchObject({
+			kind: "send",
+			requestId: "A",
+			requestName: savedNameOf("A"),
+		});
+	});
+
+	it("records the saved name, not the draft's, on the stream's Console row (#4008)", async () => {
+		render(renderFor("A", started));
+		act(() => {
+			ctx().setRequest({ name: "Draft rename, not saved" });
+		});
+		await act(async () => {
+			await ctx().executeRequest();
+		});
+
+		// Mutation check: pass `executingRequest.name` to `startStream` and this reads the draft.
+		expect(ctx().request.name).toBe("Draft rename, not saved");
+		expect(useExecutionEventsStore.getState().requestName).toBe(savedNameOf("A"));
 	});
 
 	it("masks the builder's secret variables on the stream's Console row (#4016)", async () => {
@@ -652,7 +693,14 @@ describe("the streaming send branch", () => {
 		it("forgets the record when that request sends without a stream", async () => {
 			useExecutionEventsStore.setState({
 				replacedFeeds: {
-					B: { runId: "run_B", sent: null, sentAt: null, leftOut: [], finalized: false },
+					B: {
+						runId: "run_B",
+						sent: null,
+						requestName: null,
+						sentAt: null,
+						leftOut: [],
+						finalized: false,
+					},
 				},
 			});
 			const answered: ResponseState = {
@@ -666,7 +714,9 @@ describe("the streaming send branch", () => {
 			render(
 				<TestQueryClient>
 					<RequestBuilderProvider
-						initialRequest={{ id: "B", name: "B" } as Partial<RequestState>}
+						initialRequest={
+							{ id: "B", name: savedNameOf("B") } as Partial<RequestState>
+						}
 						onExecute={async () => answered}
 						onExecuteStream={started}
 					>
@@ -830,6 +880,15 @@ describe("the streaming send branch", () => {
 			// Mutation check: drop `sentAt` from `withSendSnapshot` and the stored
 			// stream has no zero for its first event and its row offsets (#3775).
 			expect(storedB?.sentAt).toBeTypeOf("number");
+			// Mutation check: drop `requestName` from `displacedByHandOver` or from
+			// `feedsAfterStart` and B's row, appended once its run ends, has no name (#4008).
+			expect(useConsoleStore.getState().rows).toEqual([
+				expect.objectContaining({
+					kind: "send",
+					requestId: "B",
+					requestName: savedNameOf("B"),
+				}),
+			]);
 			// A's live feed is untouched, and so is the pane on screen.
 			expect(useExecutionEventsStore.getState()).toMatchObject({
 				requestId: "A",
@@ -854,6 +913,7 @@ describe("the streaming send branch", () => {
 						B: {
 							runId: "run_B",
 							sent: null,
+							requestName: null,
 							sentAt: null,
 							leftOut: [],
 							finalized: false,

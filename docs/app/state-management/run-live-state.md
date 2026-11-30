@@ -262,13 +262,14 @@ Both the provider and the viewer select against `requestId`, which is what stops
   error: string | null          // A transport failure on the relay
   leftOut: LeftOutElement[]     // Draft elements this Send left out (#3066)
   sent: ExampleSentRequest | null // This Send's snapshot (#1763), put on the stored response
+  requestName: string | null    // The sent request's saved name (#4008), for the Console row its finalisation appends
   sentAt: number | null         // Epoch ms `startStream` ran, after the pre-request script (#3775): the zero of row offsets and the first event. A stream reopened from History has none here; its stored `events.startedAt` fills `ResponseState.sentAt` instead (#3805)
   pressedAt: number | null      // Epoch ms of the Send press, copied from `presses` by `startStream` (#4007): the zero of the status bar's clock alone. `sentAt` when the request has no id
   finalized: boolean            // Claimed by its finalisation: fetching or landed (#3382)
-  replacedFeeds: Record<string, { runId; sent; sentAt; leftOut; finalized }> // Request id -> run whose live feed another request's stream took over
+  replacedFeeds: Record<string, { runId; sent; requestName; sentAt; leftOut; finalized }> // Request id -> run whose live feed another request's stream took over
   sendCounts: Record<string, number> // Sends begun per request; a newer one overtakes a late finalisation
   presses: Record<string, number> // Epoch ms of each request's latest Send press, stamped by `beginSend` (#4007)
-  displaced: { requestId; runId; sent; sentAt; leftOut } | null // Live feed `handOver` emptied, recorded by the next `startStream`
+  displaced: { requestId; runId; sent; requestName; sentAt; leftOut } | null // Live feed `handOver` emptied, recorded by the next `startStream`
 }
 ```
 
@@ -292,7 +293,7 @@ Once the run reaches a terminal status the **stored** trace is the complete reco
 That finalisation (`modules/request-builder/context/stream-finalization.ts`) is addressed to the request that streamed, not the one on screen (#3382): it writes the stored response under that request id, touches the live pane only when that request is still showing, and invalidates `runs.lists()`, `runs.recentDesign(id)` and `runs.lastDesign(id)`.
 It covers two kinds of run: the held stream once `endReason` is set, and every `replacedFeeds` run, which nothing relays any more and which the builder therefore polls through `runDetailOptions` until the engine reports a terminal status.
 Everything it needs is kept here rather than in the provider, because `Shell.tsx` unmounts the builder on every tab that is not a request:
-the Send snapshot travels with the run (`sent`, `sentAt` and `leftOut` on the stream, on `displaced` and on the `replacedFeeds` entry), and `claimFinalization` sets the run's `finalized` claim and answers its snapshot only to the first caller, so a re-render, a StrictMode double effect or a remount never fetches twice.
+the Send snapshot travels with the run (`sent`, `requestName`, `sentAt` and `leftOut` on the stream, on `displaced` and on the `replacedFeeds` entry), and `claimFinalization` sets the run's `finalized` claim and answers its snapshot only to the first caller, so a re-render, a StrictMode double effect or a remount never fetches twice.
 The held stream's claim is a stream field, so `startStream`, `handOver` and `clear` reset it with the rest; a replaced feed's goes with its entry.
 A report that cannot be fetched is given back (`releaseFinalization`) and the next mount retries it.
 It is not cancelled when another request's `handOver` empties this store mid-fetch, and a newer send of the same request overtakes it: the claim carries the owner's `sendCounts` entry and the landing compares it.

@@ -57,7 +57,7 @@ import type { ResponseState } from "@/modules/request-builder/types";
 import { secretValues, type SecretMasker } from "@/modules/request-builder/utils/secret-display";
 import { consoleSecretMasker, maskedExchange } from "./console-rows";
 import { ExchangeView, SummedPhasesNote } from "./ExchangeView";
-import { OpenRunButton } from "./RowActions";
+import { OpenRequestButton, OpenRunButton } from "./RowActions";
 
 type StepRowData = ConsoleRow & ConsoleStepRow;
 
@@ -213,7 +213,14 @@ export const StepRow = memo(function StepRow({ row, isExpanded, onToggle, masker
 			timingNote={<SummedPhasesNote redirects={response?.redirects} />}
 			isExpanded={isExpanded}
 			onToggle={() => onToggle(row.id)}
-			actions={<OpenRunButton runId={row.runId} />}
+			actions={
+				<>
+					{row.requestId && (
+						<OpenRequestButton requestId={row.requestId} requestName={row.name} />
+					)}
+					<OpenRunButton runId={row.runId} />
+				</>
+			}
 		>
 			{!stored && (
 				<PendingDetail
