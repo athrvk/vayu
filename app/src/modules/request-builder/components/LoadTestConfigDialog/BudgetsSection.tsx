@@ -9,7 +9,7 @@ import { Fragment, useState, type Dispatch, type SetStateAction } from "react";
 import { Label, Switch } from "@/components/ui";
 import { CopyForAgentButton, NumberField } from "@/components/shared";
 import { thresholdReference, type ThresholdOwner } from "@/lib/agent-reference";
-import { DisclosureCard } from "./DisclosureCard";
+import { DisclosureCard } from "@/components/shared/DisclosureCard";
 import type { LoadTestConfig } from "@/types";
 import {
 	BUDGETS_EXPLAINER,

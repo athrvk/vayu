@@ -10,7 +10,7 @@ import type { LoadTestConfig } from "@/types";
 import type { LoadTestLimits } from "@/constants/load-test";
 import { Label, Switch } from "@/components/ui";
 import { NumberField } from "@/components/shared";
-import { DisclosureCard } from "./DisclosureCard";
+import { DisclosureCard } from "@/components/shared/DisclosureCard";
 
 interface RecordingSectionProps {
 	mode: LoadTestConfig["mode"];

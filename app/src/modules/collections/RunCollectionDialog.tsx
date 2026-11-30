@@ -119,7 +119,7 @@ import {
 	customBudgetsError,
 	emptyBudgetDraft,
 } from "@/modules/request-builder/components/LoadTestConfigDialog/budgets";
-import { DisclosureCard } from "@/modules/request-builder/components/LoadTestConfigDialog/DisclosureCard";
+import { DisclosureCard } from "@/components/shared/DisclosureCard";
 import {
 	CustomBudgetHint,
 	CustomBudgetRows,

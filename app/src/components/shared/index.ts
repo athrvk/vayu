@@ -113,6 +113,9 @@ export * from "./LabelledField";
 // A labelled number input with its unit inside the field
 export * from "./NumberField";
 
+// A header with a summary, contents on demand, as one card
+export * from "./DisclosureCard";
+
 // Shared frame for the drawer views
 export * from "./DrawerPanel";
 

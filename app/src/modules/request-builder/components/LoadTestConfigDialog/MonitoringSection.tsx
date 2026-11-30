@@ -9,7 +9,7 @@ import { useState, type Dispatch, type SetStateAction } from "react";
 import { Input, Label, Textarea, ToggleGroup, ToggleGroupItem } from "@/components/ui";
 import { NumberField } from "@/components/shared";
 import { MONITOR_INTERVAL_MS } from "@/constants/monitor";
-import { DisclosureCard } from "./DisclosureCard";
+import { DisclosureCard } from "@/components/shared/DisclosureCard";
 import type { MonitorDraft } from "./monitor";
 
 interface MonitoringSectionProps {
