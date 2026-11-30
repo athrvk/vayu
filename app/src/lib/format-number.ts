@@ -55,6 +55,16 @@ export function formatTrimmed(value: number, digits: number): string {
 	return formatFraction(value, 0, digits);
 }
 
+/**
+ * A figure a user or a script wrote down (a custom metric, a threshold's budget): a whole number
+ * as-is, since trailing zeros are noise on one (12 -> "12"), anything else to exactly two decimals
+ * (85.5 -> "85.50", 1234.567 -> "1234.57"). The run's Overview, the Compare view and the threshold
+ * verdict all read a custom figure through this, so the three cannot disagree.
+ */
+export function formatWholeOrTwoDecimals(value: number): string {
+	return Number.isInteger(value) ? String(value) : formatFixed(value, 2);
+}
+
 function isMissing(num: number | undefined | null): num is undefined | null {
 	return num === undefined || num === null || !Number.isFinite(num);
 }

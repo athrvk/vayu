@@ -41,7 +41,7 @@ export function DeltaChange({ metric }: { metric: MetricDelta }) {
 			{metric.pctChange === null
 				? metric.delta === null
 					? `baseline ${NOT_RECORDED}`
-					: `${metric.delta > 0 ? "+" : ""}${formatValue(metric.metric, metric.delta)}`
+					: `${metric.delta > 0 ? "+" : ""}${formatValue(metric, metric.delta)}`
 				: `${metric.pctChange > 0 ? "+" : ""}${formatPercent(metric.pctChange)}%`}
 		</span>
 	);
@@ -58,7 +58,7 @@ export function DeltaCell({ metric }: { metric: MetricDelta }) {
 			) : (
 				<span className="flex items-baseline gap-1.5 min-w-0 flex-wrap">
 					<span className="text-sm font-medium text-foreground">
-						{formatValue(metric.metric, metric.target)}
+						{formatValue(metric, metric.target)}
 					</span>
 					<DeltaChange metric={metric} />
 				</span>

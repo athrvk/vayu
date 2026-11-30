@@ -273,6 +273,35 @@ describe("RunComparisonView custom metrics", () => {
 		}
 	});
 
+	// #4088: the row's `type` is what the cell reads its unit from, so a type `compareReports`
+	// records and the view never reads fails here. Mutation check: drop the rate branch of
+	// `formatCustomValue`, or the `type` member in `customMetricDeltas`, and the "%" goes.
+	it("reads each value as Overview does, a rate and its change with a percent sign", async () => {
+		const rate = (value: number) => ({ type: "rate" as const, count: 10, value });
+		renderCompare(
+			reportWith({
+				customMetrics: {
+					cache_hit: rate(85.5),
+					errors_seen: rate(5),
+					ttfb: trend(1234.567, 2),
+				},
+			}),
+			reportWith({
+				customMetrics: { cache_hit: rate(80), errors_seen: rate(0), ttfb: trend(1000, 2) },
+			})
+		);
+
+		const table = await screen.findByRole("region", { name: "Custom metrics" });
+
+		expect(rowsOf(table)).toEqual([
+			["cache_hit", "80%", "85.50%", "+6.9%"],
+			// A zero base has no percentage, so the change is the delta itself, in points.
+			["errors_seen", "0%", "5%", "+5%"],
+			["ttfb (P50)", "1000", "1234.57", "+23.5%"],
+			["ttfb (P95)", "2", "2", "0.0%"],
+		]);
+	});
+
 	it("draws a name as text, never as markup", async () => {
 		const name = "<img src=x onerror=alert(1)>";
 		renderCompare(

@@ -6,43 +6,72 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { formatPercent } from "@/lib/format-number";
+import { formatPercent, formatWholeOrTwoDecimals } from "@/lib/format-number";
 import { formatValue, metricLabel } from "./run-comparison-format";
 
 describe("formatValue", () => {
 	it("draws a latency through formatLatency, unit unspaced", () => {
-		expect(formatValue("latency.p95", 42)).toBe("42ms");
-		expect(formatValue("latency.p99", 1234)).toBe("1.23s");
+		expect(formatValue({ metric: "latency.p95" }, 42)).toBe("42ms");
+		expect(formatValue({ metric: "latency.p99" }, 1234)).toBe("1.23s");
 	});
 
 	it("switches a negative latency delta to seconds where a positive one does", () => {
-		expect(formatValue("latency.p95", -1500)).toBe("-1.50s");
-		expect(formatValue("latency.p95", -300)).toBe("-300ms");
+		expect(formatValue({ metric: "latency.p95" }, -1500)).toBe("-1.50s");
+		expect(formatValue({ metric: "latency.p95" }, -300)).toBe("-300ms");
 	});
 
 	it("draws the error rate through formatPercent, one decimal", () => {
-		expect(formatValue("summary.errorRate", 1)).toBe(`${formatPercent(1)}%`);
-		expect(formatValue("summary.errorRate", 1)).toMatch(/^1[.,]0%$/);
+		expect(formatValue({ metric: "summary.errorRate" }, 1)).toBe(`${formatPercent(1)}%`);
+		expect(formatValue({ metric: "summary.errorRate" }, 1)).toMatch(/^1[.,]0%$/);
 	});
 });
 
 describe("stream figures", () => {
 	it("draws the waits and the longest gap as latencies", () => {
-		expect(formatValue("stream.timeToFirstEvent.p50", 120)).toBe("120ms");
-		expect(formatValue("stream.timeToFirstMatch.p95", 1500)).toBe("1.50s");
-		expect(formatValue("stream.maxEventGap.p95", -300)).toBe("-300ms");
+		expect(formatValue({ metric: "stream.timeToFirstEvent.p50" }, 120)).toBe("120ms");
+		expect(formatValue({ metric: "stream.timeToFirstMatch.p95" }, 1500)).toBe("1.50s");
+		expect(formatValue({ metric: "stream.maxEventGap.p95" }, -300)).toBe("-300ms");
 	});
 
 	it("draws both rates per second and the event count bare", () => {
-		expect(formatValue("stream.eventRate.p50", 36)).toBe("36 events/s");
-		expect(formatValue("stream.eventsPerSecond", 7.5)).toBe("7.5 events/s");
-		expect(formatValue("stream.events.p50", 20)).toBe("20");
+		expect(formatValue({ metric: "stream.eventRate.p50" }, 36)).toBe("36 events/s");
+		expect(formatValue({ metric: "stream.eventsPerSecond" }, 7.5)).toBe("7.5 events/s");
+		expect(formatValue({ metric: "stream.events.p50" }, 20)).toBe("20");
 	});
 
 	it("draws the error counts as bare counts, a delta signed (#4077)", () => {
-		expect(formatValue("stream.erroredStreams", 3)).toBe("3");
-		expect(formatValue("stream.errorEvents", 0)).toBe("0");
-		expect(formatValue("stream.errorEvents", -5)).toBe("-5");
+		expect(formatValue({ metric: "stream.erroredStreams" }, 3)).toBe("3");
+		expect(formatValue({ metric: "stream.errorEvents" }, 0)).toBe("0");
+		expect(formatValue({ metric: "stream.errorEvents" }, -5)).toBe("-5");
+	});
+});
+
+// Overview's rule (`CustomMetricsSummary`) for every type, and a rate with its "%" (#4088). Mutation
+// check: drop the rate branch of `formatCustomValue` and the rate cases fail.
+describe("custom metrics", () => {
+	const counter = { metric: "customMetrics.hits.value", type: "counter" } as const;
+	const rate = { metric: "customMetrics.ok.value", type: "rate" } as const;
+	const trend = { metric: "customMetrics.ttfb.p95", type: "trend" } as const;
+
+	it("draws a counter as Overview does: a whole number bare", () => {
+		expect(formatValue(counter, 12)).toBe("12");
+		expect(formatValue(counter, 2.5)).toBe(formatWholeOrTwoDecimals(2.5));
+	});
+
+	it("draws a trend to two decimals, where formatNumber would give three", () => {
+		expect(formatValue(trend, 1234.567)).toBe(formatWholeOrTwoDecimals(1234.567));
+		expect(formatValue(trend, 1234.567)).toMatch(/^1234[.,]57$/);
+	});
+
+	it("draws a rate, and its delta in points, with a percent sign", () => {
+		expect(formatValue(rate, 85.5)).toBe(`${formatWholeOrTwoDecimals(85.5)}%`);
+		expect(formatValue(rate, 85.5)).toMatch(/^85[.,]50%$/);
+		expect(formatValue(rate, 90)).toBe("90%");
+		expect(formatValue(rate, -5)).toBe("-5%");
+	});
+
+	it("reads the unit off the row's type, not its name", () => {
+		expect(formatValue({ metric: "customMetrics.ok.value" }, 90)).toBe("90");
 	});
 });
 

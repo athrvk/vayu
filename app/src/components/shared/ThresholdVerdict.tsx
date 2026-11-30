@@ -17,18 +17,13 @@
 
 import { Badge, Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
 import { thresholdReference } from "@/lib/agent-reference";
-import { formatFixed, formatNumber } from "@/lib/format-number";
+import { formatNumber, formatWholeOrTwoDecimals } from "@/lib/format-number";
 import { cn } from "@/lib/utils";
 import { formatDuration, pluralize } from "@/modules/dashboard/utils/format";
 import type { AssertionPopulation, RunReport } from "@/types/domain";
 import { CopyForAgentButton } from "./CopyForAgentButton";
 import type { StoppedRun } from "./stopped-run";
 import { THRESHOLD_METRICS } from "./threshold-metrics";
-
-/** Trailing zeros are noise on a budget the user typed as a whole number. */
-function formatValue(value: number): string {
-	return Number.isInteger(value) ? String(value) : formatFixed(value, 2);
-}
 
 /** Prose-sized: "3s", "1m", never "1m 0s". */
 function formatSpan(seconds: number): string {
@@ -171,7 +166,7 @@ export function ThresholdVerdict({
 								<span className="text-muted-foreground">
 									{meta?.label ?? check.metric}
 									<span className="ml-1.5 text-xs">
-										({comparator} {formatValue(check.limit)}
+										({comparator} {formatWholeOrTwoDecimals(check.limit)}
 										{unit})
 									</span>
 									{carried.has(check.metric) && (
@@ -197,7 +192,7 @@ export function ThresholdVerdict({
 									>
 										{evaluated ? (
 											<>
-												{formatValue(check.actual ?? 0)}
+												{formatWholeOrTwoDecimals(check.actual ?? 0)}
 												{unit}
 											</>
 										) : (

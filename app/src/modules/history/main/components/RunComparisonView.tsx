@@ -87,7 +87,7 @@ function runOptionLabel(run: Run): string {
 	return `${formatInstant(run.startTime)} - ${RUN_STATUS[run.status].label}${pinned}`;
 }
 
-function MetricValue({ metric, value }: { metric: string; value: number | null }) {
+function MetricValue({ metric, value }: { metric: MetricDelta; value: number | null }) {
 	if (value === null) return <span className="text-muted-foreground">{NOT_RECORDED}</span>;
 	return <span className="text-foreground">{formatValue(metric, value)}</span>;
 }
@@ -97,10 +97,10 @@ function MetricRow({ metric }: { metric: MetricDelta }) {
 		<TableRow>
 			<TableCell className="text-muted-foreground">{metricLabel(metric.metric)}</TableCell>
 			<TableCell className="tabular-nums">
-				<MetricValue metric={metric.metric} value={metric.base} />
+				<MetricValue metric={metric} value={metric.base} />
 			</TableCell>
 			<TableCell className="tabular-nums">
-				<MetricValue metric={metric.metric} value={metric.target} />
+				<MetricValue metric={metric} value={metric.target} />
 			</TableCell>
 			<TableCell>
 				{metric.delta === null ? (

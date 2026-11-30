@@ -36,6 +36,7 @@ import {
 	formatPercent,
 	formatRate,
 	formatSeconds,
+	formatWholeOrTwoDecimals,
 } from "./format-number";
 
 describe("formatMs and formatRate: two decimals under 10, whole numbers above", () => {
@@ -126,6 +127,20 @@ describe("formatPercent: one decimal, always", () => {
 
 	it.each(cases)("%s", (input, expected) => {
 		expect(formatPercent(input)).toBe(expected);
+	});
+});
+
+describe("formatWholeOrTwoDecimals: a whole number bare, anything else to two decimals", () => {
+	const cases: Array<[number, string]> = [
+		[12, "12"],
+		[-3, "-3"],
+		[85.5, "85.50"],
+		[1234.567, "1234.57"],
+		[-0.1, "-0.10"],
+	];
+
+	it.each(cases)("%s", (input, expected) => {
+		expect(formatWholeOrTwoDecimals(input)).toBe(expected);
 	});
 });
 
