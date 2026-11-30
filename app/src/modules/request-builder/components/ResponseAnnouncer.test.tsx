@@ -19,7 +19,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { RequestBuilderContext } from "../context/RequestBuilderContext";
 import type { RequestBuilderContextValue, ResponseState } from "../types";
 import ResponseAnnouncer from "./ResponseAnnouncer";
@@ -113,6 +113,33 @@ describe("ResponseAnnouncer", () => {
 			isExecuting: false,
 		});
 		expect(screen.getByRole("status")).toHaveTextContent("1 of 2 tests failed");
+	});
+
+	describe("stream errors", () => {
+		const message = (n: number) =>
+			Array.from({ length: n }, () => ({ event: "message", data: "x", isError: true }));
+		const spoken = (events: ResponseState["events"]) => {
+			renderWith({ response: makeResponse({ events }), isExecuting: false });
+			return screen.getByRole("status").textContent;
+		};
+
+		it("names one error in the singular", () => {
+			expect(spoken(message(1))).toBe("Response 200 OK, 340 milliseconds, 1 stream error");
+		});
+
+		it("names several in the plural, counting only the marked events", () => {
+			expect(spoken([...message(2), { event: "message", data: "fine" }])).toBe(
+				"Response 200 OK, 340 milliseconds, 2 stream errors"
+			);
+		});
+
+		it("says nothing for a stream without one, or a response that is not a stream", () => {
+			expect(spoken([{ event: "message", data: "fine" }])).toBe(
+				"Response 200 OK, 340 milliseconds"
+			);
+			cleanup();
+			expect(spoken(undefined)).toBe("Response 200 OK, 340 milliseconds");
+		});
 	});
 
 	it("acknowledges the send, since Ctrl+Enter moves focus nowhere", () => {

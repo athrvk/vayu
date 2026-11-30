@@ -80,7 +80,11 @@ A server that fails partway through a reply often says so inside the stream, as
 an `event: error` frame or as a data object carrying an `error` member, with a
 `200` status. The engine marks such an event, the Text view then shows a callout
 above the reply, the Rows view puts an **error** chip on the row, and the
-strip's header counts them ("2 errors"). The
+strip's header counts them ("2 errors"). The Events tab itself carries a red
+dot in place of its event count, so a failure shows while another tab is
+selected, and a finished response's spoken summary adds "1 stream error" or
+"N stream errors". In the Text view the "closed by the server" note is left out
+beside an error callout; the Rows view keeps it. The
 [execute reference](../engine/api-reference/execute.md) states what counts.
 
 ## 4. Assert
