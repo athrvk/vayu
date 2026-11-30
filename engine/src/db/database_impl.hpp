@@ -474,7 +474,11 @@ inline auto make_vayu_storage (const std::string& path) {
     make_column ("status_code", &Result::status_code),
     make_column ("status_text", &Result::status_text), // Wire reason phrase
     make_column ("latency_ms", &Result::latency_ms), make_column ("error", &Result::error),
-    make_column ("trace_data", &Result::trace_data)), // JSON: timing, or a design-mode exchange
+    make_column ("trace_data", &Result::trace_data), // JSON: timing, or a design-mode exchange
+    // See Result::stream_error_events (schema version 12). Nullable with no
+    // default on the `runs.outcome` precedent: a row stored before the column
+    // has no count, and a default would claim a stream nothing counted.
+    make_column ("stream_error_events", &Result::stream_error_events)),
 
     // Body blobs: one row per *distinct* captured response body in a run,
     // content-addressed within the run so N identical load-test responses cost

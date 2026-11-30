@@ -34,7 +34,7 @@ import {
 import { TimeTooltip } from "@/components/shared/TimeValue";
 import { DEFAULT_REQUEST_NAME, HTTP_VERSIONS, isHttpVersion } from "@/constants/request";
 import { formatConcurrency } from "@/constants/load-test-modes";
-import { collectionSubtitle, resultSubtitle } from "./result-subtitle";
+import { collectionSubtitle, resultSubtitle, streamErrorsPhrase } from "./result-subtitle";
 import {
 	Activity,
 	Clock,
@@ -284,6 +284,10 @@ function RunItem({
 	const judgement = rowOutcome(run);
 	const verdict = verdictBesideStatus(run.status, judgement);
 	const verdictName = verdict ? `, verdict ${verdict}` : "";
+	// A design exchange that read 2xx and still carried stream error events (#4076): the status
+	// glyph says nothing of it, so the same words draw the mark and join the activator's name.
+	const streamErrors = run.type === "design" ? streamErrorsPhrase(run.resultSummary) : "";
+	const streamErrorsName = streamErrors ? `, ${streamErrors}` : "";
 	const resultLine = resultLineOf(run);
 	// Why the run was run: the one line a user writes about it. A permanent line,
 	// not a hover row - it is what tells two runs of one url apart.
@@ -404,6 +408,13 @@ function RunItem({
 							className="size-icon-sm shrink-0 text-warning-text"
 							role="img"
 							aria-label="This run has warnings - see its report."
+						/>
+					)}
+					{streamErrors && (
+						<AlertTriangle
+							className="size-icon-sm shrink-0 text-warning-text"
+							role="img"
+							aria-label={streamErrors}
 						/>
 					)}
 					{/*
@@ -570,7 +581,7 @@ function RunItem({
 						onClick={() => onSelect(run.id)}
 						// Named by what it is, in the same words as the row's visible kind, so a
 						// collection run is not announced as a "request run" with no url after it.
-						aria-label={`Open ${RUN_TYPE_NAME[run.type]}, ${run.status}${verdictName}${
+						aria-label={`Open ${RUN_TYPE_NAME[run.type]}, ${run.status}${verdictName}${streamErrorsName}${
 							identitySuffix ? `, ${identitySuffix}` : ""
 						}${mcpClientLabel ? `, started by ${mcpClientLabel}` : ""}`}
 						className="absolute inset-0 z-0 cursor-pointer"

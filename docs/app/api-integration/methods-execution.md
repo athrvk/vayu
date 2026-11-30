@@ -109,7 +109,7 @@ The key is **absent** for a step that asserted nothing or whose script drew no s
 The Tests cell reads `tests.sampled` against the step's `deferred` count ("23 of 2,270"), with the passed / failed split in its title; a step with no `deferred` (a report stored before the engine wrote it) keeps the plain passed / failed cell.
 The line above the table adds "Iterations cut short" when `iterations - iterationsCompleted - iterationsAbandoned` is above zero, the iterations a deadline or Stop ended.
 
-A **design run's** list row carries one thing the detail route says at greater length: `resultSummary` (`{statusCode, latencyMs}`), the outcome of its single exchange.
+A **design run's** list row carries one thing the detail route says at greater length: `resultSummary` (`{statusCode, latencyMs}`), the outcome of its single exchange, plus `streamErrorEvents` (#4076) when a streaming response carried error events; the key is absent for none or unknown, never `0`, and only a design row has it.
 `GET /runs/:id` attaches the whole `result` instead, trace and bodies included, which is why the list carries the two numbers rather than that - and why the context bar's Recent sends section is one list call and no report fetch.
 A terminal collection run's row carries `{passed, failed, skipped, errored, stopped, verdict}` from its stored summary (#2954, `stopped` #3397: a step a Stop cut short, in no failure count), each key only when recorded;
 the renderer's derivation reads `failed`, `errored` and a `verdict` of `"failed"` (a completed run with any of them gets the failed glyph and a line naming the missed budgets and the step counts, #3458, #3539) and the MCP `list_runs` rows read the whole summary.

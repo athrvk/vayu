@@ -18,7 +18,12 @@ import {
 import { STOP_REASONS } from "@/components/shared/capacityStop";
 import { formatLatency, formatNumber, formatRate } from "@/lib/format-number";
 import { pluralize } from "@/modules/dashboard/utils/format";
-import type { CollectionResultSummary, LoadResultCapacity, LoadResultSummary } from "@/types";
+import type {
+	CollectionResultSummary,
+	LoadResultCapacity,
+	LoadResultSummary,
+	RunResultSummary,
+} from "@/types";
 
 /**
  * A finished load run's history-row line under its identity: "485 req/s · p95 42ms · 0.0% errors".
@@ -44,6 +49,17 @@ export function resultSubtitle(summary: LoadResultSummary): string | null {
 	if (unanswered)
 		parts.push(`${formatNumber(unanswered)} ${pluralize(unanswered, "request")} unanswered`);
 	return parts.length > 0 ? parts.join(" · ") : null;
+}
+
+/**
+ * What a design row says of a stream that reported errors (#4076): "The stream reported 2 errors".
+ * The mark's accessible label and the activator's name both read it, so the two cannot drift. Empty
+ * for an absent or zero count: a 200 exchange with no error events has nothing to add.
+ */
+export function streamErrorsPhrase(summary: RunResultSummary | undefined): string {
+	const count = summary?.streamErrorEvents;
+	if (!count) return "";
+	return `The stream reported ${formatNumber(count)} ${pluralize(count, "error")}`;
 }
 
 /**

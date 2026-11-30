@@ -2068,6 +2068,9 @@ struct StreamRecord {
     /// The run's terminal status. A stream that was stopped is `Stopped`, which
     /// is neither the `Completed` nor the `Failed` the response alone implies.
     vayu::RunStatus status = vayu::RunStatus::Completed;
+    /// `SseStreamContext::error_events`, stored as `results.stream_error_events`
+    /// so the run list reads it without parsing a trace (#4076).
+    int64_t error_events = 0;
 };
 
 /**

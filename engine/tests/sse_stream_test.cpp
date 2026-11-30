@@ -1117,6 +1117,32 @@ TEST (SseConsumer, ARelayedErrorEventCarriesTheMark) {
     EXPECT_TRUE (payloads[3].value ("isError", false)) << payloads[3].dump ();
 }
 
+// The context counts every error event it records (#4076), the ones past the
+// stored cap and the ones the ring evicted included, because the run list
+// reads the count and never the events. Mutation check: drop the
+// `error_events_` increment in `record_event` and both cases read 0.
+TEST (SseRing, CountsEveryErrorEventPastTheStoredCapAndTheRing) {
+    vayu::http::SseLimits capped;
+    capped.max_stored_events   = 1;
+    capped.max_retained_events = 1;
+    for (const auto& limits : { vayu::http::SseLimits{}, capped }) {
+        SCOPED_TRACE ("stored cap " + std::to_string (limits.max_stored_events));
+        SseStreamContext context ("run_test", limits);
+        vayu::http::SseEvent plain;
+        plain.data = "token";
+        vayu::http::SseEvent in_band;
+        in_band.data = IN_BAND_ERROR;
+        vayu::http::SseEvent named;
+        named.event = "error";
+        named.data  = "gone";
+        for (const auto* event : { &plain, &in_band, &named }) {
+            context.record_event (*event);
+        }
+        EXPECT_EQ (context.total_events (), 3);
+        EXPECT_EQ (context.error_events (), 2);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // The trace node
 // ---------------------------------------------------------------------------

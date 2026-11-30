@@ -22,6 +22,7 @@
 
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <future>
 #include <map>
 #include <memory>
@@ -246,6 +247,54 @@ TEST_F (StreamExecuteTest, TheResultsRouteServesEachStreamsBytesAndItsLiveEvents
     vayu::json::attach_design_result (payload, *run, db_->get_results (first_run));
     EXPECT_EQ (payload["result"]["trace"]["events"], first["events"]);
     EXPECT_TRUE (payload["result"]["trace"]["events"].contains ("startedAt"));
+}
+
+// A stream's error events are counted at its end and stored on its result row
+// (#4076), where `GET /runs` serves them on the run's list row; a clean stream
+// stores 0 and its row carries no key. Mutation check: drop the
+// `record.error_events` line in `run_streaming_execution`'s completion and the
+// erroring stream stores 0 and serves no key.
+TEST_F (StreamExecuteTest, AStreamsErrorEventsReachItsRunListRow) {
+    const auto list_row = [this] (const std::string& run_id) {
+        httplib::Client client ("127.0.0.1", port_);
+        client.set_read_timeout (20, 0);
+        const auto response = client.Get ("/runs");
+        EXPECT_TRUE (response);
+        if (!response) {
+            return json::object ();
+        }
+        const auto page = json::parse (response->body);
+        for (const auto& row : page["data"]) {
+            if (row.value ("id", "") == run_id) {
+                return row;
+            }
+        }
+        ADD_FAILURE () << "GET /runs listed no row for " << run_id;
+        return json::object ();
+    };
+
+    origin_ = std::make_unique<StreamServer> (std::vector<std::string>{
+    "data: token\n\n", "data: {\"error\":{\"message\":\"overloaded\"}}\n\n",
+    "event: error\ndata: gone\n\n" });
+    const auto erroring = start (json::object ());
+    ASSERT_FALSE (erroring.empty ());
+    EXPECT_EQ (trace_for (erroring)["events"]["totalEvents"], 3);
+    EXPECT_EQ (db_->get_results (erroring)[0].stream_error_events,
+    std::optional<int64_t>{ 2 });
+    const auto erroring_row = list_row (erroring);
+    EXPECT_EQ (erroring_row["resultSummary"].value ("streamErrorEvents", 0), 2)
+    << erroring_row.dump ();
+
+    serve (2);
+    const auto clean = start (json::object ());
+    ASSERT_FALSE (clean.empty ());
+    EXPECT_EQ (trace_for (clean)["events"]["totalEvents"], 2);
+    EXPECT_EQ (db_->get_results (clean)[0].stream_error_events,
+    std::optional<int64_t>{ 0 });
+    const auto clean_row = list_row (clean);
+    ASSERT_TRUE (clean_row.contains ("resultSummary")) << clean_row.dump ();
+    EXPECT_FALSE (clean_row["resultSummary"].contains ("streamErrorEvents"))
+    << clean_row.dump ();
 }
 
 // The event cap stops the transfer inside a chunk that held three events, and

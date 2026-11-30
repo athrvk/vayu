@@ -1017,10 +1017,11 @@ const std::optional<std::string>& before) {
  * carry the compact `summary` (`build_run_summary`) instead of
  * `config_snapshot`, in GET /runs/:id/metrics' `{data, pagination}` envelope
  * (#86). A design run's row also carries `resultSummary` (statusCode,
- * latencyMs), a terminal load run's its own (rps, p95Ms, errorRate, verdict,
- * the assertion counts or a single-request run's failed count, capacity, each
- * when recorded; #2130, #3458), a terminal collection run's its step counts and
- * verdict (#2954): what a reader would otherwise fetch a report per row for. A
+ * latencyMs, and streamErrorEvents for a stream that reported any), a terminal
+ * load run's its own (rps, p95Ms, errorRate, verdict, the assertion counts or
+ * a single-request run's failed count, capacity, each when recorded; #2130,
+ * #3458), a terminal collection run's its step counts and verdict (#2954):
+ * what a reader would otherwise fetch a report per row for. A
  * run that finished with warnings carries `summary.hasWarnings: true` (#1527),
  * read off this page's `Run` rows, not through `summaries` (see the call site).
  *
@@ -1077,6 +1078,12 @@ const std::optional<std::string>& before) {
         if (const auto found = outcomes.find (run.id); found != outcomes.end ()) {
             row["resultSummary"]["statusCode"] = found->second.status_code;
             row["resultSummary"]["latencyMs"]  = found->second.latency_ms;
+            // Absent for a clean stream as for a buffered send or an older
+            // row, so a mark is drawn only for a stream that reported errors.
+            const auto& errors = found->second.stream_error_events;
+            if (errors && *errors > 0) {
+                row["resultSummary"]["streamErrorEvents"] = *errors;
+            }
         }
         if (vayu::core::carries_result_summary (run)) {
             auto outcome = summaries.outcome_for (run.id,

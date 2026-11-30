@@ -19,6 +19,7 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <cstddef>
 #include <map>
 #include <optional>
 #include <string>
@@ -408,6 +409,35 @@ TEST_F (RunsRouteTest, DesignRowCarriesItsStatusCodeAndLatency) {
     EXPECT_FALSE (row.contains ("result"));
     EXPECT_FALSE (row["resultSummary"].contains ("trace"));
     EXPECT_EQ (row["resultSummary"].size (), 2u);
+}
+
+// A design stream that reported errors carries the count on its row (#4076),
+// so the list can mark a stream that ended on an in-band error; a clean
+// stream, a buffered send (NULL) and a row stored before the column (NULL)
+// keep the two numbers alone. Mutation check: drop the `streamErrorEvents`
+// line in `get_runs_response` and the first two rows lose the key.
+TEST_F (RunsRouteTest, ADesignStreamRowCarriesItsErrorCountOnlyAboveZero) {
+    seed ({ .id = "run_one_error", .type = vayu::RunType::Design, .start_time = 4 });
+    seed ({ .id = "run_two_errors", .type = vayu::RunType::Design, .start_time = 3 });
+    seed ({ .id = "run_clean", .type = vayu::RunType::Design, .start_time = 2 });
+    seed ({ .id = "run_unknown", .type = vayu::RunType::Design, .start_time = 1 });
+    seed_result ("run_one_error", 200, 10.0, 1000, 1);
+    seed_result ("run_two_errors", 200, 10.0, 1000, 2);
+    seed_result ("run_clean", 200, 10.0, 1000, 0);
+    seed_result ("run_unknown", 200, 10.0);
+
+    auto [_, body] = vayu::http::routes::get_runs_response (*db_, {}, 50, 0, summaries_);
+    ASSERT_EQ (body["data"].size (), 4u);
+    EXPECT_EQ (body["data"][0]["id"], "run_one_error");
+    EXPECT_EQ (body["data"][0]["resultSummary"].value ("streamErrorEvents", 0), 1)
+    << body["data"][0].dump ();
+    EXPECT_EQ (body["data"][1]["resultSummary"].value ("streamErrorEvents", 0), 2)
+    << body["data"][1].dump ();
+    for (const std::size_t i : std::array<std::size_t, 2>{ 2, 3 }) {
+        const auto& summary = body["data"][i]["resultSummary"];
+        EXPECT_FALSE (summary.contains ("streamErrorEvents")) << summary.dump ();
+        EXPECT_EQ (summary.size (), 2u) << summary.dump ();
+    }
 }
 
 // Each design row gets its own outcome - the page is one query, so a wrong key

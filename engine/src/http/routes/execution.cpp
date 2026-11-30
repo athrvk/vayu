@@ -1251,7 +1251,8 @@ std::optional<double> script_ms) {
         // The sidecar alone: the list is the capped body above, parsed back
         // when the trace is read (`expand_stored_stream_events`, #3770).
         if (stream) {
-            trace["events"] = stream->events;
+            trace["events"]               = stream->events;
+            db_result.stream_error_events = stream->error_events;
         }
 
         // A wire header value or request body can hold non-UTF-8 bytes:
@@ -2264,6 +2265,8 @@ void run_streaming_execution (RouteContext& ctx, httplib::Response& res, DesignS
         std::move (pre_element_outcomes);
         record.events = vayu::http::stream_trace_node (context);
         record.status = stream_run_status (context.end_reason (), response);
+        record.error_events = context.error_events ();
+
         const bool has_element_output = elements && !elements->empty ();
         // An `mcp` failure fails the stream's step as an assertion does
         // (#3762), with or without an element to run.
