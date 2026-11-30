@@ -594,6 +594,56 @@ TEST_F (ScenarioRunnerTest, ACollectionRunJudgesItsStreamBudgets) {
     }
 }
 
+// A stream that fails in band is counted in the run's `stream` section and
+// nothing more: with no budget declared the step still passes and the run
+// still completes, as for a clean stream (#4077). Mutation check: drop
+// `response.stream_error_events` from `StreamTally::report`
+// (`stream_tally.hpp`) and `erroredStreams` is absent.
+TEST_F (ScenarioRunnerTest, ACollectionRunCountsAnErroredStreamWithoutFailingOnIt) {
+    seed_collection ("col_1");
+    seed_streaming_request ("req_stream", 0, "/sse-error", /*timeout_ms=*/200);
+
+    const auto run_id = start (/*iterations=*/1);
+    ASSERT_EQ (await_terminal (run_id), vayu::RunStatus::Completed);
+
+    const auto traces = stored_traces (run_id);
+    ASSERT_EQ (traces.size (), 1u);
+    EXPECT_EQ (traces[0]["outcome"].get<std::string> (), "passed") << traces[0].dump ();
+
+    const auto summary = summary_of (run_id);
+    ASSERT_TRUE (summary.contains ("stream")) << summary.dump ();
+    const auto& stream = summary["stream"];
+    EXPECT_EQ (stream["completions"].get<size_t> (), 1u) << stream.dump ();
+    EXPECT_EQ (stream["erroredStreams"].get<size_t> (), 1u) << stream.dump ();
+    EXPECT_EQ (stream["errorEvents"].get<size_t> (), 1u) << stream.dump ();
+    EXPECT_FALSE (summary.contains ("thresholds")) << summary.dump ();
+}
+
+// "No stream may error" fails on that stream and is the run's verdict through
+// the ordinary budget path: evaluated, not passed, actual 1. The run itself
+// stays Completed because no `failRun` was declared (#4077). Mutation check:
+// drop `stream_error_events` from `StreamTally::report` and the check reads
+// actual 0 and passes.
+TEST_F (ScenarioRunnerTest, ACollectionRunFailsItsErroredStreamsBudgetOnAnErroredStream) {
+    seed_collection ("col_1");
+    seed_streaming_request ("req_stream", 0, "/sse-error", /*timeout_ms=*/200);
+
+    const auto run_id = start_with_thresholds (
+    /*iterations=*/1, json{ { "streamErroredStreamsMax", 0 } });
+    ASSERT_EQ (await_terminal (run_id), vayu::RunStatus::Completed);
+
+    const auto thresholds = summary_of (run_id)["thresholds"];
+    ASSERT_FALSE (thresholds.is_null ());
+    EXPECT_EQ (thresholds["passed"].get<size_t> (), 0u) << thresholds.dump ();
+    EXPECT_EQ (thresholds["failed"].get<size_t> (), 1u) << thresholds.dump ();
+    ASSERT_EQ (thresholds["checks"].size (), 1u) << thresholds.dump ();
+    const auto& check = thresholds["checks"][0];
+    EXPECT_EQ (check["metric"].get<std::string> (), "streamErroredStreamsMax");
+    EXPECT_TRUE (check["evaluated"].get<bool> ()) << check.dump ();
+    EXPECT_FALSE (check["passed"].get<bool> ()) << check.dump ();
+    EXPECT_DOUBLE_EQ (check["actual"].get<double> (), 1.0) << check.dump ();
+}
+
 TEST_F (ScenarioRunnerTest, ARunWithNoStreamingStepHasNoStreamSection) {
     seed_collection ("col_1");
     seed_request ("req_plain", 0, "/ok");
