@@ -230,3 +230,19 @@ describe("AuthFields links each label to its control", () => {
 		expect(screen.getByLabelText("Username")).not.toBe(screen.getByLabelText("Password"));
 	});
 });
+
+describe("AuthFields describes an OAuth 2.0 field by its hint", () => {
+	it("through its own default text input, the one the collection editor uses", () => {
+		renderFields({
+			mode: "oauth2",
+			config: {
+				grantType: "authorization_code",
+				accessTokenUrl: "https://idp.test/token",
+				clientId: "cid",
+			},
+		});
+		expect(screen.getByLabelText("Callback URL")).toHaveAccessibleDescription(
+			"Leave blank to use an automatic loopback redirect."
+		);
+	});
+});

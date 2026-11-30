@@ -65,12 +65,26 @@ const GRANT_TYPES: { value: OAuth2GrantType; label: string }[] = [
 
 // A plain-input fallback when the host does not inject a variable-aware input.
 // Secret fields render a masked input with a reveal toggle.
-const PlainTextInput: OAuth2TextInput = ({ id, value, onChange, placeholder, type }) =>
+const PlainTextInput: OAuth2TextInput = ({
+	id,
+	describedBy,
+	value,
+	onChange,
+	placeholder,
+	type,
+}) =>
 	type === "password" ? (
-		<SecretInput id={id} value={value} onChange={onChange} placeholder={placeholder} />
+		<SecretInput
+			id={id}
+			aria-describedby={describedBy}
+			value={value}
+			onChange={onChange}
+			placeholder={placeholder}
+		/>
 	) : (
 		<Input
 			id={id}
+			aria-describedby={describedBy}
 			value={value}
 			onChange={(e) => onChange(e.target.value)}
 			placeholder={placeholder}
@@ -159,6 +173,7 @@ export default function OAuth2Form({
 		discovered.has(key) && key !== "scope" ? (
 			<Input
 				id={c.id}
+				aria-describedby={c.describedBy}
 				readOnly
 				value={value[key] ?? ""}
 				title={value[key]}
@@ -424,6 +439,7 @@ export default function OAuth2Form({
 						(c) => (
 							<SecondsInput
 								id={c.id}
+								describedBy={c.describedBy}
 								value={value.fallbackExpiresIn}
 								onChange={setFallbackExpiry}
 								placeholder="never expires"

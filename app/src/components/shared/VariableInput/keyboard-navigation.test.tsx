@@ -170,6 +170,17 @@ describe("the suggestion list the arrows steer", () => {
 		expect(container.querySelectorAll("[cmdk-list]")).toHaveLength(0);
 	});
 
+	// A host that cancels an edit on Escape (`JwtBearerFields`) reads `defaultPrevented` to tell
+	// the Escape that only closed a list from the one that is meant for it.
+	it("marks an Escape that closed a list as handled, and one with no list open as not", () => {
+		const { input } = renderHarness();
+
+		type(input, "{{");
+		expect(fireEvent.keyDown(input, { key: "Escape", cancelable: true })).toBe(false);
+
+		expect(fireEvent.keyDown(input, { key: "Escape", cancelable: true })).toBe(true);
+	});
+
 	it("navigates the plain suggestion list the same way", () => {
 		const { input } = renderHarness({
 			scoped: false,

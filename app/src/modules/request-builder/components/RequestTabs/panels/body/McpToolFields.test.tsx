@@ -21,6 +21,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { useTabSelectionStore } from "@/stores";
 import type { McpTool } from "@/types";
 import McpToolFields, { MCP_TOOL_ROW_ID } from "./McpToolFields";
+import { SCHEMA_WITHOUT_NAME } from "./mcp-tool";
 
 vi.mock("@/components/ui", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/components/ui")>()),
@@ -134,6 +135,18 @@ describe("McpToolFields", () => {
 			{ name: "execute_sql" },
 			{ name: "execute_sql", inputSchema: JSON.parse(SCHEMA) },
 		]);
+	});
+
+	it("describes the name field by its hint, and by the error as well while there is one", () => {
+		const writes: Array<McpTool | undefined> = [];
+		render(<Harness writes={writes} />);
+		const name = screen.getByLabelText("MCP tool");
+		const hint = "The tool a tools/call body names. Set it to mirror x-mcp-header arguments.";
+		expect(name).toHaveAccessibleDescription(hint);
+
+		setSchema(SCHEMA);
+
+		expect(name).toHaveAccessibleDescription(`${hint} ${SCHEMA_WITHOUT_NAME}`);
 	});
 
 	it("shows a stored tool and keeps what was typed rather than re-indenting it", () => {

@@ -65,6 +65,8 @@ function renderPanel(auth: RequestAuth, collectionId: string | null = null) {
 		getAllVariables: () => ({}),
 		getVariable: () => null,
 		resolveVariables: (s: string) => s,
+		// The claims table's rows resolve through it.
+		resolveField: (s: string) => ({ text: s, refusals: [] }),
 		updateVariable: vi.fn(),
 	} as unknown as RequestBuilderContextValue;
 	// The inherit banner queries the collection chain, and the oauth2 fields
@@ -276,5 +278,42 @@ describe("AuthPanel names its controls", () => {
 		expect(screen.getByRole("combobox", { name: "Add to" })).toBeInTheDocument();
 		expect(screen.getByLabelText("Key name")).toHaveAccessibleName("Key name");
 		expect(screen.getByLabelText("Value")).toHaveAccessibleName("Value");
+	});
+});
+
+/**
+ * A hint is only announced when the injected input forwards the id `LabelledField` hands it
+ * (#4090): the panel's variable-aware input and its masked one each render a different element.
+ */
+describe("AuthPanel describes its hinted OAuth 2.0 fields", () => {
+	const jwtBearer: RequestAuth = {
+		mode: "oauth2",
+		config: {
+			grantType: "jwt_bearer",
+			accessTokenUrl: "https://idp.test/token",
+			clientId: "c",
+		},
+	};
+
+	it("describes the variable-aware assertion audience by its hint", () => {
+		renderPanel(jwtBearer);
+
+		expect(screen.getByLabelText("Assertion audience")).toHaveAccessibleDescription(
+			"The assertion's aud claim, usually the token URL."
+		);
+	});
+
+	it("describes the masked client secret by its hint", () => {
+		renderPanel(jwtBearer);
+
+		expect(screen.getByLabelText("Client secret (optional)")).toHaveAccessibleDescription(
+			/Sent as client authentication beside the assertion/
+		);
+	});
+
+	it("describes a field with no hint by nothing", () => {
+		renderPanel(jwtBearer);
+
+		expect(screen.getByLabelText("Subject")).not.toHaveAttribute("aria-describedby");
 	});
 });

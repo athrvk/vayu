@@ -203,6 +203,23 @@ describe("the jwt_bearer grant's fields", () => {
 	});
 });
 
+describe("the jwt_bearer fields' hints", () => {
+	it.each([
+		["Assertion audience", "The assertion's aud claim, usually the token URL."],
+		["Assertion lifetime (seconds)", "1 to 3600."],
+	])("describe %s", (label, hint) => {
+		renderForm(JWT);
+
+		expect(screen.getByLabelText(label)).toHaveAccessibleDescription(hint);
+	});
+
+	it("describes a field that has no hint by nothing", () => {
+		renderForm(JWT);
+
+		expect(screen.getByLabelText("Subject")).not.toHaveAttribute("aria-describedby");
+	});
+});
+
 describe("the config the token row sends", () => {
 	const resolve = (text: string) =>
 		text.replace(VARIABLE_PATTERN, (_m, name: string) => `<${name}>`);
@@ -241,7 +258,35 @@ describe("the config the token row sends", () => {
 	});
 });
 
+const KEY_HINT =
+	"One variable that holds the PEM and is marked secret, written {{name}}, or a key file.";
+
 describe("the signing key control", () => {
+	it("announces the hint with the field", () => {
+		renderForm(JWT);
+
+		expect(keyField()).toHaveAccessibleDescription(KEY_HINT);
+	});
+
+	it("announces the message too while one shows, and the hint alone once it clears", () => {
+		renderForm(JWT);
+
+		fireEvent.change(keyField(), { target: { value: "{{sig" } });
+		expect(keyField()).toHaveAccessibleDescription(
+			`${KEY_HINT} Enter the secret variable as {{name}}.`
+		);
+
+		fireEvent.keyDown(keyField(), { key: "Escape" });
+		expect(keyField()).toHaveAccessibleDescription(KEY_HINT);
+	});
+
+	it("announces the hint with a picked key file's read-only field too", () => {
+		renderForm({ ...JWT, privateKeyFile: "/home/me/keys/signing.pem" });
+
+		expect(keyField()).toHaveAttribute("readonly");
+		expect(keyField()).toHaveAccessibleDescription(KEY_HINT);
+	});
+
 	it("stores a variable reference", () => {
 		const { latest } = renderForm(JWT);
 
@@ -313,16 +358,128 @@ describe("the signing key control", () => {
 		expect(emitted).toEqual([]);
 	});
 
-	it("drops an unfinished draft on blur and shows what is stored again", () => {
+	it("commits a bare variable name as {{name}} on blur, once, and shows it braced", () => {
+		const { latest, emitted } = renderForm(JWT);
+
+		fireEvent.change(keyField(), { target: { value: "my_key" } });
+		expect(emitted).toEqual([]);
+		expect(screen.getByRole("alert")).toHaveTextContent(
+			"Enter the secret variable as {{name}}"
+		);
+		fireEvent.blur(keyField());
+
+		expect(emitted.map((config) => config.privateKey)).toEqual(["{{my_key}}"]);
+		expect(latest.value.privateKey).toBe("{{my_key}}");
+		expect(keyField()).toHaveValue("{{my_key}}");
+		expect(screen.queryByRole("alert")).toBeNull();
+	});
+
+	it.each([
+		["a dotted name", "prod.signing-key", "{{prod.signing-key}}"],
+		["a leading underscore", "_key", "{{_key}}"],
+		["surrounding spaces", "  my_key  ", "{{my_key}}"],
+	])("wraps %s on blur", (_case, typed, stored) => {
+		const { latest } = renderForm(JWT);
+
+		fireEvent.change(keyField(), { target: { value: typed } });
+		fireEvent.blur(keyField());
+
+		expect(latest.value.privateKey).toBe(stored);
+	});
+
+	it.each([
+		["half a reference", "{{sig"],
+		["a reference with its tail", "{{signing_key}}x"],
+		["a name that starts with a digit", "1key"],
+		["two words", "my key"],
+		["a closing brace only", "my_key}}"],
+	])("keeps %s in the field with its message on blur and stores nothing", (_case, typed) => {
+		const { emitted } = renderForm({ ...JWT, privateKey: "{{stored}}" });
+
+		fireEvent.change(keyField(), { target: { value: typed } });
+		fireEvent.blur(keyField());
+
+		expect(emitted).toEqual([]);
+		expect(keyField()).toHaveValue(typed);
+		expect(screen.getByRole("alert")).toHaveTextContent(
+			"Enter the secret variable as {{name}}"
+		);
+	});
+
+	it("keeps a refused PEM's message through blur, and the stored key under it", () => {
+		const { emitted } = renderForm({ ...JWT, privateKey: "{{signing_key}}" });
+
+		fireEvent.change(keyField(), { target: { value: PEM } });
+		fireEvent.blur(keyField());
+
+		expect(emitted).toEqual([]);
+		expect(screen.getByRole("alert")).toHaveTextContent(/secret variable.*key file/);
+		expect(keyField()).toHaveValue("{{signing_key}}");
+	});
+
+	it("does not commit again on blur for a reference that is already stored", () => {
+		const { emitted } = renderForm(JWT);
+
+		fireEvent.change(keyField(), { target: { value: "{{signing_key}}" } });
+		fireEvent.blur(keyField());
+
+		expect(emitted).toHaveLength(1);
+		expect(keyField()).toHaveValue("{{signing_key}}");
+	});
+
+	it("does not settle the draft while focus stays inside the field's own wrapper", () => {
+		const { emitted } = renderForm(JWT);
+
+		fireEvent.change(keyField(), { target: { value: "my_key" } });
+		fireEvent.blur(keyField(), { relatedTarget: keyField().parentElement });
+
+		expect(emitted).toEqual([]);
+		expect(keyField()).toHaveValue("my_key");
+	});
+
+	it("drops an unfinished draft on Escape and shows what is stored again", () => {
 		const { emitted } = renderForm({ ...JWT, privateKey: "{{signing_key}}" });
 
 		fireEvent.change(keyField(), { target: { value: "{{signing_key}}x" } });
 		expect(keyField()).toHaveValue("{{signing_key}}x");
-		fireEvent.blur(keyField());
+		fireEvent.keyDown(keyField(), { key: "Escape" });
 
 		expect(emitted).toEqual([]);
 		expect(keyField()).toHaveValue("{{signing_key}}");
 		expect(screen.queryByRole("alert")).toBeNull();
+	});
+
+	it("clears a refused PEM's message on Escape", () => {
+		renderForm(JWT);
+		fireEvent.change(keyField(), { target: { value: PEM } });
+		expect(screen.getByRole("alert")).toBeInTheDocument();
+
+		fireEvent.keyDown(keyField(), { key: "Escape" });
+
+		expect(screen.queryByRole("alert")).toBeNull();
+	});
+
+	it("leaves a key that is stored alone on Escape, and leaves other keys alone", () => {
+		const { emitted } = renderForm({ ...JWT, privateKey: "{{signing_key}}" });
+
+		fireEvent.keyDown(keyField(), { key: "Escape" });
+		fireEvent.change(keyField(), { target: { value: "{{sig" } });
+		fireEvent.keyDown(keyField(), { key: "a" });
+
+		expect(emitted).toEqual([]);
+		expect(keyField()).toHaveValue("{{sig");
+		expect(screen.getByRole("alert")).toBeInTheDocument();
+	});
+
+	it("leaves the draft alone when the field already used the Escape, as it does to close a list", () => {
+		renderForm(JWT);
+		fireEvent.change(keyField(), { target: { value: "{{sig" } });
+
+		keyField().addEventListener("keydown", (e) => e.preventDefault(), { once: true });
+		fireEvent.keyDown(keyField(), { key: "Escape", cancelable: true });
+
+		expect(keyField()).toHaveValue("{{sig");
+		expect(screen.getByRole("alert")).toBeInTheDocument();
 	});
 
 	it("commits an emptied field as the member removed, once", () => {
@@ -421,6 +578,25 @@ describe("the secret variable hint", () => {
 		renderForm({ ...JWT, privateKey: "{{signing_key}}" }, variables(true));
 
 		expect(screen.queryByText(/not marked secret/)).toBeNull();
+		expect(screen.getByText(KEY_HINT)).toHaveClass("text-muted-foreground");
+	});
+
+	it("shows the warning as a warning, in the warning colour with its glyph, and not as an error", () => {
+		renderForm({ ...JWT, privateKey: "{{signing_key}}" }, variables(false));
+
+		const warning = screen.getByText(/signing_key is not marked secret/).closest("p");
+		expect(warning).toHaveClass("text-status-warning-text");
+		expect(warning).not.toHaveClass("text-muted-foreground");
+		expect(warning?.querySelector("svg")).not.toBeNull();
+		expect(screen.queryByRole("alert")).toBeNull();
+	});
+
+	it("announces the warning with the key field, in place of the ordinary hint", () => {
+		renderForm({ ...JWT, privateKey: "{{signing_key}}" }, variables(false));
+
+		expect(keyField()).toHaveAccessibleDescription(
+			"signing_key is not marked secret. Mark it secret so its value stays masked."
+		);
 	});
 
 	it("says nothing about a variable it cannot find, which the engine names itself", () => {

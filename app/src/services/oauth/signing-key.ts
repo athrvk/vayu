@@ -32,6 +32,15 @@ export function singleReferenceName(text: string | undefined): string | null {
 	return isVariableToken(written) ? written.slice(2, -2).trim() : null;
 }
 
+/** A variable name written without its braces: what a user forgets to wrap. */
+const BARE_VARIABLE_NAME = /^[A-Za-z_][\w.-]*$/;
+
+/** The variable name when @p text is one name with no braces (`my_key`), else null. */
+export function bareVariableName(text: string): string | null {
+	const written = text.trim();
+	return BARE_VARIABLE_NAME.test(written) ? written : null;
+}
+
 /**
  * @p resolved with `privateKey` as @p raw wrote it. Every host that variable-resolves a config for
  * a token request resolves the whole object, and a resolved reference would put the PEM into the
