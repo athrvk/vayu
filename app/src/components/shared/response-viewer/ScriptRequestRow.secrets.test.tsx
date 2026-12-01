@@ -22,7 +22,8 @@
  * and folded-map cases fail; read `request.sentHeaderLines` unmasked and the expansion case fails;
  * read the unmasked `request.sentHeaders` and the folded-map case fails; hand `BodyBand` the
  * unmasked `request.body` and both of those cases fail; collect every variable's value in
- * `uiSecretMasker` and the not-marked case fails.
+ * `uiSecretMasker` and the not-marked case fails. Hand `RedirectHops` the unmasked
+ * `response.redirects` and the hop cases that hide a value fail.
  */
 
 import { describe, expect, it, vi } from "vitest";
@@ -30,6 +31,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui";
 import { SECRET_UI_MASK } from "@/services/codegen";
 import { uiSecretMasker } from "@/modules/request-builder/utils/secret-display";
+import type { RedirectHop } from "@/types/domain";
 import { ScriptRequestRow } from "./ScriptRequestRow";
 import {
 	NOT_SECRET,
@@ -117,5 +119,47 @@ describe("a script request row's request half", () => {
 
 		expect(container.textContent).not.toContain(SECRET_UI_MASK);
 		expect(summary().textContent).toContain(SECRET);
+	});
+});
+
+describe("a script request row's redirect hops", () => {
+	const hop: RedirectHop = {
+		status: 302,
+		statusText: "Found",
+		url: `https://h.example.test/${SECRET}/start?tenant=${SECRET}&r=${NOT_SECRET}`,
+		headerLines: [
+			{ name: "Location", value: `https://h.example.test/next?tenant=${SECRET}` },
+			{ name: "X-Hop-Region", value: NOT_SECRET },
+		],
+	};
+	const withHop = () => {
+		const record = secretRecord();
+		return { ...record, response: { ...record.response!, redirects: [hop] } };
+	};
+
+	it("hides a secret variable in a hop's URL and header values", () => {
+		const { container } = renderRow(withHop());
+		open();
+
+		expect(
+			screen.getByText(
+				`https://h.example.test/${SECRET_UI_MASK}/start?tenant=${SECRET_UI_MASK}&r=${NOT_SECRET}`
+			)
+		).toBeTruthy();
+		expect(headerRow("Location")).toBe(
+			`Location:https://h.example.test/next?tenant=${SECRET_UI_MASK}`
+		);
+		expect(headerRow("X-Hop-Region")).toBe(`X-Hop-Region:${NOT_SECRET}`);
+		// The one copy left is the server's own echo in the final response's headers.
+		expectOnlyTheServerEchoKeepsIt(container);
+	});
+
+	it("draws a hop as received when the variable is not secret", () => {
+		const unmarked = { apiKey: { value: SECRET }, region: { value: NOT_SECRET } };
+		renderRow(withHop(), unmarked);
+		open();
+
+		expect(screen.getByText(hop.url!)).toBeTruthy();
+		expect(headerRow("Location")).toContain(SECRET);
 	});
 });

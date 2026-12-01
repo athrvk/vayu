@@ -46,14 +46,17 @@ import {
 	elapsedBetween,
 } from "@/components/shared/response-viewer";
 import { Callout, EmptyState, ExchangeWarnings } from "@/components/shared";
-import ResponseCookies from "./ResponseCookies";
 import ResponseTimingTab from "./ResponseTimingTab";
 import ConsoleOutput from "./ConsoleOutput";
 import { consoleRowCount } from "./console/console-rows";
 import SchemaValidation from "./SchemaValidation";
 import ElementOutcomes from "./ElementOutcomes";
 import TestResults from "./TestResults";
-import { MaskedHeadersPanel, MaskedRawRequestResponse } from "./MaskedSentRequest";
+import {
+	MaskedHeadersPanel,
+	MaskedRawRequestResponse,
+	MaskedResponseCookies,
+} from "./MaskedSentRequest";
 import ClientErrorView from "./ClientErrorView";
 import SaveAsExampleDialog from "./SaveAsExampleDialog";
 import SendingWave from "./SendingWave";
@@ -828,7 +831,7 @@ export default function ResponseViewer() {
 					/>
 				</TabsContent>
 				<TabsContent value="cookies" className="mt-0 flex-1 overflow-hidden">
-					<ResponseCookies
+					<MaskedResponseCookies
 						headers={shown.headers}
 						headerLines={shown.headerLines}
 						redirects={shown.redirects}
