@@ -120,7 +120,7 @@ export function UpdatesCard() {
 					</FieldError>
 					<Button variant="outline" size="sm" onClick={() => void api.openReleasePage()}>
 						<ExternalLink className="size-icon" />
-						Release notes
+						Download installer
 					</Button>
 				</div>
 			);

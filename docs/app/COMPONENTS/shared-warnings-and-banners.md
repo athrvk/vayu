@@ -210,7 +210,7 @@ at 100% reads as a hang.
 
 When the attestation does not verify (issue #2372) the state is `refused`
 instead, and the banner reads `Couldn't verify Vayu
-X. <reason>` with **View release** in place of Restart; the whole line is also
+X. <reason>` with **Download installer** (the release page, where the installers are) in place of Restart; the whole line is also
 the `title`, since `truncate` would clip the reason. No system notification is
 posted for it - the `updateReady` kind says "ready". The failure lives in
 `stores/update-verification-store.ts` rather than in the hook, because

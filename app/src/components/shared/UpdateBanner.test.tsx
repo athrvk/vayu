@@ -133,7 +133,7 @@ describe("UpdateBanner", () => {
 		).toBeInTheDocument();
 
 		push(refused("1.3.0"));
-		fireEvent.click(await screen.findByRole("button", { name: /view release/i }));
+		fireEvent.click(await screen.findByRole("button", { name: /download installer/i }));
 		expect(openReleasePage).toHaveBeenCalledTimes(1);
 		expect(screen.queryByRole("button", { name: /restart & install/i })).toBeNull();
 	});
@@ -174,7 +174,7 @@ describe("UpdateBanner", () => {
 			fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
 			expect(checkForUpdates).toHaveBeenCalledTimes(1);
 			expect(screen.queryByRole("button", { name: /restart & install/i })).toBeNull();
-			expect(screen.queryByRole("button", { name: /view release/i })).toBeNull();
+			expect(screen.queryByRole("button", { name: /download installer/i })).toBeNull();
 		});
 
 		it("takes the failure and Retry away once the retried download starts", async () => {
