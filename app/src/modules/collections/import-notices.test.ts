@@ -1166,8 +1166,14 @@ describe("importResultNotices (#3843)", () => {
 			collections: [
 				collection({
 					variables: { mcpToken: { value: "", enabled: true, secret: true } },
-					requests: [
-						request({ headers: [{ key: "Cookie", value: "", enabled: false }] }),
+					children: [
+						collection({
+							requests: [
+								request({
+									headers: [{ key: "Cookie", value: "", enabled: false }],
+								}),
+							],
+						}),
 					],
 				}),
 			],

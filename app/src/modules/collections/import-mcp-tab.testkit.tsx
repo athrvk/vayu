@@ -24,7 +24,7 @@ export const SERVER = "https://mcp.example.com/mcp";
 
 /** What the engine builds for a server with one tool, as `POST /import/mcp` answers. */
 export function serverTree(
-	opts: { withToken?: boolean; blankedHeaders?: string[] } = {}
+	opts: { withToken?: boolean; blankedHeaders?: string[]; empty?: boolean } = {}
 ): ImportResult {
 	return result({
 		collections: [
@@ -36,19 +36,21 @@ export function serverTree(
 				children: [
 					collection({
 						name: "Tools",
-						requests: [
-							request({
-								name: "search_docs",
-								method: "POST",
-								url: SERVER,
-								// How the engine carries a credential-named header the form sent.
-								headers: (opts.blankedHeaders ?? []).map((key) => ({
-									key,
-									value: "",
-									enabled: false,
-								})),
-							}),
-						],
+						requests: opts.empty
+							? []
+							: [
+									request({
+										name: "search_docs",
+										method: "POST",
+										url: SERVER,
+										// How the engine carries a credential-named header the form sent.
+										headers: (opts.blankedHeaders ?? []).map((key) => ({
+											key,
+											value: "",
+											enabled: false,
+										})),
+									}),
+								],
 					}),
 				],
 			}),

@@ -309,6 +309,28 @@ describe("ImportModal MCP server tab", () => {
 			expect(screen.queryByText(/s3cret/)).toBeNull();
 		});
 
+		it("says the server listed nothing when no folder holds a request, and leaves Import on", async () => {
+			vi.spyOn(apiService, "importMcp").mockResolvedValue(serverTree({ empty: true }));
+			openMcpTab();
+			typeUrl();
+			fireEvent.click(connectButton());
+
+			expect(
+				await screen.findByText(/The server listed nothing for what you asked/)
+			).toBeInTheDocument();
+			expect(screen.getByRole("button", { name: /^Import →$/ })).toBeEnabled();
+		});
+
+		it("does not say it when the server listed a tool", async () => {
+			vi.spyOn(apiService, "importMcp").mockResolvedValue(serverTree());
+			openMcpTab();
+			typeUrl();
+			fireEvent.click(connectButton());
+			await screen.findByText("search_docs");
+
+			expect(screen.queryByText(/listed nothing/)).toBeNull();
+		});
+
 		it("says nothing about a token when none was given", async () => {
 			vi.spyOn(apiService, "importMcp").mockResolvedValue(serverTree());
 			openMcpTab();

@@ -101,8 +101,14 @@ describe("buildImportReport - an MCP import (#3843)", () => {
 			collections: [
 				collection({
 					variables: { mcpToken: { value: "", enabled: true, secret: true } },
-					requests: [
-						request({ headers: [{ key: "X-API-Key", value: "", enabled: false }] }),
+					children: [
+						collection({
+							requests: [
+								request({
+									headers: [{ key: "X-API-Key", value: "", enabled: false }],
+								}),
+							],
+						}),
 					],
 				}),
 			],
