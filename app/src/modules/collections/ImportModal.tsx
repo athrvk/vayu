@@ -624,7 +624,8 @@ export function ImportModal() {
 	 * answer is already parsed, so it becomes the tab's one entry directly (`mcpBatchEntry`): the
 	 * preview, the notices and the apply are the other tabs' own from there. The collections an
 	 * earlier import of the server built are looked up before the preview opens, so a duplicate is
-	 * flagged before the user can import one; that lookup never fails the connect (#3842).
+	 * flagged before the user can import one. That lookup never fails the connect (#3842): when it
+	 * cannot be made, the preview says so (#4100).
 	 *
 	 * An OAuth connect signs in first and sends the token the sign-in left in the engine's cache
 	 * (#3983); the sign-in is this tab's work, so a close or a new connect cancels it.
@@ -650,10 +651,13 @@ export function ImportModal() {
 				patchTab("mcp", at, { progress: { stage: "connecting" } });
 			}
 			const result = await apiService.importMcp(request, { signal: abort.signal });
-			const existing = await existingMcpImports(request, abort.signal);
+			const comparison = await existingMcpImports(request, abort.signal);
+			const failed = comparison.kind === "failed";
 			patchTab("mcp", at, {
 				progress: null,
-				entries: [mcpBatchEntry(result, request, existing, oauth)],
+				entries: [
+					mcpBatchEntry(result, request, failed ? [] : comparison.matches, oauth, failed),
+				],
 				phase: "preview",
 			});
 		} catch (e) {
@@ -879,6 +883,7 @@ export function ImportModal() {
 									: undefined
 							}
 							existingMcp={single.existingMcp}
+							existingMcpFailed={single.existingMcpFailed}
 							reimport={mcpReimport}
 							onUpdate={(collectionId) =>
 								void finishMcpUpdate(mcpReimport.update(collectionId))
@@ -1320,6 +1325,7 @@ function PreviewView({
 	selectedCertificates,
 	source,
 	existingMcp,
+	existingMcpFailed,
 	reimport,
 	onUpdate,
 	onDismiss,
@@ -1331,6 +1337,8 @@ function PreviewView({
 	source?: string;
 	/** Earlier imports of this MCP server, compared with its listing now (#3842). */
 	existingMcp?: ImportMcpDiffMatch[];
+	/** The comparison behind `existingMcp` could not be made (#4100). */
+	existingMcpFailed?: boolean;
 	/** Ticks and the update of `existingMcp` (#3994). */
 	reimport: McpReimport;
 	/** Writes the ticked rows of one match, then closes with a toast: the dialog's, not the hook's. */
@@ -1408,6 +1416,12 @@ function PreviewView({
 					}}
 					{...(existingMcp.length > 1 ? { onUpdate } : {})}
 				/>
+			)}
+			{existingMcpFailed && (
+				<Callout severity="info">
+					Couldn't check for an earlier import of this server - Import creates a new
+					collection.
+				</Callout>
 			)}
 			{collections.length === 0 && environments.length === 0 && globalCount === 0 && (
 				<FieldError icon={AlertTriangle}>

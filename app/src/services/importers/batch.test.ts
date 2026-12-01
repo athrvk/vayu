@@ -458,6 +458,15 @@ describe("mcpBatchEntry (#3843)", () => {
 		expect(mcpBatchEntry(result, REQUEST, [match]).existingMcp).toEqual([match]);
 	});
 
+	it("records a comparison that could not be made, and only then (#4100)", async () => {
+		const result = await parsedResult();
+
+		expect(mcpBatchEntry(result, REQUEST).existingMcpFailed).toBeUndefined();
+		const failed = mcpBatchEntry(result, REQUEST, [], undefined, true);
+		expect(failed.existingMcpFailed).toBe(true);
+		expect(failed.existingMcp).toEqual([]);
+	});
+
 	it("is left untouched by a re-parse, which would have no document to post", async () => {
 		const entry = mcpBatchEntry(await parsedResult(), REQUEST);
 		const parse = vi.spyOn(apiService, "parseImport");
