@@ -64,10 +64,10 @@ export function timingFromTrace(
  * a stream" rather than "a stream with nothing": hence `undefined`, not an empty list.
  * `totalEvents` and `eventsTruncated` are carried, not recomputed from `items.length`: the engine
  * compared the true total with what it stored, and the cap at run time is unknown here, so
- * recomputing would make a truncated list look complete. `startedAt` returns as `sentAt`, the
- * fallback for a stream the renderer holds no live start for (every one reopened from History); a
- * renderer that sent it stamps its own (`withSendSnapshot`). A row from before the node has no key,
- * so every field defaults.
+ * recomputing would make a truncated list look complete. `startedAt` returns as `sentAt`, and
+ * stays when the renderer that sent the stream lands it (`withSendSnapshot` stamps its own only for
+ * a node without one), so live and restored read the same zero. A row from before the node has no
+ * key, so every field defaults.
  */
 export function eventsFromTrace(
 	trace: NonNullable<RunResultSample["trace"]>

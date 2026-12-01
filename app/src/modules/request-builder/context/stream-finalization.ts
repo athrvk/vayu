@@ -38,12 +38,18 @@ export type LandStreamResponse = (requestId: string, response: ResponseState) =>
 /** The secret variables' values in scope, read when a run is finalized (`secretValues`). */
 export type SecretsInScope = () => readonly string[];
 
-/** The stored response with what only the Send knew put back on it. */
+/**
+ * The stored response with what only the Send knew put back on it. The stored `sentAt` is the
+ * engine's `startedAt`, the clock of every event's `receivedAt`, and survives a restart: it wins,
+ * so the live landing and a restore of the same run read one first event and one set of offsets
+ * (#4112). The renderer's stamp only stands in for a trace stored without one.
+ */
 function withSendSnapshot(stored: ResponseState, claim: FinalizationClaim): ResponseState {
+	const keepsStoredStart = typeof stored.sentAt === "number";
 	return {
 		...stored,
 		...(claim.sent && { sentRequest: claim.sent }),
-		...(claim.sentAt !== null && { sentAt: claim.sentAt }),
+		...(!keepsStoredStart && claim.sentAt !== null && { sentAt: claim.sentAt }),
 		...(claim.leftOut.length > 0 && { leftOutElements: claim.leftOut }),
 	};
 }
