@@ -28,8 +28,10 @@
  * cookie; drop the `lines_for` copy in `take` and the next step loses the
  * page's cookie; drop `config_.cancel` and the Stop case waits out the page
  * timeout and reports it failed; leave the view on the received response in
- * `start_paging` and the copy case reads no page time; drop the `pages > 1`
- * arm of `stamp_mcp_reply` and both kept-trace cases find no `mcp` node.
+ * `start_paging` and the copy case reads no page time; restore the
+ * `error_class || pages > 1` condition in `stamp_mcp_reply` and the unpaged
+ * kept-trace case finds no `mcp` node; drop the `pages > 1` arm of
+ * `serialize_mcp_reply` and both paged kept-trace cases read `{}`.
  */
 
 #include <gtest/gtest.h>
@@ -476,9 +478,27 @@ TEST_F (AssertSnapshotPagesLoadTest, ASingleRequestLoadRunsKeptTraceNamesAPagedL
     }
 }
 
-TEST_F (AssertSnapshotPagesLoadTest, AnUnpagedListsKeptTraceCarriesNoMcpNode) {
+// An `mcp` reply's presence is the mark the History sample reads (#4129), so a
+// healthy one-page reply is marked with an empty node, like a design trace.
+TEST_F (AssertSnapshotPagesLoadTest, AnUnpagedListsKeptTraceCarriesAnEmptyMcpNode) {
     mcp_->set_tools (three_tools ());
     run_scenario (list_plan (three_tools ()));
+    const auto results = db_->get_results (last_run_id_);
+    ASSERT_FALSE (results.empty ());
+    const auto nodes = stored_mcp_nodes ();
+    EXPECT_EQ (nodes.size (), results.size ());
+    for (const auto& node : nodes) {
+        EXPECT_EQ (node, json::object ()) << node.dump ();
+    }
+}
+
+// Any other body mode has no reply to mark, so its kept trace has no node.
+TEST_F (AssertSnapshotPagesLoadTest, ANonMcpRequestsKeptTraceCarriesNoMcpNode) {
+    ScenarioMockServer origin;
+    std::vector<vayu::core::ScenarioStep> steps;
+    steps.push_back (step_of (
+    json{ { "method", "GET" }, { "url", origin.url ("/echo") }, { "timeout", 5000 } }, "echo"));
+    run_scenario (std::move (steps));
     EXPECT_FALSE (db_->get_results (last_run_id_).empty ());
     EXPECT_TRUE (stored_mcp_nodes ().empty ());
 }

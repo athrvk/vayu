@@ -227,7 +227,8 @@ Scripts read the same failure fields as `pm.response.mcp` ([scripting](../script
 **Under load** a failed reply whose status reads as a success (2xx, 3xx) is recorded as an error of the run under the error type `mcp_transport`, `mcp_protocol` or `mcp_tool` (`error_types` in the summary, `error_type` on the stored error record, which also carries the `mcp` node), and in a scenario run as its step's `httpErrors` too.
 Like every completion recorded with an error type, it is bucketed under status `0` in the status distribution.
 A failed reply under a `4xx` or `5xx` is an error by its status already and is counted once, there, with no error record or error type; the cause is named instead on the trace the run keeps for that completion (a status exemplar, a sampled or a slow result), which carries the same `mcp` node, so a `-32022` refusal or a legacy-era `400` still reads as one.
-A kept trace of a reply that succeeded carries `mcp` only for a paged list, `{ "pages" }`: the trace's `totalMs` is every page's time, and one page adds no node.
+A kept trace of any `mcp` reply carries the node, so a reader keys on its presence: `{}` for a healthy one-page reply, `{ "pages" }` for a paged list, whose `totalMs` is every page's time.
+A kept trace of a request of any other body mode carries no `mcp` key.
 
 **Every run counts its failed replies by class** (issue #3828), whatever their status, a failed transfer's `transport` included: the stored summary's `error_classes` and the report's [`summary.errorClasses`](runs.md#get-runsrunidreport), `{ "transport"?, "protocol"?, "tool"?, "protocolCodes"? }`, each class present only when counted and `protocolCodes` a `protocol` failure's `error.code` by code.
 It is therefore a superset of the three `mcp_*` error types: a 4xx or 5xx failure has a class and no error type, and a failed transfer keeps its own error type (`timeout`, `connection_failed`, ...) beside its `transport` class.
