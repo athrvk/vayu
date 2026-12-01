@@ -209,6 +209,10 @@ export function maskedExchange(response: ResponseState, masker: SecretMasker): C
 		responseBody: sendResponseBody(response),
 		timing: response.timing,
 		redirects: maskedRedirects(response.redirects, masker, authHeaders, authQueryParam),
+		...(response.mcp !== undefined && { mcp: true as const }),
+		...((response.bodyCapped || response.bodyTruncated) && {
+			responseBodyPartial: true as const,
+		}),
 	};
 }
 
