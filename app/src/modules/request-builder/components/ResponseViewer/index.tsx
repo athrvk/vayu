@@ -578,7 +578,10 @@ export default function ResponseViewer() {
 				className={staleClass}
 				status={shown.status}
 				statusText={shown.statusText}
-				time={shown.time}
+				// The placeholder's `time` is 0, a stand-in the live clock covers while the stream runs;
+				// once it ends and the stored run has not landed, `0 ms` would read as a finished
+				// exchange, so the slot stays empty like the size's.
+				time={shown === streamedResponse && !isStreaming ? undefined : shown.time}
 				// The `open`-frame placeholder has no byte count (the relay carries no body), and
 				// `0 B` would read as an empty reply.
 				size={shown === streamedResponse ? undefined : shown.size}
