@@ -1296,8 +1296,7 @@ export interface RunResultTrace {
 	/**
 	 * A load trace's `mcp` node, flat (`stamp_mcp_reply`, `load_strategy.cpp`): `{}` on every kept
 	 * trace and error record of an `mcp` request, so its presence marks the sample's reply as MCP
-	 * (#4129). A design trace nests the same node as `response.mcp`. A run stored before the node
-	 * was written for a healthy reply has none.
+	 * (#4129). A design trace nests the same node as `response.mcp`. Absent on a run stored without it.
 	 */
 	mcp?: McpReplyNode;
 	/** The design-mode writer's failure text (`store_result`, execution.cpp). */

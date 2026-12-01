@@ -13,7 +13,7 @@
  * carries the engine's flat `mcp` node (#4129), as a collection run's step does
  * (`ScenarioStepCard.mcp-result.test.tsx`). The node rides the trace, not the captured row, which
  * `GET /runs/:id/samples` joins by result id. A sample without the node (another kind of request,
- * or a run stored before the engine wrote it for a healthy reply) shows the raw body alone, and a
+ * or a run stored without it) shows the raw body alone, and a
  * body storage cut is never read as a result.
  *
  * Mutation checks: drop `mcp:` from the response `SampleRequestCard` hands the viewer and the first
