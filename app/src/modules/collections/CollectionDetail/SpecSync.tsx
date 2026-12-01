@@ -65,6 +65,7 @@ import type {
 } from "@/types";
 import RefDisclosure from "./RefDisclosure";
 import { SaveFailed, SectionLabel } from "./shared";
+import { TickAllCheckbox } from "../TickAllCheckbox";
 import { pickByCount, pluralize } from "@/modules/dashboard/utils/format";
 
 interface SpecSyncProps {
@@ -419,6 +420,24 @@ function DiffReport({
 		onChange({ ...selection, changed });
 	};
 
+	const addedKeys = diff.added.map((entry) => operationKey(entry.operation));
+	const tickAllAdded = (on: boolean) =>
+		onChange({ ...selection, added: new Set(on ? addedKeys : []) });
+
+	// A request already being applied keeps the fields chosen for it; only the rest are added.
+	const tickAllChanged = (on: boolean) => {
+		const changed = new Map<string, ReadonlySet<SpecField>>();
+		if (on) {
+			for (const item of diff.changed) {
+				changed.set(
+					item.requestId,
+					selection.changed.get(item.requestId) ?? untouchedFields(item)
+				);
+			}
+		}
+		onChange({ ...selection, changed });
+	};
+
 	return (
 		<div className="space-y-3">
 			<div className="rounded-md border border-rule surface-sunken p-3 space-y-1">
@@ -463,6 +482,11 @@ function DiffReport({
 				<Group
 					title="New operations"
 					hint="Ticked ones become requests, filed by tag the way an import files them."
+					tickAll={{
+						ticked: addedKeys.filter((key) => selection.added.has(key)).length,
+						total: addedKeys.length,
+						onChange: tickAllAdded,
+					}}
 				>
 					{diff.added.map((entry) => (
 						<CheckRow
@@ -524,6 +548,12 @@ function DiffReport({
 				<Group
 					title="Changed"
 					hint="Tick the fields to take from the document. Ones you changed yourself start unticked."
+					tickAll={{
+						ticked: diff.changed.filter((item) => selection.changed.has(item.requestId))
+							.length,
+						total: diff.changed.length,
+						onChange: tickAllChanged,
+					}}
 				>
 					{diff.changed.map((changed) => (
 						<ChangedRow
@@ -566,6 +596,13 @@ function OperationCopyButton({
 	);
 }
 
+/** What ticking a changed request takes: every field the user has not edited here. */
+function untouchedFields(changed: SpecDiffChanged): ReadonlySet<SpecField> {
+	return new Set(
+		changed.fields.filter((field) => !field.userTouched).map((field) => field.field)
+	);
+}
+
 function ChangedRow({
 	changed,
 	collection,
@@ -594,15 +631,7 @@ function ChangedRow({
 					<Checkbox
 						checked={applying}
 						onChange={(e) =>
-							onChange(
-								e.target.checked
-									? new Set(
-											changed.fields
-												.filter((field) => !field.userTouched)
-												.map((field) => field.field)
-										)
-									: null
-							)
+							onChange(e.target.checked ? untouchedFields(changed) : null)
 						}
 						aria-label={`Apply changes to ${changed.name}`}
 						// `size-target` (issue #1679), not `size-icon`: as for the field-level
@@ -673,10 +702,13 @@ function ChangedRow({
 function Group({
 	title,
 	hint,
+	tickAll,
 	children,
 }: {
 	title: string;
 	hint: string;
+	/** Given, the group draws a header box ticking every row; see `TickAllCheckbox`. */
+	tickAll?: { ticked: number; total: number; onChange: (on: boolean) => void };
 	children: React.ReactNode;
 }) {
 	const hintId = useId();
@@ -686,6 +718,7 @@ function Group({
 			<p id={hintId} className="mb-1.5 text-label text-muted-foreground">
 				{hint}
 			</p>
+			{tickAll && <TickAllCheckbox title={title} {...tickAll} />}
 			<ul className="space-y-1.5">{children}</ul>
 		</fieldset>
 	);

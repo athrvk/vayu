@@ -54,7 +54,9 @@ Cancelling the connect while the comparison runs shows neither the line nor an e
 
 ### Updating the existing collection
 
-Every row of the report has a checkbox.
+Every row of the report has a checkbox, and the **Added** and **Changed** lists each have a *Select all* box above their rows that ticks or unticks the whole list, drawn mixed while only some of its rows are ticked.
+A row a ticked rename covers is left out of it, as the rename stands in for that row.
+**Removed** and **Possible rename** have no such box: their rows are never ticked for you, and one click that ticked a whole list of deletions would undo that.
 Added and changed rows start ticked; **removed rows start unticked and are never ticked for you**, because deleting a request takes everything saved on it (the rule the OpenAPI sync's Apply uses, see [OpenAPI Collections](../openapi.md)).
 **A possible rename starts unticked too**: an equal input schema does not make two tools one (two unrelated no-argument tools share one), and writing the guess would point the old request, with its arguments and assertions, at another tool.
 Left unticked it is only a note, and the added tool and the removed request keep their own ticks.

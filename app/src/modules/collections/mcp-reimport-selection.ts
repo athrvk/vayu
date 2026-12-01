@@ -89,9 +89,20 @@ export function renamedHalves(
  * stored one is never changed from under a render that has read it.
  */
 export function withTicked(set: ReadonlySet<string>, id: string, on: boolean): Set<string> {
+	return withAllTicked(set, [id], on);
+}
+
+/** `withTicked` for a list's worth of ids at once, so one header tick is one new selection. */
+export function withAllTicked(
+	set: ReadonlySet<string>,
+	ids: readonly string[],
+	on: boolean
+): Set<string> {
 	const next = new Set(set);
-	if (on) next.add(id);
-	else next.delete(id);
+	for (const id of ids) {
+		if (on) next.add(id);
+		else next.delete(id);
+	}
 	return next;
 }
 

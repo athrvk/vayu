@@ -372,10 +372,7 @@ see [What applying does to examples](#what-applying-does-to-examples).
 
 ## Applying what the check found
 
-Every item is a checkbox, and applying is deliberately partial: take the four
-new operations and keep the one request whose operation the spec no longer has, if that is
-what you want. What arrives ticked is what applying can only restore, never
-destroy:
+Every item is a checkbox, and applying is deliberately partial: take the four new operations and keep the one request whose operation the spec no longer has, if that is what you want. What arrives ticked is what applying can only restore, never destroy:
 
 | Item | Ticked by default? |
 |---|---|
@@ -385,6 +382,9 @@ destroy:
 | A changed field marked **edited here** | **No** - your value is only overwritten if you tick it |
 | Every field of a request whose bound document could not be read | **No** - see below |
 | A request whose operation the document no longer declares | **No** - it would be deleted |
+
+The **New operations** and **Changed** lists each have a *Select all* box, mixed while only some rows are ticked; on Changed it takes each request's unedited fields and keeps those already chosen for a request being applied.
+The two lists that start unticked, *Operations whose request you deleted* and *Operations the document no longer declares*, have none: a list of re-creations or deletions is never ticked in one click.
 
 When the bound document cannot be read at all, nothing about that request is
 ticked for you: "you edited this" is a three-way judgement, and with one side
