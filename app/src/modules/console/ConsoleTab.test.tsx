@@ -22,7 +22,7 @@
  * `shown` instead of the ring) and the three "not yet drawn" cases fail; build
  * the Send row's exchange without `maskedHeaderValue` in
  * `console-rows.ts` and the cURL and expansion cases fail, the token in the
- * copy and in the Headers tab; do the same to the step's stored exchange in
+ * copy and in the headers list; do the same to the step's stored exchange in
  * `StepRow` and "opens to the stored exchange" fails; draw `EvictedNotice` whatever
  * `hasAbove` says and "above the oldest row held" fails; drop the `useHoldPlace`
  * hook from `ConsoleList` and the reader's place case reads a `scrollTop` of 0.
@@ -52,10 +52,11 @@
  * `StepExchange` and "masks a secret variable in the stored request" fails; drop the
  * `?? runCollectionId` fallback there and "falls back to the run's collection" fails.
  * For a binary response body (#4011): return `undefined` for a `rawBytes` response in
- * `sendResponseBody` (`console-rows.ts`) and "says the console does not keep it" fails, the viewer
- * printing "No response body"; drop the `emptyBody=` from `ExchangeView` and the same case fails;
- * drop the `runId ?` gate in `UnkeptBody` and "stops at the size" fails; drop the `runId=` from
- * `RequestRow` and "says the console does not keep it" fails.
+ * `sendResponseBody` (`console-rows.ts`) and "says the console does not keep it" fails, the row
+ * printing "No response body"; drop the `omitted` branch from `AbsentResponseBody` in
+ * `ExchangeView` and the same case fails; drop the `runId ?` gate in `UnkeptBody` and "stops at
+ * the size" fails; drop the `runId=` from `RequestRow` and "says the console does not keep it"
+ * fails.
  * For the title's URL (#4058): draw `row.url` unmasked in `StepTitle` and the "draws the marker"
  * cases fail; match `row.url` unmasked in `searchableText` (`console-filter.ts`) and the "finds
  * nothing when searching" cases fail; leave a scope out of `useStepSecretMasker` and its own
@@ -69,6 +70,9 @@
  * fails; draw it whatever the `requestId` says and "offers nothing to open" fails.
  * For the row's number (#4113): pass `label={row.id}` back to the `SampledExchange` in `RequestRow`
  * or `StepRow` and that row's "prints no number" case fails.
+ * For the compact expansion (#4115, `ExchangeView.test.tsx` holds its shape): drop the
+ * `CompactHeadersViewer` or the `BodyBand` of a half from `ExchangeView` and the masking cases
+ * that read that half fail.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -84,6 +88,7 @@ import { stubSentinelObserver, type SentinelObserver } from "@/test/sentinel-obs
 import { modelScroller, placeInViewport, stubResizeObserver } from "@/test/scroller-model.testkit";
 import { WITHHELD_MARKER } from "@/lib/withheld-value";
 import { sendConsoleRows } from "./console-rows";
+import { bodyEditor, bodyJson, section } from "./exchange-bands.testkit";
 import { ConsoleTab } from "./ConsoleTab";
 
 vi.mock("@/components/ui/code-editor", () => ({
@@ -215,9 +220,6 @@ const bottomSentinel = () => rowList().nextElementSibling;
 
 /** Every sentinel waits for a case to reach it, so the window keeps its first step until then. */
 let observer: SentinelObserver;
-
-/** The body the viewer's editor holds, which it pretty-prints. */
-const editorJson = () => JSON.parse(screen.getByTestId("code-editor").textContent ?? "");
 
 function choose(selectName: string, optionName: string) {
 	fireEvent.click(screen.getByRole("combobox", { name: selectName }));
@@ -629,17 +631,15 @@ describe("a Send row", () => {
 		render(<ConsoleTab />);
 		fireEvent.click(summary());
 
-		expect(editorJson()).toEqual({ id: 7 });
-		fireEvent.mouseDown(screen.getByRole("tab", { name: "Request" }));
-		expect(editorJson()).toEqual({ sku: "a-1" });
+		expect(bodyJson("Response body")).toEqual({ id: 7 });
+		expect(bodyJson("Request body")).toEqual({ sku: "a-1" });
 
-		fireEvent.mouseDown(screen.getByRole("tab", { name: "Headers" }));
-		const panel = screen.getByRole("tabpanel");
-		expect(panel).toHaveTextContent("Request headers");
-		expect(panel).toHaveTextContent("Response headers");
-		expect(panel).toHaveTextContent("<redacted>");
-		expect(panel).not.toHaveTextContent("live-secret");
-		expect(panel).not.toHaveTextContent("tenant-secret");
+		const headers = [section("Request headers"), section("Response headers")];
+		for (const list of headers) {
+			expect(list).not.toHaveTextContent("live-secret");
+			expect(list).not.toHaveTextContent("tenant-secret");
+		}
+		expect(headers[0]).toHaveTextContent("<redacted>");
 	});
 
 	it("copies the masked request as cURL, and says so before the click", async () => {
@@ -936,17 +936,17 @@ describe("a collection-run step's row", () => {
 		fireEvent.click(summary());
 
 		const before = screen.getByText("before the request");
-		const body = screen.getByTestId("code-editor");
+		const body = bodyEditor("Response body");
 		const after = screen.getByText("after the response");
-		expect(editorJson()).toEqual({ token: "issued" });
+		expect(bodyJson("Response body")).toEqual({ token: "issued" });
 		expect(
 			before.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING
 		).toBeTruthy();
 		expect(body.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-		fireEvent.mouseDown(screen.getByRole("tab", { name: "Headers" }));
-		expect(screen.getByRole("tabpanel")).toHaveTextContent("<redacted>");
-		expect(screen.getByRole("tabpanel")).not.toHaveTextContent("stored-secret");
+		const headers = section("Request headers");
+		expect(headers).toHaveTextContent("<redacted>");
+		expect(headers).not.toHaveTextContent("stored-secret");
 	});
 
 	describe("script time (#3739)", () => {
@@ -1041,12 +1041,10 @@ describe("a collection-run step's row", () => {
 			render(<ConsoleTab />);
 			fireEvent.click(summary());
 		};
-		const requestHalf = () => {
-			fireEvent.mouseDown(screen.getByRole("tab", { name: "Headers" }));
-			const headers = screen.getByRole("tabpanel").textContent;
-			fireEvent.mouseDown(screen.getByRole("tab", { name: "Request" }));
-			return { headers, body: editorJson() };
-		};
+		const requestHalf = () => ({
+			headers: section("Request headers").textContent,
+			body: bodyJson("Request body"),
+		});
 
 		it("masks a secret variable in the stored request, scoped to the step's request", () => {
 			scope.request = { collectionId: "col_step" };

@@ -6,21 +6,27 @@
  */
 
 /**
- * A Console row's exchange (#3634): request and response headers and bodies in the shared
- * `UnifiedResponseViewer`, as History's step card draws a stored one; every value is the row's,
- * masked before it reached the ring. A body the ring cut at `CONSOLE_BODY_MAX_CHARS` says so above
- * the viewer, and a row with a run points at History, whose stored trace keeps more. A binary
- * response body the ring never held says so in the viewer's body tab (`UnkeptBody`, #4011), where
- * "No response body" would be false, and a row with a run points at Open run. The hops a
- * redirected exchange followed list above the viewer (`RedirectHops`), and {@link SummedPhasesNote}
- * is what the row's timing tiles carry for it, since each phase sums the hops and the final request.
+ * A Console row's exchange (#3634): request headers and body, the hops a redirected exchange
+ * followed, response headers and body, as one short stack (#4115) built from the response viewer's
+ * per-concern pieces, as `ScriptRequestRow` builds a script request. A tabbed viewer's panels need
+ * a height of their own, and the row's expansion has the panel's 240px to share with the list, so
+ * the stack's height is the row's and the list is the only scroller around it. Every value is the
+ * row's, masked before it reached the ring. A body the ring cut at `CONSOLE_BODY_MAX_CHARS` says so
+ * above the stack, and a row with a run points at History, whose stored trace keeps more. A binary
+ * response body the ring never held says so in the response body's place (`UnkeptBody`, #4011),
+ * where "No response body" would be false, and a row with a run points at Open run.
+ * {@link SummedPhasesNote} is what the row's timing tiles carry for a redirected exchange, since
+ * each phase sums the hops and the final request; the tiles themselves are `SampledExchange`'s.
  */
 
 import { useMemo } from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
-import { UnifiedResponseViewer } from "@/components/shared/response-viewer";
+import { BodyBand, BodyBandFrame } from "@/components/shared/response-viewer/BodyBand";
+import { CompactHeadersViewer } from "@/components/shared/response-viewer/HeadersViewer";
 import { RedirectHops } from "@/components/shared/response-viewer/RedirectHops";
 import { summedPhasesNote } from "@/components/shared/response-viewer/summed-phases-note";
+import type { ResponseData } from "@/components/shared/response-viewer/types";
+import { Card } from "@/components/ui";
 import type { RedirectHop } from "@/types";
 import {
 	CONSOLE_BODY_MAX_CHARS,
@@ -30,8 +36,10 @@ import {
 import { formatBytes } from "@/lib/format-number";
 import { decodeResponseBody } from "@/modules/request-builder/utils/response-bytes";
 
-/** The response body as the viewer takes it: text, or the bytes of a base64 one. */
-function viewedResponse(exchange: ConsoleExchange) {
+type ViewedResponse = Pick<ResponseData, "body" | "bodyRaw" | "rawBytes" | "headers">;
+
+/** The response body as the band takes it: text, or the bytes of a base64 one. */
+function viewedResponse(exchange: ConsoleExchange): ViewedResponse {
 	const body = exchange.responseBody;
 	const headers = exchange.responseHeaders;
 	if (!body) return { body: "", headers };
@@ -62,7 +70,7 @@ function CutNotice({ exchange }: { exchange: ConsoleExchange }) {
 	);
 }
 
-/** What the viewer's body tab says for a body the ring did not keep, in place of "No response body". */
+/** What the response body's place says for a body the ring did not keep. */
 function UnkeptBody({
 	omitted,
 	runId,
@@ -80,6 +88,20 @@ function UnkeptBody({
 	);
 }
 
+/** The response body's place when the band has nothing to draw: a body never kept, or none. */
+function AbsentResponseBody({ exchange, runId }: { exchange: ConsoleExchange; runId?: string }) {
+	const omitted = exchange.responseBody?.omitted;
+	return (
+		<BodyBandFrame title="Response body">
+			{omitted ? (
+				<UnkeptBody omitted={omitted} runId={runId} />
+			) : (
+				<EmptyState variant="inline" title="No response body" />
+			)}
+		</BodyBandFrame>
+	);
+}
+
 /** What the timing tiles of a redirected exchange sum over; nothing for one that followed no hop. */
 export function SummedPhasesNote({ redirects }: { redirects?: readonly RedirectHop[] }) {
 	const hops = redirects?.length ?? 0;
@@ -92,23 +114,27 @@ export function ExchangeView({ exchange, runId }: { exchange: ConsoleExchange; r
 	// Memoized: a base64 body decodes to fresh bytes on every call, and an image
 	// preview keyed on them would make a new object URL per render.
 	const response = useMemo(() => viewedResponse(exchange), [exchange]);
+	const requestBody = exchange.requestBody?.text;
+	const hasResponseBody = Boolean(response.body || response.rawBytes);
+
 	return (
-		<div className="space-y-2">
+		<Card pad="sm" className="space-y-3 shadow-none">
 			<CutNotice exchange={exchange} />
+			<CompactHeadersViewer headers={exchange.requestHeaders} title="Request headers" />
+			{requestBody && (
+				<BodyBand
+					title="Request body"
+					body={requestBody}
+					headers={exchange.requestHeaders}
+				/>
+			)}
 			<RedirectHops hops={exchange.redirects} />
-			<UnifiedResponseViewer
-				response={response}
-				request={{
-					headers: exchange.requestHeaders,
-					body: exchange.requestBody?.text,
-				}}
-				emptyBody={
-					exchange.responseBody?.omitted && (
-						<UnkeptBody omitted={exchange.responseBody.omitted} runId={runId} />
-					)
-				}
-				className="max-h-[400px]"
-			/>
-		</div>
+			<CompactHeadersViewer headers={response.headers} title="Response headers" />
+			{hasResponseBody ? (
+				<BodyBand title="Response body" {...response} />
+			) : (
+				<AbsentResponseBody exchange={exchange} runId={runId} />
+			)}
+		</Card>
 	);
 }

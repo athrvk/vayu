@@ -20,7 +20,7 @@
  * Mutation checks (each run, each failed, each restored): draw `record.request.url` unmasked in the
  * summary row and the summary case fails; draw the unmasked URL in the expansion and the expansion
  * and folded-map cases fail; read `request.sentHeaderLines` unmasked and the expansion case fails;
- * read the unmasked `request.sentHeaders` and the folded-map case fails; hand `BodySection` the
+ * read the unmasked `request.sentHeaders` and the folded-map case fails; hand `BodyBand` the
  * unmasked `request.body` and both of those cases fail; collect every variable's value in
  * `uiSecretMasker` and the not-marked case fails.
  */
