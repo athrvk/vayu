@@ -20,7 +20,7 @@ A request whose **Event stream** setting is on takes the same composition and a 
 **Two zeros for one stream** (issue #4007).
 The `202` lands after the pre-request script, so the stream has two start times and each reader takes the one it measures.
 `pressedAt` is the Send press (`beginSend`), and only the status bar's live clock counts from it, so a slow script shows on the clock instead of the clock starting late; a request with no id has no press and falls back to `sentAt`.
-`sentAt` is when the `202` landed, the transfer's start: the Events rows' offsets and the Timing tab's first event read it, and so does the stored node's `startedAt` after the swap.
+`sentAt` is when the `202` landed, the transfer's start: the Events rows' offsets and the Timing tab's first event read it. After the swap to the stored run the stored node's `startedAt` is the `sentAt` and wins over the renderer's stamp, which stands in only for a trace stored without one, so the same run reads the same offsets live and after a restart (#4112).
 Once the run is stored, the bar shows the run's `time`, and the script's share is in `timing.scriptMs` (below), which a stream's stored trace carries.
 
 **The stream text path** (issue #3773) is the request's declared JSONPath for the reply inside each event's JSON `data` (`$.choices[0].delta.content`, `$.delta.text`).

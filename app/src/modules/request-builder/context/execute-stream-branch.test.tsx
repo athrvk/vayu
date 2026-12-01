@@ -933,26 +933,35 @@ describe("the streaming send branch", () => {
 				expect((land.mock.calls[0][1] as ResponseState).sentAt).toBe(STORED_START);
 			});
 
-			it("yields to the start the Send stamped, which the renderer's own clock wrote", async () => {
-				getRunReport.mockResolvedValue(
-					reportWithEvents("A stored", undefined, STORED_START)
-				);
+			async function landStreamedRun(report: ReturnType<typeof reportWithEvents>) {
+				getRunReport.mockResolvedValue(report);
 				render(renderFor("A", started));
-				const before = Date.now();
 				await act(async () => {
 					await ctx().executeRequest();
 				});
 				act(() => {
 					useExecutionEventsStore.getState().endStream("run_1", "completed", 9);
 				});
-
-				// Mutation check: spread `stored` after the claim in `withSendSnapshot`
-				// and this reads the stored start.
 				await waitFor(() => expect(bodyOf("A")).toBe("A stored"));
-				const sentAt = (useResponseStore.getState().getResponse("A") as ResponseState)
-					.sentAt;
-				expect(sentAt).not.toBe(STORED_START);
+				return (useResponseStore.getState().getResponse("A") as ResponseState).sentAt;
+			}
+
+			it("keeps the stored start over the Send's own stamp, so live and restored agree (#4112)", async () => {
+				// Mutation check: spread the claim's `sentAt` over `stored` unconditionally in
+				// `withSendSnapshot` and this reads the renderer's clock, not STORED_START.
+				const sentAt = await landStreamedRun(
+					reportWithEvents("A stored", undefined, STORED_START)
+				);
+				expect(sentAt).toBe(STORED_START);
+			});
+
+			it("falls back to the Send's stamp for a trace stored without a start", async () => {
+				const before = Date.now();
+
+				// Mutation check: drop the claim's `sentAt` spread and this reads undefined.
+				const sentAt = await landStreamedRun(reportWithEvents("A stored"));
 				expect(sentAt).toBeGreaterThanOrEqual(before);
+				expect(sentAt).not.toBe(STORED_START);
 			});
 		});
 
