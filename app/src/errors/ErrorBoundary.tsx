@@ -14,6 +14,7 @@
 import { Component, ErrorInfo, ReactNode } from "react";
 import { AlertCircle, RefreshCw, Home, Copy, Check } from "lucide-react";
 import { ErrorState } from "@/components/shared/ErrorState";
+import { TruncatedText } from "@/components/shared/TruncatedText";
 import { Button, Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
 import { logError } from "./error-logger";
 
@@ -224,22 +225,34 @@ export class ErrorBoundary extends Component<Props, State> {
 
 	private renderPanelFallback(region: string) {
 		const inline = this.props.variant === "inline";
+		const message = this.state.error?.message || "No error details available.";
 		return (
 			<ErrorState
 				variant={this.props.variant}
 				title={`Couldn't render the ${region}`}
-				detail={this.state.error?.message || "No error details available."}
+				detail={message}
 				onRetry={this.handleReset}
 				action={
-					<Button
-						variant={inline ? "link" : "outline"}
-						size="sm"
-						onClick={this.handleCopyError}
-						disabled={this.state.copied}
-						className={inline ? "h-auto p-0" : undefined}
-					>
-						{this.renderCopyLabel()}
-					</Button>
+					<>
+						{/*
+						 * The inline `ErrorState` drops `detail`, so the message rides in the action slot:
+						 * `min-w-0` lets a long one ellipse inside the strip instead of widening it.
+						 */}
+						{inline && (
+							<TruncatedText className="min-w-0 font-mono text-xs text-muted-foreground">
+								{message}
+							</TruncatedText>
+						)}
+						<Button
+							variant={inline ? "link" : "outline"}
+							size="sm"
+							onClick={this.handleCopyError}
+							disabled={this.state.copied}
+							className={inline ? "h-auto p-0" : undefined}
+						>
+							{this.renderCopyLabel()}
+						</Button>
+					</>
 				}
 			/>
 		);

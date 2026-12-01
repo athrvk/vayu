@@ -84,6 +84,7 @@ describe("the context bar's section boundary", () => {
 		renderBar();
 
 		expect(screen.getByText("Couldn't render the Flaky section")).toBeInTheDocument();
+		expect(screen.getByText("section exploded")).toBeInTheDocument();
 		expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
 		expect(screen.getByText("steady body")).toBeInTheDocument();
 	});

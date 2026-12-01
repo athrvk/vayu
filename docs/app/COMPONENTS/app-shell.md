@@ -27,7 +27,7 @@ A new top-level region mounts one, and the wiring tests (`*.error-boundary.test.
 | Request editor, response | `RequestBuilderLayout`, around `RequestTabs` and around `ResponseViewer` | Pane | "Try again". Both sit inside `RequestBuilderProvider`, so the draft, URL bar and the other pane stay mounted |
 | A bottom panel tab (`console`, `logs`) | `BottomPanel`, around each tab's body | Pane | "Try again", or leaving the tab (an inactive body is unmounted) |
 | The drawer's view (`<view> sidebar`) | `Drawer`, around the views inside the keyed view wrapper | Pane | A view switch remounts the wrapper, the boundary with it |
-| A context bar section (`<title> section`) | `ContextBar`, around each section's `Component` | Inline strip | `resetKey` is the tab's id, as a section outlives a tab switch. The strip shows the title and the two actions, and the message travels in "Copy error info" |
+| A context bar section (`<title> section`) | `ContextBar`, around each section's `Component` | Inline strip | `resetKey` is the tab's id, as a section outlives a tab switch. The strip shows the title, "Try again", the message (one truncating muted line, beside the copy action) and "Copy error info" |
 
 The log record of every boundary is `cat: "boundary"` with the region as a `region` field (the root's has none).
 

@@ -201,6 +201,28 @@ describe("ErrorBoundary as a panel boundary", () => {
 		expect(screen.getByRole("button", { name: "Copy error info" })).toBeInTheDocument();
 	});
 
+	it("shows the message in the inline strip, one truncating line that cannot widen it", () => {
+		render(
+			<ErrorBoundary region="context bar section" variant="inline">
+				<Bomb />
+			</ErrorBoundary>
+		);
+		const message = screen.getByText("tool fields exploded");
+		expect(message).toHaveClass("min-w-0", "truncate", "text-muted-foreground");
+		expect(message.nextElementSibling).toBe(
+			screen.getByRole("button", { name: "Copy error info" })
+		);
+	});
+
+	it("shows the message once in the pane variant", () => {
+		render(
+			<ErrorBoundary region="console" variant="pane">
+				<Bomb />
+			</ErrorBoundary>
+		);
+		expect(screen.getAllByText("tool fields exploded")).toHaveLength(1);
+	});
+
 	it("hands a function fallback the error and a working reset", () => {
 		render(
 			<ErrorBoundary
