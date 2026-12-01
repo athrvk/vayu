@@ -143,6 +143,7 @@ It is a stop in the F6 cycle, between the context rail and the Dock.
 Its tabs are Console, first and the one a fresh install opens on, then Logs; in UI text the panel is named for the first, "Console" (`BOTTOM_PANEL_LABEL`), and never "drawer" (`docs/ux-writing.md`).
 The Console tab's rows are `SampledExchange` rows, the same row History's samples and steps draw, in a flat `divide-y divide-rule` list on the panel's surface; a console line between them is a dense mono row with the `LogGutter` the response pane's Console and the Logs tab draw.
 The Console's toolbar carries the same **Follow** `Switch` as the Logs tab's, on while the list follows the newest row, so a scrolled-up reader can see that new rows land below and turn it back on (`ConsoleToolbar.tsx`, #4114).
+The gutter is `w-10` (40px), exported as `LOG_GUTTER_WIDTH`: wide enough for "DEBUG" at `text-micro` with `tracking-wide`, with room left inside the row's `gap-2`; the Logs header's "Level" cell reads the same constant.
 A Send's title leads with the name the request had when it was sent, truncating in `TruncatedText` with a floor and a share of the row, so a long URL gives up its room first and the name is never squeezed to nothing beside it (`request-name-layout.test.tsx`), and the row's actions carry a ghost **Open request** button, the step card's control.
 
 ## Drawer

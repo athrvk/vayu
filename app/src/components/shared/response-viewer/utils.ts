@@ -168,6 +168,14 @@ export const SCRIPT_TIME_TIP =
 	"Time your pre-request and test scripts took on this send, including any " +
 	"pm.sendRequest calls. It is counted apart from the network transfer, Vayu's own time and the total.";
 
+/**
+ * What `timing.totalMs` counts, for the Timing tab's Total tip (#4111): the send as the engine
+ * timed it, with none of `SCRIPT_TIME_TIP`'s script time. The two tips name one boundary.
+ */
+export const TOTAL_TIME_TIP =
+	"The send as Vayu's engine timed it: the time before the wire, the network transfer and " +
+	"Vayu's own time. Your scripts are counted apart from it.";
+
 /** A figure the engine reported: absent, NaN and negative all mean "nothing to show". */
 export const isReportedMs = (ms: number | undefined): ms is number =>
 	typeof ms === "number" && Number.isFinite(ms) && ms >= 0;
