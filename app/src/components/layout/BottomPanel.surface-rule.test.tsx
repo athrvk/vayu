@@ -134,6 +134,7 @@ describe("the bottom panel's surface with the Console tab's rows drawn", () => {
 				sizeBytes: 11,
 				exchange: {
 					requestHeaders: { Accept: "application/json" },
+					requestBody: { text: '{"sku":"a-1"}' },
 					responseHeaders: { "content-type": "application/json" },
 					responseBody: { text: '{"ok":true}' },
 				},
@@ -146,9 +147,18 @@ describe("the bottom panel's surface with the Console tab's rows drawn", () => {
 		fireEvent.click(screen.getByRole("button", { name: /api\.test\/users/ }));
 
 		const everything = everythingInPanel();
-		// The opened row's exchange viewer is a card; a guard that found none would
-		// be reading a row that never opened.
+		// The opened row's exchange is a card; a guard that found none would be
+		// reading a row that never opened. Its four sections (#4115) are what the
+		// card holds, so one gone leaves the scan reading less than the row draws.
 		expect(everything.some((el) => /\bsurface-card\b/.test(el.className))).toBe(true);
+		for (const label of [
+			"Request headers",
+			"Response headers",
+			"Request body",
+			"Response body",
+		]) {
+			expect(screen.getByText(label)).toBeInTheDocument();
+		}
 		expect(undeclared(everything)).toEqual([]);
 	});
 });

@@ -22,19 +22,18 @@ import { useMemo, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 
 import { Button, Card, Collapsible, CollapsibleContent, Eyebrow } from "@/components/ui";
-import { formatBytes, formatLatency } from "@/lib/format-number";
+import { formatLatency } from "@/lib/format-number";
 import { cn } from "@/lib/utils";
 import { responseHeadFromTrace } from "@/modules/request-builder/utils/restore-response";
 import { maskSentHeaders, type SecretMasker } from "@/modules/request-builder/utils/secret-display";
-import type { ResponseBytes } from "@/modules/request-builder/utils/response-bytes";
 import type { ScriptRequestRecord } from "@/types/domain";
 
 import { Callout } from "../Callout";
 import { MethodBadge } from "../MethodBadge";
 import { TruncatedText } from "../TruncatedText";
+import { BodyBand } from "./BodyBand";
 import { CompactHeadersViewer } from "./HeadersViewer";
 import { RedirectHops } from "./RedirectHops";
-import ResponseBody from "./ResponseBody";
 import { StatusCodeBadge } from "./StatusCodeBadge";
 import TimingPhaseTiles from "./TimingPhaseTiles";
 import { phasesFromTrace } from "./timing-phases";
@@ -135,7 +134,7 @@ function ScriptRequestDetail({
 				title="Request headers"
 			/>
 			{requestBody ? (
-				<BodySection
+				<BodyBand
 					title="Request body"
 					body={requestBody}
 					headers={requestHeaders}
@@ -152,7 +151,7 @@ function ScriptRequestDetail({
 						title="Response headers"
 					/>
 					{(response.bodyRaw || response.rawBytes) && (
-						<BodySection
+						<BodyBand
 							title="Response body"
 							body={response.body}
 							bodyRaw={response.bodyRaw}
@@ -171,37 +170,5 @@ function ScriptRequestDetail({
 				</div>
 			)}
 		</Card>
-	);
-}
-
-/**
- * A body in a fixed band: `ResponseBody`'s editor fills its parent, and this stack has no height to
- * give it.
- */
-function BodySection({
-	title,
-	truncatedFrom,
-	...body
-}: {
-	title: string;
-	body: string;
-	bodyRaw?: string;
-	rawBytes?: ResponseBytes;
-	headers: Record<string, string>;
-	/** The body's true size when storage kept only a prefix. */
-	truncatedFrom?: number;
-}) {
-	return (
-		<div className="space-y-1">
-			<Eyebrow>{title}</Eyebrow>
-			{truncatedFrom !== undefined && (
-				<p className="text-xs text-muted-foreground">
-					Truncated for storage. The full body was {formatBytes(truncatedFrom)}.
-				</p>
-			)}
-			<div className="h-48 overflow-hidden rounded-md border border-rule">
-				<ResponseBody {...body} showModeToggle={false} />
-			</div>
-		</div>
 	);
 }
