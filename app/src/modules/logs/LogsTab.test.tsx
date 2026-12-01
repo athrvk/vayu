@@ -365,6 +365,21 @@ describe("follow", () => {
 		expect(follow()).toBeChecked();
 	});
 
+	it("stays off when it is turned off before the scroll event of the last pin arrives (#4122)", async () => {
+		stubResizeObserver();
+		await openTab(lines(0, 10));
+		const scroller = screen.getByRole("list").parentElement as HTMLElement;
+		const model = modelScroller(scroller, { height: 1000, viewport: 200 });
+		act(() => bridge.push([logRecord(500)]));
+		expect(model.top()).toBe(800);
+
+		fireEvent.click(follow());
+		// The pin's event arrives after the switch and reads the end of the list.
+		fireEvent.scroll(scroller);
+
+		expect(follow()).not.toBeChecked();
+	});
+
 	it("is not resumed by reaching the end of lines that are not the newest", async () => {
 		await openTab([request, unparsed], true);
 		bridge.answer({ records: [logRecord(0)], more: true, scannedTo: logRecord(0).ts });

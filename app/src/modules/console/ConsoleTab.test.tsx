@@ -343,6 +343,22 @@ describe("the Follow switch", () => {
 		append([line("two")]);
 		expect(scroller.scrollTop).toBe(300);
 	});
+
+	it("stays off when it is turned off before the scroll event of the last pin arrives (#4122)", () => {
+		stubResizeObserver();
+		append([line("one")]);
+		render(<ConsoleTab />);
+		const scroller = rowList().parentElement as HTMLElement;
+		const model = modelScroller(scroller, { height: 1000, viewport: 100 });
+		append([line("two")]);
+		expect(model.top()).toBe(900);
+
+		fireEvent.click(follow());
+		// The pin's event arrives after the switch and reads the end of the list.
+		fireEvent.scroll(scroller);
+
+		expect(follow()).not.toBeChecked();
+	});
 });
 
 describe("growing the window above the reader", () => {
