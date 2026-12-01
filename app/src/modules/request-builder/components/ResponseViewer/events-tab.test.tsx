@@ -460,6 +460,51 @@ describe("the Events tab", () => {
 		});
 	});
 
+	describe("the time slot of a stream's band", () => {
+		const endedPlaceholder = () => {
+			state.response = null;
+			useExecutionEventsStore.getState().startStream({
+				requestId: "req_1",
+				runId: "run_1",
+				eventsUrl: "/runs/run_1/events",
+			});
+			useExecutionEventsStore
+				.getState()
+				.noteOpen("run_1", { statusCode: 200, statusText: "OK", headers: {} });
+			act(() => useExecutionEventsStore.getState().endStream("run_1", "completed", 1));
+		};
+
+		it("is empty between the stream's end and its stored run", () => {
+			// The placeholder's `time` is 0, which would read as an exchange that took no time.
+			endedPlaceholder();
+			renderViewer();
+
+			expect(screen.getByText("200 OK")).toBeTruthy();
+			expect(screen.queryByText("0 ms")).toBeNull();
+		});
+
+		it("shows the run's own time once the stored run replaces the placeholder", () => {
+			endedPlaceholder();
+			const { rerender } = renderViewer();
+			expect(screen.queryByText("12 ms")).toBeNull();
+
+			state.response = okResponse({
+				time: 12,
+				events: [event("a")],
+				totalEvents: 1,
+				eventsTruncated: false,
+				streamEndReason: "completed",
+			});
+			rerender(
+				<TooltipProvider>
+					<ResponseViewer />
+				</TooltipProvider>
+			);
+
+			expect(screen.getByText("12 ms")).toBeTruthy();
+		});
+	});
+
 	it("expands a row to its full payload, pretty-printed when it is JSON", () => {
 		state.response = okResponse({
 			events: [event('{"a":1}')],

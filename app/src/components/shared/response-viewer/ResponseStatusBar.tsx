@@ -92,7 +92,8 @@ export interface ResponseStatusBarProps {
 	 * every response is read by nobody. The time slot counts up, rather than drawing `time`, which a
 	 * stream holds at 0 (#3775), from `pressedAt` (epoch ms), the Send press, so the pre-request
 	 * script is on the clock (#4007); `sentAt`, the transfer's start, stands in when it is absent.
-	 * Neither: the slot draws `time`.
+	 * Neither: the slot draws `time`. A caller with no `time` to give (a stream that has ended and
+	 * whose stored run has not landed) omits it, and the slot is empty (#4108).
 	 */
 	streaming?: { events: number; sentAt?: number; pressedAt?: number };
 	/**
