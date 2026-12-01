@@ -112,7 +112,8 @@ function scriptsDominate(scriptMs?: number, wireMs?: number): scriptMs is number
 /**
  * The time since @p from, recomputed on its own interval so only this text re-renders per tick;
  * torn down with the component, when the stream ends and the bar reverts to `time`. Exported for
- * the pane's pre-`open` placeholder, which has no bar yet but must not hide the running clock.
+ * the pane's "Sending request..." and "Opening the event stream..." placeholders, which have no
+ * bar yet but draw the same clock from the press.
  */
 export function ElapsedClock({ from }: { from: number }) {
 	const [now, setNow] = useState(() => Date.now());

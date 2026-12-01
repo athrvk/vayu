@@ -221,6 +221,11 @@ export default function ResponseViewer() {
 	const liveSentAt = useExecutionEventsStore((s) => s.sentAt);
 	// Zero of the status bar's clock alone; the Events offsets and Timing tab stay on `sentAt`.
 	const livePressedAt = useExecutionEventsStore((s) => s.pressedAt);
+	// This request's latest press, set at `beginSend` for every Send: `pressedAt` is null until the
+	// `202` and stale across re-sends, so it cannot start the clock before a stream exists.
+	const pressedAtByRequest = useExecutionEventsStore((s) =>
+		requestId ? (s.presses[requestId] ?? null) : null
+	);
 	const liveEvents = useExecutionEventsStore((s) => s.events);
 	const liveStreamText = useExecutionEventsStore((s) => s.streamText);
 	const liveErrorCount = useExecutionEventsStore((s) => s.errorCount);
@@ -323,18 +328,21 @@ export default function ResponseViewer() {
 	 * but without headers yet (the send is over, `isExecuting` cleared, no exchange to draw).
 	 */
 	if (!shown && (isExecuting || isStreaming)) {
+		// The press, from the first frame of every Send: the app cannot tell a stream from a buffered
+		// Send until the `202`. A request never sent through `beginSend` (unsaved) has no press and
+		// draws no clock.
+		const clockFrom = pressedAtByRequest ?? (isStreaming ? livePressedAt : null);
 		return (
 			<div className="flex-1 flex items-center justify-center bg-panel">
 				<div className="text-center space-y-4">
 					<Loader2 className="size-icon animate-spin mx-auto text-primary" />
 					<p className="text-xs text-muted-foreground">
 						{isStreaming ? "Opening the event stream…" : "Sending request…"}
-						{/* Accepted but no band yet: the clock still runs from the press. */}
-						{isStreaming && livePressedAt !== null && (
+						{clockFrom !== null && (
 							<>
 								{" "}
 								<span className="tabular-nums">
-									<ElapsedClock from={livePressedAt} />
+									<ElapsedClock from={clockFrom} />
 								</span>
 							</>
 						)}
