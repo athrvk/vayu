@@ -201,17 +201,20 @@ describe("ErrorBoundary as a panel boundary", () => {
 		expect(screen.getByRole("button", { name: "Copy error info" })).toBeInTheDocument();
 	});
 
-	it("shows the message in the inline strip, one truncating line that cannot widen it", () => {
+	it("puts the inline message on a line of its own, broken and clamped so it cannot widen the strip", () => {
 		render(
 			<ErrorBoundary region="context bar section" variant="inline">
 				<Bomb />
 			</ErrorBoundary>
 		);
 		const message = screen.getByText("tool fields exploded");
-		expect(message).toHaveClass("min-w-0", "truncate", "text-muted-foreground");
-		expect(message.nextElementSibling).toBe(
-			screen.getByRole("button", { name: "Copy error info" })
-		);
+		expect(message).toHaveClass("break-words", "line-clamp-4", "text-muted-foreground");
+		expect(message).not.toContainElement(screen.getByRole("button", { name: "Try again" }));
+		// The title and the buttons are one wrapping row, beside which the message never sits.
+		const row = screen.getByText("Couldn't render the context bar section").parentElement;
+		expect(row).toHaveClass("flex-wrap");
+		expect(row).toContainElement(screen.getByRole("button", { name: "Copy error info" }));
+		expect(row).not.toContainElement(message);
 	});
 
 	it("shows the message once in the pane variant", () => {
@@ -223,24 +226,27 @@ describe("ErrorBoundary as a panel boundary", () => {
 		expect(screen.getAllByText("tool fields exploded")).toHaveLength(1);
 	});
 
-	it("hands a function fallback the error and a working reset", () => {
+	it("offers Reload app on a reloadable pane, and reloads the window", () => {
+		const reload = vi.fn();
+		vi.stubGlobal("location", { ...window.location, reload });
 		render(
-			<ErrorBoundary
-				region="console"
-				fallback={({ error, reset }) => (
-					<button type="button" onClick={reset}>
-						custom {error.message}
-					</button>
-				)}
-			>
+			<ErrorBoundary region="tab" reloadable>
 				<Bomb />
 			</ErrorBoundary>
 		);
-		armed.current = false;
 
-		fireEvent.click(screen.getByRole("button", { name: "custom tool fields exploded" }));
+		fireEvent.click(screen.getByRole("button", { name: "Reload app" }));
 
-		expect(screen.getByText("child healthy")).toBeInTheDocument();
+		expect(reload).toHaveBeenCalledOnce();
+	});
+
+	it("offers no Reload app on a pane that is not reloadable", () => {
+		render(
+			<ErrorBoundary region="console">
+				<Bomb />
+			</ErrorBoundary>
+		);
+		expect(screen.queryByRole("button", { name: "Reload app" })).not.toBeInTheDocument();
 	});
 
 	it("adds no element around healthy children", () => {
@@ -254,7 +260,7 @@ describe("ErrorBoundary as a panel boundary", () => {
 });
 
 describe("ErrorBoundary logging", () => {
-	it("writes cat boundary with the region as a field and the stack bounded", () => {
+	it("writes cat boundary with the region as a field", () => {
 		render(
 			<ErrorBoundary region="console">
 				<Bomb />
@@ -262,14 +268,35 @@ describe("ErrorBoundary logging", () => {
 		);
 
 		expect(log).toHaveBeenCalledOnce();
-		const record = log.mock.calls[0][0];
-		expect(record).toMatchObject({
+		expect(log.mock.calls[0][0]).toMatchObject({
 			level: "error",
 			cat: "boundary",
 			msg: "tool fields exploded",
 			fields: { region: "console", action: "componentDidCatch" },
 		});
-		expect(record.fields.metadata.componentStack.length).toBeLessThanOrEqual(2000);
+	});
+
+	it("cuts the component stack at 2000 characters, so the record stays under the field cap", () => {
+		// A throw this deep carries a component stack of several thousand characters.
+		const DEPTH = 200;
+		function Nest({ depth }: { depth: number }) {
+			return depth === 0 ? <Bomb /> : <Nest depth={depth - 1} />;
+		}
+		let rawStack = "";
+		render(
+			<ErrorBoundary
+				region="console"
+				onError={(_error, info) => {
+					rawStack = info.componentStack ?? "";
+				}}
+			>
+				<Nest depth={DEPTH} />
+			</ErrorBoundary>
+		);
+
+		const logged = log.mock.calls[0][0].fields.metadata.componentStack;
+		expect(rawStack.length).toBeGreaterThan(2000);
+		expect(logged).toBe(rawStack.slice(0, 2000));
 	});
 
 	it("logs the root boundary as cat boundary, with no region field", () => {

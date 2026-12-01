@@ -14,7 +14,6 @@
 import { Component, ErrorInfo, ReactNode } from "react";
 import { AlertCircle, RefreshCw, Home, Copy, Check } from "lucide-react";
 import { ErrorState } from "@/components/shared/ErrorState";
-import { TruncatedText } from "@/components/shared/TruncatedText";
 import { Button, Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
 import { logError } from "./error-logger";
 
@@ -42,13 +41,6 @@ function getElectronInfo(): { electron: string; chrome: string } {
 	};
 }
 
-/** What a custom `fallback` can show and do. */
-export interface BoundaryFallbackProps {
-	error: Error;
-	/** Clears the held error, which re-renders the boundary's children. */
-	reset: () => void;
-}
-
 interface Props {
 	children: ReactNode;
 	/**
@@ -64,7 +56,12 @@ interface Props {
 	 * healthy children on every change, which loses their state (`shell-tab-identity.test.tsx`).
 	 */
 	resetKey?: unknown;
-	fallback?: (props: BoundaryFallbackProps) => ReactNode;
+	/**
+	 * Adds "Reload app" to a pane fallback. For a boundary around a `React.lazy` surface: a chunk
+	 * that failed to load is a cached rejection, so "Try again" re-throws it until the window
+	 * reloads. Not for the inline strip, which has no room for it.
+	 */
+	reloadable?: boolean;
 	onError?: (error: Error, errorInfo: ErrorInfo) => void;
 }
 
@@ -223,38 +220,62 @@ export class ErrorBoundary extends Component<Props, State> {
 		);
 	}
 
+	private renderCopyButton(inline: boolean) {
+		return (
+			<Button
+				variant={inline ? "link" : "outline"}
+				size="sm"
+				onClick={this.handleCopyError}
+				disabled={this.state.copied}
+				className={inline ? "h-auto p-0" : undefined}
+			>
+				{this.renderCopyLabel()}
+			</Button>
+		);
+	}
+
 	private renderPanelFallback(region: string) {
-		const inline = this.props.variant === "inline";
+		const title = `Couldn't render the ${region}`;
 		const message = this.state.error?.message || "No error details available.";
+		if (this.props.variant === "inline") return this.renderStripFallback(title, message);
 		return (
 			<ErrorState
-				variant={this.props.variant}
-				title={`Couldn't render the ${region}`}
+				title={title}
 				detail={message}
 				onRetry={this.handleReset}
 				action={
 					<>
-						{/*
-						 * The inline `ErrorState` drops `detail`, so the message rides in the action slot:
-						 * `min-w-0` lets a long one ellipse inside the strip instead of widening it.
-						 */}
-						{inline && (
-							<TruncatedText className="min-w-0 font-mono text-xs text-muted-foreground">
-								{message}
-							</TruncatedText>
+						{this.renderCopyButton(false)}
+						{this.props.reloadable && (
+							<Button variant="outline" size="sm" onClick={this.handleReload}>
+								Reload app
+							</Button>
 						)}
-						<Button
-							variant={inline ? "link" : "outline"}
-							size="sm"
-							onClick={this.handleCopyError}
-							disabled={this.state.copied}
-							className={inline ? "h-auto p-0" : undefined}
-						>
-							{this.renderCopyLabel()}
-						</Button>
 					</>
 				}
 			/>
+		);
+	}
+
+	/**
+	 * The inline `ErrorState` drops `detail` and keeps its title and buttons on one non-wrapping
+	 * row, so the message sits under it in a block of its own. The row wraps (a strip is 220px
+	 * wide at its narrowest) and the message breaks and clamps rather than widening the strip.
+	 */
+	private renderStripFallback(title: string, message: string) {
+		return (
+			<div className="flex min-w-0 flex-col gap-1 p-3 text-center">
+				<ErrorState
+					variant="inline"
+					title={title}
+					onRetry={this.handleReset}
+					action={this.renderCopyButton(true)}
+					className="flex-wrap gap-x-2 gap-y-1 p-0 text-xs"
+				/>
+				<p className="m-0 line-clamp-4 break-words font-mono text-xs text-muted-foreground">
+					{message}
+				</p>
+			</div>
 		);
 	}
 
@@ -325,11 +346,7 @@ export class ErrorBoundary extends Component<Props, State> {
 	}
 
 	render() {
-		const { error } = this.state;
 		if (!this.state.hasError) return this.props.children;
-		if (this.props.fallback && error) {
-			return this.props.fallback({ error, reset: this.handleReset });
-		}
 		if (this.props.region) return this.renderPanelFallback(this.props.region);
 		return this.renderWindowFallback();
 	}

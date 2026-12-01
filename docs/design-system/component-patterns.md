@@ -58,7 +58,8 @@ The context bar's `SectionEmpty` is this component (inline, compact), so every s
 | Pane | The thing you came to look at did not load, or its render crashed | `ErrorState` |
 
 A render crash is a pane-level error that no query reports, so the region's `ErrorBoundary` draws the same `ErrorState`: the title names the region ("Couldn't render the console"), `detail` is the error's message, `onRetry` re-renders that region alone, and "Copy error info" sits in the `action` slot.
-The `inline` variant keeps its one line and drops `detail`, so the boundary puts the message in the `action` slot beside "Copy error info" as one muted, truncating `TruncatedText`: a context bar section's crash shows the title, "Try again", the message and the copy action without widening the strip.
+The `inline` variant is a title and its buttons on one row and drops `detail`, so the boundary composes around it for a strip as narrow as the context bar's 220px minimum: the row wraps (`flex-wrap`, no `p-8`) and the error's message sits under it on a line of its own, `break-words` and clamped to four lines, in a `p-3 text-xs` block as `EmptyState compact` serves the same bar.
+A long message wraps or clamps and never widens the strip; "Copy error info" carries the whole of it.
 
 Field-level messages were hand-written before, in `text-sm`, `text-xs` and `text-[11px]` - the import dialog carried all three - some with a leading glyph, some announced and most not.
 `FieldError` is one size (`text-xs`; the sizes were the order the code was written in, not a hierarchy) and always `role="alert"`, because a message that appears after a keystroke is a change nobody is looking at.

@@ -7,5 +7,5 @@
 
 /** Central export for the error-handling utilities. */
 
-export { ErrorBoundary, type BoundaryFallbackProps } from "./ErrorBoundary";
+export { ErrorBoundary } from "./ErrorBoundary";
 export { logError, logApiError, type ErrorContext, type ErrorSeverity } from "./error-logger";
