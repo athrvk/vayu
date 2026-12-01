@@ -13,7 +13,23 @@ Those three are prefetches in the literal sense - they fill a cache once and do 
 
 ## Error Handling (`errors/`)
 
-`main.tsx` wraps the whole render tree in `ErrorBoundary` (`errors/ErrorBoundary.tsx`), and registers `window.addEventListener("error")` and `("unhandledrejection")` beside it (issue #1558) - the boundary catches what a component's render throws, the two window listeners catch what it cannot (an event handler, a timer, a raw DOM listener, a promise nobody awaited). All three funnel through `errors/error-logger.ts`'s `logError` / `logApiError`. Inside Electron, `logError` forwards `{level, cat, msg, err, fields}` over the one-way `electronAPI.log` channel (`preload.ts` → `log:record` IPC → `log-ipc.ts` in the main process), which validates and bounds the shape, strips URL secrets from its text, redacts and applies the engine's `logLevel` floor before it reaches `app_<stamp>.log` as a `src: "renderer"` record - see [Engine Logging](../../engine/logging.md). Outside Electron (the vite-hosted sweep/probe harnesses `app/CLAUDE.md` describes, where `window.electronAPI` is absent) it keeps writing to `console.error` / `.warn` / `.info` by severity, the behaviour this issue found already in place. `ErrorBoundary`'s own fallback UI still renders locally either way - the log path only decides where the record goes, never whether the user sees the error.
+`ErrorBoundary` (`errors/ErrorBoundary.tsx`) catches what a component's render throws, and `main.tsx` registers `window.addEventListener("error")` and `("unhandledrejection")` beside the root one (issue #1558); the two window listeners catch what a boundary cannot (an event handler, a timer, a raw DOM listener, a promise nobody awaited). All three funnel through `errors/error-logger.ts`'s `logError` / `logApiError`. Inside Electron, `logError` forwards `{level, cat, msg, err, fields}` over the one-way `electronAPI.log` channel (`preload.ts` → `log:record` IPC → `log-ipc.ts` in the main process), which validates and bounds the shape, strips URL secrets from its text, redacts and applies the engine's `logLevel` floor before it reaches `app_<stamp>.log` as a `src: "renderer"` record - see [Engine Logging](../../engine/logging.md). Outside Electron (the vite-hosted sweep/probe harnesses `app/CLAUDE.md` describes, where `window.electronAPI` is absent) it keeps writing to `console.error` / `.warn` / `.info` by severity, the behaviour this issue found already in place. `ErrorBoundary`'s own fallback UI still renders locally either way - the log path only decides where the record goes, never whether the user sees the error.
+
+There is one boundary class and two kinds of mount.
+The root mount in `main.tsx` names no `region`, so it is the last resort: it shows the window-sized screen ("Reload app") and covers the chrome (title bar, tab strip, activity rail, dock) and the dialogs the Shell mounts.
+Every other mount is a **region boundary**, which takes a `region` (a noun that reads after "the": "Couldn't render the console") and renders an `ErrorState` in the place of what crashed, with the error's message, "Try again" (re-renders that region alone) and "Copy error info".
+A healthy boundary adds no DOM node.
+A new top-level region mounts one, and the wiring tests (`*.error-boundary.test.tsx` beside each mount) hold it, since a boundary nobody mounted passes every test of the component.
+
+| Region | Mounted in | Fallback | What clears it |
+|--------|------------|----------|----------------|
+| The active tab (`tab`) | `Shell`, around `renderTabContent`, inside the panel's `Suspense` and `HeadingSection` | Pane | `resetKey` is the active tab's id: switching tabs clears it with no remount of a healthy tab. A lazy chunk that fails to load rejects into this boundary |
+| Request editor, response | `RequestBuilderLayout`, around `RequestTabs` and around `ResponseViewer` | Pane | "Try again". Both sit inside `RequestBuilderProvider`, so the draft, URL bar and the other pane stay mounted |
+| A bottom panel tab (`console`, `logs`) | `BottomPanel`, around each tab's body | Pane | "Try again", or leaving the tab (an inactive body is unmounted) |
+| The drawer's view (`<view> sidebar`) | `Drawer`, around the views inside the keyed view wrapper | Pane | A view switch remounts the wrapper, the boundary with it |
+| A context bar section (`<title> section`) | `ContextBar`, around each section's `Component` | Inline strip | `resetKey` is the tab's id, as a section outlives a tab switch. The strip shows the title and the two actions, and the message travels in "Copy error info" |
+
+The log record of every boundary is `cat: "boundary"` with the region as a `region` field (the root's has none).
 
 ## The two chrome rows
 
