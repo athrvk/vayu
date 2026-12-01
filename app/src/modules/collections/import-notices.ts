@@ -637,6 +637,24 @@ export function mcpTokenNotice(result: ImportResult): ImportNotice[] {
 	];
 }
 
+/**
+ * The line for an MCP result whose folders hold no request: the server listed nothing for what
+ * was asked. Read off the drafts, not `meta.requestCount`, which also counts a legacy server's
+ * handshake requests on the root. Import stays enabled; an empty collection is a legitimate
+ * thing to want, so this is a note on the cause, not a block.
+ */
+export function mcpEmptyListingNotice(result: ImportResult): ImportNotice[] {
+	if (result.meta.format !== IMPORT_MCP_FORMAT) return [];
+	const listed = result.collections.some((c) => requestsOf(c.children).length > 0);
+	if (listed) return [];
+	return [
+		{
+			tier: "action",
+			text: "The server listed nothing for what you asked - check the token, or tick Resources or Prompts.",
+		},
+	];
+}
+
 /** Every request in the tree, depth first. */
 function requestsOf(collections: readonly CollectionDraft[]): RequestDraft[] {
 	return collections.flatMap((c) => [...c.requests, ...requestsOf(c.children)]);
@@ -679,6 +697,7 @@ export function mcpBlankedHeaderNotice(result: ImportResult): ImportNotice[] {
  */
 export function importResultNotices(result: ImportResult, unticked = 0): ImportNotice[] {
 	return [
+		...mcpEmptyListingNotice(result),
 		...mcpTokenNotice(result),
 		...mcpBlankedHeaderNotice(result),
 		...importNotices(result.meta, unticked),
