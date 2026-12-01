@@ -7,19 +7,23 @@
 
 /**
  * The session Console's controls (#3634): the type and level filters, the
- * search box and Clear. The filters are the tab's own state, a way of looking
- * at the list; Clear empties the ring and touches nothing in History.
+ * search box, Follow and Clear. The filters and Follow are the tab's own state,
+ * a way of looking at the list; Follow is the Logs tab's switch, set by the
+ * toolbar and by the reader's own scrolling. Clear empties the ring and touches
+ * nothing in History.
  */
 
 import { Eraser, Search } from "lucide-react";
 import {
 	Button,
 	Input,
+	Label,
 	Select,
 	SelectContent,
 	SelectItem,
 	SelectTrigger,
 	SelectValue,
+	Switch,
 } from "@/components/ui";
 import { useConsoleStore } from "@/stores/console-store";
 import type { ConsoleFilter, ConsoleLevelFilter, ConsoleTypeFilter } from "./console-filter";
@@ -88,9 +92,16 @@ function ClearButton() {
 interface ConsoleToolbarProps {
 	filter: ConsoleFilter;
 	onFilterChange: (change: Partial<ConsoleFilter>) => void;
+	following: boolean;
+	onFollowingChange: (following: boolean) => void;
 }
 
-export function ConsoleToolbar({ filter, onFilterChange }: ConsoleToolbarProps) {
+export function ConsoleToolbar({
+	filter,
+	onFilterChange,
+	following,
+	onFollowingChange,
+}: ConsoleToolbarProps) {
 	return (
 		<div className="flex flex-wrap items-center gap-2 border-b border-rule px-3 py-1.5">
 			<OptionSelect
@@ -118,6 +129,14 @@ export function ConsoleToolbar({ filter, onFilterChange }: ConsoleToolbarProps) 
 					placeholder="Method, URL, status or message"
 					className="pl-10"
 				/>
+			</div>
+			<div className="flex shrink-0 items-center gap-2">
+				<Switch
+					id="console-follow"
+					checked={following}
+					onCheckedChange={onFollowingChange}
+				/>
+				<Label htmlFor="console-follow">Follow</Label>
 			</div>
 			<ClearButton />
 		</div>

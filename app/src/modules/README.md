@@ -162,7 +162,7 @@ its tab is on screen.
 - **Location:** the bottom panel's first tab, Console (issue #3634)
 - **Components:** `ConsoleTab` - everything this window sent, newest last, from the session
   ring (`stores/console-store.ts`): each Send, each collection-run step, and their scripts'
-  requests and console lines, with type, level and text filters, Clear and Copy as cURL. The
+  requests and console lines, with type, level and text filters, Follow, Clear and Copy as cURL. The
   module also builds the rows both Send completions append (`appendSendToConsole`) and a
   collection run's step row (`step-row.ts`, imported by its own path from the run service).
 - **A Send row names its request and offers "Open request"** (#4008): the saved name is copied onto

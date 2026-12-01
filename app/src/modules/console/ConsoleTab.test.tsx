@@ -26,6 +26,10 @@
  * `StepRow` and "opens to the stored exchange" fails; draw `EvictedNotice` whatever
  * `hasAbove` says and "above the oldest row held" fails; drop the `useHoldPlace`
  * hook from `ConsoleList` and the reader's place case reads a `scrollTop` of 0.
+ * For the Follow switch (#4114): pass `useStickToEnd` a no-op `onFollowingChange` in
+ * `ConsoleList` and "reads off once the reader scrolls up" fails; drop `checked={following}` from the
+ * switch in `ConsoleToolbar` and the "reads on" case fails; drop `onCheckedChange` there and the
+ * two cases that click it fail.
  * For the window over a full ring (#4012): raise `TWO_ENDED_WINDOW_MAX_ROWS`
  * past the fixture and the newest row stays mounted beside the oldest; drop
  * `canResume` and the end of the window follows with rows still below it; drop
@@ -33,7 +37,7 @@
  * gate on the report query in `StepRow` and "asks for the report only once the
  * row is open" fails; drop `scriptMs=` from the `SampledExchange` in `StepRow` or
  * `RequestRow` and that row's "script time" cases fail. For the row a reader opens while the
- * list follows (#4006): drop `setFollowing(false)` from `toggle` in `ConsoleList` and the three
+ * list follows (#4006): drop `onFollowingChange(false)` from `toggle` in `ConsoleList` and the three
  * cases that name the follow state (the pin after a resize, a row appended, the reveal's own
  * scroll) fail; drop the `scrollWithin` call in `useRevealOpened` and "scrolls the opened row into
  * view" fails; call `scrollWithin` there without `scrollOwn` and the case where the reveal lands
@@ -282,6 +286,62 @@ describe("the Console's list", () => {
 		fireEvent.scroll(scroller);
 		append([line("three")]);
 		expect(scroller.scrollTop).toBe(200);
+	});
+});
+
+describe("the Follow switch", () => {
+	const follow = () => screen.getByRole("switch", { name: "Follow" });
+
+	/** The list as `follows the newest row` lays it out: 1000 tall in a box of 100, scrolled up. */
+	function scrolledUpList() {
+		append([line("one")]);
+		render(<ConsoleTab />);
+		const scroller = rowList().parentElement as HTMLElement;
+		Object.defineProperty(scroller, "scrollHeight", { configurable: true, value: 1000 });
+		Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 100 });
+		scroller.scrollTop = 200;
+		fireEvent.scroll(scroller);
+		return scroller;
+	}
+
+	it("reads on while the list follows", () => {
+		append([line("one")]);
+		render(<ConsoleTab />);
+		expect(follow()).toBeChecked();
+	});
+
+	it("reads off once the reader scrolls up, and a new row leaves the list where it is", () => {
+		const scroller = scrolledUpList();
+		expect(follow()).not.toBeChecked();
+
+		append([line("two")]);
+		expect(scroller.scrollTop).toBe(200);
+	});
+
+	it("turns following back on, taking the list to the newest row", () => {
+		const scroller = scrolledUpList();
+
+		fireEvent.click(follow());
+		expect(follow()).toBeChecked();
+		expect(scroller.scrollTop).toBe(1000);
+
+		append([line("two")]);
+		expect(scroller.scrollTop).toBe(1000);
+	});
+
+	it("stops following when the reader turns it off, so a new row leaves the list where it is", () => {
+		append([line("one")]);
+		render(<ConsoleTab />);
+		const scroller = rowList().parentElement as HTMLElement;
+		Object.defineProperty(scroller, "scrollHeight", { configurable: true, value: 1000 });
+		Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 100 });
+		scroller.scrollTop = 1000;
+
+		fireEvent.click(follow());
+		expect(follow()).not.toBeChecked();
+		scroller.scrollTop = 300;
+		append([line("two")]);
+		expect(scroller.scrollTop).toBe(300);
 	});
 });
 

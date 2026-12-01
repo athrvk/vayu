@@ -25,9 +25,10 @@
  *   through `scrollOwn`, which marks its event the same way: where it ends near
  *   the end it must not read as the reader arriving there and turn Follow on.
  *
- * `following` is the caller's state, because the Logs tab keeps it in a store;
- * the hook asks to change it through `onFollowingChange`. @p canResume lets a
- * caller refuse the scroll that reaches the end (a list detached from the tail).
+ * `following` is the caller's state, because the Logs tab keeps it in a store and the Console tab in
+ * its own state, each shared with the Follow switch in its toolbar; the hook asks to change it
+ * through `onFollowingChange`. @p canResume lets a caller refuse the scroll that reaches the end (a
+ * list detached from the tail).
  * Call the hook after any effect that moves the scroller (`useHoldPlace`): the
  * pin runs last and wins.
  */

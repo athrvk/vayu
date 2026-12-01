@@ -21,7 +21,8 @@
  * oldest row the ring holds, so it is drawn only once the window starts there.
  *
  * **It follows the newest while scrolled to the end**, as a console does: a new row brings the list
- * down only when the reader was already at the bottom. Scrolling up stops following and scrolling
+ * down only when the reader was already at the bottom. The tab owns the state, so the toolbar's
+ * Follow switch shows and sets what the scroll does. Scrolling up stops following and scrolling
  * back to the end resumes it (`useStickToEnd`, #3671), but only the end of the ring: the end of the
  * window with rows still below it is not. Opening or closing a row is the reader's act too: it
  * stops following, so the list does not pin to its end as the row grows, and an opened row is
@@ -91,9 +92,16 @@ const rowSelector = (id: number) => `[data-row-id="${id}"]`;
 interface ConsoleListProps {
 	filter: ConsoleFilter;
 	onClearFilter: () => void;
+	following: boolean;
+	onFollowingChange: (following: boolean) => void;
 }
 
-export function ConsoleList({ filter, onClearFilter }: ConsoleListProps) {
+export function ConsoleList({
+	filter,
+	onClearFilter,
+	following,
+	onFollowingChange,
+}: ConsoleListProps) {
 	const rows = useConsoleStore(selectConsoleRows);
 	const evictedCount = useConsoleStore(selectConsoleEvictedCount);
 	const stepMasker = useStepSecretMasker();
@@ -104,7 +112,6 @@ export function ConsoleList({ filter, onClearFilter }: ConsoleListProps) {
 	const scroller = useRef<HTMLDivElement>(null);
 	// Before the pin below: an effect that follows the newest row must win.
 	const holdPlace = useHoldPlace(scroller);
-	const [following, setFollowing] = useState(true);
 	const { shown, hasAbove, hasBelow, topSentinelRef, bottomSentinelRef } = useTwoEndedWindow(
 		listed,
 		{ follow: following, resetKey: filter, beforeGrowUp: holdPlace }
@@ -112,7 +119,7 @@ export function ConsoleList({ filter, onClearFilter }: ConsoleListProps) {
 	const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set());
 	const { onScroll, listRef, scrollOwn } = useStickToEnd(scroller, {
 		following,
-		onFollowingChange: setFollowing,
+		onFollowingChange,
 		canResume: !hasBelow,
 		rows: listed,
 	});
@@ -122,7 +129,7 @@ export function ConsoleList({ filter, onClearFilter }: ConsoleListProps) {
 		(id: number) => {
 			// Before the row changes: an opened row grows the list, and a list that is still
 			// following would pin to its end and take the row the reader clicked out of view.
-			setFollowing(false);
+			onFollowingChange(false);
 			revealOnOpen(id);
 			setExpanded((current) => {
 				const next = new Set(current);
@@ -130,7 +137,7 @@ export function ConsoleList({ filter, onClearFilter }: ConsoleListProps) {
 				return next;
 			});
 		},
-		[revealOnOpen]
+		[onFollowingChange, revealOnOpen]
 	);
 
 	if (rows.length === 0) {
