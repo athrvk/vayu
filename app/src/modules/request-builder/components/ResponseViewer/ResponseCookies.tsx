@@ -17,8 +17,12 @@
  * opens this tab, have their own column. A hop's label prints its URL and `Location` through
  * `maskUrlCredentials` (#4052): a redirect that echoes the query would otherwise show on screen
  * what the Console and an MCP read withhold, with the response's `authQueryParam` as an extra name.
+ * Given a `masker`, every hop's URL and header line values (a `Location`, a `Set-Cookie`) are drawn
+ * through it first, so a secret variable a redirect echoed shows in no label and no hop cookie
+ * (#4016); the final response's own cookies are the server's text and are not masked.
  */
 
+import { useMemo } from "react";
 import { Callout, EmptyState, HeaderValue } from "@/components/shared";
 import {
 	Eyebrow,
@@ -31,6 +35,7 @@ import {
 } from "@/components/ui";
 import { maskUrlCredentials } from "@/lib/url-credentials";
 import type { HeaderLine, RedirectHop } from "@/types/domain";
+import { maskRedirectHops, type SecretMasker } from "../../utils/secret-display";
 import { parseSetCookie, parseSetCookieLine, type ParsedCookie } from "./parse-set-cookie";
 
 export interface ResponseCookiesProps {
@@ -41,6 +46,8 @@ export interface ResponseCookiesProps {
 	redirects?: RedirectHop[];
 	/** The query parameter this send's auth wrote (#3634), masked in a hop's URL and `Location`. */
 	authQueryParam?: string;
+	/** Hides the secret variables in each hop's URL and header values; absent draws them as received. */
+	masker?: SecretMasker;
 }
 
 /**
@@ -158,9 +165,14 @@ function CookieTable({ cookies }: { cookies: ParsedCookie[] }) {
 export default function ResponseCookies({
 	headers,
 	headerLines,
-	redirects,
+	redirects: receivedHops,
 	authQueryParam,
+	masker,
 }: ResponseCookiesProps) {
+	const redirects = useMemo(
+		() => (masker ? maskRedirectHops(masker, receivedHops) : receivedHops),
+		[masker, receivedHops]
+	);
 	const cookies = headerLines ? cookiesFromLines(headerLines) : cookiesFromFolded(headers);
 	const hops = hopsWithCookies(redirects, authQueryParam);
 	const downgrades = (redirects ?? []).filter((hop) => hop.schemeDowngrade === true);

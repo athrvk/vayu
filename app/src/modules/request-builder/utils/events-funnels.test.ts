@@ -6,8 +6,8 @@
  */
 
 /**
- * Both stream-event funnels carry the engine's error mark (issue #3996) and the stream text path
- * (#4017).
+ * Both stream-event funnels carry the engine's error mark (issue #3996), the stream text path
+ * (#4017) and the stored error count (#4075).
  *
  * A streamed event reaches the Events tab twice: live, through the relay's frame parser
  * (`parseMessageFrame`, which whitelists member by member), and stored, through the trace's
@@ -19,7 +19,8 @@
 import { describe, expect, it } from "vitest";
 
 import { parseMessageFrame } from "../hooks/useExecutionEvents";
-import { streamTextPathOf } from "./execute-mapping";
+import type { SanityResult } from "@/types";
+import { responseFromExecuteResult, streamTextPathOf } from "./execute-mapping";
 import { eventsFromTrace, responseFromRunResult, type RunResultSample } from "./restore-response";
 
 /** One event as the engine writes it on the relay and in the stored node: the same object. */
@@ -121,5 +122,49 @@ describe("the stream text path", () => {
 			trace: traceWith([PLAIN], { streamTextPath: "$.t" }),
 		} as unknown as RunResultSample;
 		expect(responseFromRunResult(sample)?.streamTextPath).toBe("$.t");
+	});
+});
+
+describe("the stored error count", () => {
+	// The engine counts every event received and serves it as the node's `errorEvents`; the state's
+	// name is `storedErrorCount`, so the pane's own `errorEvents` list is not shadowed.
+	it("is carried from the node's wire name", () => {
+		// Remove the `storedErrorCount` spread from `eventsFromTrace` and this fails.
+		expect(eventsFromTrace(traceWith([PLAIN], { errorEvents: 2 })).storedErrorCount).toBe(2);
+	});
+
+	it.each([
+		["absent, a clean stream or a row from before the count", undefined],
+		["zero", 0],
+		["not a number", "1"],
+	])("is left off the state when the node's member is %s", (_name, errorEvents) => {
+		expect(eventsFromTrace(traceWith([PLAIN], { errorEvents }))).not.toHaveProperty(
+			"storedErrorCount"
+		);
+	});
+
+	it("reaches the response the pane renders", () => {
+		const sample = {
+			timestamp: 1_700_000_000_000,
+			statusCode: 200,
+			statusText: "OK",
+			latencyMs: 12,
+			trace: traceWith([PLAIN], { errorEvents: 1 }),
+		} as unknown as RunResultSample;
+		expect(responseFromRunResult(sample)?.storedErrorCount).toBe(1);
+	});
+
+	it("has no live counterpart: /execute answers a stream with 202 and no events node", () => {
+		// The live pane counts over the relay (`execution-events-store`'s running count), so
+		// `responseFromExecuteResult` has no stored node to read and never sets the member.
+		const live = responseFromExecuteResult({
+			status: 202,
+			statusText: "Accepted",
+			headers: {},
+			body: null,
+			bodyRaw: "",
+		} as unknown as SanityResult);
+		expect(live).not.toHaveProperty("storedErrorCount");
+		expect(live.events).toBeUndefined();
 	});
 });
