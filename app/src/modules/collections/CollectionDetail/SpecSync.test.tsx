@@ -1037,3 +1037,135 @@ describe("Copy for agent on an operation row (#2047)", () => {
 		expect((box as HTMLInputElement).checked).toBe(before);
 	});
 });
+
+describe("the list header on New operations and Changed (#4101)", () => {
+	const GET_VET: SpecOperation = { operationId: "getVet", method: "GET", path: "/vets" };
+
+	const addedEntry = (operation: SpecOperation, name: string): SpecDiffAdded => ({
+		operation,
+		folder: "pets",
+		draft: draft({ name }),
+		safe: true,
+	});
+
+	const changedPets = changed({ fields: [field("name"), field("url")] });
+	const changedOwners = changed({
+		requestId: "req_2",
+		name: "List owners",
+		boundOperation: LIST_OWNERS,
+		operation: LIST_OWNERS,
+		fields: [field("name", /* userTouched */ true), field("url")],
+	});
+
+	async function renderDiff(parts: Partial<SpecDiffResponse>) {
+		diffSpec.mockResolvedValue(diffResponse(parts));
+		renderSync();
+		check();
+		await screen.findByText(/the document has changed/i);
+	}
+
+	const header = (group: string, name: string) =>
+		within(screen.getByRole("group", { name: group })).getByRole("checkbox", {
+			name,
+		}) as HTMLInputElement;
+	const box = (name: string) => screen.getByRole("checkbox", { name }) as HTMLInputElement;
+
+	it("unticks and reticks every new operation, reads mixed in between, and sends what it shows", async () => {
+		await renderDiff({
+			added: [addedEntry(LIST_OWNERS, "List owners"), addedEntry(GET_VET, "Get a vet")],
+		});
+		const all = () => header("New operations", "Select all new operations");
+		expect(all()).toBeChecked();
+
+		fireEvent.click(all());
+
+		expect(all()).not.toBeChecked();
+		expect(all()).not.toBePartiallyChecked();
+		expect(box("List owners (GET /owners)").checked).toBe(false);
+		expect(box("Get a vet (GET /vets)").checked).toBe(false);
+
+		fireEvent.click(box("Get a vet (GET /vets)"));
+
+		expect(all()).toBePartiallyChecked();
+
+		fireEvent.click(all());
+
+		expect(all()).toBeChecked();
+		expect(box("List owners (GET /owners)").checked).toBe(true);
+		expect(box("Get a vet (GET /vets)").checked).toBe(true);
+		apply();
+		await waitFor(() => expect(syncSpec).toHaveBeenCalledTimes(1));
+		expect((syncSpec.mock.calls[0][0] as SpecSyncRequest).create).toHaveLength(2);
+	});
+
+	it("is on New operations and Changed only, and not on the lists that start unticked", async () => {
+		await renderDiff({
+			added: [addedEntry(LIST_OWNERS, "List owners")],
+			declined: [
+				{
+					operation: GET_VET,
+					folder: "vets",
+					draft: draft({ name: "Get a vet" }),
+					safe: false,
+				},
+			],
+			removed: [{ requestId: "req_9", name: "List pets", operation: LIST_PETS, safe: false }],
+			changed: [changedPets],
+		});
+
+		const headers = screen
+			.getAllByRole("checkbox", { name: /^Select all/ })
+			.map((el) => el.getAttribute("aria-label"));
+		expect(headers).toEqual(["Select all new operations", "Select all changed"]);
+		for (const group of [
+			"Operations whose request you deleted",
+			"Operations the document no longer declares",
+		]) {
+			expect(
+				within(screen.getByRole("group", { name: group })).queryByRole("checkbox", {
+					name: /^Select all/,
+				})
+			).toBeNull();
+		}
+	});
+
+	it("unticks every changed request and reticks the ones not being applied, reading mixed in between", async () => {
+		await renderDiff({ changed: [changedPets, changedOwners] });
+		const all = () => header("Changed", "Select all changed");
+		expect(all()).toBeChecked();
+
+		fireEvent.click(all());
+
+		expect(all()).not.toBeChecked();
+		expect(box("Apply changes to List pets").checked).toBe(false);
+		expect(box("Apply changes to List owners").checked).toBe(false);
+		expect(box("Apply url to List pets").disabled).toBe(true);
+
+		fireEvent.click(box("Apply changes to List pets"));
+
+		expect(all()).toBePartiallyChecked();
+
+		fireEvent.click(all());
+
+		expect(all()).toBeChecked();
+		expect(box("Apply changes to List owners").checked).toBe(true);
+	});
+
+	it("takes the untouched fields of a request it ticks, and keeps the fields already chosen for one it does not", async () => {
+		await renderDiff({ changed: [changedPets, changedOwners] });
+		fireEvent.click(box("Apply changes to List owners"));
+		fireEvent.click(box("Apply url to List pets"));
+		const all = () => header("Changed", "Select all changed");
+		expect(all()).toBePartiallyChecked();
+
+		fireEvent.click(all());
+
+		expect(box("Apply changes to List owners").checked).toBe(true);
+		// The field the user edited here stays unticked, as it does for a row tick.
+		expect(box("Apply name to List owners").checked).toBe(false);
+		expect(box("Apply url to List owners").checked).toBe(true);
+		// The row that was already applying keeps the field the user had unticked.
+		expect(box("Apply name to List pets").checked).toBe(true);
+		expect(box("Apply url to List pets").checked).toBe(false);
+	});
+});
