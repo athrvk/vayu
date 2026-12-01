@@ -72,7 +72,8 @@ path does not match, such as a role-only chunk, a ping or the `[DONE]` sentinel,
 is skipped. For a provider that streams a different shape, set the path to
 wherever the text sits in one event; leave it empty to see rows only. A path that
 matches no event leaves the Events tab on its rows, with a note naming the path
-once the stream has ended. A path outside the subset, such as one with no leading `$`,
+once the stream has ended, in a History sample or a collection step as in the builder.
+A path outside the subset, such as one with no leading `$`,
 is flagged under the field and left out of the save until it is fixed; the rest of the
 request still saves.
 

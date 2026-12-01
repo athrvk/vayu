@@ -188,4 +188,41 @@ describe("SampleRequestCard", () => {
 		expect(screen.queryByRole("tab", { name: /events/i })).not.toBeInTheDocument();
 		cleanup();
 	});
+
+	// The path the engine serves on a sample's node (#4131): the note is keyed on it, so a capture
+	// whose path read nothing says which path, and one without the member stays silent.
+	it("names a declared path that matched no event on the capture's Events tab", async () => {
+		render(
+			<SampleRequestCard
+				sample={SAMPLE}
+				index={0}
+				isExpanded
+				onToggle={() => {}}
+				captured={capture({ ...EVENTS, streamText: "", streamTextPath: "$.missing" })}
+			/>
+		);
+
+		openEventsTab();
+		expect(await screen.findByText(/matched no event/)).toHaveTextContent(
+			"Stream text path $.missing matched no event."
+		);
+		cleanup();
+	});
+
+	it("draws no path note for a capture whose node carries no path", async () => {
+		render(
+			<SampleRequestCard
+				sample={SAMPLE}
+				index={0}
+				isExpanded
+				onToggle={() => {}}
+				captured={capture({ ...EVENTS, streamText: "" })}
+			/>
+		);
+
+		openEventsTab();
+		expect(await screen.findByText("2 events")).toBeInTheDocument();
+		expect(screen.queryByText(/matched no event/)).not.toBeInTheDocument();
+		cleanup();
+	});
 });

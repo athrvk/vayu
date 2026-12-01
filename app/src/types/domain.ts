@@ -1195,8 +1195,10 @@ export interface RunResultStreamEvents {
 	 */
 	streamText?: string;
 	/**
-	 * The `streamTextPath` the run declared, as stored (#4017); present exactly when the request
-	 * declared one, absent otherwise. Names the path a stream that matched nothing was read with.
+	 * The `streamTextPath` the request declared, as written; present exactly when it declared one,
+	 * absent otherwise (#4017, #4131). Names the path a stream that matched nothing was read with.
+	 * Three producers write it: a design stream's stored trace, a load sample served by
+	 * `GET /runs/:id/samples`, and a collection step's stored trace.
 	 */
 	streamTextPath?: string;
 }
