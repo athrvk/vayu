@@ -182,6 +182,7 @@ Script requests arrive masked by the engine (#3633, #3672: header values by the 
 No body is judged by name.
 The exchange's `redirects` (the hops a Send followed, #4009) are masked as the row is: each hop URL by `maskUrlCredentials` with `authQueryParam`, each header line's value as a response header is, by name and `authHeaders`, so a hop's `Set-Cookie` never reaches the ring.
 On top of those rules, a secret variable's value reads `<redacted>` (`WITHHELD_MARKER`) wherever the request half of a Send row or of its script-request rows holds it (#4016): the URL, the request headers, the request body and a script request's summary line.
+The hops are masked by that value too, in each hop's URL and every header line's value (a `Location` echoing it included), for a script request's hops as well; the final response's own headers and body stay as received.
 It is the SENDS line's masker over the same `secretValues` (`request-builder/utils/secret-display.ts`), with the row's marker, so Copy as cURL copies none of it and its tooltip stays true.
 Each completion hands its secrets in as `CompletedSend.secrets`: the buffered Send's from the builder's resolver, a stream's from the provider's, read when the run is finalized.
 The mask runs before the store cuts a body, so a secret straddling the cut leaves no prefix.

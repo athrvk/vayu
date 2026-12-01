@@ -13,9 +13,10 @@
  * wants both bodies, both header lists and the timing in one short stack. The engine masks the
  * record by header name and auth parameter where it builds it (a `<redacted>` header is its word);
  * a secret *variable* spliced into the URL, a header value or the body is still in the text, so the
- * request half is drawn through the `masker` the host passes (#4057). The row holds no provider, so
- * the host owns which variables are in scope. The response half is the server's text and is not
- * masked.
+ * request half is drawn through the `masker` the host passes (#4057), and so is each redirect hop's
+ * URL and header values, which a redirect to a URL carrying the value has echoed (#4016). The row
+ * holds no provider, so the host owns which variables are in scope. The rest of the response half
+ * is the server's text and is not masked.
  */
 
 import { useMemo, useState } from "react";
@@ -25,7 +26,11 @@ import { Button, Card, Collapsible, CollapsibleContent, Eyebrow } from "@/compon
 import { formatLatency } from "@/lib/format-number";
 import { cn } from "@/lib/utils";
 import { responseHeadFromTrace } from "@/modules/request-builder/utils/restore-response";
-import { maskSentHeaders, type SecretMasker } from "@/modules/request-builder/utils/secret-display";
+import {
+	maskRedirectHops,
+	maskSentHeaders,
+	type SecretMasker,
+} from "@/modules/request-builder/utils/secret-display";
 import type { ScriptRequestRecord } from "@/types/domain";
 
 import { Callout } from "../Callout";
@@ -117,6 +122,10 @@ function ScriptRequestDetail({
 		() => (record.response ? responseHeadFromTrace(record.response) : undefined),
 		[record.response]
 	);
+	const hops = useMemo(
+		() => (masker ? maskRedirectHops(masker, response?.redirects) : response?.redirects),
+		[masker, response]
+	);
 	const phases = phasesFromTrace(record);
 
 	return (
@@ -144,7 +153,7 @@ function ScriptRequestDetail({
 
 			{response && (
 				<>
-					<RedirectHops hops={response.redirects} />
+					<RedirectHops hops={hops} />
 					<CompactHeadersViewer
 						headers={response.headers}
 						headerLines={response.headerLines}

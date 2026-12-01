@@ -400,8 +400,8 @@ The title then shows only the path, through `pathLabel`, which decodes it, so
 
 A secret variable is hidden wherever the app draws a resolved request (this
 line, the Body tab's Resolved view, the Response pane's Raw and Headers tabs and
-script request rows, History's step cards, all as `••••`; the Console's own rows as
-`<redacted>`) by one masker over `collectSecrets` (`utils/secret-display.ts`, #4016, #4057); `ResponseState` and a stored trace keep the true text. A stored run's since-rotated value is not masked, nor a response body.
+script request rows and the Cookies tab's redirect hops, History's step cards, all as `••••`; the Console's own rows as
+`<redacted>`) by one masker over `collectSecrets` (`utils/secret-display.ts`, #4016, #4057); `ResponseState` and a stored trace keep the true text. A redirect hop's URL and header values are masked by the same rule, in the Console as well, since a server that redirects to a URL carrying the value has echoed it. A stored run's since-rotated value is not masked, nor a response body.
 
 The row crosses that boundary through `bound-row-store.ts`: one slot, holding
 the row the open builder is bound to **and the id of the request it is bound

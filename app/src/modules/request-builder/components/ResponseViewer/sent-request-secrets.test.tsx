@@ -24,13 +24,16 @@
  * spreading the masked headers into the panel and every Headers case that hides a value fails; drop one of the
  * three shapes in `maskSentHeaders` and that shape's case fails; mask by header name there
  * (`applyHeader`) and the typed-credential cases fail; collect every variable's value in
- * `uiSecretMasker`, not only the secret ones, and the unmarked cases fail.
+ * `uiSecretMasker`, not only the secret ones, and the unmarked cases fail. Pass no masker to
+ * `ResponseCookies` in `MaskedResponseCookies` and every Cookies case that hides a value fails; make
+ * `maskRedirectHops` leave the header lines alone and the hop cookie case fails.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui";
 import { SECRET_UI_MASK } from "@/services/codegen";
+import type { RedirectHop } from "@/types/domain";
 import type { ResponseState } from "../../types";
 import ResponseViewer from "./index";
 
@@ -211,5 +214,52 @@ describe("the Headers tab's request list", () => {
 			["X-Region", "eu-1"],
 		]);
 		expect(shown.wireRequestHeaders?.[0]).toEqual(["X-Auth", `Bearer ${SECRET}.x`]);
+	});
+});
+
+describe("the Cookies tab's redirect hops", () => {
+	const hopUrl = `https://api.example.com/${SECRET}/start?tenant=${ENCODED}&page=1`;
+	const hop = (): RedirectHop => ({
+		status: 302,
+		statusText: "Found",
+		url: hopUrl,
+		headerLines: [
+			{ name: "Location", value: `https://api.example.com/next?tenant=${ENCODED}` },
+			{ name: "Set-Cookie", value: `sid=${SECRET}; Path=/` },
+		],
+	});
+	const labelOf = (shown: ResponseState) => {
+		const { container } = renderViewer(shown);
+		selectTab(/cookies/i);
+		return {
+			text: container.textContent ?? "",
+			heading: container.querySelector("section p.font-mono")?.textContent,
+		};
+	};
+
+	it("hides a secret variable in a hop's URL, its Location and its cookie", () => {
+		const { text, heading } = labelOf(response({ redirects: [hop()] }));
+
+		expect(heading).toBe(
+			`302 Found from https://api.example.com/${SECRET_UI_MASK}/start?tenant=${SECRET_UI_MASK}&page=1, to https://api.example.com/next?tenant=${SECRET_UI_MASK}`
+		);
+		expect(text).not.toContain(SECRET);
+		expect(text).not.toContain(ENCODED);
+	});
+
+	it("draws a variable that is not marked secret as received", () => {
+		state.variables = { token: { value: SECRET } };
+		const { text, heading } = labelOf(response({ redirects: [hop()] }));
+
+		expect(heading).toContain(`from ${hopUrl}`);
+		expect(heading).toContain(`to https://api.example.com/next?tenant=${ENCODED}`);
+		expect(text).not.toContain(SECRET_UI_MASK);
+	});
+
+	it("keeps the true hop in ResponseState", () => {
+		const shown = response({ redirects: [hop()] });
+		labelOf(shown);
+
+		expect(shown.redirects?.[0].url).toBe(hopUrl);
 	});
 });
