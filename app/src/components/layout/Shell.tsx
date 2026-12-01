@@ -127,6 +127,14 @@ function renderTabContent(tab: Tab | null): React.ReactNode {
 }
 
 /**
+ * Changes when the panel shows a different thing: another tab, or the same singleton tab retargeted
+ * (the inbox tab is one tab that every inbox row points at its own entity).
+ */
+function panelResetKey(tab: Tab | null): string {
+	return tab ? `${tab.id}:${tab.entityId ?? ""}` : "";
+}
+
+/**
  * Which way this key cycles the window's regions, or `null` for neither region chord. Outside the
  * component and asked before the handler's modifier gate: F6 is the one chord in the map with no ⌘
  * or Ctrl.
@@ -465,9 +473,11 @@ export default function Shell() {
 										 * relationship holds while its chunk is still loading.
 										 *
 										 * The error boundary below is the same: one, keyed by the
-										 * active tab's id rather than by `key`, so switching tabs
-										 * clears a crash without remounting a healthy tab
-										 * (`shell-tab-identity.test.tsx`).
+										 * active tab's identity rather than by `key`, so switching
+										 * tabs clears a crash without remounting a healthy tab
+										 * (`shell-tab-identity.test.tsx`). It offers "Reload app"
+										 * because a lazy chunk that failed to load rejects again on
+										 * every retry.
 										 */}
 										<Suspense
 											fallback={
@@ -484,7 +494,8 @@ export default function Shell() {
 											<HeadingSection level={1}>
 												<ErrorBoundary
 													region="tab"
-													resetKey={activeTab?.id}
+													resetKey={panelResetKey(activeTab)}
+													reloadable
 												>
 													{renderTabContent(activeTab)}
 												</ErrorBoundary>

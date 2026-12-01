@@ -23,13 +23,14 @@ A new top-level region mounts one, and the wiring tests (`*.error-boundary.test.
 
 | Region | Mounted in | Fallback | What clears it |
 |--------|------------|----------|----------------|
-| The active tab (`tab`) | `Shell`, around `renderTabContent`, inside the panel's `Suspense` and `HeadingSection` | Pane | `resetKey` is the active tab's id: switching tabs clears it with no remount of a healthy tab. A lazy chunk that fails to load rejects into this boundary |
-| Request editor, response | `RequestBuilderLayout`, around `RequestTabs` and around `ResponseViewer` | Pane | "Try again". Both sit inside `RequestBuilderProvider`, so the draft, URL bar and the other pane stay mounted |
+| The active tab (`tab`) | `Shell`, around `renderTabContent`, inside the panel's `Suspense` and `HeadingSection` | Pane | `resetKey` is the active tab's id and entity id, so switching tabs, or retargeting the singleton inbox tab, clears it with no remount of a healthy tab. `reloadable`: see below |
+| Request editor, response | `RequestBuilderLayout`, around `RequestTabs` and around `ResponseViewer` | Pane | "Try again", or the tab showing another request (`resetKey` is the request's id). Both sit inside `RequestBuilderProvider`, so the draft, URL bar and the other pane stay mounted |
 | A bottom panel tab (`console`, `logs`) | `BottomPanel`, around each tab's body | Pane | "Try again", or leaving the tab (an inactive body is unmounted) |
 | The drawer's view (`<view> sidebar`) | `Drawer`, around the views inside the keyed view wrapper | Pane | A view switch remounts the wrapper, the boundary with it |
-| A context bar section (`<title> section`) | `ContextBar`, around each section's `Component` | Inline strip | `resetKey` is the tab's id, as a section outlives a tab switch. The strip shows the title, "Try again", the message (one truncating muted line, beside the copy action) and "Copy error info" |
+| A context bar section (`<title> section`, lowercased unless the title has a capital past its first letter: "GraphQL") | `ContextBar`, around each section's `Component` | Inline strip | `resetKey` is the tab's id, as a section outlives a tab switch. Its strip: [Error text](../../design-system/component-patterns.md#error-text-has-three-levels-and-one-component-each) |
 
-The log record of every boundary is `cat: "boundary"` with the region as a `region` field (the root's has none).
+A lazy chunk that fails to load is a cached rejection, so "Try again" re-throws it; the tab boundary is `reloadable`, which adds "Reload app" to its pane fallback.
+A boundary's log record is described in [Engine Logging](../../engine/logging.md).
 
 ## The two chrome rows
 

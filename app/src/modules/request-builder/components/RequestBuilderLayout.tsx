@@ -210,7 +210,11 @@ export default function RequestBuilderLayout() {
 						{...paneBounds}
 						className="flex flex-col"
 					>
-						<ErrorBoundary region="request editor">
+						{/*
+						 * `resetKey`: the provider stays mounted when the tab shows another request,
+						 * so a held crash would outlive the request that caused it.
+						 */}
+						<ErrorBoundary region="request editor" resetKey={request.id}>
 							<RequestTabs />
 						</ErrorBoundary>
 					</ResizablePanel>
@@ -224,7 +228,7 @@ export default function RequestBuilderLayout() {
 						{...paneBounds}
 						className="flex flex-col"
 					>
-						<ErrorBoundary region="response">
+						<ErrorBoundary region="response" resetKey={request.id}>
 							<ResponseViewer />
 						</ErrorBoundary>
 					</ResizablePanel>

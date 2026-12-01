@@ -13,7 +13,8 @@
  * mounted, which is what keeps the draft's state out of the crash's reach.
  *
  * Mutation check: remove the `ErrorBoundary` around `RequestTabs` (or `ResponseViewer`) in the
- * layout and the matching case fails with the uncaught render error.
+ * layout and the matching case fails with the uncaught render error; drop a boundary's `resetKey`
+ * and the case that switches the request keeps the fallback.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -23,9 +24,12 @@ import RequestBuilderLayout from "./RequestBuilderLayout";
 /** Which pane the stubs throw from; set per case. */
 const crash = { editor: false, response: false };
 
+/** The request the context reports; changed by a case to show another request taking over. */
+const current = { id: "r1" };
+
 vi.mock("../context", () => ({
 	useRequestBuilderContext: () => ({
-		request: { url: "https://example.com" },
+		request: { id: current.id, url: "https://example.com" },
 		isExecuting: false,
 		isStreaming: false,
 		executeRequest: vi.fn(),
@@ -55,6 +59,7 @@ vi.mock("./ResponseViewer", () => ({
 beforeEach(() => {
 	crash.editor = false;
 	crash.response = false;
+	current.id = "r1";
 	// React reports the thrown render to the console; the cases assert on the boundary instead.
 	vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -83,4 +88,25 @@ describe("the request builder's pane boundaries", () => {
 		expect(screen.getByTestId("url-bar")).toBeInTheDocument();
 		expect(screen.getByTestId("request-tabs")).toBeInTheDocument();
 	});
+
+	it.each([
+		["request editor", "editor", "request-tabs"],
+		["response", "response", "response-viewer"],
+	] as const)(
+		"clears the %s crash when the provider shows another request",
+		(region, pane, testId) => {
+			crash[pane] = true;
+			const { rerender } = render(<RequestBuilderLayout />);
+			expect(screen.getByText(`Couldn't render the ${region}`)).toBeInTheDocument();
+
+			// `RequestBuilderProvider` stays mounted across a request-to-request tab switch, so the
+			// layout is re-rendered, never remounted.
+			crash[pane] = false;
+			current.id = "r2";
+			rerender(<RequestBuilderLayout />);
+
+			expect(screen.getByTestId(testId)).toBeInTheDocument();
+			expect(screen.queryByText(/Couldn't render/)).not.toBeInTheDocument();
+		}
+	);
 });

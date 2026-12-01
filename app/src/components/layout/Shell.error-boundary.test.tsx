@@ -13,7 +13,8 @@
  * (tab strip, drawer) stays mounted, and focusing another tab shows that tab, not the crash.
  *
  * Mutation check: drop the `ErrorBoundary` around `renderTabContent` and the first case fails with
- * the uncaught render error; drop its `resetKey` and the second keeps showing the fallback.
+ * the uncaught render error; drop its `resetKey` and the second keeps showing the fallback; key it by the tab's id alone and
+ * the third (the inbox tab retargeted in place) does.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -34,6 +35,15 @@ vi.mock("@/modules/request-builder", () => ({
 		throw new Error("tool fields exploded");
 	},
 }));
+/** Whether the inbox surface throws; cleared by a case to show the recovery. */
+const inbox = { armed: true };
+
+vi.mock("@/modules/inbox", () => ({
+	default: () => {
+		if (inbox.armed) throw new Error("inbox exploded");
+		return <p>inbox body</p>;
+	},
+}));
 vi.mock("@/modules/variables/main/VariablesMain", () => ({
 	default: () => <p>variables body</p>,
 }));
@@ -48,12 +58,14 @@ function renderShell() {
 }
 
 beforeEach(() => {
+	inbox.armed = true;
 	// React reports the thrown render to the console; the cases assert on the boundary instead.
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	useTabsStore.setState({
 		openTabs: [
 			{ id: "t1", type: "request", entityId: "r1" },
 			{ id: "t2", type: "variables", entityId: null },
+			{ id: "t3", type: "inbox", entityId: "inbox_a" },
 		],
 		activeTabId: "t1",
 	});
@@ -71,7 +83,7 @@ describe("the main panel's error boundary", () => {
 		const panel = screen.getByRole("tabpanel");
 		expect(within(panel).getByText("Couldn't render the tab")).toBeInTheDocument();
 		expect(within(panel).getByText("tool fields exploded")).toBeInTheDocument();
-		expect(screen.getAllByRole("tab")).toHaveLength(2);
+		expect(screen.getAllByRole("tab")).toHaveLength(3);
 		expect(screen.getByTestId("drawer")).toBeInTheDocument();
 	});
 
@@ -82,5 +94,25 @@ describe("the main panel's error boundary", () => {
 
 		expect(await screen.findByText("variables body")).toBeInTheDocument();
 		expect(screen.queryByText("Couldn't render the tab")).not.toBeInTheDocument();
+	});
+
+	it("clears the crash when the singleton inbox tab is retargeted in place", async () => {
+		useTabsStore.setState({ activeTabId: "t3" });
+		renderShell();
+		expect(await screen.findByText("inbox exploded")).toBeInTheDocument();
+		inbox.armed = false;
+
+		// The Services drawer opens the one inbox tab on another inbox: same tab id, new entity.
+		act(() => useTabsStore.getState().openTab({ type: "inbox", entityId: "inbox_b" }));
+
+		expect(await screen.findByText("inbox body")).toBeInTheDocument();
+		expect(useTabsStore.getState().activeTabId).toBe("t3");
+	});
+
+	it("offers Reload app, as a lazy chunk that failed to load rejects again on every retry", () => {
+		renderShell();
+
+		const panel = screen.getByRole("tabpanel");
+		expect(within(panel).getByRole("button", { name: "Reload app" })).toBeInTheDocument();
 	});
 });

@@ -12,6 +12,9 @@
  * A render error in one context bar section is caught at that section: the other sections stay
  * mounted, and focusing another tab clears the crash (a section outlives a tab switch).
  *
+ * A crash in a section's `useRelevance` is outside the section boundary (it falls to the root one),
+ * so no case here covers it.
+ *
  * The registry is stubbed, as in `ContextBar.lazy-section.test.tsx`.
  *
  * Mutation check: remove the `ErrorBoundary` around the section's `Component` and the first case
@@ -32,13 +35,13 @@ interface StubSection {
 	Component: ComponentType<{ tab: unknown }>;
 }
 
-/** Whether the "Flaky" section throws; cleared by a case to show the recovery. */
+/** Whether the "Recent sends" section throws; cleared by a case to show the recovery. */
 const flaky = { armed: true };
 
 const sections: StubSection[] = [
 	{
 		id: "flaky",
-		title: "Flaky",
+		title: "Recent sends",
 		appliesTo: () => true,
 		Component: () => {
 			if (flaky.armed) throw new Error("section exploded");
@@ -46,6 +49,14 @@ const sections: StubSection[] = [
 		},
 	},
 	{ id: "steady", title: "Steady", appliesTo: () => true, Component: () => <p>steady body</p> },
+	{
+		id: "proper",
+		title: "GraphQL",
+		appliesTo: () => true,
+		Component: () => {
+			throw new Error("proper exploded");
+		},
+	},
 ];
 
 vi.mock("./context-bar/registry", () => ({
@@ -83,9 +94,11 @@ describe("the context bar's section boundary", () => {
 	it("shows the crash in its section and leaves the other section rendered", () => {
 		renderBar();
 
-		expect(screen.getByText("Couldn't render the Flaky section")).toBeInTheDocument();
+		// The title is lowercased to read mid-sentence; "GraphQL" is a proper name and keeps its case.
+		expect(screen.getByText("Couldn't render the recent sends section")).toBeInTheDocument();
+		expect(screen.getByText("Couldn't render the GraphQL section")).toBeInTheDocument();
 		expect(screen.getByText("section exploded")).toBeInTheDocument();
-		expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+		expect(screen.getAllByRole("button", { name: "Try again" })).toHaveLength(2);
 		expect(screen.getByText("steady body")).toBeInTheDocument();
 	});
 
@@ -96,6 +109,6 @@ describe("the context bar's section boundary", () => {
 		act(() => useTabsStore.getState().focusTab("t2"));
 
 		expect(screen.getByText("flaky body")).toBeInTheDocument();
-		expect(screen.queryByText(/Couldn't render/)).not.toBeInTheDocument();
+		expect(screen.queryByText(/Couldn't render the recent sends/)).not.toBeInTheDocument();
 	});
 });
