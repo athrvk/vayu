@@ -48,7 +48,8 @@ When a collection already holds this URL (as the `mcpBaseUrl` variable an import
 A changed row names what differs (description, input schema, output schema).
 A tool the server may have renamed is a guess, not a row of its own: the diff proposes one from an equal input schema (the rule is on [the import page](../../engine/api-reference/import.md#post-importmcpdiff)), and the report lists the pair under *Possible rename* as `old → new` while the added tool and the removed request stay under Added and Removed.
 The footer then offers two answers: **Update existing**, and **Import anyway**, which creates a new collection exactly as Import does and changes nothing in the existing one.
-A comparison that fails (the server answered the connect and then not the second read, say) is logged and treated as no match: the preview shows no report and Import is unchanged.
+A comparison that fails (the server answered the connect and then not the second read, say) is logged, and the preview says so under the tree: *Couldn't check for an earlier import of this server - Import creates a new collection.* There is no report and no **Update existing**, and the button stays **Import**, which creates a new collection.
+Cancelling the connect while the comparison runs shows neither the line nor an error.
 
 ### Updating the existing collection
 

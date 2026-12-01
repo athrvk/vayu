@@ -174,7 +174,7 @@ A failed connect shows `mcpFailureMessage` (`import-mcp.ts`): the engine's messa
 With **OAuth sign-in** chosen (a `ToggleGroup` beside the token field, off without `window.electronAPI`), the connect first runs `signInToMcpServer` (`import-mcp.ts`: `runInteractiveAuthorization` on a `discoverUrl` config, registered in `oauth-signin-store`, cancelled by the same abort) and sends `mcpOAuthBearer`'s cached token.
 `mcpBatchEntry` then puts the root on the filled config, drops the `mcpToken` variable, and keeps the request without its token beside the config (`BatchEntry.mcpOAuth`).
 The environment and script checkboxes are not drawn on this tab.
-Right after the connect, `existingMcpImports` (`import-mcp.ts`) asks `apiService.importMcpDiff` which collections an earlier import of the URL built and stores them on the entry as `BatchEntry.existingMcp`; it never throws, so a failed comparison is the same as no match.
+Right after the connect, `existingMcpImports` (`import-mcp.ts`) asks `apiService.importMcpDiff` which collections an earlier import of the URL built and stores them on the entry as `BatchEntry.existingMcp`; it never throws and answers a `McpComparison`, whose `failed` kind becomes `BatchEntry.existingMcpFailed` and the preview's one-line notice.
 See [import-collections/mcp-server.md](../import-collections/mcp-server.md).
 
 ## `McpReimportDiff.tsx`

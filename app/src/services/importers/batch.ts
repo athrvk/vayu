@@ -129,10 +129,15 @@ export interface BatchEntry {
 	outcome?: { ok: boolean; message: string };
 	/**
 	 * Collections an earlier import of this MCP server built, compared with what the server lists
-	 * now (#3842). Only `mcpBatchEntry` sets it; empty or absent means nothing was found or the
-	 * comparison failed, and the preview then shows no diff.
+	 * now (#3842). Only `mcpBatchEntry` sets it; empty or absent means nothing was found (or the
+	 * comparison failed, see `existingMcpFailed`), and the preview then shows no diff.
 	 */
 	existingMcp?: ImportMcpDiffMatch[];
+	/**
+	 * The comparison behind `existingMcp` could not be made (#4100), so the preview says an earlier
+	 * import was not checked for instead of leaving the user to read silence as "none".
+	 */
+	existingMcpFailed?: boolean;
 	/**
 	 * The request the connect sent, which `existingMcp` was computed from (#3994). An update sends
 	 * it again, so it writes against the listing the user was shown rather than whatever the form
@@ -233,7 +238,8 @@ export function entryLabel(entry: BatchEntry): string {
  * The entry for a result the engine already built from a live MCP server (`POST /import/mcp`,
  * #3843). It has no document: `raw` is `null`, and the server URL stands where a file's name
  * would, so `entryLabel` names it. `existingMcp` is what the diff route found of an earlier
- * import of the same server, and `request` is what both calls were sent.
+ * import of the same server, `request` is what both calls were sent, and @p comparisonFailed is
+ * that the diff route could not answer (`BatchEntry.existingMcpFailed`).
  *
  * With @p oauth (#3983) the token in `request` came from a sign-in, so the root the engine built
  * around it (bearer `{{mcpToken}}` over an empty secret variable) becomes an OAuth 2.0 root on
@@ -243,7 +249,8 @@ export function mcpBatchEntry(
 	result: ImportResult,
 	request: ImportMcpRequest,
 	existingMcp: ImportMcpDiffMatch[] = [],
-	oauth?: OAuth2Config
+	oauth?: OAuth2Config,
+	comparisonFailed = false
 ): BatchEntry {
 	const { url } = request;
 	return {
@@ -259,6 +266,7 @@ export function mcpBatchEntry(
 		bundledInto: null,
 		included: true,
 		existingMcp,
+		...(comparisonFailed ? { existingMcpFailed: true } : {}),
 		...(oauth
 			? { mcpRequest: withoutAuth(request), mcpOAuth: oauth }
 			: { mcpRequest: request }),
