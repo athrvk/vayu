@@ -197,6 +197,8 @@ export default function UnifiedResponseViewer(props: UnifiedResponseViewerProps)
 							eventsTruncated={events.eventsTruncated}
 							streamText={events.streamText}
 							streamTextPath={events.streamTextPath}
+							// A load sample and a step store no count: absent, so the list counts itself.
+							errorCount={events.errorEvents}
 							isStream
 						/>
 					</TabsContent>

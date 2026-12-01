@@ -1199,6 +1199,13 @@ export interface RunResultStreamEvents {
 	 * declared one, absent otherwise. Names the path a stream that matched nothing was read with.
 	 */
 	streamTextPath?: string;
+	/**
+	 * How many of every event received the engine judged an in-band error (#4075), counted before
+	 * the stored cap, so it survives the cut that can drop the error from `items`. Above zero when
+	 * present; absent for a clean stream, a row from before schema version 12, a load sample and a
+	 * collection-run step.
+	 */
+	errorEvents?: number;
 }
 
 /**

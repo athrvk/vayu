@@ -471,6 +471,13 @@ export interface ResponseState {
 	 * (`streamTextPathOf`), so this is the stored half of the pair.
 	 */
 	streamTextPath?: string;
+	/**
+	 * How many of every event received were in-band errors (#4075), the trace node's `errorEvents`.
+	 * The stored half of the pane's error total: `events` is a prefix, so counting it misses an
+	 * error the cap dropped. Absent for a clean stream and for a row stored before the count, which
+	 * the pane then counts over `events`.
+	 */
+	storedErrorCount?: number;
 	/** Why the stream ended. Named, always, rather than left to be inferred. */
 	streamEndReason?: StreamEndReason;
 }

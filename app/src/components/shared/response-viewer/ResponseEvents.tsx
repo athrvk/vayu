@@ -76,9 +76,10 @@ export interface ResponseEventsProps {
 	 */
 	streamTextPath?: string;
 	/**
-	 * How many of `events` carry the engine's `isError` flag. The live caller passes the store's
-	 * running count, so a 100,000-event list is not re-walked per batch; absent, it is counted from
-	 * `events`, which for a stored list is the kept ones.
+	 * How many events the engine flagged `isError`. The live caller passes the store's running
+	 * count, so a 100,000-event list is not re-walked per batch; a stored caller passes the
+	 * engine's count over every event received (#4075), which can exceed what `events` holds. Absent,
+	 * it is counted from `events`, which for a stored list is the kept ones.
 	 */
 	errorCount?: number;
 	/** Why the stream ended, or undefined while it is still open. */
@@ -495,7 +496,9 @@ export default function ResponseEvents({
 	// that says what it sent was not a stream, and beside the Text view's error callout, which
 	// already says it did not all go well (#4075); the other reasons are facts about this side. The
 	// Rows view keeps the note: an error chip on one row is not a statement about the whole stream.
-	const completedIsMoot = !!otherMediaType || (showText && errorTotal > 0);
+	// Keyed on the listed error events, not the total: a count whose error the stored cap dropped has
+	// no callout beside the note, and the note then stays.
+	const completedIsMoot = !!otherMediaType || (showText && errorEvents.length > 0);
 	const note =
 		endReason && !(endReason === "completed" && completedIsMoot)
 			? END_REASON_NOTE[endReason]
@@ -506,7 +509,11 @@ export default function ResponseEvents({
 	// The engine joins `streamText` over every stored event, so a capped list does not shorten it;
 	// without one, the text is only as long as the list.
 	const showCutNotice = !!eventsTruncated && !(showText && hasJoinedText(streamText));
-	const hasNotices = !!error || !!note || showCutNotice || pathMatchedNothing;
+	// Errors the total counts that the kept list does not hold: the Text view draws one callout per
+	// listed error, so these have none unless said (#4075).
+	const unlistedErrors = showText ? errorTotal - errorEvents.length : 0;
+	const hasNotices =
+		!!error || !!note || showCutNotice || pathMatchedNothing || unlistedErrors > 0;
 
 	return (
 		<div className="flex h-full flex-col">
@@ -571,6 +578,18 @@ export default function ResponseEvents({
 							<Callout severity="info">
 								Stream text path <code className="font-mono">{streamTextPath}</code>{" "}
 								matched no event.
+							</Callout>
+						)}
+						{unlistedErrors > 0 && (
+							<Callout
+								severity="warning"
+								title={
+									unlistedErrors === 1
+										? "An error event was not kept"
+										: `${unlistedErrors.toLocaleString()} error events were not kept`
+								}
+							>
+								The Text view lists only the events that were kept.
 							</Callout>
 						)}
 						{showCutNotice && (
