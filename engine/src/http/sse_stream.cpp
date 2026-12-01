@@ -601,7 +601,7 @@ std::string stored_body_bytes (const nlohmann::json& response) {
 
 } // namespace
 
-void expand_stored_stream_events (nlohmann::json& trace) {
+void expand_stored_stream_events (nlohmann::json& trace, std::optional<int64_t> error_events) {
     if (!trace.is_object ()) {
         return;
     }
@@ -609,16 +609,20 @@ void expand_stored_stream_events (nlohmann::json& trace) {
     if (events == trace.end () || !is_stored_sidecar (*events)) {
         return;
     }
-    const auto response = trace.find ("response");
-    if (response == trace.end () || !response->is_object ()) {
-        *events = stream_events_node ({}, false, *events);
-        return;
+    std::string body;
+    bool complete = false;
+    if (const auto response = trace.find ("response");
+    response != trace.end () && response->is_object ()) {
+        // Either cut makes the stored bytes a prefix: the design bound at the
+        // transfer (`bodyCapped`) or `maxTraceBodyBytes` at the write.
+        complete = !response->value ("bodyCapped", false) &&
+        !response->value ("bodyTruncated", false);
+        body = stored_body_bytes (*response);
     }
-    // Either cut makes the stored bytes a prefix: the design bound at the
-    // transfer (`bodyCapped`) or `maxTraceBodyBytes` at the write.
-    const bool complete = !response->value ("bodyCapped", false) &&
-    !response->value ("bodyTruncated", false);
-    *events = stream_events_node (stored_body_bytes (*response), complete, *events);
+    *events = stream_events_node (body, complete, *events);
+    if (error_events && *error_events > 0) {
+        (*events)["errorEvents"] = *error_events;
+    }
 }
 
 // ---------------------------------------------------------------------------

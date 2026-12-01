@@ -29,6 +29,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <httplib.h>
@@ -41,6 +42,13 @@
 #include "wait_until.hpp"
 
 #include "sse_stream_fixture.hpp"
+
+namespace vayu::http::routes {
+// Defined in runs.cpp; GET /runs/:id, returns {http_status, json_body}.
+std::pair<int, nlohmann::json> get_run_response (vayu::db::Database& db,
+const std::string& run_id,
+vayu::core::RunManager* live_runs);
+} // namespace vayu::http::routes
 
 namespace {
 
@@ -295,6 +303,74 @@ TEST_F (StreamExecuteTest, AStreamsErrorEventsReachItsRunListRow) {
     ASSERT_TRUE (clean_row.contains ("resultSummary")) << clean_row.dump ();
     EXPECT_FALSE (clean_row["resultSummary"].contains ("streamErrorEvents"))
     << clean_row.dump ();
+}
+
+/// Every node a stored design stream's `events` is served as: the result
+/// route's, the report's `results[]` entry and `GET /runs/:runId`'s `result`.
+std::vector<json> served_events_nodes (vayu::db::Database& db, const std::string& run_id) {
+    const auto rows = db.get_results (run_id);
+    if (rows.size () != 1) {
+        ADD_FAILURE () << run_id << " stored " << rows.size () << " results";
+        return {};
+    }
+    auto [result_status, result] = vayu::http::routes::run_result_response (
+    db, run_id, std::to_string (rows[0].id));
+    auto [report_status, report] =
+    vayu::http::routes::run_report_response (db, run_id, nullptr);
+    auto [run_status, run] = vayu::http::routes::get_run_response (db, run_id, nullptr);
+    EXPECT_EQ (result_status, 200) << result.dump ();
+    EXPECT_EQ (report_status, 200) << report.dump ();
+    EXPECT_EQ (run_status, 200) << run.dump ();
+    return { result["trace"]["events"], report["results"][0]["trace"]["events"],
+        run["result"]["trace"]["events"] };
+}
+
+// A stream whose error event is past `sseMaxStoredEvents` keeps its count on
+// every served node (#4075): `errorEvents` is the row's
+// `stream_error_events`, so the mark does not depend on the kept list holding
+// the error. A clean stream and a row stored before the column carry no key.
+// Mutation checks: drop the `errorEvents` write in
+// `expand_stored_stream_events` and every node loses it; drop the count from
+// the call in `report_result_node` or `attach_design_result` and that route's
+// node loses it; write a count of 0 and the clean stream carries the key.
+TEST_F (StreamExecuteTest, AStreamsErrorCountIsServedPastTheStoredCap) {
+    set_config ("sseMaxStoredEvents", "2");
+    origin_ = std::make_unique<StreamServer> (std::vector<std::string>{
+    "data: a\n\n", "data: b\n\n", "data: c\n\n", "event: error\ndata: gone\n\n" });
+    const auto erroring = start (json::object ());
+    ASSERT_FALSE (erroring.empty ());
+    ASSERT_EQ (trace_for (erroring)["events"]["totalEvents"], 4);
+    for (const auto& events : served_events_nodes (*db_, erroring)) {
+        ASSERT_EQ (events.at ("items").size (), 2u) << events.dump ();
+        for (const auto& item : events.at ("items")) {
+            EXPECT_FALSE (item.contains ("isError")) << item.dump ();
+        }
+        EXPECT_EQ (events.value ("errorEvents", 0), 1) << events.dump ();
+    }
+
+    serve (2);
+    const auto clean = start (json::object ());
+    ASSERT_FALSE (clean.empty ());
+    ASSERT_EQ (trace_for (clean)["events"]["totalEvents"], 2);
+    for (const auto& events : served_events_nodes (*db_, clean)) {
+        EXPECT_EQ (events.at ("items").size (), 2u) << events.dump ();
+        EXPECT_FALSE (events.contains ("errorEvents")) << events.dump ();
+    }
+
+    // The erroring row's trace under a row with no count, as one stored before
+    // schema version 12 reads.
+    auto before_column = db_->get_run (erroring);
+    ASSERT_HAS_VALUE (before_column);
+    before_column->id = "run_before_v12";
+    db_->create_run (*before_column);
+    auto row                = db_->get_results (erroring)[0];
+    row.run_id              = before_column->id;
+    row.stream_error_events = std::nullopt;
+    db_->add_result (row);
+    for (const auto& events : served_events_nodes (*db_, before_column->id)) {
+        EXPECT_EQ (events.at ("items").size (), 2u) << events.dump ();
+        EXPECT_FALSE (events.contains ("errorEvents")) << events.dump ();
+    }
 }
 
 // The event cap stops the transfer inside a chunk that held three events, and

@@ -244,7 +244,7 @@ const std::vector<vayu::db::Result>& results) {
     if (!result.trace_data.empty ()) {
         try {
             out["trace"] = nlohmann::json::parse (result.trace_data);
-            vayu::http::expand_stored_stream_events (out["trace"]);
+            vayu::http::expand_stored_stream_events (out["trace"], result.stream_error_events);
         } catch (...) {
             out["trace"] = result.trace_data;
         }

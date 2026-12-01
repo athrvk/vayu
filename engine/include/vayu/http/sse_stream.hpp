@@ -478,8 +478,14 @@ const nlohmann::json& stored);
  * is decoded when `bodyEncoding` says base64, and is complete unless the trace
  * marks it `bodyCapped` (the design bound) or `bodyTruncated` (the storage
  * cap).
+ *
+ * @p error_events is the row's `results.stream_error_events` (#4075), counted
+ * over every event received, so it survives the stored cap the parse back is
+ * bound by; it is served as `errorEvents` on the expanded node when above
+ * zero. A row with none (NULL, or not a design stream) passes `std::nullopt`.
  */
-void expand_stored_stream_events (nlohmann::json& trace);
+void expand_stored_stream_events (nlohmann::json& trace,
+std::optional<int64_t> error_events = std::nullopt);
 
 /**
  * @brief Binds `pm.response.events` for a post-request script that reads a

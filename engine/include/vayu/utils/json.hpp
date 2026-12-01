@@ -145,8 +145,8 @@ const vayu::http::FileAccessPolicy& files);
  *
  * Does nothing for a load run, where `results` means the sampled subset and
  * belongs in the report. Does nothing when there are no results. A stream's
- * `events` sidecar is served as the list its stored body holds
- * (`vayu::http::expand_stored_stream_events`, #3770).
+ * `events` sidecar is served as the list its stored body holds, with the row's
+ * error count (`vayu::http::expand_stored_stream_events`, #3770, #4075).
  */
 void attach_design_result (nlohmann::json& json,
 const vayu::db::Run& run,
