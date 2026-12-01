@@ -59,6 +59,7 @@ import { useRevealOpened } from "@/hooks/useRevealOpened";
 import { useStickToEnd } from "@/hooks/useStickToEnd";
 import { TimeValue } from "@/components/shared/TimeValue";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { LOG_GUTTER_WIDTH } from "@/components/shared/LogGutter";
 import { Button, Eyebrow } from "@/components/ui";
 import { formatInstant } from "@/lib/time-value";
 import { scrollWithin } from "@/lib/scroll-within";
@@ -74,7 +75,8 @@ import { parseSearchInput } from "./parse-search";
 /** The row's `<li>`, named by `entryKey`. */
 const rowSelector = (key: number) => `[data-log-key="${key}"]`;
 
-function ColumnHeader() {
+/** Exported for the width guard in `log-gutter-width.test.tsx`. */
+export function ColumnHeader() {
 	return (
 		<div
 			aria-hidden="true"
@@ -83,7 +85,7 @@ function ColumnHeader() {
 			<Eyebrow size="xs" className={LOG_COLUMNS.time}>
 				Time
 			</Eyebrow>
-			<Eyebrow size="xs" className="w-9 shrink-0 text-right">
+			<Eyebrow size="xs" className={cn(LOG_GUTTER_WIDTH, "text-right")}>
 				Level
 			</Eyebrow>
 			<Eyebrow size="xs" className={LOG_COLUMNS.source}>
