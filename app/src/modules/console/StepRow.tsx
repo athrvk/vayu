@@ -196,7 +196,6 @@ export const StepRow = memo(function StepRow({ row, isExpanded, onToggle, masker
 
 	return (
 		<SampledExchange
-			label={row.id}
 			title={<StepTitle row={row} masker={masker} />}
 			state={STEP_OUTCOME_STATE[row.outcome]}
 			statusCode={answered ? row.status : undefined}

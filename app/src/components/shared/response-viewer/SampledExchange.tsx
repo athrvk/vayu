@@ -69,18 +69,22 @@ const STATE_TINT: Record<ExchangeState, string> = {
 };
 
 /**
- * The summary row's tracks: chevron, state icon, label, the flexible lead (name and error), then
- * from `@3xl` status, latency and time. The status track fits "503 Service Unavailable" so a list's
- * chips share a column; each row is its own grid, so only fixed tracks line up. `@3xl` is a
- * *container* variant against the row's `@container`: a viewport variant does not know the context
- * bar is open.
+ * The summary row's tracks: chevron, state icon, label (the track stays, empty, without one), the
+ * flexible lead (name and error), then from `@3xl` status, latency and time. The status track fits
+ * "503 Service Unavailable" so a list's chips share a column; each row is its own grid, so only
+ * fixed tracks line up. `@3xl` is a *container* variant against the row's `@container`: a viewport
+ * variant does not know the context bar is open.
  */
 const ROW_GRID =
 	"grid grid-cols-[auto_auto_3.5rem_minmax(0,1fr)] @3xl:grid-cols-[auto_auto_3.5rem_minmax(0,1fr)_12rem_4.5rem_auto]";
 
 export interface SampledExchangeProps {
-	/** Printed as `#{label}`. The dashboard prefers the engine's request number. */
-	label: ReactNode;
+	/**
+	 * Printed as `#{label}`: a number the reader can find again (History's sample or step
+	 * position). Absent for a list with no such number, which draws nothing, never an internal id:
+	 * the Console's ring id counts its console lines too.
+	 */
+	label?: ReactNode;
 	/**
 	 * Named beside the label (a collection run's step name); load-run samples (one request,
 	 * repeated) leave it absent.
@@ -191,9 +195,11 @@ export function SampledExchange({
 
 						<StatusIcon className={cn("size-icon shrink-0", STATE_TINT[resolved])} />
 
-						<span className="truncate text-xs text-muted-foreground font-mono">
-							#{label}
-						</span>
+						{label !== undefined && (
+							<span className="truncate text-xs text-muted-foreground font-mono">
+								#{label}
+							</span>
+						)}
 
 						{hasLead && (
 							// The step's name and the error's first clause share the flexible

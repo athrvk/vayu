@@ -72,7 +72,6 @@ export const RequestRow = memo(function RequestRow({ row, isExpanded, onToggle }
 	const runId = row.kind === "send" ? row.runId : undefined;
 	return (
 		<SampledExchange
-			label={row.id}
 			title={<RequestTitle row={row} />}
 			statusCode={row.status}
 			statusText={row.statusText}

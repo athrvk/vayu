@@ -63,6 +63,8 @@
  * `requestName` from `searchableText`'s `send` case and "is found by the search box" fails; drop
  * the `OpenRequestButton` from `RequestRow` or `StepRow` and that row's "opens the request" case
  * fails; draw it whatever the `requestId` says and "offers nothing to open" fails.
+ * For the row's number (#4113): pass `label={row.id}` back to the `SampledExchange` in `RequestRow`
+ * or `StepRow` and that row's "prints no number" case fails.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -538,6 +540,15 @@ describe("a Send row", () => {
 		expect(row).not.toHaveTextContent("query-secret");
 	});
 
+	it("prints no number, since the ring's id also counts its console lines", () => {
+		append([line("before"), line("between")]);
+		render(<ConsoleTab />);
+
+		const sendRow = listedRows().find((row) => row.textContent?.includes("api.test/orders"));
+		expect(sendRow).toBeDefined();
+		expect(sendRow?.textContent).not.toMatch(/#\d/);
+	});
+
 	it("opens to the request and response bodies and headers, masked", () => {
 		render(<ConsoleTab />);
 		fireEvent.click(summary());
@@ -712,7 +723,7 @@ describe("which request a row came from (#4008)", () => {
 		expect(screen.queryByRole("button", { name: "Open request" })).toBeNull();
 		const [lineRow, sendRow] = listedRows();
 		expect(lineRow.textContent).toMatch(/warming upPre-request script$/);
-		expect(sendRow.textContent).toMatch(/^#\d+GET/);
+		expect(sendRow.textContent).toMatch(/^GET/);
 	});
 
 	it("opens a saved request whose name was not recorded, under the plain label", () => {
@@ -723,7 +734,7 @@ describe("which request a row came from (#4008)", () => {
 
 		const [lineRow, sendRow] = listedRows();
 		expect(lineRow.textContent).toMatch(/warming upPre-request script$/);
-		expect(sendRow.textContent).toMatch(/^#\d+GET/);
+		expect(sendRow.textContent).toMatch(/^GET/);
 		fireEvent.click(screen.getByRole("button", { name: "Open request" }));
 		expect(openTab).toHaveBeenCalledWith({ type: "request", entityId: "req_1" });
 	});
@@ -824,6 +835,13 @@ describe("a collection-run step's row", () => {
 
 			expect(screen.getByText("passed")).toHaveClass("shrink-0");
 		});
+	});
+
+	it("prints no number, since the ring's id also counts its console lines", () => {
+		append([line("before"), step()]);
+		render(<ConsoleTab />);
+
+		expect(summary().textContent).not.toMatch(/#\d/);
 	});
 
 	it("asks for the report only once the row is open", () => {

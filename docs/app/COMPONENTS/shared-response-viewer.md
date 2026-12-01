@@ -81,6 +81,12 @@ Response-rendering primitives reused outside the request builder (e.g. history d
 > `TruncatedText`, so a cut error still has its full text on hover; the full
 > message is in the expanded block as before.
 >
+> **The label is optional, and a caller passes one only where the reader can
+> find that number again** (#4113). It prints as `#{label}`: History's samples
+> and steps pass their position. The session Console passes none, because its
+> ring's id also counts the console lines between the requests, so a row's
+> number would skip; without a label the track stays, empty.
+>
 > Guarded by `sampled-exchange-adoption.test.tsx` (the shell is replaced with a
 > sentinel, so a view that hand-rolls a row fails) and
 > `SampledExchange.test.tsx` (the shell's own behaviour).
