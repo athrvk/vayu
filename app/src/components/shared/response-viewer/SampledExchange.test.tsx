@@ -19,6 +19,7 @@
  *
  * Mutation check: drop `{timingNote}` from the breakdown and "sits between the heading and the
  * tiles" fails; move it out of the breakdown's guard and "is not drawn without a breakdown" fails.
+ * Draw `#{label}` unconditionally and "draws no number without a label" fails.
  */
 
 import { describe, it, expect, vi } from "vitest";
@@ -56,6 +57,20 @@ describe("SampledExchange", () => {
 		expect(screen.queryByText("ERR")).toBeNull();
 		expect(screen.queryByText(/ms$/)).toBeNull();
 		expect(screen.queryByText("200")).toBeNull();
+	});
+
+	describe("the label", () => {
+		it("prints the caller's number after a #", () => {
+			render(<SampledExchange {...base} />);
+
+			expect(screen.getByRole("button")).toHaveTextContent("#3");
+		});
+
+		it("draws no number without a label", () => {
+			render(<SampledExchange {...base} label={undefined} />);
+
+			expect(screen.getByRole("button").textContent).not.toContain("#");
+		});
 	});
 
 	it("does not read an absent status as an error", () => {
