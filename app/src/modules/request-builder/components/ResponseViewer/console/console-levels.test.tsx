@@ -24,6 +24,7 @@
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { ScriptLogs } from "./ScriptSection";
+import { LOG_GUTTER_WIDTH } from "@/components/shared/LogGutter";
 import type { ParsedLog } from "./parse-logs";
 
 const line = (level: ParsedLog["level"], message: string): ParsedLog => ({
@@ -70,7 +71,7 @@ describe("a console line is drawn by its level", () => {
 		expect(screen.queryByText("log")).toBeNull();
 		// Reserved, so a slab mixing levels does not have ragged message starts.
 		const gutter = container.querySelector("span[aria-hidden='true']");
-		expect(gutter?.className).toContain("w-9");
+		for (const cls of LOG_GUTTER_WIDTH.split(" ")) expect(gutter?.className).toContain(cls);
 		expect(gutter?.textContent).toBe("");
 	});
 
