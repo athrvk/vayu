@@ -6,7 +6,7 @@
  */
 
 import * as React from "react";
-import { Check } from "lucide-react";
+import { Check, Minus } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -18,10 +18,23 @@ import { cn } from "@/lib/utils";
  * caller's via `className`: `checked:bg-primary-fill checked:border-primary-fill` by default (the
  * fill token, as a white mark sits on it), overridable (the variables table's per-scope accent) as
  * `cn()` resolves the conflict.
+ *
+ * `indeterminate` is the mixed state of a box that stands for a list some of whose rows are ticked.
+ * It is a DOM property with no attribute, so the ref writes it on every render, not only when the
+ * prop changes: a click clears the flag in the browser, and the render the parent's answer causes
+ * must put it back. The native flag is also what exposes `aria-checked="mixed"` to a screen
+ * reader. Pass `checked={false}` with it: the mark shown is the dash.
  */
-export type CheckboxProps = Omit<React.ComponentProps<"input">, "type" | "size">;
+export interface CheckboxProps extends Omit<React.ComponentProps<"input">, "type" | "size"> {
+	indeterminate?: boolean;
+}
 
-export function Checkbox({ className, ...props }: CheckboxProps) {
+export function Checkbox({ className, indeterminate = false, ref, ...props }: CheckboxProps) {
+	const setRef = (el: HTMLInputElement | null) => {
+		if (el) el.indeterminate = indeterminate;
+		if (typeof ref === "function") ref(el);
+		else if (ref) ref.current = el;
+	};
 	return (
 		// `w-fit h-fit`, not just `inline-flex`: a grid's `justify-items: stretch`
 		// (`HeadersPanel`'s default-header row) widened the box the mark's percentage resolves
@@ -36,17 +49,23 @@ export function Checkbox({ className, ...props }: CheckboxProps) {
 					// removes roundness from a small box, and Square (`--radius: 0`) is unaffected.
 					"peer inline-flex shrink-0 cursor-pointer appearance-none rounded-[min(var(--radius-md),25%)] border border-input bg-background transition-colors",
 					"checked:border-primary-fill checked:bg-primary-fill",
+					"indeterminate:border-primary-fill indeterminate:bg-primary-fill",
 					"focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-1",
 					"disabled:cursor-not-allowed disabled:opacity-50",
 					className
 				)}
+				ref={setRef}
 				{...props}
 			/>
 			<Check
 				aria-hidden="true"
 				// A percentage, not `size-icon`: a fixed 16px mark filled a `size-icon` box and
 				// overflowed a `size-icon-sm` one; scaling keeps a margin at every size.
-				className="pointer-events-none absolute inset-0 m-auto size-[65%] text-primary-foreground opacity-0 peer-checked:opacity-100"
+				className="pointer-events-none absolute inset-0 m-auto size-[65%] text-primary-foreground opacity-0 peer-checked:opacity-100 peer-indeterminate:opacity-0"
+			/>
+			<Minus
+				aria-hidden="true"
+				className="pointer-events-none absolute inset-0 m-auto size-[65%] text-primary-foreground opacity-0 peer-indeterminate:opacity-100"
 			/>
 		</span>
 	);
