@@ -517,13 +517,7 @@ at runtime:
   The floor is `tuf-js` 6.0.2 (`@tufjs/models` 5.0.2): 5.0.0 called
   `crypto.verify` without a digest, which BoringSSL (Electron) refuses for the
   ECDSA keys every Sigstore role uses, so no update could verify
-  (`electron/sigstore-tuf-signatures.test.ts` holds it under Node).
-  The same bug class sits in `@sigstore/core`, which verifies the Rekor
-  inclusion promise: 4.0.1 passed no algorithm, so every attestation read as
-  unverifiable. The floor is 4.0.2 (reached through `@sigstore/verify` 4.1.4), which defaults EC and RSA keys to
-  `sha256` (`electron/update-attestation.test.ts`, "refuses a missing digest").
-  Windows and AppImage installs on 0.51.x and 0.52.0 cannot self-update and
-  must install 0.52.1 by hand once
+  (`electron/sigstore-tuf-signatures.test.ts` holds it under Node)
 
 `electron/packaged-dependencies.test.ts` holds the two sets equal. A renderer
 package listed there ships a copy the app never opens: before the test that

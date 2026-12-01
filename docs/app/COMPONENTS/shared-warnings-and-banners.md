@@ -217,6 +217,11 @@ posted for it - the `updateReady` kind says "ready". The failure lives in
 Settings > Updates (`UpdatesCard`) shows the same sentence ahead of its last
 check answer and mounts long after the event; the next download state that is
 not `refused` clears it.
+The floor for `@sigstore/core` is 4.0.2 (through `@sigstore/verify` 4.1.4): 4.0.1
+verified the Rekor inclusion promise with no digest, which BoringSSL refuses, so
+every attestation read as unverifiable (`electron/update-attestation.test.ts`,
+"refuses a missing digest"). An install on 0.51.x or 0.52.0 cannot self-update
+and takes 0.52.1 by hand once.
 
 A download that fails (issue #3338) reads `Couldn't download Vayu X - <cause>`
 with **Retry**, which asks for a new check. The retried download is shown from
