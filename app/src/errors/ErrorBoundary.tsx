@@ -6,12 +6,14 @@
  */
 
 /**
- * Catches a render error in the tree below it, logs it, and shows a fallback: by default, a report
- * the user can copy.
+ * Catches a render error in the tree below it, logs it, and shows a fallback. With a `region` the
+ * fallback is an `ErrorState` that fills the pane it replaces, so the rest of the window stays
+ * mounted; without one it is the window-sized report the root mount shows.
  */
 
 import { Component, ErrorInfo, ReactNode } from "react";
 import { AlertCircle, RefreshCw, Home, Copy, Check } from "lucide-react";
+import { ErrorState } from "@/components/shared/ErrorState";
 import { Button, Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
 import { logError } from "./error-logger";
 
@@ -36,9 +38,29 @@ function getElectronInfo(): { electron: string; chrome: string } {
 	};
 }
 
+/** What a custom `fallback` can show and do. */
+export interface BoundaryFallbackProps {
+	error: Error;
+	/** Clears the held error, which re-renders the boundary's children. */
+	reset: () => void;
+}
+
 interface Props {
 	children: ReactNode;
-	fallback?: ReactNode;
+	/**
+	 * Names the part of the window this boundary covers, as a lowercase noun ("console"): it is
+	 * logged as a field and reads in the fallback's title ("Couldn't render the console"). Its
+	 * presence selects the in-place fallback over the window-sized one.
+	 */
+	region?: string;
+	/** `pane` fills the region it replaces; `inline` is a one-line strip. Needs `region`. */
+	variant?: "pane" | "inline";
+	/**
+	 * Clears a held error when the value changes. A React `key` on the boundary would remount
+	 * healthy children on every change, which loses their state (`shell-tab-identity.test.tsx`).
+	 */
+	resetKey?: unknown;
+	fallback?: (props: BoundaryFallbackProps) => ReactNode;
 	onError?: (error: Error, errorInfo: ErrorInfo) => void;
 }
 
@@ -71,7 +93,8 @@ export class ErrorBoundary extends Component<Props, State> {
 		this.setState({ errorInfo });
 
 		logError(error, "high", {
-			component: "ErrorBoundary",
+			component: "boundary",
+			region: this.props.region,
 			action: "componentDidCatch",
 			metadata: {
 				componentStack: errorInfo.componentStack?.slice(0, COMPONENT_STACK_LOG_CHARS),
@@ -80,6 +103,14 @@ export class ErrorBoundary extends Component<Props, State> {
 
 		if (this.props.onError) {
 			this.props.onError(error, errorInfo);
+		}
+	}
+
+	componentDidUpdate(prevProps: Props, prevState: State) {
+		// `prevState.hasError` keeps the commit that first shows the error from clearing it: a key
+		// that changed in the same render as the throw is not a reason to retry.
+		if (prevState.hasError && !Object.is(prevProps.resetKey, this.props.resetKey)) {
+			this.handleReset();
 		}
 	}
 
@@ -167,94 +198,116 @@ export class ErrorBoundary extends Component<Props, State> {
 		}
 	};
 
+	private renderCopyLabel() {
+		return this.state.copied ? (
+			<>
+				<Check className="size-icon text-status-success-text" />
+				Copied
+			</>
+		) : (
+			<>
+				<Copy className="size-icon" />
+				Copy error info
+			</>
+		);
+	}
+
+	private renderPanelFallback(region: string) {
+		const inline = this.props.variant === "inline";
+		return (
+			<ErrorState
+				variant={this.props.variant}
+				title={`Couldn't render the ${region}`}
+				detail={this.state.error?.message || "No error details available."}
+				onRetry={this.handleReset}
+				action={
+					<Button
+						variant={inline ? "link" : "outline"}
+						size="sm"
+						onClick={this.handleCopyError}
+						disabled={this.state.copied}
+						className={inline ? "h-auto p-0" : undefined}
+					>
+						{this.renderCopyLabel()}
+					</Button>
+				}
+			/>
+		);
+	}
+
+	private renderWindowFallback() {
+		const { copied } = this.state;
+		return (
+			<div className="flex items-center justify-center min-h-screen p-4 bg-background">
+				<Card className="w-full max-w-lg">
+					<CardHeader>
+						<div className="flex items-center justify-between">
+							<div className="flex items-center gap-3">
+								<AlertCircle className="w-6 h-6 text-destructive-text" />
+								<CardTitle as="h1">Couldn&apos;t render this view</CardTitle>
+							</div>
+							<span className="text-xs text-muted-foreground">v{APP_VERSION}</span>
+						</div>
+					</CardHeader>
+					<CardContent className="space-y-4">
+						<p className="text-sm text-muted-foreground">
+							{this.state.error?.message || "No error details available."}
+						</p>
+
+						{this.state.error?.stack && (
+							<details className="text-xs">
+								<summary className="cursor-pointer text-muted-foreground mb-2">
+									Error details{" "}
+									{process.env.NODE_ENV === "development" && "(dev only)"}
+								</summary>
+								<pre className="p-3 bg-muted overflow-auto max-h-48 text-muted-foreground whitespace-pre-wrap break-words">
+									{this.state.error.stack}
+								</pre>
+							</details>
+						)}
+
+						<div className="flex gap-2">
+							<Button
+								variant="outline"
+								onClick={this.handleCopyError}
+								className="flex-1"
+								disabled={copied}
+							>
+								{this.renderCopyLabel()}
+							</Button>
+						</div>
+
+						<div className="flex gap-2">
+							<Button variant="outline" onClick={this.handleReset} className="flex-1">
+								<RefreshCw className="size-icon" />
+								Try again
+							</Button>
+							<Button
+								variant="default"
+								onClick={this.handleReload}
+								className="flex-1"
+							>
+								<Home className="size-icon" />
+								Reload app
+							</Button>
+						</div>
+
+						<p className="text-xs text-muted-foreground text-center">
+							If this issue persists, copy the error info and report it.
+						</p>
+					</CardContent>
+				</Card>
+			</div>
+		);
+	}
+
 	render() {
-		if (this.state.hasError) {
-			if (this.props.fallback) {
-				return this.props.fallback;
-			}
-
-			const { copied } = this.state;
-
-			return (
-				<div className="flex items-center justify-center min-h-screen p-4 bg-background">
-					<Card className="w-full max-w-lg">
-						<CardHeader>
-							<div className="flex items-center justify-between">
-								<div className="flex items-center gap-3">
-									<AlertCircle className="w-6 h-6 text-destructive-text" />
-									<CardTitle as="h1">Couldn&apos;t render this view</CardTitle>
-								</div>
-								<span className="text-xs text-muted-foreground">
-									v{APP_VERSION}
-								</span>
-							</div>
-						</CardHeader>
-						<CardContent className="space-y-4">
-							<p className="text-sm text-muted-foreground">
-								{this.state.error?.message || "No error details available."}
-							</p>
-
-							{this.state.error?.stack && (
-								<details className="text-xs">
-									<summary className="cursor-pointer text-muted-foreground mb-2">
-										Error details{" "}
-										{process.env.NODE_ENV === "development" && "(dev only)"}
-									</summary>
-									<pre className="p-3 bg-muted overflow-auto max-h-48 text-muted-foreground whitespace-pre-wrap break-words">
-										{this.state.error.stack}
-									</pre>
-								</details>
-							)}
-
-							<div className="flex gap-2">
-								<Button
-									variant="outline"
-									onClick={this.handleCopyError}
-									className="flex-1"
-									disabled={copied}
-								>
-									{copied ? (
-										<>
-											<Check className="size-icon text-status-success-text" />
-											Copied
-										</>
-									) : (
-										<>
-											<Copy className="size-icon" />
-											Copy error info
-										</>
-									)}
-								</Button>
-							</div>
-
-							<div className="flex gap-2">
-								<Button
-									variant="outline"
-									onClick={this.handleReset}
-									className="flex-1"
-								>
-									<RefreshCw className="size-icon" />
-									Try again
-								</Button>
-								<Button
-									variant="default"
-									onClick={this.handleReload}
-									className="flex-1"
-								>
-									<Home className="size-icon" />
-									Reload app
-								</Button>
-							</div>
-
-							<p className="text-xs text-muted-foreground text-center">
-								If this issue persists, copy the error info and report it.
-							</p>
-						</CardContent>
-					</Card>
-				</div>
-			);
+		const { error } = this.state;
+		if (!this.state.hasError) return this.props.children;
+		if (this.props.fallback && error) {
+			return this.props.fallback({ error, reset: this.handleReset });
 		}
-
-		return this.props.children;
+		if (this.props.region) return this.renderPanelFallback(this.props.region);
+		return this.renderWindowFallback();
 	}
 }

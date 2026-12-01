@@ -12,6 +12,8 @@ export type ErrorSeverity = "low" | "medium" | "high" | "critical";
 /** What a log call knows about where the error came from. */
 export interface ErrorContext {
 	component?: string;
+	/** The part of the window a boundary covers; a field, so a reader can filter on it. */
+	region?: string;
 	action?: string;
 	userId?: string;
 	requestId?: string;
@@ -62,6 +64,7 @@ export function logError(
 			fields: {
 				severity,
 				...(context?.component !== undefined ? { component: context.component } : {}),
+				...(context?.region !== undefined ? { region: context.region } : {}),
 				...(context?.action !== undefined ? { action: context.action } : {}),
 				...(context?.userId !== undefined ? { userId: context.userId } : {}),
 				...(context?.requestId !== undefined ? { requestId: context.requestId } : {}),
