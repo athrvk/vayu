@@ -23,6 +23,7 @@ import { type ReactNode } from "react";
 import {
 	ENGINE_COST_TIP,
 	SCRIPT_TIME_TIP,
+	TOTAL_TIME_TIP,
 	formatDuration,
 	formatPhaseDuration,
 	isReportedMs,
@@ -156,12 +157,7 @@ export default function ResponseTimingTab({
 				{firstEventMs !== undefined && (
 					<TimingStat label="First event" value={firstEventMs} tip={FIRST_EVENT_TIP} />
 				)}
-				<TimingStat
-					label="Total"
-					value={timing.totalMs}
-					tip="Perceived latency: submit → completion. What the response header shows."
-					emphasized
-				/>
+				<TimingStat label="Total" value={timing.totalMs} tip={TOTAL_TIME_TIP} emphasized />
 			</div>
 		</div>
 	);

@@ -9,7 +9,7 @@ import { describe, it, expect } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui";
 import { PHASE_TIPS } from "@/components/shared/response-viewer/phase-tips";
-import { SCRIPT_TIME_TIP } from "@/components/shared/response-viewer/utils";
+import { SCRIPT_TIME_TIP, TOTAL_TIME_TIP } from "@/components/shared/response-viewer/utils";
 import type { RedirectHop } from "@/types/domain";
 import ResponseTimingTab from "./ResponseTimingTab";
 import type { ResponseTiming } from "../../types";
@@ -163,6 +163,17 @@ describe("ResponseTimingTab", () => {
 			renderTab({ timing: { ...sample, scriptMs: 12 } });
 
 			expect(await tipFor("Scripts")).toBe(SCRIPT_TIME_TIP);
+		});
+	});
+
+	describe("Total", () => {
+		it("says what it covers and that scripts are counted apart, not that it starts at a submit", async () => {
+			renderTab({ timing: { ...sample, scriptMs: 12 } });
+
+			const tip = await tipFor("Total");
+			expect(tip).toBe(TOTAL_TIME_TIP);
+			expect(tip).not.toMatch(/submit/i);
+			expect(tip).toMatch(/scripts are counted apart/);
 		});
 	});
 
