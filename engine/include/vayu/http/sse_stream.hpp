@@ -463,7 +463,7 @@ const std::vector<vayu::core::detail::JsonPathStep>* text_path = nullptr);
  * writer of the member for a buffered capture. A null @p path writes no member
  * (the node is read through no path), the rule `stream_events_node` states for
  * a design stream. `bind_buffered_stream_events` keeps the plain builder: a
- * script reads `pm.response.events`, which never carried the path.
+ * script reads `pm.response.events`, which does not carry the path.
  */
 [[nodiscard]] nlohmann::json buffered_stream_events_node_with_path (std::string_view body,
 const SseLimits& limits,
