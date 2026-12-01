@@ -21,7 +21,8 @@
  * Mutation check: render every trigger regardless of `visibleIds` and the
  * narrow cases fail (all eight tabs, no "more tabs" button). *
  * Mutation check (Events): drop `events: errorTotal > 0` from `attention` and the Events trigger
- * case fails.
+ * cases fail; take the stored total from `countErrorEvents(events)` and the stored-count case
+ * fails.
  * Mutation check (marks): set the `attention` map to `undefined` and the trigger
  * dot and name cases fail; drop `{tab.mark}` in `TabOverflowMenu` and the item
  * cases fail.
@@ -277,6 +278,22 @@ describe("the response tab strip, fitted to its pane", () => {
 				...aResponse(),
 				events: [{ event: "message", data: "x", isError: true }],
 				totalEvents: 1,
+			};
+			renderWithEventsHidden();
+			const more = moreButton() as HTMLElement;
+			expect(more).toHaveAccessibleName(/^\d+ more tabs, Events has an error$/);
+			expect(errorDot(more)).not.toBeNull();
+
+			openMore(more);
+			expect(errorDot(menuItem("Events"))).not.toBeNull();
+		});
+
+		it("flags an error past the kept events on the trigger, from the stored count", () => {
+			state.response = {
+				...aResponse(),
+				events: [{ event: "message", data: "x" }],
+				totalEvents: 2,
+				storedErrorCount: 1,
 			};
 			renderWithEventsHidden();
 			const more = moreButton() as HTMLElement;

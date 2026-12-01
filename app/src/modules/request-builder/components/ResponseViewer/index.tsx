@@ -418,11 +418,16 @@ export default function ResponseViewer() {
 		: streamIsMine
 			? streamTextPathOf(request).streamTextPath
 			: undefined;
-	// Live: the store's running count, but only for this request's own feed. Otherwise left to the
-	// list to count over the events it holds.
-	const errorCount = !storedEvents && streamIsMine ? liveErrorCount : undefined;
+	// Live: the store's running count, but only for this request's own feed. Stored: the engine's
+	// count over every event received, which holds an error the stored cap dropped. Otherwise left
+	// to the list to count over the events it holds.
+	const errorCount = storedEvents
+		? shown.storedErrorCount
+		: streamIsMine
+			? liveErrorCount
+			: undefined;
 	// One count for the tab's mark, the "+N" flag and the list's header, so the three agree: the
-	// running count while live, the kept list's once stored.
+	// running count while live, the stored count once stored (the kept list's when a row has none).
 	const errorTotal = errorCount ?? countErrorEvents(events);
 	const endReason = storedEvents
 		? shown.streamEndReason

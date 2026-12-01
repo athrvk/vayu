@@ -234,6 +234,7 @@ The phase is never stored, so a run no longer active (finished, or the engine re
 
 For a `design` run that has at least one stored result, the response also carries a `result` object with that run's single exchange - the only other place it appears is `GET /runs/:runId/report`, whose `results` array and `metadata.configuration` are load-test concepts and are absent for a design run.
 **`result` is design-only by construction**: it serves the first stored row on the assumption that there is exactly one, and a `scenario` run has one per step - its steps are read from the report's `results` array instead.
+A streamed send's `result.trace` is served as [GET /runs/:runId/results/:resultId](#get-runsrunidresultsresultid) serves it, its `events` list and `errorEvents` included.
 
 ```json
 {
@@ -748,6 +749,7 @@ The list is parsed out of the stored body on read, bounded by `sseMaxStoredEvent
 The events are parsed from the stored bytes whatever `bodyEncoding` says, and a byte in an event that is not UTF-8 is answered as U+FFFD.
 A sample whose request declared a `streamTextPath` (issue #3773) stored the path beside the count, so each item carries its `text` and the node gains `streamText`, both derived from the stored bytes as on a design stream's trace; a sample without one carries neither.
 See [`result_bodies`](../db-schema/run-artifacts.md#result_bodies) for why the count and the path are stored and the list is not.
+A sample's `events` carries no `errorEvents`: a load run counts its error events for the whole run, as the report's `stream.errorEvents` ([Collection run verdicts](collection-runs.md)).
 
 ```json
 "events": {
@@ -773,6 +775,7 @@ A run that captured nothing is an empty page, not an error; an unknown run id is
 One stored result of a run (#3704), in the shape of its entry in [`GET /runs/:runId/report`](#get-runsrunidreport)'s `results[]`: `id`, `timestamp`, `statusCode`, `statusText`, `latencyMs`, `error` when the exchange failed, and `trace` when one was stored, without the cost of the whole report.
 The trace is served as stored: a design send's request and response bodies at the length `maxTraceBodyBytes` kept, and its `scripts.scriptRequests` holding every `pm.sendRequest` the scripts made, by index, in the shape [`POST /execute`](execute.md#post-execute) answers them.
 A streamed send's `response.body` is the stream's bytes, and its `events` list is parsed from them as it is served, not stored (issue #3770, [`POST /execute`](execute.md#post-execute)).
+Its `events` node also carries `errorEvents`, the row's count of error events, past the stored cap included (issue #4075), as the report's `results[]` entry does; a collection run's step carries none.
 A trace that does not parse is served as its stored text, a JSON string, as the report serves it.
 Reads only.
 

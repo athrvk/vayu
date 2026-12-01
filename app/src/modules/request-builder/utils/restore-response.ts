@@ -79,6 +79,7 @@ export function eventsFromTrace(
 	| "streamEndReason"
 	| "streamText"
 	| "streamTextPath"
+	| "storedErrorCount"
 	| "sentAt"
 > {
 	const node = trace.events;
@@ -100,6 +101,10 @@ export function eventsFromTrace(
 		...(typeof node.streamText === "string" && { streamText: node.streamText }),
 		// The declared path as stored; live, the pane reads the request's own (`streamTextPathOf`).
 		...(typeof node.streamTextPath === "string" && { streamTextPath: node.streamTextPath }),
+		// Counted by the engine over every event received, so it holds an error the cap dropped from
+		// `items`. The wire name stays `errorEvents`; the pane's own `errorEvents` is a list.
+		...(typeof node.errorEvents === "number" &&
+			node.errorEvents > 0 && { storedErrorCount: node.errorEvents }),
 	};
 }
 

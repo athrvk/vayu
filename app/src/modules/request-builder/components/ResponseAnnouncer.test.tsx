@@ -133,6 +133,20 @@ describe("ResponseAnnouncer", () => {
 			);
 		});
 
+		// Mutation check: count `response.events` alone and this case speaks nothing.
+		it("speaks the stored count when the error is past the kept events", () => {
+			renderWith({
+				response: makeResponse({
+					events: [{ event: "message", data: "fine" }],
+					storedErrorCount: 1,
+				}),
+				isExecuting: false,
+			});
+			expect(screen.getByRole("status").textContent).toBe(
+				"Response 200 OK, 340 milliseconds, 1 stream error"
+			);
+		});
+
 		it("says nothing for a stream without one, or a response that is not a stream", () => {
 			expect(spoken([{ event: "message", data: "fine" }])).toBe(
 				"Response 200 OK, 340 milliseconds"
