@@ -62,6 +62,7 @@ import { CommandPalette } from "@/modules/palette";
 import { DetailSkeleton } from "@/components/shared/DetailSkeleton";
 import { HeadingSection } from "@/components/ui/heading";
 import RequestBuilder from "@/modules/request-builder";
+import { ErrorBoundary } from "@/errors";
 
 /*
  * One tab's surface is mounted at a time, so each is its own chunk, fetched when its tab is first
@@ -462,6 +463,11 @@ export default function Shell() {
 										 * each branch would be the same fallback written eight
 										 * times. It sits inside the panel div so the tab's aria
 										 * relationship holds while its chunk is still loading.
+										 *
+										 * The error boundary below is the same: one, keyed by the
+										 * active tab's id rather than by `key`, so switching tabs
+										 * clears a crash without remounting a healthy tab
+										 * (`shell-tab-identity.test.tsx`).
 										 */}
 										<Suspense
 											fallback={
@@ -476,7 +482,12 @@ export default function Shell() {
 											    `h1` and every heading below it is levelled from that
 											    one (`heading-level.tsx`, #3498). */}
 											<HeadingSection level={1}>
-												{renderTabContent(activeTab)}
+												<ErrorBoundary
+													region="tab"
+													resetKey={activeTab?.id}
+												>
+													{renderTabContent(activeTab)}
+												</ErrorBoundary>
 											</HeadingSection>
 										</Suspense>
 									</div>

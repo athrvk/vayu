@@ -22,6 +22,7 @@ import { Suspense } from "react";
 import { X } from "lucide-react";
 import * as CollapsiblePrimitive from "@radix-ui/react-collapsible";
 import { cn } from "@/lib/utils";
+import { ErrorBoundary } from "@/errors";
 import { PanelResizeHandle } from "./PanelResizeHandle";
 import { useLayoutStore, useTabsStore } from "@/stores";
 import { DEFAULT_CONTEXT_BAR_WIDTH, type SidePanelMode } from "@/constants/layout";
@@ -86,7 +87,18 @@ function ContextBarSectionSlot({ section, tab, expanded, onToggle }: ContextBarS
 			 * in flight, so a loading chunk reads as loading data, which to the reader it is.
 			 */}
 			<Suspense fallback={<SectionLoading />}>
-				<Component tab={tab} />
+				{/*
+				 * A strip per section for the same reason: one section's crash must not blank the
+				 * others. Keyed by the tab, as a section outlives a tab switch. The title is the
+				 * region as written, a proper name ("GraphQL").
+				 */}
+				<ErrorBoundary
+					region={`${section.title} section`}
+					variant="inline"
+					resetKey={tab.id}
+				>
+					<Component tab={tab} />
+				</ErrorBoundary>
 			</Suspense>
 		</ContextBarSectionFrame>
 	);

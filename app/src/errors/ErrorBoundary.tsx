@@ -24,6 +24,9 @@ import { logError } from "./error-logger";
  */
 const COMPONENT_STACK_LOG_CHARS = 2000;
 
+/** How long "Copied" shows before the button offers the copy again. */
+const COPIED_LABEL_MS = 2000;
+
 // From package.json, injected by Vite (vite.config.ts `define`).
 const APP_VERSION = typeof __VAYU_VERSION__ !== "undefined" ? __VAYU_VERSION__ : "0.1.1";
 
@@ -72,6 +75,9 @@ interface State {
 }
 
 export class ErrorBoundary extends Component<Props, State> {
+	/** The pending reset of the "Copied" label, cleared on unmount so it never sets state after. */
+	private copiedTimer: ReturnType<typeof setTimeout> | undefined;
+
 	constructor(props: Props) {
 		super(props);
 		this.state = {
@@ -104,6 +110,10 @@ export class ErrorBoundary extends Component<Props, State> {
 		if (this.props.onError) {
 			this.props.onError(error, errorInfo);
 		}
+	}
+
+	componentWillUnmount() {
+		clearTimeout(this.copiedTimer);
 	}
 
 	componentDidUpdate(prevProps: Props, prevState: State) {
@@ -189,10 +199,10 @@ export class ErrorBoundary extends Component<Props, State> {
 			await navigator.clipboard.writeText(errorReport);
 			this.setState({ copied: true });
 
-			// Reset copied state after 2 seconds
-			setTimeout(() => {
+			clearTimeout(this.copiedTimer);
+			this.copiedTimer = setTimeout(() => {
 				this.setState({ copied: false });
-			}, 2000);
+			}, COPIED_LABEL_MS);
 		} catch (err) {
 			console.error("Failed to copy error report:", err);
 		}

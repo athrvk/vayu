@@ -16,7 +16,7 @@
 
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { ErrorBoundary } from "./ErrorBoundary";
 
 /** Throws until `armed.current` is false, so a reset can be shown to re-render the child. */
@@ -47,6 +47,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	vi.useRealTimers();
 	Reflect.deleteProperty(navigator, "clipboard");
 	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
@@ -164,6 +165,29 @@ describe("ErrorBoundary as a panel boundary", () => {
 
 		expect(await screen.findByRole("button", { name: "Copied" })).toBeDisabled();
 		expect(writeText).toHaveBeenCalledWith(expect.stringContaining("tool fields exploded"));
+	});
+
+	it("leaves no timer behind when it unmounts while the copied label shows", async () => {
+		vi.useFakeTimers();
+		Object.defineProperty(navigator, "clipboard", {
+			value: { writeText: vi.fn().mockResolvedValue(undefined) },
+			configurable: true,
+		});
+		const { unmount } = render(
+			<ErrorBoundary region="console">
+				<Bomb />
+			</ErrorBoundary>
+		);
+		const before = vi.getTimerCount();
+
+		await act(async () => {
+			fireEvent.click(screen.getByRole("button", { name: "Copy error info" }));
+		});
+		expect(screen.getByRole("button", { name: "Copied" })).toBeInTheDocument();
+		expect(vi.getTimerCount()).toBe(before + 1);
+
+		unmount();
+		expect(vi.getTimerCount()).toBe(before);
 	});
 
 	it("renders the inline variant as a strip with the same actions", () => {
