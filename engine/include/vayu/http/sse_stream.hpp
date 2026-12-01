@@ -420,9 +420,12 @@ const std::vector<vayu::core::detail::JsonPathStep>* text_path = nullptr);
  *                        `receivedAt` of each one it kept: item `i` carries
  *                        `arrivals[i]`, and the list stops at its size in place
  *                        of `max_stored_events`. Absent for a load sample.
- * @param text_path       A design stream's compiled `streamTextPath` (#3773):
- *                        each item carries its `text` and the node gains
- *                        `streamText`, every event's text joined. Null for none.
+ * @param text_path       A compiled `streamTextPath` (#3773): each item
+ *                        carries its `text` and the node gains `streamText`,
+ *                        every event's text joined. Null for none. The node
+ *                        never names the path as written; a reader served a
+ *                        buffered capture goes through
+ *                        `buffered_stream_events_node_with_path`.
  *
  * The list never holds more than @p total_events: the body can run past the
  * last event the transfer counted, because the event cap stops the transfer
@@ -449,6 +452,24 @@ int64_t total_events,
 bool body_complete,
 std::optional<std::span<const int64_t>> arrivals               = std::nullopt,
 const std::vector<vayu::core::detail::JsonPathStep>* text_path = nullptr);
+
+/**
+ * @brief `buffered_stream_events_node` for a node served to a reader of a
+ *        load sample or a collection run's step (#4131): the same node, plus
+ *        `streamTextPath` as written when @p path is given.
+ *
+ * The compiled steps do not carry the path's text, and a reader that finds no
+ * text needs it to name the path that matched nothing, so this is the one
+ * writer of the member for a buffered capture. A null @p path writes no member
+ * (the node is read through no path), the rule `stream_events_node` states for
+ * a design stream. `bind_buffered_stream_events` keeps the plain builder: a
+ * script reads `pm.response.events`, which never carried the path.
+ */
+[[nodiscard]] nlohmann::json buffered_stream_events_node_with_path (std::string_view body,
+const SseLimits& limits,
+int64_t total_events,
+bool body_complete,
+const vayu::StreamTextPath* path);
 
 /**
  * @brief The `events` node a design stream's reader sees: the list parsed from

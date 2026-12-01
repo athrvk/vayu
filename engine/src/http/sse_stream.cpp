@@ -510,6 +510,19 @@ const std::vector<JsonPathStep>* text_path) {
     return node;
 }
 
+nlohmann::json buffered_stream_events_node_with_path (std::string_view body,
+const SseLimits& limits,
+int64_t total_events,
+bool body_complete,
+const vayu::StreamTextPath* path) {
+    nlohmann::json node = buffered_stream_events_node (body, limits,
+    total_events, body_complete, std::nullopt, path ? &path->steps : nullptr);
+    if (path) {
+        node["streamTextPath"] = path->source;
+    }
+    return node;
+}
+
 void bind_buffered_stream_events (vayu::runtime::ScriptContext& script_ctx,
 const vayu::Response& response,
 const SseLimits& limits,

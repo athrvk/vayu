@@ -176,6 +176,7 @@ The list is not stored (#657): every route that serves a stored trace parses it 
 `totalEvents`, `eventsTruncated` (true when the list is shorter than `totalEvents` or the body is a prefix), `endReason` and `startedAt` when the row has one.
 An item's `isError` (#3996) is derived from the body on the same read and never stored; [POST /execute](../api-reference/execute.md#post-execute) states the rule.
 A row stored before #3770 holds an empty body and the `items` list itself, and is served as stored.
+A collection run's streaming step stores that node whole on its trace, built like a load sample's (`buffered_stream_events_node_with_path`), with `streamTextPath` when its request declares one (#4131); a step stored before that has no member and is served as stored.
 
 A design send or a scenario step whose scripts called `pm.sendRequest` carries **`scripts.scriptRequests`** (issue #3633): one record per call in execution order, each in the design-mode trace shape above (`request`, `response`, `error_type` / `error_message`, the eight timing keys) plus `source`, `scope`, `startedAt`, `status` and `statusText`, and without `rawRequest`.
 Unlike the trace around them these records are **masked when written** -
@@ -310,7 +311,7 @@ Read only by [`GET /runs/:runId/samples`](../api-reference/runs.md#get-runsrunid
 | `binary`       | INTEGER    | 1 when the body was stored as a descriptor rather than as text     |
 | `content_type` | TEXT       | The response's `Content-Type`, `""` when it sent none              |
 | `stream_events` | INTEGER   | Events the transfer delivered when it was a **stream** (its reply announced `text/event-stream`, #3771); NULL otherwise, and NULL on every row written before 0.17.2 |
-| `stream_text_path` | TEXT   | The `streamTextPath` the streamed sample's request declared... [Details](#stream_text_path-in-full) |
+| `stream_text_path` | TEXT   | The `streamTextPath` the streamed sample's request declared, served as `events.streamTextPath`... [Details](#stream_text_path-in-full) |
 
 **Which completions get a row.**
 Not a uniform sample - a uniform slice of a 30M-request run is a thousand identical 200s.
@@ -354,7 +355,7 @@ There is deliberately no per-sample request copy: a load run's request is consta
 
 ### `stream_text_path` in full
 
-...so the served list derives each event's `text` and the joined `streamText` from the stored bytes; NULL for none, and on every row written before schema version 11 (issue #3773).
+...so the served list derives each event's `text` and the joined `streamText` from the stored bytes, and the sample's `events` node names the path as written (`events.streamTextPath`, issue #4131); NULL for none, and on every row written before schema version 11 (issue #3773).
 Per row because a collection run's steps each declare their own and a sample names no step
 
 ---

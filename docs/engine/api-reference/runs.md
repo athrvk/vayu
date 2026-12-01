@@ -747,6 +747,7 @@ A body the `maxSampleBodyBytes` cap cut inside a multi-byte character is first t
 The list is parsed out of the stored body on read, bounded by `sseMaxStoredEvents`, and `totalEvents` is the count taken **on the wire** - so a capture the `maxSampleBodyBytes` cap cut still reports the whole stream's length, with `eventsTruncated` covering both that cut and the stored-events cap.
 The events are parsed from the stored bytes whatever `bodyEncoding` says, and a byte in an event that is not UTF-8 is answered as U+FFFD.
 A sample whose request declared a `streamTextPath` (issue #3773) stored the path beside the count, so each item carries its `text` and the node gains `streamText`, both derived from the stored bytes as on a design stream's trace; a sample without one carries neither.
+The node also carries `streamTextPath` (issue #4131), the path as written, exactly when the sample's request declared one, so a reader whose `streamText` is empty can name the path that matched nothing; a sample without one has no such member.
 See [`result_bodies`](../db-schema/run-artifacts.md#result_bodies) for why the count and the path are stored and the list is not.
 
 ```json
