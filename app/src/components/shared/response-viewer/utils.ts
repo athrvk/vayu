@@ -173,7 +173,7 @@ export const SCRIPT_TIME_TIP =
  * timed it, with none of `SCRIPT_TIME_TIP`'s script time. The two tips name one boundary.
  */
 export const TOTAL_TIME_TIP =
-	"The send as the engine timed it: the time before the wire, the network transfer and " +
+	"The send as Vayu's engine timed it: the time before the wire, the network transfer and " +
 	"Vayu's own time. Your scripts are counted apart from it.";
 
 /** A figure the engine reported: absent, NaN and negative all mean "nothing to show". */
