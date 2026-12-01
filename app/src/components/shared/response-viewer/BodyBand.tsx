@@ -10,7 +10,7 @@
  * `ExchangeView` (#4115), where `ResponseBody`'s editor, which fills its parent, has no height to
  * fill. {@link BodyBandFrame} is the eyebrow and the storage note over whatever the caller puts in
  * it, for a body the band cannot draw (the Console's note for one it never held); {@link BodyBand}
- * is the frame around the editor in a fixed band, so the stack's own height is the only scroller.
+ * is the frame around the editor in a fixed band, so a long body scrolls inside its editor and the stack adds no scroller of its own.
  */
 
 import type { ReactNode } from "react";

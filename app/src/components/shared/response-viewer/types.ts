@@ -5,7 +5,6 @@
  * LICENSE file in the "app" directory of this source tree.
  */
 
-import type { ReactNode } from "react";
 import type { HeaderLine, RunResultStreamEvents } from "@/types/domain";
 import type { HeaderLine as WireHeaderLine } from "./wire-headers";
 import type { ResponseBytes } from "@/modules/request-builder/utils/response-bytes";
@@ -99,11 +98,5 @@ export interface UnifiedResponseViewerProps {
 	 * carries no `endReason`.
 	 */
 	events?: Omit<RunResultStreamEvents, "endReason" | "startedAt"> | null;
-	/**
-	 * What the first tab draws when it has no body, in place of "No response body" (or "No body"):
-	 * for a caller that knows why the body is empty and that it is not absent (the Console's row
-	 * of a binary body it did not keep, #4011).
-	 */
-	emptyBody?: ReactNode;
 	className?: string;
 }

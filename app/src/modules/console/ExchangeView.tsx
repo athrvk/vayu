@@ -10,7 +10,7 @@
  * followed, response headers and body, as one short stack (#4115) built from the response viewer's
  * per-concern pieces, as `ScriptRequestRow` builds a script request. A tabbed viewer's panels need
  * a height of their own, and the row's expansion has the panel's 240px to share with the list, so
- * the stack's height is the row's and the list is the only scroller around it. Every value is the
+ * the stack's height is the row's and the list is the only scroller around it (a long body scrolls in its own editor). Every value is the
  * row's, masked before it reached the ring. A body the ring cut at `CONSOLE_BODY_MAX_CHARS` says so
  * above the stack, and a row with a run points at History, whose stored trace keeps more. A binary
  * response body the ring never held says so in the response body's place (`UnkeptBody`, #4011),

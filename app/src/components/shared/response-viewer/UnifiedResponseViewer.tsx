@@ -16,8 +16,7 @@
  *   panels fill the card, which the caller sizes.
  *
  * Both list request and response headers on the Headers tab, with an Events tab when the sample
- * streamed. Beside a response, a request carrying a body gets a Request tab (the session Console's
- * rows, #3634).
+ * streamed. Beside a response, a request carrying a body gets a Request tab.
  */
 
 import { useState } from "react";
@@ -43,7 +42,7 @@ function bodySource({ response, request }: UnifiedResponseViewerProps): BodySour
 }
 
 export default function UnifiedResponseViewer(props: UnifiedResponseViewerProps) {
-	const { response, request, events, emptyBody, className } = props;
+	const { response, request, events, className } = props;
 	const [activeTab, setActiveTab] = useState<ResponseTab>("body");
 	const requestOnly = !response && !!request;
 	const source = bodySource(props);
@@ -77,15 +76,13 @@ export default function UnifiedResponseViewer(props: UnifiedResponseViewerProps)
 				showModeToggle
 			/>
 		) : (
-			(emptyBody ?? (
-				// `h-full`, as this scroll container is not a flex column and the
-				// primitive's `flex-1` has nothing to grow against.
-				<EmptyState
-					icon={FileText}
-					title={requestOnly ? "No body" : "No response body"}
-					className="h-full"
-				/>
-			))
+			// `h-full`, as this scroll container is not a flex column and the
+			// primitive's `flex-1` has nothing to grow against.
+			<EmptyState
+				icon={FileText}
+				title={requestOnly ? "No body" : "No response body"}
+				className="h-full"
+			/>
 		);
 
 	// A sampled response's card is capped by its caller, so its panels carry their height; a

@@ -13,8 +13,7 @@
  * body's home: the tab says "Body", the panels fill the card their caller sizes,
  * and the empty state does not blame a response that never existed. With a
  * response it is the sampled-run viewer it always was, panels fixed at 500px,
- * plus a Request tab when the request carries a body (the session Console's
- * rows, #3634). Mutation check: render the Request tab whatever the request
+ * plus a Request tab when the request carries a body. Mutation check: render the Request tab whatever the request
  * carries and "adds no Request tab" fails.
  */
 

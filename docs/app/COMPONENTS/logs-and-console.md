@@ -43,7 +43,7 @@ The bottom panel's Console tab (#3634): everything this window sent, newest last
   Both script halves sit under the same `StepScope`, so the script requests `ScriptLogs` draws are masked by it too (#4057), as `••••`, the response pane's marker, not the ring rows' `<redacted>`.
 - `LineRow.tsx` - a console line (a script's thrown error is one, at level `error`): the time, `LogGutter` with `LEVEL_TONE`, the message as written, the script and level that wrote it (`ScopeTag`) and the name of the request whose Send ran it (`TruncatedText`, #4008). It has no button: the Send row it belongs to opens the request.
 - `ExchangeView.tsx` - a row's exchange as one short stack in a `Card pad="sm"` that declares its surface (#4115): the request's header list (`CompactHeadersViewer`), its body, the redirect hops, the response's header list and its body, every value as the row holds it.
-  Each body is a `BodyBand`, a fixed-height editor, so the list is the only scroller in a 240px panel; the row's timing tiles are `SampledExchange`'s, drawn before the stack.
+  Each body is a `BodyBand`, a fixed-height editor with no Pretty/Raw/Preview toggle, so a 240px panel nests only the list and the editor; the row's timing tiles are `SampledExchange`'s, drawn before the stack.
   A body the ring cut at 256 KiB (`CONSOLE_BODY_MAX_CHARS`) says so above the stack.
   A binary response body the ring never held (its `omitted` marker) says "The console does not keep a binary body (70 B)." under "Response body", in place of "No response body", and adds "Open the run to see it." for a row with a run (`runId`, which `RequestRow` and `StepRow` pass).
   A redirected exchange lists its hops between the request and the response through the shared `RedirectHops` (#4009).
