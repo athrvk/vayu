@@ -23,7 +23,10 @@
  * (the pin's own scroll event reads a gap of 66px). For the caller's own scroll
  * (#3674): hand `scrollOwn`'s `move` straight to the caller without recording its
  * position and the "caller's scroll" case reds on "following"; drop the
- * `ownTop` clear in `onScroll` and the "only the one event" case reds.
+ * `ownTop` clear in `onScroll` and the "only the one event" case reds. For the pin's event
+ * (#4122): put `followingRef.current &&` back before the `pinned` comparison and the "switched off
+ * between a pin" case reds; drop the `pinnedTop` clear and the "only the one event of a pin" case
+ * reds; record `pinnedTop` whether or not the pin moved `scrollTop` and "a pin that moved nothing" reds.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -61,6 +64,9 @@ function Harness({ rows, canResume, showList = true }: HarnessProps) {
 		<div ref={scroller} onScroll={onScroll} data-testid="scroller" data-following={following}>
 			<button type="button" onClick={() => scrollOwn(() => callerMove())}>
 				move
+			</button>
+			<button type="button" onClick={() => setFollowing(false)}>
+				stop following
 			</button>
 			{showList && (
 				<ul ref={listRef}>
@@ -205,6 +211,48 @@ describe("useStickToEnd", () => {
 		expect(isFollowing()).toBe(false);
 
 		readerScrollsTo(900 - END_TOLERANCE_PX);
+
+		expect(isFollowing()).toBe(true);
+	});
+
+	it("keeps Follow off when it is switched off between a pin and the scroll event that pin causes (#4122)", () => {
+		const view = mount({ rows: [1, 2, 3] }, 1000);
+		fireEvent.scroll(scroller());
+
+		model.setHeight(1100);
+		view.rerender(<Harness rows={[1, 2, 3, 4]} />);
+		expect(scroller().scrollTop).toBe(1000);
+
+		fireEvent.click(screen.getByRole("button", { name: "stop following" }));
+		expect(isFollowing()).toBe(false);
+		// The pin's event arrives after the switch and reads the end of the list.
+		fireEvent.scroll(scroller());
+
+		expect(isFollowing()).toBe(false);
+	});
+
+	it("ignores only the one event of a pin: the reader arriving at the same place later follows", () => {
+		const view = mount({ rows: [1, 2, 3] }, 1000);
+		fireEvent.scroll(scroller());
+		model.setHeight(1100);
+		view.rerender(<Harness rows={[1, 2, 3, 4]} />);
+		fireEvent.click(screen.getByRole("button", { name: "stop following" }));
+		fireEvent.scroll(scroller());
+		readerScrollsTo(300);
+
+		readerScrollsTo(1000);
+
+		expect(isFollowing()).toBe(true);
+	});
+
+	it("leaves nothing to swallow after a pin that moved nothing", () => {
+		const view = mount({ rows: [1, 2, 3] }, 1000);
+		fireEvent.scroll(scroller());
+		// Same height: the pin finds the list at its end already and no event follows.
+		view.rerender(<Harness rows={[1, 2, 3, 4]} />);
+		fireEvent.click(screen.getByRole("button", { name: "stop following" }));
+
+		readerScrollsTo(900);
 
 		expect(isFollowing()).toBe(true);
 	});

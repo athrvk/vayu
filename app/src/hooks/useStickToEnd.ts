@@ -19,7 +19,8 @@
  * - "At the end" is decided from the reader's own scrolls. The scroll event our
  *   pin causes arrives after the growth and reads a gap the reader never made,
  *   so a scroll that lands on the position we just set is ours and changes
- *   nothing. A tolerance cannot stand in for this: the gap scales with what
+ *   nothing, once, even if the reader has switched Follow off since the pin
+ *   (#4122). A tolerance cannot stand in for this: the gap scales with what
  *   arrived, and an expanded row is any height. A scroll the caller makes
  *   (a jump centring its marker, #3674; an opened row revealed, #4006) goes
  *   through `scrollOwn`, which marks its event the same way: where it ends near
@@ -71,7 +72,7 @@ export function useStickToEnd(
 	const followingRef = useRef(following);
 	const canResumeRef = useRef(canResume);
 	const onChangeRef = useRef(onFollowingChange);
-	/** Where the last pin left `scrollTop`: the scroll event that reports it is ours. */
+	/** Where the last pin that moved `scrollTop` left it, until the event that reports it. */
 	const pinnedTop = useRef<number | null>(null);
 	/** Where the caller's last scroll left `scrollTop`, until the event that reports it. */
 	const ownTop = useRef<number | null>(null);
@@ -82,8 +83,11 @@ export function useStickToEnd(
 	const pin = useCallback(() => {
 		const element = scrollerRef.current.current;
 		if (!element) return;
+		const before = element.scrollTop;
 		element.scrollTop = element.scrollHeight;
-		pinnedTop.current = element.scrollTop;
+		// A pin that moved nothing raises no scroll event; recording it would leave a position
+		// the reader's own later scroll could land on and be swallowed.
+		if (element.scrollTop !== before) pinnedTop.current = element.scrollTop;
 	}, []);
 
 	useLayoutEffect(() => {
@@ -117,8 +121,12 @@ export function useStickToEnd(
 		const element = event.currentTarget;
 		const own = ownTop.current;
 		ownTop.current = null;
+		const pinned = pinnedTop.current;
+		pinnedTop.current = null;
 		if (own === element.scrollTop) return;
-		if (followingRef.current && element.scrollTop === pinnedTop.current) return;
+		// One-shot whatever `following` is now: the reader may have switched Follow off between the
+		// pin and its event, and that event must not read as arriving at the end (#4122).
+		if (pinned === element.scrollTop) return;
 		const gap = element.scrollHeight - element.scrollTop - element.clientHeight;
 		const atEnd = gap <= END_TOLERANCE_PX;
 		const next = followingRef.current ? atEnd : atEnd && canResumeRef.current;
