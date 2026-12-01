@@ -499,8 +499,8 @@ at runtime:
   identical in its x64 and arm64 halves, which an arm64-only binary always is.
   The pattern is top-level because a platform-level `files` replaces the
   top-level list rather than adding to it
-- **@sigstore/verify**, **@sigstore/core**, **@sigstore/bundle**,
-  **@sigstore/tuf**, **@sigstore/protobuf-specs** and **tuf-js** (Apache-2.0, MIT for `tuf-js`):
+- **@sigstore/verify**, **@sigstore/bundle**, **@sigstore/tuf**,
+  **@sigstore/protobuf-specs** and **tuf-js** (Apache-2.0, MIT for `tuf-js`):
   the check that a downloaded installer carries the build-provenance
   attestation `release.yml` made for that exact release
   (`electron/update-attestation.ts`, issue #2372). The Sigstore public-good
@@ -511,7 +511,7 @@ at runtime:
   `@sigstore/tuf` is still listed for the root it embeds (`seeds.json`), the
   cache layout is the one it wrote, and `@sigstore/protobuf-specs` parses the
   root it returns. All are imported on the first verification, so they are not
-  on the startup graph. With their closure (`@tufjs/models`,
+  on the startup graph. With their closure (`@sigstore/core`, `@tufjs/models`,
   `minimatch`) they add about 160 files and 0.8 MB to the asar. `tuf-js` needs
   Node `^22.22.2 || ^24.15.0 || >=26`; Electron 44 bundles 24.21.
   The floor is `tuf-js` 6.0.2 (`@tufjs/models` 5.0.2): 5.0.0 called
@@ -520,7 +520,7 @@ at runtime:
   (`electron/sigstore-tuf-signatures.test.ts` holds it under Node).
   The same bug class sits in `@sigstore/core`, which verifies the Rekor
   inclusion promise: 4.0.1 passed no algorithm, so every attestation read as
-  unverifiable. The floor is 4.0.2, which defaults EC and RSA keys to
+  unverifiable. The floor is 4.0.2 (reached through `@sigstore/verify` 4.1.4), which defaults EC and RSA keys to
   `sha256` (`electron/update-attestation.test.ts`, "refuses a missing digest").
   Windows and AppImage installs on 0.51.x and 0.52.0 cannot self-update and
   must install 0.52.1 by hand once
