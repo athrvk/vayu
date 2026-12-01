@@ -18,8 +18,8 @@
  * with no `isError` item and a count above zero: counting the kept list reads them as clean.
  *
  * Mutation check: take `errorCount` from `countErrorEvents(events)` alone in `ResponseViewer` and
- * the dot, header and funnel cases fail; key `completedIsMoot` on `errorTotal` and the
- * "keeps the completed note" case fails; drop `unlistedErrors` from `ResponseEvents` and the
+ * the dot, header and funnel cases fail; key `completedIsMoot` on `errorEvents.length`
+ * and the "drops the completed note" case fails; drop `droppedErrors` from `ResponseEvents` and the
  * "not kept" cases fail.
  */
 
@@ -171,12 +171,13 @@ describe("the Text view when the total exceeds the listed error events", () => {
 		selectTab(/events/i);
 	};
 
-	it("keeps the completed note and says the error event was not kept", () => {
+	it("drops the completed note and says the error event was not kept", () => {
 		state.response = stored({ storedErrorCount: 1 });
 		openText();
 
-		// No callout beside it says otherwise, so the note stays; the new one names the gap.
-		expect(screen.getByText("Stream closed by the server")).toBeTruthy();
+		// The "not kept" callout is the Text view's verdict on the error; the note's "everything it
+		// sent is here" would contradict it.
+		expect(screen.queryByText("Stream closed by the server")).toBeNull();
 		expect(screen.getByText("An error event was not kept")).toBeTruthy();
 		expect(screen.queryByText("The server sent an error event")).toBeNull();
 	});
