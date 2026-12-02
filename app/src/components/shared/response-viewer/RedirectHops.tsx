@@ -9,7 +9,8 @@
  * The redirect hops a response followed (#2461), each with the header lines it carried. One
  * component for the two surfaces that list them in a stack: a script request's expansion
  * (`ScriptRequestRow`) and the session Console's exchange (`modules/console/ExchangeView`). The
- * values are drawn as given; a caller holding unmasked data masks it first.
+ * values are drawn as given; a caller holding unmasked data masks it first (`maskRedirectHops`
+ * for a secret variable's value, #4016).
  */
 
 import { Eyebrow } from "@/components/ui";

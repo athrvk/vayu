@@ -14,7 +14,8 @@
  * row's, masked before it reached the ring. A body the ring cut at `CONSOLE_BODY_MAX_CHARS` says so
  * above the stack, and a row with a run points at History, whose stored trace keeps more. A binary
  * response body the ring never held says so in the response body's place (`UnkeptBody`, #4011),
- * where "No response body" would be false, and a row with a run points at Open run.
+ * where "No response body" would be false, and a row with a run points at Open run. An MCP reply
+ * draws the tool result above the response body (`McpResult`, #4129).
  * {@link SummedPhasesNote} is what the row's timing tiles carry for a redirected exchange, since
  * each phase sums the hops and the final request; the tiles themselves are `SampledExchange`'s.
  */
@@ -23,6 +24,7 @@ import { useMemo } from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { BodyBand, BodyBandFrame } from "@/components/shared/response-viewer/BodyBand";
 import { CompactHeadersViewer } from "@/components/shared/response-viewer/HeadersViewer";
+import McpResultView from "@/components/shared/response-viewer/McpResultView";
 import { RedirectHops } from "@/components/shared/response-viewer/RedirectHops";
 import { summedPhasesNote } from "@/components/shared/response-viewer/summed-phases-note";
 import type { ResponseData } from "@/components/shared/response-viewer/types";
@@ -102,6 +104,33 @@ function AbsentResponseBody({ exchange, runId }: { exchange: ConsoleExchange; ru
 	);
 }
 
+/**
+ * The MCP tool result above the response body band, for an exchange whose reply is MCP (#4129). The
+ * view's own `max-h-[50%]` resolves against nothing in this height-less stack, so the box around
+ * it bounds the height and scrolls, as `BodyBand`'s editor does; `empty:hidden` drops the box,
+ * border and gap included, when the view steps aside. A body that is a prefix (the engine's read
+ * cap, a storage cut, or the ring's own) is never read as a result.
+ */
+function McpResult({
+	exchange,
+	response,
+}: {
+	exchange: ConsoleExchange;
+	response: ViewedResponse;
+}) {
+	const incomplete = Boolean(exchange.responseBodyPartial || exchange.responseBody?.cut);
+	return (
+		<div className="max-h-64 overflow-auto rounded-md border border-rule empty:hidden [&>section]:border-b-0">
+			<McpResultView
+				body={response.body}
+				bodyRaw={response.bodyRaw}
+				rawBytes={response.rawBytes}
+				incomplete={incomplete}
+			/>
+		</div>
+	);
+}
+
 /** What the timing tiles of a redirected exchange sum over; nothing for one that followed no hop. */
 export function SummedPhasesNote({ redirects }: { redirects?: readonly RedirectHop[] }) {
 	const hops = redirects?.length ?? 0;
@@ -130,6 +159,9 @@ export function ExchangeView({ exchange, runId }: { exchange: ConsoleExchange; r
 			)}
 			<RedirectHops hops={exchange.redirects} />
 			<CompactHeadersViewer headers={response.headers} title="Response headers" />
+			{exchange.mcp && hasResponseBody && (
+				<McpResult exchange={exchange} response={response} />
+			)}
 			{hasResponseBody ? (
 				<BodyBand title="Response body" {...response} />
 			) : (

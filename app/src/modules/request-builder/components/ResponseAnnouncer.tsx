@@ -72,9 +72,11 @@ export default function ResponseAnnouncer() {
 						: `${failed} of ${tests.length} tests failed`
 				);
 			}
-			// The stored response's events only: this region has no view of the live stream store, so
-			// a stream's errors are spoken once the response is final, not as they arrive (#4075).
-			const streamErrors = countErrorEvents(response.events ?? []);
+			// The stored response only: this region has no view of the live stream store, so a
+			// stream's errors are spoken once the response is final, not as they arrive (#4075). The
+			// engine's count wins over counting the kept events, which miss an error the cap dropped.
+			const streamErrors =
+				response.storedErrorCount ?? countErrorEvents(response.events ?? []);
 			if (streamErrors > 0) {
 				parts.push(`${streamErrors} stream ${pluralize(streamErrors, "error")}`);
 			}

@@ -10,6 +10,9 @@
  * (#1806, #1813, #4016). One masker over `collectSecrets`, so the Params SENDS line, the Body
  * Resolved view and the Response pane agree on what is secret and on the encoded spellings of it.
  * The session Console masks the same {@link secretValues} with its own marker (`console-rows.ts`).
+ * A followed redirect hop is drawn through the same masker, its URL and every header line's value
+ * ({@link maskRedirectHops}): a server that redirects to a URL carrying the value has echoed it, and
+ * the hop list and the Cookies tab's hop labels would otherwise undo the masked request line.
  *
  * Display only. Callers mask what they draw and keep the true text in state, so a replay, a save
  * as example and a baseline still hold the value that was sent. A value rotated since a stored
@@ -18,6 +21,7 @@
 
 import type { ResponseHeadersPanelProps } from "@/components/shared/response-viewer";
 import { SECRET_UI_MASK, collectSecrets, createSecretMasker } from "@/services/codegen";
+import type { RedirectHop } from "@/types/domain";
 
 type Variables = Parameters<typeof collectSecrets>[0];
 
@@ -61,4 +65,21 @@ export function maskSentHeaders(masker: SecretMasker, headers: SentHeaderProps):
 			([name, value]) => [name, masker.apply(value)] as const
 		),
 	};
+}
+
+/**
+ * @p hops with each secret value masked, by value alone, in the URL and in every header line: a
+ * `Location` echoes the URL, and a `Set-Cookie` or any other line holding the value verbatim is the
+ * same disclosure. A hop with no `url` keeps none, a marked value stays as it is, and `undefined`
+ * stays `undefined`, so a caller passes an optional list straight through.
+ */
+export function maskRedirectHops(
+	masker: SecretMasker,
+	hops: readonly RedirectHop[] | undefined
+): RedirectHop[] | undefined {
+	return hops?.map((hop) => ({
+		...hop,
+		...(hop.url !== undefined && { url: masker.apply(hop.url) }),
+		headerLines: hop.headerLines.map((line) => ({ ...line, value: masker.apply(line.value) })),
+	}));
 }

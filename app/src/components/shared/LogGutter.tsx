@@ -8,11 +8,13 @@
 import { cn } from "@/lib/utils";
 
 /**
- * The gutter's width. "DEBUG" is the widest label and measures 31px in the mono face and 38px in
- * the widest fallback face the app can land on, so 40px holds it with a margin inside the row's
- * gap. A header that labels this column takes the class from here, so the two cannot drift.
+ * The gutter's width, sized from the label and not from the spacing scale: the label is `text-micro`
+ * (a rem size) and does not move with the density setting, while every `w-<n>` class is a multiple
+ * of `--spacing`, which does. It is wide enough for "DEBUG", the longest label, in the widest
+ * fallback face the app can land on, with room left inside the row's gap. A header that labels this
+ * column takes the class from here, so the two cannot drift.
  */
-export const LOG_GUTTER_WIDTH = "w-10 shrink-0";
+export const LOG_GUTTER_WIDTH = "w-[2.5rem] shrink-0";
 
 /**
  * The gutter beside a log line: a word naming the level (or an element message's kind),

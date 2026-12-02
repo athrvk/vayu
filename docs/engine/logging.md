@@ -214,6 +214,8 @@ renderer as the engine's also prints: `error` to stderr, everything else to
 stdout - except the stdio MCP server, which prints everything to stderr
 unconditionally, since its stdout is the JSON-RPC channel.
 
+A render error caught by an `ErrorBoundary` is written with `cat: "boundary"` and the boundary's region (`console`, `request editor`, `tab`) as a `region` field, absent on the root mount; its component stack is cut at 2000 characters, so the record stays under the field cap below. Every other renderer error is `cat: "renderer"`.
+
 A renderer error reaches the same file through one more hop: `error-logger.ts`
 sends `{level, cat, msg, err, fields}` over the one-way `log:record` IPC
 channel (mirroring `runs:progress`'s shape), and `log-ipc.ts` validates it,

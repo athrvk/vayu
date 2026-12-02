@@ -27,10 +27,12 @@
  *
  * On top of that, every secret variable's value in the Send's scope is {@link WITHHELD_MARKER}
  * wherever a request half holds it (#4016): the URL, the request headers and the request body of
- * the Send and of its script requests, and the script request's summary line. Masked here, before
- * the ring cuts a body, so a secret straddling the cut leaves no prefix, and Copy as cURL, which
- * reads the row, copies none of it. The marker is the row's own, so the copy stays text. The
- * response half is the server's and is kept as received.
+ * the Send and of its script requests, and the script request's summary line. The same value is
+ * masked in each followed hop's URL and header line values, a script request's hops included, since
+ * a redirect to a URL that carries it has echoed it. Masked here, before the ring cuts a body, so a
+ * secret straddling the cut leaves no prefix, and Copy as cURL, which reads the row, copies none of
+ * it. The marker is the row's own, so the copy stays text. The rest of the response half, headers
+ * and body, is the server's and is kept as received.
  */
 
 import type { RedirectHop, ScriptRequestRecord, ScriptSource } from "@/types";
@@ -49,7 +51,10 @@ import { maskUrlCredentials } from "@/lib/url-credentials";
 import { WITHHELD_MARKER } from "@/lib/withheld-value";
 import { createSecretMasker } from "@/services/codegen";
 import type { ResponseState } from "@/modules/request-builder/types";
-import type { SecretMasker } from "@/modules/request-builder/utils/secret-display";
+import {
+	maskRedirectHops,
+	type SecretMasker,
+} from "@/modules/request-builder/utils/secret-display";
 import { timingFromTrace } from "@/modules/request-builder/utils/restore-response";
 import {
 	consoleRows,
@@ -161,16 +166,18 @@ function maskedHeaders(
 /**
  * The hops a row keeps: each URL through {@link maskUrlCredentials} as the row's own is, each
  * header line's value as {@link maskedHeaders} masks a header (a hop's `Set-Cookie` is what a
- * redirect most often carries, its `Location` what echoes a query). The engine's hop URL is
- * already marked; a second pass leaves a marked value as it is.
+ * redirect most often carries, its `Location` what echoes a query), then both by @p masker, a
+ * secret variable's value, which a server that redirects to it has echoed (#4016). The engine's hop
+ * URL is already marked; a second pass leaves a marked value as it is.
  */
 function maskedRedirects(
 	hops: readonly RedirectHop[] | undefined,
+	masker: SecretMasker,
 	authHeaders: readonly string[],
 	authQueryParam?: string
 ): RedirectHop[] | undefined {
 	if (!hops?.length) return undefined;
-	return hops.map((hop) => ({
+	const byName = hops.map((hop) => ({
 		...hop,
 		...(hop.url !== undefined && {
 			url: maskUrlCredentials(hop.url, authQueryParam ? [authQueryParam] : []),
@@ -180,6 +187,7 @@ function maskedRedirects(
 			value: maskedHeaderValue(line.name, line.value, authHeaders, authQueryParam),
 		})),
 	}));
+	return maskRedirectHops(masker, byName);
 }
 
 /**
@@ -200,7 +208,11 @@ export function maskedExchange(response: ResponseState, masker: SecretMasker): C
 		responseHeaders: maskedHeaders(response.headers, authHeaders, authQueryParam),
 		responseBody: sendResponseBody(response),
 		timing: response.timing,
-		redirects: maskedRedirects(response.redirects, authHeaders, authQueryParam),
+		redirects: maskedRedirects(response.redirects, masker, authHeaders, authQueryParam),
+		...(response.mcp !== undefined && { mcp: true as const }),
+		...((response.bodyCapped || response.bodyTruncated) && {
+			responseBodyPartial: true as const,
+		}),
 	};
 }
 
@@ -270,7 +282,7 @@ function scriptRequestRow(
 			responseHeaders: record.response?.headers ?? {},
 			responseBody: bodyOf(record.response?.body, record.response?.bodyEncoding),
 			timing: timingFromTrace(record, record.totalMs),
-			redirects: receivedRedirects(record.response?.redirects),
+			redirects: maskRedirectHops(masker, receivedRedirects(record.response?.redirects)),
 		},
 	};
 }

@@ -85,7 +85,10 @@ strip's header counts them ("2 errors"). The Events tab itself carries a red
 dot in place of its event count, so a failure shows while another tab is
 selected, and a finished response's spoken summary adds "1 stream error" or
 "N stream errors". In the Text view the "closed by the server" note is left out
-beside an error callout; the Rows view keeps it. The
+beside an error callout; the Rows view keeps it. The count comes from the
+engine, which counts every event it received, so a long reply whose error came
+after the stored events were cut still shows the dot, and the Text view then
+says an error event was not kept, in place of the "closed by the server" note. The
 [execute reference](../engine/api-reference/execute.md) states what counts.
 
 ## 4. Assert

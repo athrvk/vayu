@@ -6,13 +6,15 @@
  */
 
 /**
- * The two tabs that draw the request as it was sent, with a secret variable's value hidden (#4016):
+ * The tabs that draw the request as it was sent, with a secret variable's value hidden (#4016):
  * the Headers tab's request list and the Raw tab's `>` half. The request line's URL, the header
- * lines and the body all sit inside `rawRequest`, so masking that text covers the three.
+ * lines and the body all sit inside `rawRequest`, so masking that text covers the three. The
+ * Cookies tab draws the redirect hops the send followed, whose URL a redirect may have echoed.
  *
  * Masked at render, from the secrets in scope now (the builder's, or a `SentRequestScope` above
  * it): `ResponseState` keeps the true text, so save as example, the baseline actions and a replay
- * send what was sent. The response half and the Body tab are the server's text and are not masked.
+ * send what was sent. The response half and the Body tab are the server's text and are not masked;
+ * a hop is drawn masked in full, as the Console's hop list is.
  * One tab each, so a pane that never opens them builds no masker.
  */
 
@@ -25,6 +27,7 @@ import { useRequestBuilderContext } from "../../context";
 import { useSentRequestVariables } from "../../context/sent-request-scope";
 import { maskSentHeaders, uiSecretMasker } from "../../utils/secret-display";
 import RawRequestResponse, { type RawRequestResponseProps } from "./RawRequestResponse";
+import ResponseCookies, { type ResponseCookiesProps } from "./ResponseCookies";
 
 /** The variables the sent request is masked against. */
 function useMaskingVariables() {
@@ -54,4 +57,10 @@ export function MaskedRawRequestResponse({ rawRequest, response }: RawRequestRes
 		[getAllVariables, rawRequest]
 	);
 	return <RawRequestResponse rawRequest={shownRequest} response={response} />;
+}
+
+export function MaskedResponseCookies(props: Omit<ResponseCookiesProps, "masker">) {
+	const getAllVariables = useMaskingVariables();
+	const masker = useMemo(() => uiSecretMasker(getAllVariables()), [getAllVariables]);
+	return <ResponseCookies {...props} masker={masker} />;
 }

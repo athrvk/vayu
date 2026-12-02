@@ -142,6 +142,34 @@ describe("UnifiedResponseViewer events tab", () => {
 		cleanup();
 	});
 
+	// A stored node's `errorEvents` counts every event received, so it holds an error the kept list
+	// dropped; a load sample or step has none and the list counts itself. Mutation check: drop the
+	// `errorCount` prop in `UnifiedResponseViewer` and the first case fails.
+	it("counts errors from the node's own count, falling back to the kept list", () => {
+		const { unmount } = render(
+			<UnifiedResponseViewer
+				response={{ body: "", headers: {}, status: 200 }}
+				events={{ ...EVENTS, totalEvents: 3, eventsTruncated: true, errorEvents: 1 }}
+			/>
+		);
+		openEventsTab();
+		expect(screen.getByText("1 error")).toBeInTheDocument();
+		unmount();
+
+		render(
+			<UnifiedResponseViewer
+				response={{ body: "", headers: {}, status: 200 }}
+				events={{
+					...EVENTS,
+					items: [...EVENTS.items, { event: "error", data: "x", isError: true }],
+				}}
+			/>
+		);
+		openEventsTab();
+		expect(screen.getByText("1 error")).toBeInTheDocument();
+		cleanup();
+	});
+
 	it("renders a streamed sample that kept no body at all", () => {
 		// Budget spent, headers kept - the events still came off the wire count
 		// and the row must not fall through to "No response captured".

@@ -163,7 +163,7 @@ jobs:
           buildPreset: ${{ matrix.preset }}
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 11
 
@@ -273,7 +273,7 @@ jobs:
       # there is no measurement at all. `stable` rather than a pin because
       # mock-server.go is plain net/http with no go.mod and no version floor.
       - name: Setup Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: 'stable'
 

@@ -22,6 +22,7 @@ import { Suspense } from "react";
 import { X } from "lucide-react";
 import * as CollapsiblePrimitive from "@radix-ui/react-collapsible";
 import { cn } from "@/lib/utils";
+import { ErrorBoundary } from "@/errors";
 import { PanelResizeHandle } from "./PanelResizeHandle";
 import { useLayoutStore, useTabsStore } from "@/stores";
 import { DEFAULT_CONTEXT_BAR_WIDTH, type SidePanelMode } from "@/constants/layout";
@@ -60,6 +61,16 @@ interface ContextBarSectionSlotProps {
 }
 
 /**
+ * The region a section's title names in "Couldn't render the <region>": lowercased to read
+ * mid-sentence ("recent sends section"), unless the title carries a capital past its first letter
+ * ("GraphQL"), which is a proper name that lowercasing would break.
+ */
+function sectionRegion(title: string): string {
+	const name = /\p{Lu}/u.test(title.slice(1)) ? title : title.toLowerCase();
+	return `${name} section`;
+}
+
+/**
  * One section's slot: what it has to say, and the frame for that answer.
  *
  * `useRelevance` is called in a component of its own, not in the loop, because the applicable list
@@ -86,7 +97,19 @@ function ContextBarSectionSlot({ section, tab, expanded, onToggle }: ContextBarS
 			 * in flight, so a loading chunk reads as loading data, which to the reader it is.
 			 */}
 			<Suspense fallback={<SectionLoading />}>
-				<Component tab={tab} />
+				{/*
+				 * A strip per section for the same reason: one section's `Component` crashing must
+				 * not blank the others. `useRelevance` runs above, in the slot, outside this
+				 * boundary: a crash there falls to the root boundary. Keyed by the tab, as a
+				 * section outlives a tab switch.
+				 */}
+				<ErrorBoundary
+					region={sectionRegion(section.title)}
+					variant="inline"
+					resetKey={tab.id}
+				>
+					<Component tab={tab} />
+				</ErrorBoundary>
 			</Suspense>
 		</ContextBarSectionFrame>
 	);

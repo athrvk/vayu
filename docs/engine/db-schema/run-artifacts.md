@@ -175,6 +175,7 @@ It is absent for a stream refused before its transfer began and for a row stored
 The list is not stored (#657): every route that serves a stored trace parses it back from `response.body` with the same `SseParser` (`expand_stored_stream_events`) and serves `events` as `items` (each `event` / `data` / optional `sourceId` / `receivedAt`, and `dataTruncated` + `dataBytes` on one that hit the per-event cap, at most one per `receivedAt` and never past `totalEvents`),
 `totalEvents`, `eventsTruncated` (true when the list is shorter than `totalEvents` or the body is a prefix), `endReason` and `startedAt` when the row has one.
 An item's `isError` (#3996) is derived from the body on the same read and never stored; [POST /execute](../api-reference/execute.md#post-execute) states the rule.
+The served node adds `errorEvents` (#4075) from the row's `stream_error_events` when it is above zero, so the count outlives the stored cap; the sidecar never holds it.
 A row stored before #3770 holds an empty body and the `items` list itself, and is served as stored.
 A collection run's streaming step stores that node whole on its trace, built like a load sample's (`buffered_stream_events_node_with_path`), with `streamTextPath` when its request declares one (#4131); a step stored before that has no member and is served as stored.
 
@@ -250,7 +251,8 @@ On a load run's error row, the time until the transfer gave up (#2412); `0` for 
 ...**or** one that crossed `slow_threshold_ms` (which also adds `isSlow` / `thresholdMs`, and is stored whether or not the breakdown toggle is on).
 The two have separate retention budgets - `max_success_results` and `max_slow_results` - and an outlier never consumes a sampling slot.
 A **scenario** load run started with `scenario.data` adds **`dataRowIndex`**, the row that iteration bound - the only per-result record of it, since a scenario load run stores no per-step rows.
-A paged `mcp` list (#3824) adds **`mcp`**, `{ "pages": N }`: its `totalMs` is every page's time, and the node says how many requests that was.
+An `mcp` request's trace carries **`mcp`** for every reply (#4129), `{}` when it succeeded in one request, so presence marks the reply as MCP; a request of any other body mode has no such key.
+A paged list (#3824) adds `{ "pages": N }`: its `totalMs` is every page's time, and the node says how many requests that was.
 A failed reply's trace carries the failure class under the same key ([the mcp reply](../api-reference/request-body.md#the-mcp-reply)).
 
 ### Load run, error in full

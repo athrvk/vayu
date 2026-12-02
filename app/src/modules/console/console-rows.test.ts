@@ -37,7 +37,10 @@
  * `sendRow` and "a query parameter" fails; from `maskedExchange`'s request headers or request body
  * and the matching case fails, the body one beside "leaves no prefix of a secret"; from
  * `scriptRequestRow`'s URL, headers, body or line and "a script request" fails; build the masker
- * with `SECRET_UI_MASK` in `consoleSecretMasker` and every case reads `••••`, not the marker.
+ * with `SECRET_UI_MASK` in `consoleSecretMasker` and every case reads `••••`, not the marker. Drop
+ * the `maskRedirectHops` call from `maskedRedirects` and the Send's two hop cases fail; from
+ * `scriptRequestRow` and the script request's hop case fails; make `maskRedirectHops` leave the
+ * header lines alone and the Location and Set-Cookie case fails.
  *
  * Mutation check for a binary response body (#4011): return `undefined` for a `rawBytes` response
  * in `sendResponseBody` and "marks a binary body as not kept" fails; drop the `bytes` from the
@@ -49,6 +52,11 @@
  * pre or post `scriptErrorRow` call, and the line, script-request or error-line expectation of
  * that case fails; return the name for an empty string in `requestOrigin` and "draws nothing for
  * an unnamed request" fails.
+ *
+ * Mutation check for an MCP reply (#4129): drop the `mcp` spread from `maskedExchange` and "keeps
+ * the fact for a response with an mcp node" fails; drop the `responseBodyPartial` spread and "marks
+ * a capped or truncated body as partial" fails; set either for a response without the fact and the
+ * "leaves ... off" cases fail.
  */
 
 import { beforeEach, describe, expect, it } from "vitest";
@@ -710,6 +718,32 @@ describe("a binary response body (#4011)", () => {
 	});
 });
 
+describe("an MCP reply (#4129)", () => {
+	const exchangeOf = (overrides: Partial<ResponseState>) =>
+		(sendConsoleRows(send({ response: response(overrides) }))[0] as ConsoleSendRow).exchange;
+
+	it("keeps the fact for a response with an mcp node, the healthy empty one included", () => {
+		expect(exchangeOf({ mcp: {} }).mcp).toBe(true);
+	});
+
+	it("leaves the fact off for a response without the node", () => {
+		expect(exchangeOf({}).mcp).toBeUndefined();
+		expect("mcp" in exchangeOf({})).toBe(false);
+	});
+
+	it.each([
+		["the engine capped", { bodyCapped: true }],
+		["storage truncated", { bodyTruncated: true }],
+	])("marks a body %s as partial", (_reason, partial) => {
+		expect(exchangeOf({ mcp: {}, ...partial }).responseBodyPartial).toBe(true);
+	});
+
+	it("leaves a whole body unmarked, whatever the cap flags say", () => {
+		expect("responseBodyPartial" in exchangeOf({ mcp: {} })).toBe(false);
+		expect("responseBodyPartial" in exchangeOf({ mcp: {}, bodyCapped: false })).toBe(false);
+	});
+});
+
 describe("a secret variable's value (#4016)", () => {
 	const SECRET = "s3cr3t/key";
 	// The query-component spelling of it, as a URL the engine dialled carries it.
@@ -776,6 +810,72 @@ describe("a secret variable's value (#4016)", () => {
 		expect(row.line).toBe("POST http://localhost:4000/t?k=<redacted> 201");
 		expect(row.exchange.requestHeaders).toEqual({ "X-Key": "<redacted>" });
 		expect(row.exchange.requestBody).toEqual({ text: "client_secret=<redacted>" });
+	});
+
+	describe("in a followed hop", () => {
+		const hopUrl = `https://api.test/${SECRET}/start?tenant=${ENCODED}&page=1`;
+		const hop = (): RedirectHop => ({
+			status: 302,
+			statusText: "Found",
+			url: hopUrl,
+			headerLines: [
+				{ name: "Location", value: `https://api.test/next?tenant=${ENCODED}` },
+				{ name: "Set-Cookie", value: `sid=${SECRET}; Path=/` },
+				{ name: "X-Request-Id", value: "req-1" },
+			],
+		});
+		const sendHops = (overrides: Partial<CompletedSend> = {}) =>
+			sendOf(
+				sendConsoleRows(
+					withSecret({
+						...overrides,
+						response: response({ redirects: [hop()], authHeaders: [] }),
+					})
+				)
+			).exchange.redirects;
+		const scriptHops = (secrets: string[]) => {
+			const base = record("pre", "http://localhost:4000/t");
+			const called = { ...base, response: { ...base.response, redirects: [hop()] } };
+			const rows = sendConsoleRows(
+				withSecret({ secrets, response: response({ scriptRequests: [called] }) })
+			);
+			return (rows.find((r) => r.kind === "scriptRequest") as ConsoleScriptRequestRow)
+				.exchange.redirects;
+		};
+
+		it("is the marker in a Send's hop URL, in a path segment and in a query parameter", () => {
+			expect(sendHops()?.[0].url).toBe(
+				"https://api.test/<redacted>/start?tenant=<redacted>&page=1"
+			);
+		});
+
+		it("is the marker in a hop's Location and in any other line that holds it verbatim", () => {
+			expect(sendHops()?.[0].headerLines).toEqual([
+				{ name: "Location", value: "https://api.test/next?tenant=<redacted>" },
+				{ name: "Set-Cookie", value: "<redacted>" },
+				{ name: "X-Request-Id", value: "req-1" },
+			]);
+		});
+
+		it("is the marker in a script request's hop, which the engine masked by name alone", () => {
+			const [first] = scriptHops([SECRET]) ?? [];
+			expect(first.url).toBe("https://api.test/<redacted>/start?tenant=<redacted>&page=1");
+			expect(first.headerLines[0].value).toBe("https://api.test/next?tenant=<redacted>");
+			expect(first.headerLines[2].value).toBe("req-1");
+		});
+
+		it("keeps a hop as received when the variable is not secret", () => {
+			const [first] = sendHops({ secrets: [] }) ?? [];
+			expect(first.url).toBe(hopUrl);
+			expect(first.headerLines[0].value).toBe(`https://api.test/next?tenant=${ENCODED}`);
+			expect(scriptHops([])?.[0].url).toBe(hopUrl);
+		});
+
+		it("masks the Send's hop and leaves the stored response untouched", () => {
+			const sent = withSecret({ response: response({ redirects: [hop()] }) });
+			sendConsoleRows(sent);
+			expect(sent.response.redirects?.[0].url).toBe(hopUrl);
+		});
 	});
 
 	it("is drawn as sent when the variable is not secret", () => {

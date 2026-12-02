@@ -1201,6 +1201,13 @@ export interface RunResultStreamEvents {
 	 * `GET /runs/:id/samples`, and a collection step's stored trace.
 	 */
 	streamTextPath?: string;
+	/**
+	 * How many of every event received the engine judged an in-band error (#4075), counted before
+	 * the stored cap, so it survives the cut that can drop the error from `items`. Above zero when
+	 * present; absent for a clean stream, a row from before schema version 12, a load sample and a
+	 * collection-run step.
+	 */
+	errorEvents?: number;
 }
 
 /**
@@ -1288,6 +1295,12 @@ export interface RunResultTrace {
 	error_type?: string;
 	/** The load-test writer's failure text (`load_strategy.cpp`). */
 	message?: string;
+	/**
+	 * A load trace's `mcp` node, flat (`stamp_mcp_reply`, `load_strategy.cpp`): `{}` on every kept
+	 * trace and error record of an `mcp` request, so its presence marks the sample's reply as MCP
+	 * (#4129). A design trace nests the same node as `response.mcp`. Absent on a run stored without it.
+	 */
+	mcp?: McpReplyNode;
 	/** The design-mode writer's failure text (`store_result`, execution.cpp). */
 	error_message?: string;
 	/**

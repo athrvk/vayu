@@ -40,6 +40,9 @@ The stored node's `streamTextPath` rides the same way (`ResponseState.streamText
 **An in-band error** (issue #3996) rides each relayed `message` frame and each stored item as `isError: true`, judged by the engine ([the rule](../../engine/api-reference/execute.md)) and never re-derived here.
 `parseMessageFrame` copies it only when it is `true`, `eventsFromTrace` passes items through, and `events-funnels.test.ts` holds the two agreeing.
 The store keeps a running `errorCount` beside `streamText`, for the Events header's "N errors" and, through `errorTotal` in the response viewer, the Events tab's error dot (#4075).
+Once the stored record replaces the feed, the total is the node's `errorEvents` (`eventsFromTrace` carries it as `ResponseState.storedErrorCount`, and the announcer speaks it).
+The engine counts every event received, so an error the stored cap dropped from `items` still marks the tab, and the pane agrees with the History row.
+It is absent for a clean stream, a row from before schema version 12, a load sample and a step, and the pane counts the kept list then.
 
 **A load run counts the streams that carried an error event** (issue #4077) by the same rule: the report's `stream.erroredStreams` and `stream.errorEvents` are the engine's counts, absent on a run with none, and `StreamMetrics` and the stream budget read them without re-deriving a judgement.
 

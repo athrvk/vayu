@@ -46,14 +46,17 @@ import {
 	elapsedBetween,
 } from "@/components/shared/response-viewer";
 import { Callout, EmptyState, ExchangeWarnings } from "@/components/shared";
-import ResponseCookies from "./ResponseCookies";
 import ResponseTimingTab from "./ResponseTimingTab";
 import ConsoleOutput from "./ConsoleOutput";
 import { consoleRowCount } from "./console/console-rows";
 import SchemaValidation from "./SchemaValidation";
 import ElementOutcomes from "./ElementOutcomes";
 import TestResults from "./TestResults";
-import { MaskedHeadersPanel, MaskedRawRequestResponse } from "./MaskedSentRequest";
+import {
+	MaskedHeadersPanel,
+	MaskedRawRequestResponse,
+	MaskedResponseCookies,
+} from "./MaskedSentRequest";
 import ClientErrorView from "./ClientErrorView";
 import SaveAsExampleDialog from "./SaveAsExampleDialog";
 import SendingWave from "./SendingWave";
@@ -418,11 +421,16 @@ export default function ResponseViewer() {
 		: streamIsMine
 			? streamTextPathOf(request).streamTextPath
 			: undefined;
-	// Live: the store's running count, but only for this request's own feed. Otherwise left to the
-	// list to count over the events it holds.
-	const errorCount = !storedEvents && streamIsMine ? liveErrorCount : undefined;
+	// Live: the store's running count, but only for this request's own feed. Stored: the engine's
+	// count over every event received, which holds an error the stored cap dropped. Otherwise left
+	// to the list to count over the events it holds.
+	const errorCount = storedEvents
+		? shown.storedErrorCount
+		: streamIsMine
+			? liveErrorCount
+			: undefined;
 	// One count for the tab's mark, the "+N" flag and the list's header, so the three agree: the
-	// running count while live, the kept list's once stored.
+	// running count while live, the stored count once stored (the kept list's when a row has none).
 	const errorTotal = errorCount ?? countErrorEvents(events);
 	const endReason = storedEvents
 		? shown.streamEndReason
@@ -823,7 +831,7 @@ export default function ResponseViewer() {
 					/>
 				</TabsContent>
 				<TabsContent value="cookies" className="mt-0 flex-1 overflow-hidden">
-					<ResponseCookies
+					<MaskedResponseCookies
 						headers={shown.headers}
 						headerLines={shown.headerLines}
 						redirects={shown.redirects}
