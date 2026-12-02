@@ -14,6 +14,9 @@
  * Reads the two contexts and nothing else: a pane under neither (a bare render of a shared
  * component) gets `undefined` and draws the records as stored, rather than throwing or reaching for
  * a query client. Every host in the app declares a scope.
+ *
+ * @p needed is false for a host that has nothing to draw yet (a step card with no error, one of up
+ * to 200 mounted at once): no masker is built, and the hook order is unchanged.
  */
 
 import { useContext, useMemo } from "react";
@@ -21,13 +24,13 @@ import { RequestBuilderContext } from "../context/RequestBuilderContext";
 import { useSentRequestScope } from "../context/sent-request-scope";
 import { uiSecretMasker, type SecretMasker } from "../utils/secret-display";
 
-export function useSentRequestMasker(): SecretMasker | undefined {
+export function useSentRequestMasker(needed = true): SecretMasker | undefined {
 	const scope = useSentRequestScope();
 	const builder = useContext(RequestBuilderContext);
 	const getAllVariables = scope ?? builder?.getAllVariables;
 	// `getAllVariables` changes with any variable, so a secret marked or rotated rebuilds the masker.
 	return useMemo(
-		() => (getAllVariables ? uiSecretMasker(getAllVariables()) : undefined),
-		[getAllVariables]
+		() => (needed && getAllVariables ? uiSecretMasker(getAllVariables()) : undefined),
+		[needed, getAllVariables]
 	);
 }

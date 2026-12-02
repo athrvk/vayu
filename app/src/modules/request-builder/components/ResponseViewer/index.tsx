@@ -53,11 +53,11 @@ import SchemaValidation from "./SchemaValidation";
 import ElementOutcomes from "./ElementOutcomes";
 import TestResults from "./TestResults";
 import {
+	MaskedClientErrorView,
 	MaskedHeadersPanel,
 	MaskedRawRequestResponse,
 	MaskedResponseCookies,
 } from "./MaskedSentRequest";
-import ClientErrorView from "./ClientErrorView";
 import SaveAsExampleDialog from "./SaveAsExampleDialog";
 import SendingWave from "./SendingWave";
 import StepUpNotice from "./StepUpNotice";
@@ -727,7 +727,7 @@ export default function ResponseViewer() {
 						 * flex box.
 						 */
 						<div className="flex h-full min-h-0 overflow-auto">
-							<ClientErrorView
+							<MaskedClientErrorView
 								errorCode={shown.errorCode}
 								errorMessage={shown.errorMessage}
 								requestUrl={shown.sentRequest?.url}
