@@ -218,6 +218,7 @@ When a body is cut, its node gains two keys:
 |-------------------------------|------|---------|
 | `bodyTruncated`               | bool | Present and `true` only when the stored `body` is a prefix, not the whole body |
 | `bodyBytes`                   | int  | The **original** body length in bytes; the stored `body` is at most the first `maxTraceBodyBytes` of it (see below for where the cut lands) |
+| `rawRequestTruncated`         | bool | On `request` only: present and `true` only when the cap cut the body half of `rawRequest`, so its last characters may be the start of a value the cut ended (#4060) |
 
 `response` carries `bodyBytes` cut or not (#3423), written by `build_result_trace` before the cap, which keeps it; a `request` carries it only when cut.
 On every response it is a byte count, which a reader cannot recount from `body` (a JSON string's length is not its UTF-8 size):
@@ -230,7 +231,8 @@ Absent means the stored `body` is the text itself, which every row written befor
 Such a body is capped by its decoded bytes, cut at a multiple of three so the stored slice still decodes, and its `bodyBytes` counts decoded bytes.
 
 A text body's cut is on a character boundary (#3423): an incomplete last UTF-8 character the byte count would leave is dropped (`without_incomplete_utf8_tail`), so the stored `body` can be up to three bytes shorter than the cap, and a reopened body never ends in a U+FFFD the server did not send.
-`rawRequest`'s body half is cut the same way.
+`rawRequest`'s body half is cut the same way, and a cut there is the only thing `rawRequestTruncated` records: it is not `bodyTruncated`, since the two caps are separate decisions (a base64 `body` is capped by decoded bytes, `rawRequest` by wire bytes).
+The stored string stays raw. The marker lets a reader treat the text just before the cut as a possible start of a secret, which no full-value masker would match (#4060, [Security](../architecture.md#security)).
 A header value off the wire can still carry a byte that is not UTF-8, so `record_design_result` dumps the trace with `error_handler_t::replace`, turning it into U+FFFD rather than throwing.
 A response's `mcp.list` (every page of a paged list a Send asked for, [the mcp reply](../api-reference/request-body.md#the-mcp-reply), #3824) is held to the same limit by its items' JSON, and is never cut: past it the stored `list` keeps its `method` and an `error` naming the limit instead of `items`, since part of a list recorded as a baseline is a wrong baseline.
 The cap is applied by `vayu::json::cap_trace_bodies` (`utils/json.cpp`) to the trace `build_result_trace` (`http/request_exchange.cpp`) produces.

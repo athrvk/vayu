@@ -172,7 +172,9 @@ const std::vector<vayu::db::Result>& results);
  *
  * The request node's `rawRequest` ends with that same body, so it is capped to
  * the same limit - body half only, header block kept whole, since the headers
- * are what the field is stored for. That cut lands on a character boundary too.
+ * are what the field is stored for. That cut lands on a character boundary too,
+ * and sets the request node's `rawRequestTruncated: true` (absent when not cut)
+ * so a reader can mask a secret prefix left at the end (#4060).
  * A header value can still carry a byte that is not UTF-8, so the caller dumps
  * with `error_handler_t::replace`. A response's `mcp.list` items (every page of
  * a paged list, #3824) are held to the same limit, kept whole or replaced by an

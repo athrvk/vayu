@@ -1147,6 +1147,32 @@ TEST (CapTraceBodies, LeavesAnUnderCapRawRequestVerbatim) {
     cap_trace_bodies (trace, 1024);
 
     EXPECT_EQ (trace["request"]["rawRequest"], make_raw_request ("small-request"));
+    EXPECT_FALSE (trace["request"].contains ("rawRequestTruncated"));
+}
+
+// The marker the app reads to mask a secret's prefix at the cut (#4060): set
+// when `cap_node_raw_request` cuts, and on that cut alone. A base64 body is
+// capped by decoded bytes, so its `body` can stay whole while the wire message
+// beside it is cut, and `bodyTruncated` cannot stand in for the marker.
+// Mutation check: delete the `rawRequestTruncated` write in
+// `cap_node_raw_request` and this case fails.
+TEST (CapTraceBodies, MarksACutRawRequestAndNothingElse) {
+    auto trace                     = make_trace ("REQUESTBODY", "RESPONSEBODY");
+    trace["request"]["rawRequest"] = make_raw_request ("REQUESTBODY");
+
+    cap_trace_bodies (trace, 4);
+
+    EXPECT_EQ (trace["request"].value ("rawRequestTruncated", false), true);
+    EXPECT_FALSE (trace["response"].contains ("rawRequestTruncated"));
+
+    auto base64_body                       = make_trace ("AAAA", "x");
+    base64_body["request"]["bodyEncoding"] = "base64";
+    base64_body["request"]["rawRequest"]   = make_raw_request ("0123456789");
+
+    cap_trace_bodies (base64_body, 8);
+
+    EXPECT_FALSE (base64_body["request"].contains ("bodyTruncated"));
+    EXPECT_EQ (base64_body["request"].value ("rawRequestTruncated", false), true);
 }
 
 // A GET's wire message is a header block and an empty body; a synthesized one
@@ -1162,6 +1188,7 @@ TEST (CapTraceBodies, LeavesABodylessRawRequestAlone) {
     trace["request"]["rawRequest"] = "GET / HTTP/1.1\r\nHost: example.test";
     cap_trace_bodies (trace, 1);
     EXPECT_EQ (trace["request"]["rawRequest"], "GET / HTTP/1.1\r\nHost: example.test");
+    EXPECT_FALSE (trace["request"].contains ("rawRequestTruncated"));
 }
 
 TEST (CapTraceBodies, IgnoresAnErrorTraceWithNoResponseBody) {
