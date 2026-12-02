@@ -90,7 +90,7 @@ The tail is found after and before the whole-value pass and the result that show
 A streamed `run_request` read that a bound stopped (`capReached` or `budgetExhausted`, anything but `completed`) is a cut of its own (#4151): the read can end between the tokens of a secret that spans several token events, and each event is whole, so no per-event match sees it.
 Its joined `text` (a request that declares a `streamTextPath`) is masked as a cut body is, the whole-value pass and then the longest tail that is a prefix of a form, with the same one-character false positive.
 A read that ended on its own (`completed`) reads as stored, as does every read with reveal on.
-The residual is `events`: a secret split across whole events cannot be matched event by event, so the last event's `data` of a stopped read can still end in a fragment of one, and `text` is the field this rule protects.
+The residual is `events`, on a read that stopped and on one that did not: a secret split across whole events cannot be matched event by event, so any event's `data` and `text` can hold a fragment of one, and the rows read together give the secret back. `text` is the field this rule protects; `events: false` leaves the rows out.
 `compare_runs` forwards numbers only and has nothing to mask.
 
 **Masking fails closed.**

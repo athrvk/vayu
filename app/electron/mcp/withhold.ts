@@ -1993,7 +1993,7 @@ export async function runOutputShape(
 export interface StreamOutputShape {
 	withhold: Projection;
 	/**
-	 * @p text masked as {@link maskCutSecretForms} does, for joined text a cap or budget ended
+	 * Masks joined text as {@link maskCutSecretForms} does, for text a cap or budget ended
 	 * (#4151): the last character of a secret's prefix is masked too, and the identity when the
 	 * user reveals secrets to agents. Only for text known to be cut; an uncut one keeps its last
 	 * character.
