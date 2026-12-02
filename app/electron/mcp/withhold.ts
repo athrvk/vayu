@@ -1430,6 +1430,46 @@ function maskSecretForms(text: string, forms: readonly string[]): string {
 	return forms.reduce((masked, form) => masked.split(form).join(REDACTED_MARKER), text);
 }
 
+/** Length of the longest tail of @p text that is a non-empty prefix of a form; 0 if none. */
+function secretPrefixTailLength(text: string, forms: readonly string[]): number {
+	const longestForm = forms.reduce((longest, form) => Math.max(longest, form.length), 0);
+	for (let length = Math.min(text.length, longestForm); length > 0; length--) {
+		const tail = text.slice(text.length - length);
+		if (forms.some((form) => form.startsWith(tail))) return length;
+	}
+	return 0;
+}
+
+/** What @p text shows once every {@link REDACTED_MARKER} is taken out. */
+const unmaskedLength = (text: string): number => text.split(REDACTED_MARKER).join("").length;
+
+/**
+ * @p text with every form masked whole, then the tail a form's prefix remains in masked too: the
+ * engine's `maxTraceBodyBytes` cut runs before any mask, so a secret it went through leaves a
+ * prefix of itself at the end that no whole-value match finds (#4142). One character is enough, so
+ * an ordinary character equal to a form's first one is masked as well, the price of never showing
+ * part of a secret. Only for text the engine marked cut; an uncut one keeps its last character.
+ *
+ * The renderer's `createSecretMasker().applyCut` (`src/services/codegen/prepare.ts`) by the same
+ * rule, a second copy because `electron/` cannot import `src/`; `withhold.cut.test.ts` holds
+ * the two equal. The tail is found after the whole-value pass and on the raw text, and the
+ * result showing fewer characters is kept: a form that is a prefix of a longer one hides the
+ * longer one's tail from the first, and a form straddling another hides it from the second. A text
+ * ending in a whole value always has that value as its raw tail, so the first result's trailing
+ * `<redacted>` is never kept with a form's prefix (`>`) masked inside it.
+ */
+function maskCutSecretForms(text: string, forms: readonly string[]): string {
+	const whole = maskSecretForms(text, forms);
+	const wholeTail = secretPrefixTailLength(whole, forms);
+	const wholeFirst =
+		wholeTail > 0 ? whole.slice(0, whole.length - wholeTail) + REDACTED_MARKER : whole;
+	const rawTail = secretPrefixTailLength(text, forms);
+	if (rawTail === 0) return wholeFirst;
+	const tailFirst =
+		maskSecretForms(text.slice(0, text.length - rawTail), forms) + REDACTED_MARKER;
+	return unmaskedLength(tailFirst) < unmaskedLength(wholeFirst) ? tailFirst : wholeFirst;
+}
+
 /** The blank line between a wire frame's header block and its body. */
 export const HEADER_BODY_SEPARATOR = "\r\n\r\n";
 
@@ -1606,6 +1646,10 @@ interface RecordMasking {
 	 * `<redacted>` there would stop it decoding.
 	 */
 	base64Body: boolean;
+	/** The engine's cap cut the record's `body` (`bodyTruncated`), so its tail may hold a secret's prefix (#4142). */
+	bodyCut: boolean;
+	/** The engine's cap cut the body half of the record's `rawRequest`; the header block is never cut. */
+	rawRequestCut: boolean;
 }
 
 /** The members a record's body is spelled in: the live answer's `bodyRaw`, a trace node's `body`. */
@@ -1628,12 +1672,14 @@ function byteSpellings(forms: readonly string[]): string[] {
 /**
  * A base64 body with every secret form masked in its bytes, and base64 still:
  * `<redacted>` stands in for the bytes it matched, so the body decodes. One
- * that matched nothing comes back as it was given, character for character.
+ * that matched nothing comes back as it was given, character for character. A @p cut body (the
+ * engine keeps whole 4-character groups) also has the bytes a form's prefix ends it in masked.
  */
-function withholdBase64Body(encoded: string, forms: readonly string[]): string {
+function withholdBase64Body(encoded: string, forms: readonly string[], cut: boolean): string {
 	if (forms.length === 0) return encoded;
 	const bytes = Buffer.from(encoded, "base64").toString("latin1");
-	const masked = maskSecretForms(bytes, byteSpellings(forms));
+	const spellings = byteSpellings(forms);
+	const masked = cut ? maskCutSecretForms(bytes, spellings) : maskSecretForms(bytes, spellings);
 	return masked === bytes ? encoded : Buffer.from(masked, "latin1").toString("base64");
 }
 
@@ -1661,7 +1707,41 @@ function recordMasking(record: Record<string, unknown>, rule: RunOutputRule): Re
 				: []),
 		],
 		base64Body: record.bodyEncoding === "base64",
+		bodyCut: record.bodyTruncated === true,
+		rawRequestCut: record.rawRequestTruncated === true,
 	};
+}
+
+/**
+ * A `rawRequest` frame the cap cut, masked as {@link maskCutSecretForms} does in its body half only:
+ * the header block ends a form's prefix nowhere, since the cap never cuts it. A frame with no
+ * blank line has no body half, so only whole values are masked.
+ */
+function maskCutWireFrame(frame: string, forms: readonly string[]): string {
+	const end = frame.indexOf(HEADER_BODY_SEPARATOR);
+	if (end === -1) return maskSecretForms(frame, forms);
+	const bodyStart = end + HEADER_BODY_SEPARATOR.length;
+	return (
+		maskSecretForms(frame.slice(0, bodyStart), forms) +
+		maskCutSecretForms(frame.slice(bodyStart), forms)
+	);
+}
+
+/**
+ * A member's text masked for the cap that cut it, or undefined when the record's marker does not
+ * name this member: each marker covers its own field, `bodyTruncated` the `body` and
+ * `rawRequestTruncated` the `rawRequest`, never the other.
+ */
+function maskCutMember(
+	key: string,
+	value: unknown,
+	forms: readonly string[],
+	here: RecordMasking
+): string | undefined {
+	if (typeof value !== "string") return undefined;
+	if (key === "body" && here.bodyCut) return maskCutSecretForms(value, forms);
+	if (key === "rawRequest" && here.rawRequestCut) return maskCutWireFrame(value, forms);
+	return undefined;
 }
 
 function withholdRunMember(
@@ -1671,17 +1751,23 @@ function withholdRunMember(
 	here: RecordMasking
 ): unknown {
 	if (here.base64Body && BODY_MEMBERS.has(key) && typeof value === "string") {
-		return withholdBase64Body(value, rule.forms);
+		return withholdBase64Body(value, rule.forms, here.bodyCut);
 	}
 	// A hop's lines (#2461) and url (#2949) are masked as this record's own
 	// `headers` and `url` are, so what its auth wrote (`here`, not the rule's) is
 	// carried down.
-	const masked = withholdRunOutput(
-		value,
-		key === "redirects"
-			? { ...rule, apiKeyHeaders: here.apiKeyHeaders, authQueryNames: here.authQueryNames }
-			: rule
-	);
+	const masked =
+		maskCutMember(key, value, rule.forms, here) ??
+		withholdRunOutput(
+			value,
+			key === "redirects"
+				? {
+						...rule,
+						apiKeyHeaders: here.apiKeyHeaders,
+						authQueryNames: here.authQueryNames,
+					}
+				: rule
+		);
 	if (HEADER_SET_MEMBER.test(key)) return withholdHeaderSet(masked, here);
 	if (typeof masked !== "string") return masked;
 	if (RUN_URL_MEMBERS.has(key)) return maskRunUrl(masked, here.authQueryNames);

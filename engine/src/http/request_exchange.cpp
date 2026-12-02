@@ -342,8 +342,9 @@ const vayu::Response& response) {
     // credentials withheld* (#1803). A trace is the record of what was *sent*,
     // and one that hid what was sent would have no reason to exist. The one
     // thing a reader adds is at the storage cap: `cap_trace_bodies` marks a cut
-    // `rawRequestTruncated`, and the app masks a trailing prefix of a secret at
-    // that cut (#4060). See docs/engine/architecture.md (Security).
+    // `rawRequestTruncated`, and the app and the MCP server mask a trailing
+    // prefix of a secret at that cut (#4060, #4142). See
+    // docs/engine/architecture.md (Security).
     if (!response.raw_request.empty ()) {
         trace["request"]["rawRequest"] = response.raw_request;
     }
