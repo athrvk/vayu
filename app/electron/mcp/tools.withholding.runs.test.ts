@@ -36,6 +36,7 @@ import {
 	EXECUTE_ANSWER,
 	sendRequest,
 	RUN_REPORT,
+	STREAM_ENDED,
 } from "./tools.withholding.testkit.js";
 
 describe("secret withholding", () => {
@@ -246,9 +247,7 @@ describe("secret withholding", () => {
 			executeRequest: vi
 				.fn()
 				.mockResolvedValue({ runId: "run_s", eventsUrl: "/runs/run_s/events" }),
-			consumeStreamEvents: vi
-				.fn()
-				.mockResolvedValue({ events, completed: true, capReached: false }),
+			consumeStreamEvents: vi.fn().mockResolvedValue({ events, ...STREAM_ENDED }),
 		});
 		const args = { url: "https://api.example.com/v1", stream: true };
 		const withheld = await read("run_request", client, ALLOW_API, args);
@@ -277,9 +276,7 @@ describe("secret withholding", () => {
 			executeRequest: vi
 				.fn()
 				.mockResolvedValue({ runId: "run_s", eventsUrl: "/runs/run_s/events" }),
-			consumeStreamEvents: vi
-				.fn()
-				.mockResolvedValue({ events, completed: true, capReached: false }),
+			consumeStreamEvents: vi.fn().mockResolvedValue({ events, ...STREAM_ENDED }),
 		});
 		const args = { requestId: "req_1", events: false };
 		const withheld = await read("run_request", client, ALLOW_API, args);
@@ -328,7 +325,7 @@ describe("secret withholding", () => {
 		});
 
 		test("reads as stored when the stream ended on its own, and with reveal on", async () => {
-			const ended = { completed: true, capReached: false };
+			const ended = STREAM_ENDED;
 			// Ends in a form's first character, which only a cut read masks.
 			expect(await textOf(ended)).toBe("key <redacted> big");
 			const cut = { completed: false, capReached: true };
@@ -343,9 +340,7 @@ describe("secret withholding", () => {
 			executeRequest: vi
 				.fn()
 				.mockResolvedValue({ runId: "run_s", eventsUrl: "/runs/run_s/events" }),
-			consumeStreamEvents: vi
-				.fn()
-				.mockResolvedValue({ events: [marked], completed: true, capReached: false }),
+			consumeStreamEvents: vi.fn().mockResolvedValue({ events: [marked], ...STREAM_ENDED }),
 		});
 		const args = { url: "https://api.example.com/v1", stream: true };
 		const live = (await read("run_request", stream, ALLOW_API, { ...args, events: false }))

@@ -127,6 +127,9 @@ export const RUN_TRACE = {
 	},
 };
 
+/** A streamed read of a stream the server ended: the engine's completion frame with reason `completed`. */
+export const STREAM_ENDED = { completed: true, capReached: false, endReason: "completed" };
+
 export const runClient = (overrides: Partial<Record<keyof EngineClient, unknown>>) =>
 	fakeClient({ ...runScopes(), ...overrides });
 
