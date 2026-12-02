@@ -408,7 +408,7 @@ A secret straddling the cut leaves a prefix of itself that no whole-value match 
 It scans after and before the whole-value masking and keeps the result that shows fewer characters (a secret that is a prefix of another defeats one scan, a straddling one the other). One character is enough, with no minimum length: over-masking an ordinary character that equals a secret's first, at a cut, is accepted; showing part of a secret is not.
 A cut ending in anything else is drawn as stored, a text that was not cut is never touched, and the stored text stays raw. The restore funnel also sets the flag from `bodyTruncated` for a row that stored no frame (the Raw tab rebuilds one from the cut body) or predates the marker.
 A row from before the marker is covered only when its `body` was cut too: a legacy multipart row whose wire frame was cut with no `bodyTruncated` still shows its prefix. The Raw tab, the Console's request body and a script request's body read it (`maskStoredText`, `utils/secret-display.ts`); the MCP server masks the same tail ([secrets](../engine/mcp/secrets.md#secret-values), #4142).
-It masks a stored `body` cut by `bodyTruncated` or by `bodyCapped` (the engine stopped reading at `maxDesignResponseBodyBytes`, #4144) alike.
+The MCP server masks a stored `body` cut by `bodyTruncated` or by `bodyCapped` (the engine stopped reading at `maxDesignResponseBodyBytes`, #4144) alike.
 
 The row crosses that boundary through `bound-row-store.ts`: one slot, holding the row the open builder is bound to **and the id of the request it is bound for**.
 One slot, not a map: the builder binds a row only for the request it is showing, and publishing a row per remembered index would publish rows out of a file that is no longer the one loaded.
