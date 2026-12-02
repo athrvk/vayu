@@ -17,7 +17,9 @@
  * Mutation checks (each run, each failed, each restored): draw the viewer unmasked (swap
  * `MaskedExchangeViewer` for `UnifiedResponseViewer` in `ScenarioStepCard.tsx`) and the request and
  * response cases fail; drop `maskReceivedHeaders` from `MaskedExchangeViewer` and only the response
- * case fails; drop the request-header masking and only the request case fails.
+ * case fails; drop the request-header masking and only the request case fails. The step's error
+ * text (#4154): draw `step.result.error` unmasked in `ScenarioStepCard` and the error cases that
+ * hide a value fail.
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -129,5 +131,96 @@ describe("a step card's headers", () => {
 		const shown = renderHeaders(stepEchoingTheSecret());
 
 		expect(occurrences(shown, SECRET)).toBe(2);
+	});
+});
+
+const quoted = (value: string) => `Could not resolve host: h.test/v1/${value}/items`;
+
+function failedStep(
+	error: string,
+	outcome: ScenarioStepRow["outcome"] = "failed"
+): ScenarioStepRow {
+	return {
+		iteration: 0,
+		stepIndex: 0,
+		name: "Get token",
+		outcome,
+		statusCode: 0,
+		latencyMs: 12,
+		result: {
+			timestamp: 1_750_000_000_000,
+			statusCode: 0,
+			latencyMs: 12,
+			error,
+			trace: { request: { method: "GET", url: "https://x.test/token", headers: {} } },
+		} as RunResultSample,
+	};
+}
+
+/** The expanded Error block, which carries the whole message. */
+function errorBlock(step: ScenarioStepRow, wrapper?: ReturnType<typeof scopeOf>) {
+	render(
+		<ScenarioStepCard
+			step={step}
+			showIteration={false}
+			isExpanded={true}
+			onToggle={() => {}}
+			runId="run_1"
+		/>,
+		{ wrapper }
+	);
+	return screen.getByText("Error").nextElementSibling?.textContent ?? "";
+}
+
+describe("a step card's error text", () => {
+	it("hides a secret variable's value", () => {
+		const shown = errorBlock(failedStep(quoted(SECRET)), scopeOf());
+
+		expect(shown).not.toContain(SECRET);
+		expect(shown).toContain(quoted(SECRET_UI_MASK));
+	});
+
+	it("hides it in the row's preview, drawn with the card collapsed", () => {
+		const { container } = render(
+			<ScenarioStepCard
+				step={failedStep(`${SECRET} refused: detail`)}
+				showIteration={false}
+				isExpanded={false}
+				onToggle={() => {}}
+				runId="run_1"
+			/>,
+			{ wrapper: scopeOf() }
+		);
+
+		expect(container.textContent).not.toContain(SECRET);
+		expect(container.textContent).toContain(SECRET_UI_MASK);
+	});
+
+	it("keeps the true text in the stored row", () => {
+		const step = failedStep(quoted(SECRET));
+		errorBlock(step, scopeOf());
+
+		expect(step.result?.error).toBe(quoted(SECRET));
+	});
+
+	it("draws a variable that is not marked secret as stored", () => {
+		const shown = errorBlock(
+			failedStep(quoted(SECRET)),
+			scopeOf({ apiKey: { value: SECRET } })
+		);
+
+		expect(shown).toBe(quoted(SECRET));
+	});
+
+	it("leaves a non-secret variable's value in the message", () => {
+		const shown = errorBlock(failedStep(quoted(NOT_SECRET)), scopeOf());
+
+		expect(shown).toBe(quoted(NOT_SECRET));
+	});
+
+	it("draws the error as stored under no scope", () => {
+		const shown = errorBlock(failedStep(quoted(SECRET)));
+
+		expect(shown).toBe(quoted(SECRET));
 	});
 });

@@ -20,6 +20,10 @@
  * Raw tab's `<` half and the Cookies tab, whichever shape (the lines or the folded map) the pane
  * reads. The response body is not masked here.
  *
+ * A send that never got a response draws its `errorMessage` in `ClientErrorView` (#4154), which a
+ * transport error fills with the URL it failed on: the same value is hidden there, as the Console
+ * hides it. `ClientErrorView` draws no URL of its own, so none is masked.
+ *
  * Each case renders the whole pane, so it fails on a tab left unmasked whatever the component
  * below it does. `ResponseState` keeps the true text (save as example, a baseline and a replay
  * read it), and a variable not marked secret is drawn as sent.
@@ -35,7 +39,8 @@
  * the engine cut (#4060): pass `rawRequestTruncated` on as absent and every cut case fails; make
  * `applyCut` stop at a prefix of two characters and the one-character case fails; compare only the
  * raw spelling and the encoded cases fail; skip the flag test (mask every body's tail) and the
- * uncut cases fail.
+ * uncut cases fail. A failed send's error text (#4154): hand `ClientErrorView` the stored
+ * `errorMessage` in `MaskedClientErrorView` and the hiding case fails.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -445,5 +450,58 @@ describe("the final response's headers", () => {
 
 		expect(shown.headers["x-echo"]).toBe(`got ${SECRET}`);
 		expect(shown.headerLines?.[1].value).toBe(`sid=${SECRET}; Path=/`);
+	});
+});
+
+describe("a failed send's error text (#4154)", () => {
+	const quoted = (value: string) => `Could not resolve host: api.example.com/v1/${value}/items`;
+
+	/** The message paragraph of the Body tab's `ClientErrorView`, as drawn. */
+	function errorMessageOf(shown: ResponseState): string {
+		renderViewer(shown);
+		selectTab(/body/i);
+		return screen.getByText(/Could not resolve host/).textContent ?? "";
+	}
+
+	function failed(overrides: Partial<ResponseState> = {}) {
+		return response({
+			status: 0,
+			statusText: "",
+			body: "",
+			bodyRaw: "",
+			errorCode: "DNS_ERROR",
+			errorMessage: quoted(SECRET),
+			...overrides,
+		});
+	}
+
+	it("hides a secret variable's value in the message", () => {
+		const shown = errorMessageOf(failed());
+
+		expect(shown).not.toContain(SECRET);
+		expect(shown).toContain(quoted(SECRET_UI_MASK));
+	});
+
+	it("keeps the true message in ResponseState", () => {
+		const shown = failed();
+		errorMessageOf(shown);
+
+		expect(shown.errorMessage).toBe(quoted(SECRET));
+	});
+
+	it("draws the message as stored when the variable is not secret", () => {
+		state.variables = { token: { value: SECRET }, region: { value: "eu-1" } };
+		const shown = errorMessageOf(failed());
+
+		expect(shown).toBe(quoted(SECRET));
+	});
+
+	it("draws the message as stored when no variable is in scope", () => {
+		state.variables = {};
+		expect(errorMessageOf(failed())).toBe(quoted(SECRET));
+	});
+
+	it("leaves a non-secret variable's value in the message", () => {
+		expect(errorMessageOf(failed({ errorMessage: quoted("eu-1") }))).toBe(quoted("eu-1"));
 	});
 });

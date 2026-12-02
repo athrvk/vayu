@@ -63,7 +63,9 @@ import ConsoleOutput from "@/modules/request-builder/components/ResponseViewer/C
 import ElementOutcomes from "@/modules/request-builder/components/ResponseViewer/ElementOutcomes";
 import SchemaValidation from "@/modules/request-builder/components/ResponseViewer/SchemaValidation";
 import TestResults from "@/modules/request-builder/components/ResponseViewer/TestResults";
+import { useSentRequestMasker } from "@/modules/request-builder/hooks/useSentRequestMasker";
 import type { ResponseState } from "@/modules/request-builder/types";
+import { maskStoredText } from "@/modules/request-builder/utils/secret-display";
 import { responseFromRunResult } from "@/modules/request-builder/utils/restore-response";
 import { heldBodySize } from "@/modules/request-builder/utils/response-bytes";
 import { cn } from "@/lib/utils";
@@ -153,7 +155,15 @@ function ScenarioStepCard({
 	// arrives, which is why the shell renders without one rather than blank.
 	// A stopped step's stored error is the cancel ("Request cancelled"), which
 	// the Stopped chip already says and a red Error block would contradict.
-	const error = step.outcome === "stopped" ? undefined : step.result?.error;
+	const storedError = step.outcome === "stopped" ? undefined : step.result?.error;
+	// A transport error quotes the URL it failed on, and a secret variable's value may be in it
+	// (#4154). Masked at render; the stored row keeps the text. No masker is built for a step with
+	// no error, which is nearly all of the up to 200 cards.
+	const errorMasker = useSentRequestMasker(!!storedError);
+	const error =
+		errorMasker && storedError
+			? maskStoredText(errorMasker, storedError, undefined)
+			: storedError;
 	const answered = stepWasAnswered(step.outcome);
 	const notRun = stepsNotRunText(step.stepsNotRun);
 

@@ -38,7 +38,13 @@ let response: ResponseState | null = null;
 let request: { id: string | null; stream: boolean; headers: KeyValueItem[] };
 const setRequest = vi.fn();
 vi.mock("../../context", () => ({
-	useRequestBuilderContext: () => ({ response, isExecuting: false, request, setRequest }),
+	useRequestBuilderContext: () => ({
+		response,
+		isExecuting: false,
+		request,
+		setRequest,
+		getAllVariables: () => ({}),
+	}),
 }));
 
 // Imported after the mocks above are registered.
