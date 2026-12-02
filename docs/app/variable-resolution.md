@@ -399,9 +399,14 @@ The title then shows only the path, through `pathLabel`, which decodes it, so
 `a%20b` still reads `a b`.
 
 A secret variable's value is hidden wherever the app draws an exchange, by value and whatever the name of the field that holds it, by one masker over `collectSecrets` (`utils/secret-display.ts`, #4016, #4057); `ResponseState` and a stored trace keep the true text. A failed Send's error text is a plain string (no cut flag), and `ClientErrorView` draws no URL (#4154).
-The one rule covers the request half (URL, header values, body), every header value the server sent back (the final response's and each followed hop's, a hop's URL too: a server that redirects to a URL carrying the value has echoed it) and the text a script printed (a `console` line, the error it threw), which has no exception for being the script's own.
-Its surfaces: the Params SENDS line, the Body tab's Resolved view, the Response pane's Raw, Headers, Cookies and Console tabs and a failed Send's error text, script request rows, History's step cards (headers, error) and a load run's sampled responses (header values), all as `••••`; the session Console's rows as `<redacted>`; a step's script lines and errors are the pane's sections.
-A load sample's and a Console step row's error text, the live-region text and `AUTH_FAILED` toast are masked too (#4158). A host with no variable scope draws what it was given: an inbox capture (`CaptureDetail`) is a third party's request; nothing names the variables to judge it against. The response body is the server's text and is #4147's rule; a stored run's since-rotated value is not masked.
+The one rule covers the request half (URL, header values, body), the response body (below), every header value the server sent back (the final response's and each followed hop's, a hop's URL too: a server that redirects to a URL carrying the value has echoed it) and the text a script printed (a `console` line, the error it threw), which has no exception for being the script's own.
+Its surfaces: the Params SENDS line, the Body tab's Resolved view, the Response pane's Body, Raw, Headers, Cookies and Console tabs and a failed Send's error text, script request rows, History's step cards (headers, error) and a load run's sampled responses (header values), all as `••••`; the session Console's rows as `<redacted>`; a step's script lines and errors are the pane's sections.
+A load sample's and a Console step row's error text, the live-region text and `AUTH_FAILED` toast are masked too (#4158). A host with no variable scope draws what it was given: an inbox capture (`CaptureDetail`) is a third party's request; nothing names the variables to judge it against. A stored run's since-rotated value is not masked.
+
+**A response body is masked too** (#4147): a server that echoes a token in its reply has disclosed it. The Response pane masks it once (`useMaskedResponseBody`, `request-builder/hooks/`) with `maskStoredText(masker, text, bodyCapped || bodyTruncated)`, so a body a cap went through is masked at its tail like a stored frame.
+`body` and `bodyRaw` are masked as text, a base64 body's `rawBytes` bytewise (`maskStoredBytes`: each spelling as its UTF-8 and Latin-1 bytes, the placeholder written as UTF-8). That one derivation feeds the Body tab (Pretty, Raw, the HTML preview, an image drawn from its bytes, the MCP result view), the Raw tab's `<` half, and Copy and Download.
+So a copied text or a saved file holds no value the pane hides. It is taken before the `LARGE_BODY_BYTES` cut and every length read, so a value straddling the cut leaves no prefix. A script request row masks its response body the same way, cut by `bodyTruncated`.
+The memo is keyed on the field identities, the cut flag and the masker, so a 2 MB body is searched once rather than per render, and no size threshold leaves a large body unmasked. Save as example, a baseline and a replay read `ResponseState`, which keeps the true body.
 
 **A stored frame the engine cut is masked at its tail too** (#4060). The engine caps the body half of `request.rawRequest` at `maxTraceBodyBytes` and marks a cut `request.rawRequestTruncated` (a script request's `request.body` has `bodyTruncated`), so the app carries it as `ResponseState.rawRequestTruncated`.
 A secret straddling the cut leaves a prefix of itself that no whole-value match finds, so `applyCut` (`createSecretMasker`) also masks the longest tail of the text that is a non-empty prefix of any spelling of a secret (raw, percent-encoded, JSON-escaped, a cut inside `%20` included).
@@ -412,17 +417,12 @@ The MCP server masks a stored `body` cut by `bodyTruncated` or by `bodyCapped` (
 
 The row crosses that boundary through `bound-row-store.ts`: one slot, holding the row the open builder is bound to **and the id of the request it is bound for**.
 One slot, not a map: the builder binds a row only for the request it is showing, and publishing a row per remembered index would publish rows out of a file that is no longer the one loaded.
-The id makes a reader check rather than assume, so a slot left standing cannot relabel the next tab.
-It is never persisted and is cleared when the builder unmounts: rows must not outlive the send that uses them (#601).
+The id makes a reader check rather than assume, so a slot left standing cannot relabel the next tab. It is never persisted and is cleared when the builder unmounts: rows must not outlive the send that uses them (#601).
 
 `resolveString` takes the row as an optional second argument for this one caller.
 Every other caller names its row once, as `useVariableResolver`'s `boundRow` option, because it resolves for a single request; the strip resolves for all of them at once and so has to say which row per call.
 
-The same holds for the collection scope: an optional third argument,
-`resolveString(input, row, collectionId)`, resolves that one call in a
-collection chain other than the hook's own (none, for the strip). The strip
-passes each request's own collection, so an unnamed request under a
-collection-scoped base URL is titled by its path (#3686).
+The same holds for the collection scope: an optional third argument, `resolveString(input, row, collectionId)`, resolves that one call in a collection chain other than the hook's own (none, for the strip). The strip passes each request's own collection, so an unnamed request under a collection-scoped base URL is titled by its path (#3686).
 
 ### Which contract answers for a request: nearest declared ancestor
 

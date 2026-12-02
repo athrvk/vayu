@@ -29,6 +29,7 @@ import {
 	Kbd,
 } from "@/components/ui";
 import { useRequestBuilderContext } from "../../context";
+import { useMaskedResponseBody } from "../../hooks/useMaskedResponseBody";
 import { streamTextPathOf } from "../../utils/execute-mapping";
 import { useExecutionEventsStore } from "@/stores";
 import { useTabSelectionStore } from "@/stores/tab-selection-store";
@@ -301,6 +302,19 @@ export default function ResponseViewer() {
 	}, [response, streamIsMine, liveOpen, liveSentAt, liveLeftOut]);
 
 	const shown = response ?? streamedResponse;
+
+	/*
+	 * The body every tab draws, with each secret variable's value hidden (#4147): derived once here
+	 * and handed to the Body tab, the Raw tab, Copy and Download, so no tab masks on its own and
+	 * the take-out follows what is drawn. `shown` keeps the true text, which Save as example and
+	 * the baseline read. A body a cap went through (`bodyCapped`, `bodyTruncated`) is masked at its
+	 * tail too, a prefix of a secret included.
+	 */
+	const maskedBody = useMaskedResponseBody(
+		{ body: shown?.body ?? "", bodyRaw: shown?.bodyRaw, rawBytes: shown?.rawBytes },
+		shown?.bodyCapped || shown?.bodyTruncated,
+		shown !== null
+	);
 
 	/*
 	 * Another request's stream took this one's live feed (#3352). Its run was not stopped, so the
@@ -797,30 +811,32 @@ export default function ResponseViewer() {
 							{(shown.mcp !== undefined ||
 								(!response && request.bodyMode === "mcp")) && (
 								<McpResultView
-									body={shown.body}
-									bodyRaw={shown.bodyRaw}
-									rawBytes={shown.rawBytes}
+									body={maskedBody.body}
+									bodyRaw={maskedBody.bodyRaw}
+									rawBytes={maskedBody.rawBytes}
 									incomplete={shown.bodyCapped || shown.bodyTruncated}
 								/>
 							)}
 							<div className="flex-1 min-h-0">
 								<SharedResponseBody
-									body={shown.body}
-									bodyRaw={shown.bodyRaw}
-									rawBytes={shown.rawBytes}
+									body={maskedBody.body}
+									bodyRaw={maskedBody.bodyRaw}
+									rawBytes={maskedBody.rawBytes}
 									headers={shown.headers}
 									showModeToggle
 									/*
 									 * Copy and download live *here*, beside the Pretty/Raw switch:
 									 * they act on the body as received, not Pretty's indented copy
 									 * (#2459), and on the tab row they claimed to act on whatever
-									 * tab was shown. The response's Content-Type names the
-									 * download, for a text body and a base64 one alike.
+									 * tab was shown. They take the masked body, so a copy or a file
+									 * never holds a value the pane hides (#4147). The response's
+									 * Content-Type names the download, for a text body and a base64
+									 * one alike.
 									 */
 									actions={
 										<ResponseActions
-											content={receivedBody(shown)}
-											rawBytes={shown.rawBytes}
+											content={receivedBody(maskedBody)}
+											rawBytes={maskedBody.rawBytes}
 											contentType={contentTypeOf(shown.headers)}
 										/>
 									}
@@ -921,7 +937,7 @@ export default function ResponseViewer() {
 					<MaskedRawRequestResponse
 						rawRequest={shown.rawRequest || ""}
 						rawRequestTruncated={shown.rawRequestTruncated}
-						response={shown}
+						response={{ ...shown, ...maskedBody }}
 					/>
 				</TabsContent>
 			</Tabs>
