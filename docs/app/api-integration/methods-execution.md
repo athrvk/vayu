@@ -199,6 +199,6 @@ So a sampled capture can differ from the wire in the way the design-mode `sentHe
 For load samples this is **recorded as permanent** (issue #677 item 7): which completions are sampled is decided when they finish, so a record for the few that are kept would have to be built for every transfer.
 Design-mode traces store `sentHeaders` and do not diverge.
 
-A sample whose transfer was a **stream** also carries `response.events` (issue #657) - `{items, totalEvents, eventsTruncated}`, parsed engine-side out of the stored `text/event-stream` body.
+A sample whose transfer was a **stream** also carries `response.events` (issue #657) - `{items, totalEvents, eventsTruncated, streamText?, streamTextPath?}`, parsed engine-side out of the stored `text/event-stream` body.
 Both surfaces render it through the shared `ResponseEvents`, the component the request builder's Events tab uses, so a sampled stream reads the same way a sent one does.
 Absent - not an empty node - for every sample that did not stream, which is what gates the tab.

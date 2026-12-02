@@ -959,6 +959,36 @@ TEST_F (StreamedSampleRouteTest, AStreamedCaptureReadsItsDeclaredText) {
     EXPECT_TRUE (texts[1].is_null ()) << body.dump ();
     EXPECT_EQ (
     body["data"][0]["response"]["events"]["items"][0].value ("text", json ()), "1");
+    // The node names the path as written, so a reader can say which one
+    // matched nothing (#4131); a capture that declared none carries no member.
+    EXPECT_EQ (body["data"][0]["response"]["events"].value ("streamTextPath", json ()), "$.n")
+    << body.dump ();
+    EXPECT_FALSE (
+    body["data"][1]["response"]["events"].contains ("streamTextPath"))
+    << body.dump ();
+}
+
+// A declared path that reads nothing from any event is what the reader's "matched
+// no event" note is drawn for: the node serves an empty `streamText` and still
+// names the path. Mutation check: drop the `streamTextPath` write in
+// `buffered_stream_events_node_with_path` and the member is missing (#4131).
+TEST_F (StreamedSampleRouteTest, ADeclaredPathThatReadsNothingIsStillNamed) {
+    vayu::core::MetricsCollector collector ("run-1", capture_config ());
+    auto response = streamed_response (THREE_EVENTS, 3);
+    response.stream_text_path =
+    vayu::http::compile_stream_text_path ("$.missing");
+    ASSERT_NE (response.stream_text_path, nullptr);
+    collector.record_error (
+    vayu::ErrorCode::ConnectionFailed, "closed early", "{}", &response);
+    collector.flush_to_database (*db_);
+
+    const auto [status, body] =
+    vayu::http::routes::run_samples_response (*db_, "run-1", 50, 0);
+    ASSERT_EQ (status, 200);
+    ASSERT_EQ (body["data"].size (), 1u);
+    const auto& events = body["data"][0]["response"]["events"];
+    EXPECT_EQ (events.value ("streamText", json ("absent")), "") << body.dump ();
+    EXPECT_EQ (events.value ("streamTextPath", json ()), "$.missing") << body.dump ();
 }
 
 // Absent, not empty, on this side too: a row with no wire count - every row

@@ -511,6 +511,13 @@ TEST_F (ScenarioRunnerTest, AStreamingStepReadsItsReplyThroughItsStoredTextPath)
     EXPECT_EQ (traces[0].at ("events").at ("streamText").get<std::string> (), "Hello")
     << traces[0].dump ();
     EXPECT_FALSE (traces[1].at ("events").contains ("streamText")) << traces[1].dump ();
+    // The node names the path as written (#4131), and a step that declared none
+    // carries no member. Mutation check: drop the `streamTextPath` write in
+    // `buffered_stream_events_node_with_path` and the first expectation fails.
+    EXPECT_EQ (traces[0].at ("events").value ("streamTextPath", json ()), "$.delta.text")
+    << traces[0].dump ();
+    EXPECT_FALSE (traces[1].at ("events").contains ("streamTextPath"))
+    << traces[1].dump ();
 }
 
 // A streaming step whose stored request declares a `streamFirstContentMarker`

@@ -38,7 +38,7 @@
  * cannot name is a promise this card cannot keep.
  */
 
-import { memo, useMemo } from "react";
+import { memo, useMemo, type ComponentProps } from "react";
 import { ExternalLink } from "lucide-react";
 
 import { Badge, Button } from "@/components/ui";
@@ -64,11 +64,30 @@ import ConsoleOutput from "@/modules/request-builder/components/ResponseViewer/C
 import ElementOutcomes from "@/modules/request-builder/components/ResponseViewer/ElementOutcomes";
 import SchemaValidation from "@/modules/request-builder/components/ResponseViewer/SchemaValidation";
 import TestResults from "@/modules/request-builder/components/ResponseViewer/TestResults";
+import type { ResponseState } from "@/modules/request-builder/types";
 import { responseFromRunResult } from "@/modules/request-builder/utils/restore-response";
 import { heldBodySize } from "@/modules/request-builder/utils/response-bytes";
 import { cn } from "@/lib/utils";
 import { stepsNotRunText, tallyTests, type ScenarioStepRow } from "../scenario-steps";
 import { STEP_OUTCOME_CHIP, STEP_OUTCOME_STATE, stepWasAnswered } from "../step-outcome";
+
+type StepEvents = NonNullable<ComponentProps<typeof UnifiedResponseViewer>["events"]>;
+
+/**
+ * The viewer's `events` node, drawn from the restored response (`eventsFromTrace` already mapped
+ * the stored node onto it). `events` is defined exactly when the step streamed, which is what turns
+ * the Events tab on; a node without a `totalEvents` or `eventsTruncated` reads as a complete list.
+ */
+function eventsNodeOf(response: ResponseState | null): StepEvents | undefined {
+	if (!response?.events) return undefined;
+	return {
+		items: response.events,
+		totalEvents: response.totalEvents ?? response.events.length,
+		eventsTruncated: response.eventsTruncated ?? false,
+		streamText: response.streamText,
+		streamTextPath: response.streamTextPath,
+	};
+}
 
 export interface ScenarioStepCardProps {
 	step: ScenarioStepRow;
@@ -100,6 +119,7 @@ function ScenarioStepCard({
 		() => (step.result ? responseFromRunResult(step.result, runId) : null),
 		[step.result, runId]
 	);
+	const events = useMemo(() => eventsNodeOf(response), [response]);
 	// A binary body's file, from the step's stored request node.
 	const sentFile = sentBodyFileOf(step.result?.trace?.request?.bodyFile);
 	const phases = phasesFromTrace(step.result?.trace);
@@ -350,6 +370,7 @@ function ScenarioStepCard({
 							statusText: response.statusText,
 						}}
 						request={{ headers: response.requestHeaders }}
+						events={events}
 						className="max-h-[400px]"
 					/>
 				</div>

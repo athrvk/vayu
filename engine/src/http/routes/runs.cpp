@@ -1245,9 +1245,9 @@ int64_t offset) {
             if (row.stream_events) {
                 const auto text_path =
                 stream_text_path_of (text_paths, row.stream_text_path);
-                response["events"] = vayu::http::buffered_stream_events_node (
-                stored.bytes, sse_limits, *row.stream_events, !row.truncated,
-                std::nullopt, text_path ? &text_path->steps : nullptr);
+                response["events"] =
+                vayu::http::buffered_stream_events_node_with_path (stored.bytes,
+                sse_limits, *row.stream_events, !row.truncated, text_path.get ());
             }
             // No blob and not binary means the run's capture budget was spent
             // before this sample: headers were kept, the body was not. Said
