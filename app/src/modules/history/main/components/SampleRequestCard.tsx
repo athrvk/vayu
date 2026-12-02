@@ -25,6 +25,8 @@ import { CopyForAgentButton } from "@/components/shared/CopyForAgentButton";
 import { Callout } from "@/components/shared";
 import { runSampleReference } from "@/lib/agent-reference";
 import { formatLatency } from "@/lib/format-number";
+import { useSentRequestMasker } from "@/modules/request-builder/hooks/useSentRequestMasker";
+import { maskStoredText } from "@/modules/request-builder/utils/secret-display";
 import { isSlowSample } from "../sample-filter";
 import { capturedBody } from "../sample-body";
 import type { SampleResult } from "../../types";
@@ -66,6 +68,15 @@ export default function SampleRequestCard({
 	const phases = phasesFromTrace(trace);
 	const isSlow = isSlowSample(sample);
 
+	// A transport error quotes the URL it failed on, and a secret variable's value may be in it
+	// (#4158). Masked at render; the stored sample keeps the text. No masker is built for a sample
+	// with no error, which is nearly all of a run's rows.
+	const errorMasker = useSentRequestMasker(!!sample.error);
+	const error =
+		errorMasker && sample.error
+			? maskStoredText(errorMasker, sample.error, undefined)
+			: sample.error;
+
 	const response = captured ? capturedBody(captured.response) : undefined;
 
 	return (
@@ -75,7 +86,7 @@ export default function SampleRequestCard({
 			statusText={sample.statusText}
 			latencyMs={sample.latencyMs}
 			timestamp={<TimeValue value={sample.timestamp} />}
-			error={sample.error}
+			error={error}
 			isSlow={isSlow}
 			phases={phases}
 			isExpanded={isExpanded}

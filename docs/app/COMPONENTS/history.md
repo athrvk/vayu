@@ -36,7 +36,7 @@ A run with neither, or whose collection is gone too, is masked by the environmen
 The provider keeps `collectionId={null}`: that prop also scopes the copy's previews, data contract and inherited chain.
 A scenario run's step cards and its Setup / teardown card mask the script requests they list the same way (#4057): `ScenarioRunView` declares a `SentRequestScope` over the snapshot's `scenario.collectionId`, and `LoadTestDetail` does the same around the Overview tab from the report's `metadata.scenario.collectionId`. A run with no collection is masked by the environment and globals alone.
 The same scopes mask a secret variable's value in the header values `ScenarioStepCard` and `SampleRequestCard` list, the request's and the response's, by value and whatever the header's name (#4016).
-`ScenarioStepCard` masks its `error` text the same way, in the row's preview and the Error block (#4154); `useSentRequestMasker(needed)` builds no masker for a step with no error.
+`ScenarioStepCard` masks its `error` text the same way, in the row's preview and the Error block (#4154), and `SampleRequestCard` its sample's `error` (#4158); `useSentRequestMasker(needed)` builds no masker for a step or a sample with no error.
 Both draw their exchange through `MaskedExchangeViewer.tsx`, which builds its masker (`useSentRequestMasker`) only when a viewer is on screen, so a list of 200 collapsed step cards builds none.
 `LoadTestDetail` declares a second `SentRequestScope` around the Samples tab for the sampled response; a sample draws no request, a load run's being one constant in the run's snapshot.
 Neither card masks its body (#4147) → `ScenarioStepCard.secrets.test.tsx`, `SampleRequestCard.secrets.test.tsx`, `LoadTestDetail.secrets.test.tsx`.

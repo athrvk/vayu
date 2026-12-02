@@ -19,7 +19,9 @@
  * Mutation checks (each run, each failed, each restored): drop `masker.apply` from the line in
  * `ScriptLogs` and the line cases fail, from `ScriptError` and the error cases fail; leave either
  * `StepScope` out of `StepRow` and that half's case fails; drop `secretMaskedValues` from
- * `maskedExchange`'s `responseHeaders` and the header cases fail.
+ * `maskedExchange`'s `responseHeaders` and the header cases fail. The step's transport error
+ * (#4158): draw `result.error` unmasked in `StepRow` (`masker.apply` dropped) and the error cases
+ * that hide the value fail.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -162,5 +164,49 @@ describe("a step's expansion, with the variable not marked secret", () => {
 		expect(section("Response headers").textContent).toContain(
 			`https://api.test/next?k=${SECRET}`
 		);
+	});
+});
+
+const quoted = (value: string) => `Could not resolve host: h.test/v1/${value}/items`;
+
+/** One failed step whose stored transport error quotes the URL it failed on. */
+function openFailed(error: string, masker = consoleSecretMasker([SECRET])) {
+	state.report = {
+		metadata: { scenario: { collectionId: "col_run" } },
+		results: [
+			{
+				timestamp: 1_700_000_000_000,
+				statusCode: 0,
+				latencyMs: 9,
+				error,
+				trace: {
+					iteration: 0,
+					stepIndex: 1,
+					stepName: "Get token",
+					outcome: "failed",
+					request: { method: "GET", url: "https://api.test/token" },
+				},
+			},
+		],
+	} as unknown as RunReport;
+	const failed = { ...row, outcome: "failed", status: 0 } as typeof row;
+	render(<StepRow row={failed} isExpanded onToggle={() => {}} masker={masker} />);
+	return screen.getByText("Error").nextElementSibling?.textContent ?? "";
+}
+
+describe("a failed step's error text", () => {
+	it("hides a secret variable's value, in the Console's marker", () => {
+		const shown = openFailed(quoted(SECRET));
+
+		expect(shown).not.toContain(SECRET);
+		expect(shown).toBe(quoted("<redacted>"));
+	});
+
+	it("draws a variable that is not marked secret as stored", () => {
+		expect(openFailed(quoted(SECRET), consoleSecretMasker([]))).toBe(quoted(SECRET));
+	});
+
+	it("leaves a non-secret value in the message", () => {
+		expect(openFailed(quoted("eu-1"))).toBe(quoted("eu-1"));
 	});
 });

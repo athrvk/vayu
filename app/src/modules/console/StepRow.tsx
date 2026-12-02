@@ -194,6 +194,14 @@ export const StepRow = memo(function StepRow({ row, isExpanded, onToggle, masker
 	const halves = useScriptHalves(response);
 	const answered = stepWasAnswered(row.outcome);
 
+	// A transport error quotes the URL it failed on, which may carry a secret variable's value
+	// (#4158). A stopped step's stored error is the cancel, which its chip already says.
+	const storedError = row.outcome === "stopped" ? undefined : result?.error;
+	const error = useMemo(
+		() => (storedError ? masker.apply(storedError) : storedError),
+		[masker, storedError]
+	);
+
 	const runCollectionId = report.data?.metadata?.scenario?.collectionId;
 	const preScriptRan = !!response?.preScriptError || (halves?.pre.length ?? 0) > 0;
 
@@ -209,8 +217,7 @@ export const StepRow = memo(function StepRow({ row, isExpanded, onToggle, masker
 					<TimeValue value={row.at} style="time-ms" />
 				</span>
 			}
-			// A stopped step's stored error is the cancel, which its chip already says.
-			error={row.outcome === "stopped" ? undefined : result?.error}
+			error={error}
 			details={
 				preScriptRan && (
 					<StepScope requestId={row.requestId} runCollectionId={runCollectionId}>
