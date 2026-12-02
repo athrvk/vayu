@@ -43,8 +43,9 @@ export function scopeOf(variables: TestVariables = SECRET_VARIABLES) {
 export const STORED_URL = `https://h.example.test/${SECRET}/x?r=${NOT_SECRET}`;
 
 /**
- * The record a script made. The response header echoes the secret: the server's text is drawn as
- * received, so it is the one place the value stays.
+ * The record a script made. The response header echoes the secret, as a server may: a surface that
+ * hides the value hides that copy too (#4016), so only the response body could keep it, and this
+ * body does not.
  */
 export function secretRecord(overrides: Partial<ScriptRequestRecord["request"]> = {}) {
 	const record: ScriptRequestRecord = {

@@ -12,7 +12,10 @@
  * The session Console masks the same {@link secretValues} with its own marker (`console-rows.ts`).
  * A followed redirect hop is drawn through the same masker, its URL and every header line's value
  * ({@link maskRedirectHops}): a server that redirects to a URL carrying the value has echoed it, and
- * the hop list and the Cookies tab's hop labels would otherwise undo the masked request line.
+ * the hop list and the Cookies tab's hop labels would otherwise undo the masked request line. The
+ * final response's own header values go through it too ({@link maskReceivedHeaders}), by value and
+ * never by name: a header that merely holds the value verbatim is the same disclosure. The response
+ * body is not masked here.
  *
  * Display only. Callers mask what they draw and keep the true text in state, so a replay, a save
  * as example and a baseline still hold the value that was sent. A value rotated since a stored
@@ -21,7 +24,7 @@
 
 import type { ResponseHeadersPanelProps } from "@/components/shared/response-viewer";
 import { SECRET_UI_MASK, collectSecrets, createSecretMasker } from "@/services/codegen";
-import type { RedirectHop } from "@/types/domain";
+import type { HeaderLine, RedirectHop } from "@/types/domain";
 
 type Variables = Parameters<typeof collectSecrets>[0];
 
@@ -46,6 +49,12 @@ export function maskStoredText(masker: SecretMasker, text: string, cut: boolean 
 	return cut ? masker.applyCut(text) : masker.apply(text);
 }
 
+const maskHeaderMap = (masker: SecretMasker, headers: Record<string, string>) =>
+	Object.fromEntries(Object.entries(headers).map(([name, value]) => [name, masker.apply(value)]));
+
+const maskHeaderLines = (masker: SecretMasker, lines: readonly HeaderLine[]): HeaderLine[] =>
+	lines.map((line) => ({ ...line, value: masker.apply(line.value) }));
+
 type SentHeaderProps = Pick<
 	ResponseHeadersPanelProps,
 	"requestHeaders" | "requestHeaderLines" | "wireRequestHeaders"
@@ -61,18 +70,27 @@ type SentHeaderProps = Pick<
 export function maskSentHeaders(masker: SecretMasker, headers: SentHeaderProps): SentHeaderProps {
 	const { requestHeaders, requestHeaderLines, wireRequestHeaders } = headers;
 	return {
-		requestHeaders:
-			requestHeaders &&
-			Object.fromEntries(
-				Object.entries(requestHeaders).map(([name, value]) => [name, masker.apply(value)])
-			),
-		requestHeaderLines: requestHeaderLines?.map((line) => ({
-			...line,
-			value: masker.apply(line.value),
-		})),
+		requestHeaders: requestHeaders && maskHeaderMap(masker, requestHeaders),
+		requestHeaderLines: requestHeaderLines && maskHeaderLines(masker, requestHeaderLines),
 		wireRequestHeaders: wireRequestHeaders?.map(
 			([name, value]) => [name, masker.apply(value)] as const
 		),
+	};
+}
+
+/**
+ * A received response's headers, the folded map and the lines as received, each value masked by
+ * value alone. Both shapes are masked rather than the one a surface happens to read, so a host that
+ * parses cookies from the lines and another that lists the map agree. An absent `headerLines` stays
+ * absent, which is what keeps a surface on its folded-map fallback.
+ */
+export function maskReceivedHeaders(
+	masker: SecretMasker,
+	response: { headers: Record<string, string>; headerLines?: HeaderLine[] }
+): { headers: Record<string, string>; headerLines: HeaderLine[] | undefined } {
+	return {
+		headers: maskHeaderMap(masker, response.headers),
+		headerLines: response.headerLines && maskHeaderLines(masker, response.headerLines),
 	};
 }
 

@@ -398,10 +398,10 @@ does not reroll.
 The title then shows only the path, through `pathLabel`, which decodes it, so
 `a%20b` still reads `a b`.
 
-A secret variable is hidden wherever the app draws a resolved request (this
-line, the Body tab's Resolved view, the Response pane's Raw and Headers tabs and
-script request rows and the Cookies tab's redirect hops, History's step cards, all as `••••`; the Console's own rows as
-`<redacted>`) by one masker over `collectSecrets` (`utils/secret-display.ts`, #4016, #4057); `ResponseState` and a stored trace keep the true text. A redirect hop's URL and header values are masked by the same rule, in the Console as well, since a server that redirects to a URL carrying the value has echoed it. A stored run's since-rotated value is not masked, nor a response body.
+A secret variable's value is hidden wherever the app draws an exchange, by value and whatever the name of the field that holds it, by one masker over `collectSecrets` (`utils/secret-display.ts`, #4016, #4057); `ResponseState` and a stored trace keep the true text.
+The one rule covers the request half (URL, header values, body), every header value the server sent back (the final response's and each followed hop's, a hop's URL too: a server that redirects to a URL carrying the value has echoed it) and the text a script printed (a `console` line, the error it threw), which has no exception for being the script's own.
+Its surfaces: the Params SENDS line, the Body tab's Resolved view, the Response pane's Raw, Headers, Cookies and Console tabs, script request rows, History's step cards and a load run's sampled responses (header values), all as `••••`; the session Console's rows as `<redacted>`, so Copy as cURL stays text; a step's script lines and errors are the pane's sections.
+A host with no variable scope draws what it was given: an inbox capture (`CaptureDetail`) is a third party's request, not one Vayu resolved, and nothing names the variables to judge it against. The response body is the server's text and is #4147's rule; a stored run's since-rotated value is not masked.
 
 **A stored frame the engine cut is masked at its tail too** (#4060). The engine caps the body half of `request.rawRequest` at `maxTraceBodyBytes` and marks a cut `request.rawRequestTruncated` (a script request's `request.body` has `bodyTruncated`), so the app carries it as `ResponseState.rawRequestTruncated`.
 A secret straddling the cut leaves a prefix of itself that no whole-value match finds, so `applyCut` (`createSecretMasker`) also masks the longest tail of the text that is a non-empty prefix of any spelling of a secret (raw, percent-encoded, JSON-escaped, a cut inside `%20` included).

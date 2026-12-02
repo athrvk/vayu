@@ -13,7 +13,8 @@
  * axis, the `console.*` method, which is state and takes the status tokens for real (`LEVEL_TONE`,
  * `components/shared/console-level.ts`). A row may be a script request (#3633, `console-rows.ts`),
  * drawn as the expandable `ScriptRequestRow` in the same window, masked against the secret variables
- * in scope (#4057).
+ * in scope (#4057), as is the text of a line and of an error: a script that prints a secret variable's
+ * value shows no more of it than the request does (#4016).
  */
 
 import { useState } from "react";
@@ -37,11 +38,12 @@ import ScopeTag from "../ScopeTag";
  * as failure whichever script raised it.
  */
 export function ScriptError({ which, message }: { which: ScriptKey; message: string }) {
+	const masker = useSentRequestMasker();
 	return (
 		<Callout severity="blocking">
 			<span className="font-semibold">{SCRIPT_SECTIONS[which].errorLabel}</span>
 			<pre className="mt-1 block font-mono whitespace-pre-wrap break-words overflow-x-auto">
-				{message}
+				{masker ? masker.apply(message) : message}
 			</pre>
 		</Callout>
 	);
@@ -143,7 +145,7 @@ export function ScriptLogs({ which, logs }: { which: ScriptKey; logs: ConsoleRow
 										tone.text
 									)}
 								>
-									{log.message}
+									{masker ? masker.apply(log.message) : log.message}
 								</pre>
 							</div>
 						);

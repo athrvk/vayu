@@ -21,6 +21,9 @@
  * chain, or the run's collection while that request is loading or gone, plus the active environment
  * and the globals. The title's URL is masked by the list's wider masker (`useStepSecretMasker`,
  * #4058), the one the Console's search matches against.
+ *
+ * The script halves are drawn by the response pane's sections, inside the same `StepScope`, so a
+ * line or an error a script printed is masked there, as `••••` like the step's script requests.
  */
 
 import { memo, useMemo, type ReactNode } from "react";

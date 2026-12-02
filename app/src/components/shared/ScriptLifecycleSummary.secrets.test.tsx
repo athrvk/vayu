@@ -73,8 +73,8 @@ describe("the setup / teardown card's script requests", () => {
 		);
 		const body = within(list).getAllByTestId("code-editor")[0]?.textContent ?? "";
 		expect(JSON.parse(body)).toEqual({ key: SECRET_UI_MASK, region: NOT_SECRET });
-		// Only the server's echo in the response headers keeps it.
-		expect(occurrences(container.textContent ?? "", SECRET)).toBe(1);
+		// The server's echo in the response headers is masked too (#4016).
+		expect(occurrences(container.textContent ?? "", SECRET)).toBe(0);
 	});
 
 	it("draws a variable that is not marked secret as sent", () => {
