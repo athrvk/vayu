@@ -92,10 +92,9 @@ function boundBody(
  * line libcurl attached, which appears nowhere else), so a cut that ate the headers would take
  * exactly what the reader opened it for. A message with no blank line has no body to cut.
  *
- * Unlike the engine, this records the cut explicitly. The engine can lean on the `bodyTruncated`
- * pair beside it because both are capped at one limit at write time; a tool result has to say so on
- * its own, since the field an agent reads here sits beside the *response*'s size fields, not the
- * request body's.
+ * Like the engine (`rawRequestTruncated`, #4060), this records the cut explicitly, and adds
+ * `rawRequestBytes`: a tool result has to say so on its own, since the field an agent reads here
+ * sits beside the *response*'s size fields, not the request body's.
  *
  * Returns the node unchanged (same reference) when nothing was cut, so callers can tell "bounded"
  * from "untouched" without re-comparing content.
