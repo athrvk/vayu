@@ -40,7 +40,12 @@
  * with `SECRET_UI_MASK` in `consoleSecretMasker` and every case reads `••••`, not the marker. Drop
  * the `maskRedirectHops` call from `maskedRedirects` and the Send's two hop cases fail; from
  * `scriptRequestRow` and the script request's hop case fails; make `maskRedirectHops` leave the
- * header lines alone and the Location and Set-Cookie case fails.
+ * header lines alone and the Location and Set-Cookie case fails. Drop the `secretMaskedValues` from
+ * `maskedExchange`'s `responseHeaders` and "a Send's Location and custom headers" fails;
+ * from `scriptRequestRow`'s and "a script request's final response headers" fails; the `masker.apply`
+ * from `scriptRow`'s message and "a console line" fails, from either `scriptErrorRow` argument or
+ * its apply and "the error a pre-request or post-response script threw" fails, from either
+ * `errorMessage` and "a failed Send's error message" fails.
  *
  * Mutation check for a secret a storage cap cut (#4060): drop `response.rawRequestTruncated` from
  * `maskedExchange`'s `secretMaskedBody` call and the three frame cut cases and "masks that same last
@@ -881,6 +886,129 @@ describe("a secret variable's value (#4016)", () => {
 			const sent = withSecret({ response: response({ redirects: [hop()] }) });
 			sendConsoleRows(sent);
 			expect(sent.response.redirects?.[0].url).toBe(hopUrl);
+		});
+	});
+
+	describe("in the final response's own headers", () => {
+		const echoed = {
+			Location: `https://api.test/next?tenant=${ENCODED}`,
+			"X-Session": `sid=${SECRET}; Path=/`,
+			"X-Echo": `id-${SECRET}`,
+			"X-Request-Id": "req-1",
+		};
+		const sendHeaders = (secrets: string[]) =>
+			sendOf(
+				sendConsoleRows(
+					withSecret({
+						secrets,
+						response: response({ headers: echoed, authHeaders: [] }),
+					})
+				)
+			).exchange.responseHeaders;
+		const scriptHeaders = (secrets: string[]) => {
+			const base = record("pre", "http://localhost:4000/t");
+			const called = { ...base, response: { ...base.response, headers: echoed } };
+			const rows = sendConsoleRows(
+				withSecret({ secrets, response: response({ scriptRequests: [called] }) })
+			);
+			return (rows.find((r) => r.kind === "scriptRequest") as ConsoleScriptRequestRow)
+				.exchange.responseHeaders;
+		};
+
+		it("is the marker in a Send's Location and custom headers", () => {
+			expect(sendHeaders([SECRET])).toEqual({
+				Location: "https://api.test/next?tenant=<redacted>",
+				"X-Session": "sid=<redacted>; Path=/",
+				"X-Echo": "id-<redacted>",
+				"X-Request-Id": "req-1",
+			});
+		});
+
+		it("is the marker in a script request's final response headers", () => {
+			expect(scriptHeaders([SECRET])).toEqual({
+				Location: "https://api.test/next?tenant=<redacted>",
+				"X-Session": "sid=<redacted>; Path=/",
+				"X-Echo": "id-<redacted>",
+				"X-Request-Id": "req-1",
+			});
+		});
+
+		it("keeps them as received when the variable is not secret", () => {
+			expect(sendHeaders([])).toEqual(echoed);
+			expect(scriptHeaders([])).toEqual(echoed);
+		});
+	});
+
+	describe("in the text a script printed", () => {
+		const scripted = (overrides: Partial<ResponseState>) =>
+			sendConsoleRows(
+				withSecret({
+					response: response({
+						consoleLogs: [
+							{ source: "pre", level: "log", message: `token is ${SECRET}` },
+							{ source: "test", level: "warn", message: `kept ${ENCODED} out` },
+						],
+						...overrides,
+					}),
+				})
+			);
+
+		it("is the marker in a console line, whichever side of the Send it ran on", () => {
+			const lines = scripted({}).filter((row) => row.kind === "line");
+			expect(lines.map((row) => row.message)).toEqual([
+				"token is <redacted>",
+				"kept <redacted> out",
+			]);
+		});
+
+		it("is the marker in the error a pre-request or post-response script threw", () => {
+			const errors = scripted({
+				preScriptError: `ReferenceError: ${SECRET} is not defined`,
+				postScriptError: `Boom ${SECRET}`,
+			})
+				.filter((row) => row.kind === "line" && row.level === "error")
+				.map((row) => (row.kind === "line" ? row.message : ""));
+			expect(errors).toEqual([
+				"ReferenceError: <redacted> is not defined",
+				"Boom <redacted>",
+			]);
+		});
+
+		it("is the marker in a failed Send's error message and a failed script request's", () => {
+			const failed = record("pre", "http://localhost:4000/t");
+			failed.error_message = `refused ${SECRET}`;
+			const rows = sendConsoleRows(
+				withSecret({
+					response: response({
+						errorCode: "CONNECTION_FAILED",
+						errorMessage: `could not reach ${ENCODED}`,
+						scriptRequests: [failed],
+					}),
+				})
+			);
+			expect(sendOf(rows).errorMessage).toBe("could not reach <redacted>");
+			expect(
+				(rows.find((r) => r.kind === "scriptRequest") as ConsoleScriptRequestRow)
+					.errorMessage
+			).toBe("refused <redacted>");
+		});
+
+		it("is kept as written when the variable is not secret", () => {
+			const rows = sendConsoleRows(
+				withSecret({
+					secrets: [],
+					response: response({
+						consoleLogs: [
+							{ source: "pre", level: "log", message: `token is ${SECRET}` },
+						],
+						preScriptError: `Boom ${SECRET}`,
+					}),
+				})
+			).filter((row) => row.kind === "line");
+			expect(rows.map((row) => row.message)).toEqual([
+				`token is ${SECRET}`,
+				`Boom ${SECRET}`,
+			]);
 		});
 	});
 

@@ -26,13 +26,15 @@
  * own, is masked as a URL is (#4052).
  *
  * On top of that, every secret variable's value in the Send's scope is {@link WITHHELD_MARKER}
- * wherever a request half holds it (#4016): the URL, the request headers and the request body of
- * the Send and of its script requests, and the script request's summary line. The same value is
- * masked in each followed hop's URL and header line values, a script request's hops included, since
- * a redirect to a URL that carries it has echoed it. Masked here, before the ring cuts a body, so a
- * secret straddling the cut leaves no prefix, and Copy as cURL, which reads the row, copies none of
- * it. The marker is the row's own, so the copy stays text. The rest of the response half, headers
- * and body, is the server's and is kept as received.
+ * wherever a row holds it (#4016), by value and whatever the header's name: the URL, the request
+ * headers and the request body of the Send and of its script requests, the script request's summary
+ * line, every header value the server sent back (the Send's final response and a script request's),
+ * each followed hop's URL and header line values, a script request's hops included, since a redirect
+ * to a URL that carries it has echoed it, and the text a script wrote, a `console` line or the error
+ * it threw, which has no exception for being the script's own. Masked here, before the ring cuts a
+ * body, so a secret straddling the cut leaves no prefix, and Copy as cURL, which reads the row,
+ * copies none of it. The marker is the row's own, so the copy stays text. Only a response body is
+ * kept as received (#4147 owns it).
  */
 
 import type { RedirectHop, ScriptRequestRecord, ScriptSource } from "@/types";
@@ -212,7 +214,10 @@ export function maskedExchange(response: ResponseState, masker: SecretMasker): C
 			masker,
 			response.rawRequestTruncated
 		),
-		responseHeaders: maskedHeaders(response.headers, authHeaders, authQueryParam),
+		responseHeaders: secretMaskedValues(
+			maskedHeaders(response.headers, authHeaders, authQueryParam),
+			masker
+		),
 		responseBody: sendResponseBody(response),
 		timing: response.timing,
 		redirects: maskedRedirects(response.redirects, masker, authHeaders, authQueryParam),
@@ -242,7 +247,7 @@ function sendRow(send: CompletedSend, masker: SecretMasker): ConsoleSendRow {
 		timeMs: response.time,
 		sizeBytes: response.size,
 		...(response.errorCode && { errorCode: response.errorCode }),
-		...(response.errorMessage && { errorMessage: response.errorMessage }),
+		...(response.errorMessage && { errorMessage: masker.apply(response.errorMessage) }),
 		...requestOrigin(send),
 		...(send.runId && { runId: send.runId }),
 		exchange: maskedExchange(response, masker),
@@ -279,7 +284,7 @@ function scriptRequestRow(
 		timeMs: record.totalMs ?? 0,
 		sizeBytes: recordSize(record),
 		...(record.error_type && { errorCode: record.error_type }),
-		...(record.error_message && { errorMessage: record.error_message }),
+		...(record.error_message && { errorMessage: masker.apply(record.error_message) }),
 		exchange: {
 			requestHeaders: secretMaskedValues(
 				record.request.sentHeaders ?? record.request.headers ?? {},
@@ -290,7 +295,7 @@ function scriptRequestRow(
 				masker,
 				record.request.bodyTruncated
 			),
-			responseHeaders: record.response?.headers ?? {},
+			responseHeaders: secretMaskedValues(record.response?.headers ?? {}, masker),
 			responseBody: bodyOf(record.response?.body, record.response?.bodyEncoding),
 			timing: timingFromTrace(record, record.totalMs),
 			redirects: maskRedirectHops(masker, receivedRedirects(record.response?.redirects)),
@@ -309,7 +314,7 @@ function scriptRow(
 		source: row.source,
 		...(row.scope && { scope: row.scope }),
 		level: row.level,
-		message: row.message,
+		message: masker.apply(row.message),
 		...origin,
 	};
 }
@@ -323,10 +328,11 @@ function scriptRow(
 function scriptErrorRow(
 	source: ScriptSource,
 	message: string | undefined,
-	origin: RequestOrigin
+	origin: RequestOrigin,
+	masker: SecretMasker
 ): ConsoleRowInput[] {
 	if (!message) return [];
-	return [{ kind: "line", source, level: "error", message, ...origin }];
+	return [{ kind: "line", source, level: "error", message: masker.apply(message), ...origin }];
 }
 
 /** A completed Send as Console rows, in the order it ran. */
@@ -340,10 +346,10 @@ export function sendConsoleRows(send: CompletedSend): ConsoleRowInput[] {
 	).map((row) => ({ source: row.source, row: scriptRow(row, origin, masker) }));
 	return [
 		...scripted.filter((entry) => entry.source === "pre").map((entry) => entry.row),
-		...scriptErrorRow("pre", response.preScriptError, origin),
+		...scriptErrorRow("pre", response.preScriptError, origin, masker),
 		sendRow(send, masker),
 		...scripted.filter((entry) => entry.source !== "pre").map((entry) => entry.row),
-		...scriptErrorRow("test", response.postScriptError, origin),
+		...scriptErrorRow("test", response.postScriptError, origin, masker),
 	];
 }
 

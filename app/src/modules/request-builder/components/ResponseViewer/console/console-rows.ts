@@ -97,14 +97,14 @@ export function consoleRowCount(
 
 /**
  * Whether a row matches the filter. A request row matches by method, URL, status, error code and
- * its summary line's text, so nothing its line matched stops matching. The URL and the line are
- * searched as the row draws them, through @p masker, so a secret variable's value is not found by
- * typing it (#4057).
+ * its summary line's text, so nothing its line matched stops matching. The URL and the line, and a
+ * plain line's message, are searched as the row draws them, through @p masker, so a secret
+ * variable's value is not found by typing it (#4057, #4016).
  */
 export function rowMatches(row: ConsoleRow, needle: string, masker?: SecretMasker): boolean {
-	if (!isScriptRequestRow(row)) return row.message.toLowerCase().includes(needle);
-	const { record, line } = row;
 	const shown = (text: string | undefined) => (masker && text ? masker.apply(text) : text);
+	if (!isScriptRequestRow(row)) return !!shown(row.message)?.toLowerCase().includes(needle);
+	const { record, line } = row;
 	return [
 		record.request.method,
 		shown(record.request.url),
