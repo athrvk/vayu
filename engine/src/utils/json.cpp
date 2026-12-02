@@ -325,9 +325,9 @@ void cap_node_body (nlohmann::json& node, size_t max_body_bytes) {
 // it (absent when not cut, as `bodyCapped` is). It is not `bodyTruncated`: that
 // pair describes the `body` field, and the two caps are separate decisions
 // (a base64 `body` is capped by decoded bytes, `rawRequest` by wire bytes).
-// The reader masks a trailing prefix of a secret at the end of `rawRequest` on
-// this marker alone (#4060), because a secret straddling the cut leaves a
-// prefix no full-value masker matches.
+// The readers (the app, the MCP server) mask a trailing prefix of a secret at
+// the end of `rawRequest` on this marker alone (#4060, #4142), because a secret
+// straddling the cut leaves a prefix no full-value masker matches.
 void cap_node_raw_request (nlohmann::json& node, size_t max_body_bytes) {
     if (!node.is_object () || !node.contains ("rawRequest") ||
     !node["rawRequest"].is_string ()) {
