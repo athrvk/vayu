@@ -44,7 +44,7 @@ vi.mock("@/components/ui", async (importOriginal) => ({
 const state: {
 	response: ResponseState | null;
 	isExecuting: boolean;
-	request: { id: string; stream?: boolean; streamTextPath?: string };
+	request: { id?: string; stream?: boolean; streamTextPath?: string };
 } = {
 	response: null,
 	isExecuting: false,
@@ -744,6 +744,58 @@ describe("the Events tab", () => {
 			// Mutation check: drop the `ElapsedClock` from the placeholder and the 3 s the
 			// script took are on no clock until the `open` frame.
 			expect(screen.getByText(/Opening the event stream/).textContent).toContain("3.00 s");
+		});
+
+		it("runs the clock from the press in a buffered Send's placeholder, before any stream exists (#4054)", () => {
+			vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+			vi.setSystemTime(SENT_AT);
+			state.response = null;
+			state.isExecuting = true;
+			useExecutionEventsStore.getState().beginSend("req_1");
+			vi.setSystemTime(SENT_AT + 3000);
+			renderViewer();
+
+			// Mutation check: draw the clock only for a stream (restore the `isStreaming` gate)
+			// and a pre-request script's 3 s are on no clock.
+			expect(screen.getByText(/Sending request/).textContent).toContain("3.00 s");
+
+			act(() => {
+				vi.setSystemTime(SENT_AT + 3500); // plus the one tick advanced below
+				vi.advanceTimersByTime(TIMING.STREAM_CLOCK_TICK_MS);
+			});
+			expect(screen.getByText(/Sending request/).textContent).toContain("3.60 s");
+		});
+
+		it("starts a re-send's clock at its own press, not at the earlier stream's (#4054)", () => {
+			vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+			vi.setSystemTime(SENT_AT);
+			state.response = null;
+			pressThenStartAfterScript();
+			useExecutionEventsStore.getState().endStream("run_1", "completed", 0);
+			// The store still holds the ended stream's `pressedAt` (SENT_AT); the second Send is
+			// pressed 10 s later and has not been accepted yet.
+			vi.setSystemTime(SENT_AT + 10_000);
+			useExecutionEventsStore.getState().beginSend("req_1");
+			state.isExecuting = true;
+			vi.setSystemTime(SENT_AT + 12_000);
+			renderViewer();
+
+			// Mutation check: read the clock from the store's `pressedAt` and this is "12.00 s".
+			expect(screen.getByText(/Sending request/).textContent).toBe("Sending request… 2.00 s");
+		});
+
+		it("draws no clock for a request that was never pressed through the store (#4054)", () => {
+			vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+			vi.setSystemTime(SENT_AT);
+			state.response = null;
+			state.isExecuting = true;
+			// An unsaved request has no id, so `beginSend` never recorded a press for it.
+			state.request = {};
+			renderViewer();
+
+			// Mutation check: start the clock from `Date.now()` when there is no press and it
+			// reads "0 ms" beside the label.
+			expect(screen.getByText(/Sending request/).textContent).toBe("Sending request…");
 		});
 
 		it("never reads a negative offset when an event beats the send's own stamp", () => {
