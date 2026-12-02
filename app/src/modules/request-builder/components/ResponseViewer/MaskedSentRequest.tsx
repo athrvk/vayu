@@ -16,13 +16,14 @@
  * it): `ResponseState` keeps the true text, so save as example, the baseline actions and a replay
  * send what was sent. A frame the engine cut (`rawRequestTruncated`, #4060) is masked at its tail
  * too, a prefix of a secret included. A response header is masked by its value alone, never its
- * name, whatever the server meant by it; the status line and the Body tab are not masked here, and
+ * name, whatever the server meant by it; the status line and a response body are not masked here, and
  * a hop is drawn masked in full, as the Console's hop list is.
  *
  * The Body tab of a send that never got a response draws `ClientErrorView` through
  * {@link MaskedClientErrorView} (#4154): a transport error quotes the URL it failed on, and the
  * Console masks the same message. `ClientErrorView` draws no URL of its own (only a host variable's
  * name, read from the template), so only the message is masked.
+ *
  * One tab each, so a pane that never opens them builds no masker.
  */
 
