@@ -24,6 +24,11 @@
  * Mutation check: make `InjectedFetcher.fetch` in `sigstore-trusted-root.ts`
  * call the global `fetch` and the cases under "refreshing the Sigstore trusted
  * root" fail.
+ *
+ * Electron's BoringSSL refuses a digest-less `crypto.verify` over an EC key, which
+ * `@sigstore/core` 4.0.1 made for the Rekor inclusion promise (#4068). The case
+ * "under BoringSSL" stands in for it. Mutation check: pin `@sigstore/core` back to
+ * 4.0.1 and it fails with "inclusion promise could not be verified".
  */
 
 import { describe, it, expect, vi, beforeAll, beforeEach, afterAll, afterEach } from "vitest";
@@ -33,6 +38,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Verifier, type Signer } from "@sigstore/verify";
+import nodeCrypto from "node:crypto";
 
 const { netFetch, STAND_IN_SHA256, APPIMAGE_SHA256 } = vi.hoisted(() => ({
 	netFetch: vi.fn(),
@@ -190,6 +196,30 @@ describe("verifyInstallerAttestation", () => {
 			expect.stringContaining(TUF_MIRROR)
 		);
 		expect(readdirSync(scratch)).not.toContain("sigstore");
+	});
+
+	it("accepts the real bundle when crypto.verify refuses a missing digest, as BoringSSL does", async () => {
+		const realVerify = nodeCrypto.verify;
+		const refusals = vi.spyOn(nodeCrypto, "verify").mockImplementation(((
+			algorithm,
+			data,
+			key,
+			signature
+		) => {
+			const keyObject =
+				(key as { key?: nodeCrypto.KeyObject }).key ?? (key as nodeCrypto.KeyObject);
+			if (algorithm == null && keyObject.asymmetricKeyType === "ec") {
+				throw new Error(
+					"error:06000077:public key routines:OPENSSL_internal:NO_DEFAULT_DIGEST"
+				);
+			}
+			return realVerify(algorithm, data, key, signature);
+		}) as typeof nodeCrypto.verify);
+
+		await expect(verifyInstallerAttestation(check())).resolves.toEqual({ ok: true });
+
+		// The stand-in only means something if the verifier reached crypto.verify.
+		expect(refusals).toHaveBeenCalled();
 	});
 
 	it("asks Electron's net.fetch when no fetch is injected", async () => {

@@ -123,7 +123,7 @@ function UpdateBanner() {
 			{verificationFailure ? (
 				<Button size="sm" variant="secondary" onClick={openReleasePage}>
 					<ExternalLink className="size-icon" />
-					View release
+					Download installer
 				</Button>
 			) : downloadFailure ? (
 				<Button size="sm" variant="secondary" onClick={retryDownload}>

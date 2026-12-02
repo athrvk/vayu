@@ -231,10 +231,10 @@ describe("UpdatesCard", () => {
 			expect(screen.getByText(/Couldn't verify Vayu 1\.2\.3\./)).toHaveTextContent(REASON);
 		});
 
-		it("offers the release notes beside it", () => {
+		it("offers the installer download beside it", () => {
 			useUpdateVerificationStore.getState().setFailure({ version: "1.2.3", reason: REASON });
 			render(<UpdatesCard />);
-			fireEvent.click(screen.getByRole("button", { name: /release notes/i }));
+			fireEvent.click(screen.getByRole("button", { name: /download installer/i }));
 			expect(openReleasePage).toHaveBeenCalledWith();
 		});
 
