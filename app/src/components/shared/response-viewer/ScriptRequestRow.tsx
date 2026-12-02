@@ -29,6 +29,7 @@ import { responseHeadFromTrace } from "@/modules/request-builder/utils/restore-r
 import {
 	maskRedirectHops,
 	maskSentHeaders,
+	maskStoredText,
 	type SecretMasker,
 } from "@/modules/request-builder/utils/secret-display";
 import type { ScriptRequestRecord } from "@/types/domain";
@@ -115,7 +116,9 @@ function ScriptRequestDetail({
 	const { requestHeaders = {}, requestHeaderLines } = masker
 		? maskSentHeaders(masker, sentHeaders)
 		: sentHeaders;
-	const requestBody = masker ? masker.apply(request.body ?? "") : request.body;
+	const requestBody = masker
+		? maskStoredText(masker, request.body ?? "", request.bodyTruncated)
+		: request.body;
 	// Memoized: a base64 body decodes to fresh bytes each call, and an image preview keyed on them
 	// would mint an object URL per render.
 	const response = useMemo(

@@ -13,8 +13,9 @@
  *
  * Masked at render, from the secrets in scope now (the builder's, or a `SentRequestScope` above
  * it): `ResponseState` keeps the true text, so save as example, the baseline actions and a replay
- * send what was sent. The response half and the Body tab are the server's text and are not masked;
- * a hop is drawn masked in full, as the Console's hop list is.
+ * send what was sent. A frame the engine cut (`rawRequestTruncated`, #4060) is masked at its tail
+ * too, a prefix of a secret included. The response half and the Body tab are the server's text and
+ * are not masked; a hop is drawn masked in full, as the Console's hop list is.
  * One tab each, so a pane that never opens them builds no masker.
  */
 
@@ -25,7 +26,7 @@ import {
 } from "@/components/shared/response-viewer";
 import { useRequestBuilderContext } from "../../context";
 import { useSentRequestVariables } from "../../context/sent-request-scope";
-import { maskSentHeaders, uiSecretMasker } from "../../utils/secret-display";
+import { maskSentHeaders, maskStoredText, uiSecretMasker } from "../../utils/secret-display";
 import RawRequestResponse, { type RawRequestResponseProps } from "./RawRequestResponse";
 import ResponseCookies, { type ResponseCookiesProps } from "./ResponseCookies";
 
@@ -49,12 +50,19 @@ export function MaskedHeadersPanel(props: ResponseHeadersPanelProps) {
 	return <ResponseHeadersPanel {...props} {...masked} />;
 }
 
-export function MaskedRawRequestResponse({ rawRequest, response }: RawRequestResponseProps) {
+export function MaskedRawRequestResponse({
+	rawRequest,
+	rawRequestTruncated,
+	response,
+}: RawRequestResponseProps & {
+	/** `ResponseState.rawRequestTruncated`: the frame's tail is masked as a possible start of a secret. */
+	rawRequestTruncated?: boolean;
+}) {
 	const getAllVariables = useMaskingVariables();
 	// `getAllVariables` changes with any variable, so a secret marked or rotated redraws the tab.
 	const shownRequest = useMemo(
-		() => uiSecretMasker(getAllVariables()).apply(rawRequest),
-		[getAllVariables, rawRequest]
+		() => maskStoredText(uiSecretMasker(getAllVariables()), rawRequest, rawRequestTruncated),
+		[getAllVariables, rawRequest, rawRequestTruncated]
 	);
 	return <RawRequestResponse rawRequest={shownRequest} response={response} />;
 }

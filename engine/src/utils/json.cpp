@@ -321,9 +321,13 @@ void cap_node_body (nlohmann::json& node, size_t max_body_bytes) {
 // opened the tab for. A message with no blank line has no body to cap and is
 // left alone.
 //
-// No separate truncation marker: the cut lands at the limit `cap_node_body`
-// applies to the node's own `body`, so the `bodyTruncated`/`bodyBytes` pair it
-// records already says this trace's request body is a stored slice.
+// A cut sets `rawRequestTruncated: true` on the node, and nothing else writes
+// it (absent when not cut, as `bodyCapped` is). It is not `bodyTruncated`: that
+// pair describes the `body` field, and the two caps are separate decisions
+// (a base64 `body` is capped by decoded bytes, `rawRequest` by wire bytes).
+// The reader masks a trailing prefix of a secret at the end of `rawRequest` on
+// this marker alone (#4060), because a secret straddling the cut leaves a
+// prefix no full-value masker matches.
 void cap_node_raw_request (nlohmann::json& node, size_t max_body_bytes) {
     if (!node.is_object () || !node.contains ("rawRequest") ||
     !node["rawRequest"].is_string ()) {
@@ -342,6 +346,7 @@ void cap_node_raw_request (nlohmann::json& node, size_t max_body_bytes) {
         // On a character boundary, as `cap_node_body` cuts the body (#3423).
         node["rawRequest"] = std::string (vayu::utils::without_incomplete_utf8_tail (
         std::string_view (raw).substr (0, body_start + max_body_bytes)));
+        node["rawRequestTruncated"] = true;
     }
 }
 

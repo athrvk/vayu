@@ -1340,6 +1340,13 @@ export interface RunResultTrace {
 		 */
 		rawRequest?: string;
 		/**
+		 * `true` only when the engine cut `rawRequest`'s body half at `maxTraceBodyBytes` (#4060);
+		 * absent otherwise. The text is stored raw, so its last characters may be the start of a
+		 * secret the cut ended: a display masks that tail (`createSecretMasker`'s `applyCut`). Not
+		 * `bodyTruncated`, which describes `body`: the two caps are separate decisions.
+		 */
+		rawRequestTruncated?: boolean;
+		/**
 		 * What the transfer issued (#664), `build_result_trace`'s copy of the live
 		 * `requestHeaders`: `headers` minus suppressed entries and a blank `Content-Type` or
 		 * `Cookie` (other blanks are sent empty, #3220), plus the derived body `Content-Type` and

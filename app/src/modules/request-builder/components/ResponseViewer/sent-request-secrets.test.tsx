@@ -26,7 +26,11 @@
  * (`applyHeader`) and the typed-credential cases fail; collect every variable's value in
  * `uiSecretMasker`, not only the secret ones, and the unmarked cases fail. Pass no masker to
  * `ResponseCookies` in `MaskedResponseCookies` and every Cookies case that hides a value fails; make
- * `maskRedirectHops` leave the header lines alone and the hop cookie case fails.
+ * `maskRedirectHops` leave the header lines alone and the hop cookie case fails. A stored frame
+ * the engine cut (#4060): pass `rawRequestTruncated` on as absent and every cut case fails; make
+ * `applyCut` stop at a prefix of two characters and the one-character case fails; compare only the
+ * raw spelling and the encoded cases fail; skip the flag test (mask every body's tail) and the
+ * uncut cases fail.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -156,6 +160,83 @@ describe("the Raw tab's sent request", () => {
 
 		expect(text).not.toContain(SECRET);
 		expect(text).toContain(`X-Tenant-Key: ${SECRET_UI_MASK}`);
+	});
+});
+
+/**
+ * A stored frame whose body half ends where the engine's cap cut it (#4060): the request line and
+ * headers are whole, `bodyText` is what survived. A secret the cut went through leaves only a
+ * prefix of itself, which no whole-value match finds.
+ */
+function storedFrame(bodyText: string, overrides: Partial<ResponseState> = {}): ResponseState {
+	const head = ["POST /v1/items HTTP/1.1", "Host: api.example.com", "", ""].join("\n");
+	return response({ rawRequest: head + bodyText, ...overrides });
+}
+
+/** The last line of the Raw tab's request half, the one the cut ends. */
+const lastRequestLine = (shown: ResponseState) =>
+	openRawTab(shown)
+		.split("\n")
+		.filter((line) => line.startsWith("> "))
+		.pop();
+
+describe("the Raw tab's stored frame the engine cut", () => {
+	// A prefix of each spelling of SECRET: its first character, mid-value, and one short of whole.
+	const cuts: Array<[string, string]> = [
+		["its first character", "t"],
+		["mid-value", "tok e"],
+		["one character short of whole", "tok en&"],
+		["the start of a percent-escape", "tok%"],
+		["a partial percent-escape", "tok%2"],
+		["its percent-encoded spelling, one character short", "tok%20en%26"],
+	];
+
+	it.each(cuts)("masks a secret cut at %s", (_name, prefix) => {
+		const shown = storedFrame(`{"token":"${prefix}`, { rawRequestTruncated: true });
+
+		expect(lastRequestLine(shown)).toBe(`> {"token":"${SECRET_UI_MASK}`);
+		expect(shown.rawRequest).toContain(`"${prefix}`);
+	});
+
+	it("masks a whole secret and then the prefix of a second one that the cut ended", () => {
+		const text = `{"a":"${SECRET}","b":"tok e`;
+		const shown = storedFrame(text, { rawRequestTruncated: true });
+
+		expect(lastRequestLine(shown)).toBe(`> {"a":"${SECRET_UI_MASK}","b":"${SECRET_UI_MASK}`);
+	});
+
+	it("leaves a cut that ends in ordinary text as stored", () => {
+		const text = '{"region":"eu-1","note":"plain te';
+		const shown = storedFrame(text, { rawRequestTruncated: true });
+
+		expect(lastRequestLine(shown)).toBe(`> ${text}`);
+	});
+
+	it("masks only the tail's prefix: text before it that equals the secret's start stays", () => {
+		const shown = storedFrame('{"note":"tx","k":"tok', { rawRequestTruncated: true });
+
+		expect(lastRequestLine(shown)).toBe(`> {"note":"tx","k":"${SECRET_UI_MASK}`);
+	});
+
+	it("leaves an uncut frame alone, though it ends in the secret's first character", () => {
+		const text = '{"note":"hot';
+		const shown = storedFrame(text);
+
+		expect(shown.rawRequestTruncated).toBeUndefined();
+		expect(lastRequestLine(shown)).toBe(`> ${text}`);
+	});
+
+	it("masks that same trailing character when the frame is marked cut", () => {
+		const shown = storedFrame('{"note":"hot', { rawRequestTruncated: true });
+
+		expect(lastRequestLine(shown)).toBe(`> {"note":"ho${SECRET_UI_MASK}`);
+	});
+
+	it("masks nothing at the tail when no variable is secret", () => {
+		state.variables = { token: { value: SECRET } };
+		const text = '{"note":"hot';
+
+		expect(lastRequestLine(storedFrame(text, { rawRequestTruncated: true }))).toBe(`> ${text}`);
 	});
 });
 

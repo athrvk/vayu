@@ -23,7 +23,9 @@
  * read the unmasked `request.sentHeaders` and the folded-map case fails; hand `BodyBand` the
  * unmasked `request.body` and both of those cases fail; collect every variable's value in
  * `uiSecretMasker` and the not-marked case fails. Hand `RedirectHops` the unmasked
- * `response.redirects` and the hop cases that hide a value fail.
+ * `response.redirects` and the hop cases that hide a value fail. For a body the engine cut (#4060):
+ * mask `request.body` with `apply` whatever `request.bodyTruncated` says and the cut cases fail;
+ * mask every body's tail and the whole-body case fails.
  */
 
 import { describe, expect, it, vi } from "vitest";
@@ -119,6 +121,43 @@ describe("a script request row's request half", () => {
 
 		expect(container.textContent).not.toContain(SECRET_UI_MASK);
 		expect(summary().textContent).toContain(SECRET);
+	});
+});
+
+describe("a script request row's body the engine cut (#4060)", () => {
+	const cutBody = (text: string, bodyTruncated?: boolean) =>
+		secretRecord({ body: text, ...(bodyTruncated && { bodyTruncated, bodyBytes: 4096 }) });
+
+	it.each([
+		["its first character", "s"],
+		["mid-value", "s3cr3t-k"],
+		["one character short of whole", SECRET.slice(0, -1)],
+	])("hides a secret cut at %s", (_name, prefix) => {
+		renderRow(cutBody(`client_secret=${prefix}`, true));
+		open();
+
+		expect(bodies()[0]).toBe(`client_secret=${SECRET_UI_MASK}`);
+	});
+
+	it("draws a cut that ends in ordinary text as stored", () => {
+		renderRow(cutBody(`client_secret=${SECRET}&region=eu`, true));
+		open();
+
+		expect(bodies()[0]).toBe(`client_secret=${SECRET_UI_MASK}&region=eu`);
+	});
+
+	it("draws a whole body's last character as stored, though it starts the secret", () => {
+		renderRow(cutBody("note=hos"));
+		open();
+
+		expect(bodies()[0]).toBe("note=hos");
+	});
+
+	it("masks that last character when the engine cut the body", () => {
+		renderRow(cutBody("note=hos", true));
+		open();
+
+		expect(bodies()[0]).toBe(`note=ho${SECRET_UI_MASK}`);
 	});
 });
 

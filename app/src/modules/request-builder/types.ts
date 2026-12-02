@@ -280,6 +280,14 @@ export interface ResponseState {
 	requestHeaderLines?: HeaderLine[];
 	rawRequest?: string;
 	/**
+	 * `rawRequest` ends where storage cut it (#4060), so a display masks its tail as a possible
+	 * start of a secret (`applyCut`). Only the restore funnel sets it: a live send has the whole
+	 * message. Set from the trace's `rawRequestTruncated`, or from its `bodyTruncated`: a row
+	 * stored without a frame has `rawRequest` rebuilt from the cut `body`, and one stored before
+	 * the marker existed was cut by the same cap.
+	 */
+	rawRequestTruncated?: boolean;
+	/**
 	 * The request's header lines as they went out, wire order, from the engine's recorded
 	 * `rawRequest` (#2464): the transport's own (`Host`, `Accept`, `Content-Length`, the jar's
 	 * `Cookie`) beside the author's. The Headers tab's request section lists these when present,

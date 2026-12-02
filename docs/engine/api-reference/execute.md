@@ -730,7 +730,7 @@ A transfer that failed before sending anything (DNS failure, connection refused)
 
 **The stored trace keeps the same string**, as `trace_data.request.rawRequest` on the design run this execute created (and on each step row of a scenario run)
 - so reopening a run shows the raw request the live view showed, cookies included, rather than one rebuilt from `headers` that never had them.
-Its body half is capped at `maxTraceBodyBytes` like `body` is, and the key is absent both on a step that sent nothing and on rows written before the field existed; see [db-schema](../db-schema/run-artifacts.md#results).
+Its body half is capped at `maxTraceBodyBytes` like `body` is, with `trace_data.request.rawRequestTruncated: true` beside it when the cap cut (absent otherwise), and the key is absent both on a step that sent nothing and on rows written before the field existed; see [db-schema](../db-schema/run-artifacts.md#results).
 The redaction posture is the live field's, for the reason [Security](../architecture.md#security) records: a trace is the record of what was sent.
 
 **The answer names the request line the transfer was dialled with** (#3650): top-level `method` and `url`, the stored trace's `request.method` and `request.url`, written by the same function (`record_request_line`) so the two cannot disagree.

@@ -403,19 +403,20 @@ line, the Body tab's Resolved view, the Response pane's Raw and Headers tabs and
 script request rows and the Cookies tab's redirect hops, History's step cards, all as `••••`; the Console's own rows as
 `<redacted>`) by one masker over `collectSecrets` (`utils/secret-display.ts`, #4016, #4057); `ResponseState` and a stored trace keep the true text. A redirect hop's URL and header values are masked by the same rule, in the Console as well, since a server that redirects to a URL carrying the value has echoed it. A stored run's since-rotated value is not masked, nor a response body.
 
-The row crosses that boundary through `bound-row-store.ts`: one slot, holding
-the row the open builder is bound to **and the id of the request it is bound
-for**. One slot, not a map: the builder binds a row only for the request it is
-showing, and publishing a row per remembered index would publish rows out of a
-file that is no longer the one loaded. The id makes a reader check rather than
-assume, so a slot left standing cannot relabel the next tab. It is never
-persisted and is cleared when the builder unmounts: rows must not outlive the
-send that uses them (#601).
+**A stored frame the engine cut is masked at its tail too** (#4060).
+The engine caps the body half of `request.rawRequest` at `maxTraceBodyBytes` and marks a cut `request.rawRequestTruncated` (a script request's `request.body` has `bodyTruncated`), so the app carries it as `ResponseState.rawRequestTruncated`.
+A secret straddling the cut leaves a prefix of itself that no whole-value match finds, so `applyCut` (`createSecretMasker`) also masks the longest tail of the text that is a non-empty prefix of any spelling of a secret (raw, percent-encoded, JSON-escaped, a cut inside `%20` included).
+It scans after and before the whole-value masking and keeps the result that shows fewer characters (a secret that is a prefix of another defeats one scan, a straddling one the other). One character is enough, with no minimum length: over-masking an ordinary character that equals a secret's first, at a cut, is accepted; showing part of a secret is not.
+A cut ending in anything else is drawn as stored, a text that was not cut is never touched, and the stored text stays raw. The restore funnel also sets the flag from `bodyTruncated` for a row that stored no frame (the Raw tab rebuilds one from the cut body) or predates the marker.
+A row from before the marker is covered only when its `body` was cut too: a legacy multipart row whose wire frame was cut with no `bodyTruncated` still shows its prefix. The Raw tab, the Console's request body and a script request's body read it (`maskStoredText`, `utils/secret-display.ts`); the MCP server masks by its own rule ([secrets](../engine/mcp/secrets.md#secret-values)).
 
-`resolveString` takes the row as an optional second argument for this one
-caller. Every other caller names its row once, as `useVariableResolver`'s
-`boundRow` option, because it resolves for a single request; the strip resolves
-for all of them at once and so has to say which row per call.
+The row crosses that boundary through `bound-row-store.ts`: one slot, holding the row the open builder is bound to **and the id of the request it is bound for**.
+One slot, not a map: the builder binds a row only for the request it is showing, and publishing a row per remembered index would publish rows out of a file that is no longer the one loaded.
+The id makes a reader check rather than assume, so a slot left standing cannot relabel the next tab.
+It is never persisted and is cleared when the builder unmounts: rows must not outlive the send that uses them (#601).
+
+`resolveString` takes the row as an optional second argument for this one caller.
+Every other caller names its row once, as `useVariableResolver`'s `boundRow` option, because it resolves for a single request; the strip resolves for all of them at once and so has to say which row per call.
 
 The same holds for the collection scope: an optional third argument,
 `resolveString(input, row, collectionId)`, resolves that one call in a
