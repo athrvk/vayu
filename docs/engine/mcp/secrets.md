@@ -79,8 +79,8 @@ A tool that cuts a body to a byte cap (`run_request`, `get_run_report`, `get_inb
 The engine's own caps have already cut a stored trace before any mask runs, so the mask reads the engine's markers (#4142, #4144).
 The storage cap (`maxTraceBodyBytes`) marks a cut `bodyTruncated`; the read cap (`maxDesignResponseBodyBytes`), where the engine stops reading the response, marks it `bodyCapped`.
 On a node with `rawRequestTruncated: true` it masks, in the body half of `rawRequest` only, the longest tail that is a non-empty prefix of any form above; the header block is never touched, and a frame with no blank line has no body half.
-On a node with `bodyTruncated: true` or `bodyCapped: true` it does the same to the sibling `body`: a trace's, a script request's or response's, a base64 body by its decoded bytes.
-Each marker covers its own field (`bodyTruncated` and `bodyCapped` the `body`, `rawRequestTruncated` the `rawRequest`), and a cut ending in any other text, or a body never cut, is returned as stored.
+On a node with `bodyTruncated: true` or `bodyCapped: true` it does the same to the sibling `body`: a trace's, a script request's or response's, and a live answer's `bodyRaw`, a base64 body by its decoded bytes.
+Each marker covers its own field (`bodyTruncated` and `bodyCapped` the `body` and `bodyRaw`, `rawRequestTruncated` the `rawRequest`), and a cut ending in any other text, or a body never cut, is returned as stored.
 One character is enough, with no minimum length: an ordinary last character that equals a form's first one is masked too, which the rule accepts so that no part of a secret shows.
 The tail is found after and before the whole-value pass and the result that shows fewer characters is kept, as the app's Raw tab does ([variable resolution](../../app/variable-resolution.md)).
 `compare_runs` forwards numbers only and has nothing to mask.
