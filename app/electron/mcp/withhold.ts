@@ -1905,9 +1905,10 @@ export function joinedEventText(events: ReadonlyArray<Record<string, unknown>>):
 }
 
 /**
- * A half-open `[start, end)` range of joined event text that shows part of a secret. `whole` is a
- * form matched whole, which the per-event pass also finds when the range sits inside one event; the
- * cut tail is never whole, since no form matches a prefix of itself.
+ * A half-open `[start, end)` range of joined event text that shows part of a secret. `whole` marks a
+ * form matched whole, which the per-event pass also finds when the range sits inside one event. The
+ * cut tail is not marked whole even when it spells a whole form (a form is a prefix of itself), so
+ * every row it reaches is withheld whole.
  */
 interface SecretSpan {
 	start: number;
@@ -1927,8 +1928,8 @@ function secretFormSpans(text: string, forms: readonly string[]): SecretSpan[] {
 }
 
 /**
- * Whether @p span leaves part of a secret in the event covering `[start, end)` that the per-event
- * pass cannot mask: it overlaps the event and is not a whole form inside it.
+ * Whether @p span leaves part of a secret in the event whose non-empty text covers `[start, end)`
+ * that the per-event pass cannot mask: it overlaps the event and is not a whole form inside it.
  */
 function spanEscapesEvent(span: SecretSpan, start: number, end: number): boolean {
 	const overlaps = span.start < end && start < span.end;
@@ -1939,25 +1940,29 @@ function spanEscapesEvent(span: SecretSpan, start: number, end: number): boolean
 /**
  * A streamed read's event rows (#4157), each masked by the whole-value pass, and withheld further
  * where the joined text shows a secret no single row holds whole: a form spanning an event boundary,
- * or on a read a bound stopped (@p completed false), the tail a form's prefix is left in, as
+ * or on a read that did not end whole (@p endedWhole false), the tail a form's prefix is left in, as
  * {@link maskCutSecretForms} finds it on the raw text. Such a row's `text` and `data` read
  * {@link REDACTED_MARKER} whole, since `data` is the raw payload and has no offsets into the joined
- * text. A row whose text no span reaches reads as the per-event pass leaves it.
+ * text. A row with no text of its own is never withheld this way: it holds no character of the
+ * joined text, so its members (an error row's payload) read as the per-event pass leaves them, as
+ * does a row whose text no span reaches.
  */
 function withholdStreamEvents(
 	events: ReadonlyArray<Record<string, unknown>>,
-	completed: boolean,
+	endedWhole: boolean,
 	rule: RunOutputRule
 ): Array<Record<string, unknown>> {
 	const joined = joinedEventText(events);
 	const spans = secretFormSpans(joined, rule.forms);
-	const tail = completed ? 0 : secretPrefixTailLength(joined, rule.forms);
+	const tail = endedWhole ? 0 : secretPrefixTailLength(joined, rule.forms);
 	if (tail > 0) spans.push({ start: joined.length - tail, end: joined.length, whole: false });
 	let offset = 0;
 	return events.map((event) => {
 		const start = offset;
-		offset += typeof event.text === "string" ? event.text.length : 0;
+		const length = typeof event.text === "string" ? event.text.length : 0;
+		offset += length;
 		const masked = withholdRunOutput(event, rule) as Record<string, unknown>;
+		if (length === 0) return masked;
 		if (!spans.some((span) => spanEscapesEvent(span, start, offset))) return masked;
 		return {
 			...masked,
@@ -2070,23 +2075,27 @@ export async function runOutputShape(
 	return (await streamOutputShape(ctx, signal, auth)).withhold;
 }
 
-/** {@link runOutputShape}'s projection beside the one for text a read stopped in the middle of. */
+/**
+ * {@link runOutputShape}'s projection (`withhold`) beside the two a stream read needs: `withholdCutText`
+ * for its joined text when it did not end whole, and `withholdEvents` for its rows.
+ */
 export interface StreamOutputShape {
 	withhold: Projection;
 	/**
-	 * Masks joined text as {@link maskCutSecretForms} does, for text a cap or budget ended
+	 * Masks joined text as {@link maskCutSecretForms} does, for a read that did not end whole
 	 * (#4151): the last character of a secret's prefix is masked too, and the identity when the
 	 * user reveals secrets to agents. Only for text known to be cut; an uncut one keeps its last
 	 * character.
 	 */
 	withholdCutText: (text: string) => string;
 	/**
-	 * A read's event rows as {@link withholdStreamEvents} masks them, @p completed false for a read
-	 * a cap or budget ended; the identity when the user reveals secrets to agents.
+	 * A read's event rows as {@link withholdStreamEvents} masks them, @p endedWhole true only for a
+	 * stream the engine ended with reason `completed`; the identity when the user reveals secrets
+	 * to agents.
 	 */
 	withholdEvents: (
 		events: ReadonlyArray<Record<string, unknown>>,
-		completed: boolean
+		endedWhole: boolean
 	) => Array<Record<string, unknown>>;
 }
 
@@ -2121,7 +2130,7 @@ export async function streamOutputShape(
 	return {
 		withhold: (value) => withholdRunOutput(value, rule),
 		withholdCutText: (text) => maskCutSecretForms(text, rule.forms),
-		withholdEvents: (events, completed) => withholdStreamEvents(events, completed, rule),
+		withholdEvents: (events, endedWhole) => withholdStreamEvents(events, endedWhole, rule),
 	};
 }
 

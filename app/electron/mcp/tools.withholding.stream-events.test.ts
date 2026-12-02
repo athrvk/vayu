@@ -7,7 +7,14 @@
 
 import { describe, expect, test, vi } from "vitest";
 import type { McpSafetyConfig } from "./config.js";
-import { ALLOW_API, REVEAL, read, runClient } from "./tools.withholding.testkit.js";
+import type { EngineClient } from "./engine-client.js";
+import {
+	ALLOW_API,
+	REVEAL,
+	read,
+	runClient,
+	STREAM_ENDED as ENDED,
+} from "./tools.withholding.testkit.js";
 
 /** One token event as a relay serves it: its `text`, and the `data` that text was read from. */
 const token = (text: string, extra: Record<string, unknown> = {}) => ({
@@ -27,13 +34,21 @@ const expectNoFragment = (rows: unknown) => {
 	for (const fragment of FRAGMENTS) expect(shown, fragment).not.toContain(fragment);
 };
 
+interface ReadOptions {
+	rowless?: boolean;
+	safety?: Partial<McpSafetyConfig>;
+	/** Engine reads to replace, a scope holding another secret among them. */
+	client?: Partial<Record<keyof EngineClient, unknown>>;
+}
+
 /** `run_request`'s answer for a streamed read that collected @p events and stopped as @p stop says. */
 const readEvents = async (
 	events: Array<Record<string, unknown>>,
-	stop: { completed: boolean; capReached: boolean },
-	options: { rowless?: boolean; safety?: Partial<McpSafetyConfig> } = {}
+	stop: Record<string, unknown>,
+	options: ReadOptions = {}
 ) => {
 	const client = runClient({
+		...options.client,
 		composeRequest: vi.fn().mockResolvedValue({
 			method: "GET",
 			url: "https://api.example.com/v1",
@@ -49,7 +64,7 @@ const readEvents = async (
 	return (await read("run_request", client, { ...ALLOW_API, ...options.safety }, args)).body;
 };
 
-const ENDED = { completed: true, capReached: false };
+const CAPPED = { completed: false, capReached: true };
 
 // The global secret `glob-secret-1`, split over three token events between two that hold none of it.
 // Mutation check: return `masked` for every row in `withholdStreamEvents` (no span mapping) and the
@@ -88,7 +103,7 @@ describe("run_request's event rows when a secret spans several events (#4157)", 
 
 	// Mutation check: drop the cut tail's span and the stopped reads show `glob-` and `sec`.
 	test.each([
-		["the cap", { completed: false, capReached: true }],
+		["the cap", CAPPED],
 		["the budget", { completed: false, capReached: false }],
 	])("withholds the rows a secret's prefix ends in when %s stopped the read", async (_, stop) => {
 		const body = await readEvents(split.slice(0, 3), stop);
@@ -100,6 +115,44 @@ describe("run_request's event rows when a secret spans several events (#4157)", 
 	test("reads a prefix as stored when the stream ended on its own", async () => {
 		const body = await readEvents(split.slice(0, 3), ENDED);
 		expect(body.events).toEqual(split.slice(0, 3));
+	});
+
+	// Every reason but `completed` is the engine cutting the stream, and a frame with no readable
+	// reason is judged the same way. Mutation check: decide on `consumed.completed` alone in
+	// `runStreamingRequest` and these read `glob-` and `sec` back.
+	test.each([
+		"stopped",
+		"shutdown",
+		"maxStreamEvents",
+		"maxStreamDurationMs",
+		"idleTimeout",
+		"error",
+	])(
+		"masks a prefix as cut when the engine ended the stream with reason %s",
+		async (endReason) => {
+			const body = await readEvents(split.slice(0, 3), { ...ENDED, endReason });
+			expect(body.events).toEqual([split[0], WITHHELD, WITHHELD]);
+			expectNoFragment(body.events);
+			expect(body.text).toBe("hello key <redacted>");
+		}
+	);
+
+	test("masks a prefix as cut when the completion frame carried no reason", async () => {
+		const body = await readEvents(split.slice(0, 3), { completed: true, capReached: false });
+		expect(body.events).toEqual([split[0], WITHHELD, WITHHELD]);
+		expect(body.text).toBe("hello key <redacted>");
+	});
+
+	// Mutation check: drop the zero-length guard in `withholdStreamEvents` and both rows inside the
+	// span read `<redacted>` and gain a `text`.
+	test("keeps a textless row inside a split secret as stored", async () => {
+		const ping = { event: "ping" };
+		const failure = { event: "message", data: '{"error":"overloaded"}', isError: true };
+		const events = [token("key glob-"), ping, failure, token("sec"), token("ret-1")];
+		const rows = await readEvents(events, ENDED);
+		expect(rows.events).toEqual([WITHHELD, ping, failure, WITHHELD, WITHHELD]);
+		const rowless = await readEvents(events, ENDED, { rowless: true });
+		expect(rowless.errorEvents).toEqual([failure]);
 	});
 
 	test("reads a non-secret split as stored", async () => {
@@ -116,11 +169,40 @@ describe("run_request's event rows when a secret spans several events (#4157)", 
 		]);
 	});
 
+	// Mutation check: step the scan past each match (`at + form.length`) and the second row reads
+	// `XYZ`, half the secret.
+	test("finds a form's overlapping occurrence across a boundary", async () => {
+		const getGlobals = vi.fn().mockResolvedValue({
+			id: "globals",
+			variables: { rep: { value: "XYZXYZ", secret: true, enabled: true } },
+		});
+		const body = await readEvents([token("aXYZXYZ"), token("XYZ")], ENDED, {
+			client: { getGlobals },
+		});
+		expect(body.events).toEqual([WITHHELD, WITHHELD]);
+	});
+
+	test("withholds a stopped read's last row ending in a whole form", async () => {
+		const body = await readEvents([token("hello "), token("a glob-secret-1")], CAPPED);
+		expect(body.events).toEqual([token("hello "), WITHHELD]);
+	});
+
+	// The cut tail's one-character false positive: `big` ends in `g`, the first character of
+	// `glob-secret-1`, so a stopped read withholds it; `world` ends in no form's first character.
+	test("withholds a non-secret row only where a stopped read ends in a form's first character", async () => {
+		const over = await readEvents([token("hello "), token("big")], CAPPED);
+		expect(over.events).toEqual([token("hello "), WITHHELD]);
+		const clean = await readEvents([token("hello "), token("world")], CAPPED);
+		expect(clean.events).toEqual([token("hello "), token("world")]);
+	});
+
 	test("returns every row as stored with reveal on", async () => {
-		const cut = { completed: false, capReached: true };
 		const ended = await readEvents(split, ENDED, { safety: REVEAL });
 		expect(ended.events).toEqual(split);
-		const stopped = await readEvents(split.slice(0, 3), cut, { rowless: true, safety: REVEAL });
+		const stopped = await readEvents(split.slice(0, 3), CAPPED, {
+			rowless: true,
+			safety: REVEAL,
+		});
 		expect(stopped.text).toBe("hello key glob-sec");
 	});
 });

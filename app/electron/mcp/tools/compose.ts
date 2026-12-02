@@ -328,15 +328,18 @@ export async function runStreamingRequest(
 		payload.auth,
 	]);
 	const budgetExhausted = !consumed.completed && !consumed.capReached;
-	// A read that did not reach the relay's `complete` (the cap or the budget ended it) stopped
-	// wherever the bound fell, which can be between the tokens of a secret (#4151).
+	// Only the engine's `completed` reason (`to_string(SseEndReason)`) is a stream the server
+	// ended. Every other end, the read's own cap or budget, the engine's caps, a stop, an error or a
+	// completion frame with no readable reason, stopped wherever it fell, which can be between the
+	// tokens of a secret (#4151, #4157), so it is masked as a cut.
+	const endedWhole = consumed.completed && consumed.endReason === "completed";
 	const joinedText = joinedEventText(consumed.events);
-	const text = consumed.completed ? withhold(joinedText) : withholdCutText(joinedText);
+	const text = endedWhole ? withhold(joinedText) : withholdCutText(joinedText);
 	// Declared by the request, not inferred from the events: a path that read
 	// nothing yet is an empty reply, and no path is no `text` at all.
 	const declaresText = typeof payload.streamTextPath === "string";
 	// Masked over every event, then filtered: a secret's span is found in the text all of them join.
-	const events = withholdEvents(consumed.events, consumed.completed);
+	const events = withholdEvents(consumed.events, endedWhole);
 	// The engine's flag (`isError`), read as it came; this tool never judges an event itself.
 	const errorEvents = events.filter((event) => event.isError === true);
 	return structuredResult({
