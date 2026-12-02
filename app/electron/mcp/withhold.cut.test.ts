@@ -11,7 +11,9 @@
  * secret it went through leaves a prefix of itself at the end of the text, which no whole-value
  * match finds. On the engine's marker (`rawRequestTruncated` for the body half of `rawRequest`,
  * `bodyTruncated` or `bodyCapped` (#4144, the engine's read cap) for the sibling `body`) that prefix
- * is masked, down to one character.
+ * is masked, down to one character. An event carries the same cut: an item marked `dataTruncated`
+ * in its `data`, and the last item (`data`, `text`, `event`, `sourceId`) and `streamText` of an `events` list parsed
+ * from a cut body, whose marker sits on the sibling `response` of a trace or on a sample's own.
  *
  * The renderer's `applyCut` is the same rule (`src/services/codegen/prepare.ts`); `electron/` cannot
  * import it, so `withhold.ts` holds a copy and the conformance block below runs both on one input.
@@ -19,11 +21,16 @@
  * Mutation checks (each run, each failed, each restored): make `maskCutMember` return undefined and
  * every cut case fails while the uncut, other-field and header cases still pass; have `maskCutWireFrame`
  * cut the whole frame rather than its body half and the header-block case fails; start the tail scan at
- * length 2 and the one-character cases fail; drop the `bodyCapped` read in `recordMasking` and the
+ * length 2 and the one-character cases fail; drop the `bodyCapped` read in `isBodyCut` and the
  * `bodyCapped` cut cases fail while the `bodyTruncated` ones still pass; read `bodyCut` for
  * `rawRequest` (or the reverse) and the other-field cases fail; always return the
  * whole-value-first result and the prefix-overlap conformance case fails, always the tail-first one and
  * the straddle case fails; pass `false` for `cut` in `withholdBase64Body` and the base64 case fails.
+ * Drop `maskCutEvents` from `withholdRunMember` and every event cut case fails while the uncut ones
+ * pass; set `dataCut` false and the per-event cap cases fail, stored and live; drop the sibling
+ * `response` read from `eventsCut` and the trace and streamText cases fail while the sample ones
+ * pass; leave the last item unmasked and the trace, sample and item `text` cases fail; mask
+ * `streamText` by whole values only and the streamText cases fail.
  */
 
 import { describe, expect, test } from "vitest";
@@ -267,5 +274,138 @@ describe("withhold's tail mask equals the renderer's applyCut (#4142)", () => {
 		const here: RunOutputRule = { forms: secretForms(secrets), apiKeyHeaders: [] };
 		expect(bodyOf({ body: text, bodyTruncated: true }, here)).toBe(renderer);
 		expect(bodyOf({ body: text, bodyCapped: true }, here)).toBe(renderer);
+	});
+});
+
+describe("an event cut through a secret (#4144)", () => {
+	const CUTS = [
+		["one character", '{"t":"s'],
+		["mid-value", '{"t":"s3cret-'],
+		["one short of whole", '{"t":"s3cret-valu'],
+	] as const;
+	const MASKED = `{"t":"${R}`;
+	const WHOLE = { event: "message", data: `{"t":"${SECRET}"}` };
+	const ENDS_IN_S = { event: "message", data: '{"t":"s' };
+
+	type Events = { items: Array<Record<string, unknown>>; streamText?: string };
+	const traceEventsOf = (trace: Record<string, unknown>) =>
+		(withholdRunOutput({ trace }, rule) as { trace: { events: Events } }).trace.events;
+	const sampleEventsOf = (response: Record<string, unknown>) =>
+		(
+			withholdRunOutput({ samples: [{ response }] }, rule) as {
+				samples: Array<{ response: { events: Events } }>;
+			}
+		).samples[0].response.events;
+	const eventsNode = (items: Array<Record<string, unknown>>) => ({
+		items,
+		totalEvents: 40,
+		eventsTruncated: true,
+		endReason: "completed",
+	});
+
+	test.each(CUTS)("masks an event the per-event cap cut, stored: %s", (_name, data) => {
+		const cut = { event: "message", data, dataTruncated: true, dataBytes: 70000 };
+		const events = traceEventsOf({
+			response: { body: "data: x\n\n" },
+			events: eventsNode([cut, ENDS_IN_S]),
+		});
+		expect(events.items[0]).toEqual({ ...cut, data: MASKED });
+		expect(events.items[1]).toEqual(ENDS_IN_S);
+	});
+
+	test.each(CUTS)("masks an event the per-event cap cut, live: %s", (_name, data) => {
+		const cut = { event: "message", data, dataTruncated: true, dataBytes: 70000 };
+		const live = withholdRunOutput([WHOLE, cut, ENDS_IN_S], rule);
+		expect(live).toEqual([
+			{ ...WHOLE, data: `{"t":"${R}"}` },
+			{ ...cut, data: MASKED },
+			ENDS_IN_S,
+		]);
+	});
+
+	test.each(
+		CUTS.flatMap(([name, data]) => [
+			[`bodyCapped, ${name}`, { bodyCapped: true }, data],
+			[`bodyTruncated, ${name}`, { bodyTruncated: true }, data],
+		])
+	)("masks the last event of a trace whose body was cut: %s", (_name, marker, data) => {
+		const body = `data: {"t":"a"}\n\ndata: ${data}`;
+		const events = traceEventsOf({
+			response: { body, ...marker },
+			events: eventsNode([ENDS_IN_S, { event: "message", data }]),
+		});
+		expect(events.items).toEqual([ENDS_IN_S, { event: "message", data: MASKED }]);
+	});
+
+	test.each(CUTS)("masks the last event of a sample whose body was cut: %s", (_name, data) => {
+		const events = sampleEventsOf({
+			body: `data: ${data}`,
+			bodyEncoding: "utf8",
+			bodyTruncated: true,
+			events: eventsNode([ENDS_IN_S, { event: "message", data }]),
+		});
+		expect(events.items).toEqual([ENDS_IN_S, { event: "message", data: MASKED }]);
+	});
+
+	test.each([
+		["one character", "s"],
+		["mid-value", "s3cret-"],
+		["one short of whole", "s3cret-valu"],
+	])("masks the streamText and last text of a cut stream: %s", (_name, tail) => {
+		const events = traceEventsOf({
+			response: { body: "data: 1\n\n", bodyCapped: true },
+			events: {
+				...eventsNode([{ event: "message", data: "1", text: `the key is ${tail}` }]),
+				streamText: `reply: the key is ${tail}`,
+			},
+		});
+		expect(events.streamText).toBe(`reply: the key is ${R}`);
+		expect(events.items[0].text).toBe(`the key is ${R}`);
+	});
+
+	test.each([
+		["one character", "s"],
+		["mid-value", "s3cret-"],
+		["one short of whole", "s3cret-valu"],
+	])("masks the event and sourceId of the last frame of a cut stream: %s", (_name, tail) => {
+		const events = traceEventsOf({
+			response: { body: "data: 1\n\n", bodyCapped: true },
+			events: eventsNode([{ event: tail, data: "1", sourceId: tail }]),
+		});
+		expect(events.items).toEqual([{ event: R, data: "1", sourceId: R }]);
+	});
+
+	test("reads an uncut stream's events as stored, whole values masked", () => {
+		const node = {
+			...eventsNode([WHOLE, ENDS_IN_S]),
+			streamText: "the key is s",
+		};
+		expect(traceEventsOf({ response: { body: "data: x\n\n" }, events: node })).toEqual({
+			...node,
+			items: [{ ...WHOLE, data: `{"t":"${R}"}` }, ENDS_IN_S],
+		});
+		expect(sampleEventsOf({ body: "data: x", bodyTruncated: false, events: node })).toEqual({
+			...node,
+			items: [{ ...WHOLE, data: `{"t":"${R}"}` }, ENDS_IN_S],
+		});
+		expect(withholdRunOutput([ENDS_IN_S], rule)).toEqual([ENDS_IN_S]);
+	});
+
+	test("leaves a cut stream's last event alone when it ends in ordinary text", () => {
+		const last = { event: "message", data: '{"t":"hel' };
+		const events = traceEventsOf({
+			response: { body: "data: x", bodyCapped: true },
+			events: eventsNode([last]),
+		});
+		expect(events.items).toEqual([last]);
+	});
+
+	test("reads a cut request body as no cut of the stream", () => {
+		const events = traceEventsOf({
+			request: { body: "token=s3c", bodyTruncated: true },
+			response: { body: "data: x\n\n" },
+			events: eventsNode([ENDS_IN_S]),
+		});
+		expect(events.items).toEqual([ENDS_IN_S]);
 	});
 });
