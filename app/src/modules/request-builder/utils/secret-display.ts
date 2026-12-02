@@ -37,6 +37,15 @@ export function uiSecretMasker(variables: Variables): SecretMasker {
 	return createSecretMasker(secretValues(variables), true, undefined, SECRET_UI_MASK);
 }
 
+/**
+ * @p text with each secret value masked; when @p cut, storage shortened it (#4060), so a prefix of
+ * a value at its end is masked too (`applyCut`). An uncut text keeps a last character that merely
+ * equals a secret's first.
+ */
+export function maskStoredText(masker: SecretMasker, text: string, cut: boolean | undefined) {
+	return cut ? masker.applyCut(text) : masker.apply(text);
+}
+
 type SentHeaderProps = Pick<
 	ResponseHeadersPanelProps,
 	"requestHeaders" | "requestHeaderLines" | "wireRequestHeaders"

@@ -195,6 +195,11 @@ function sentSide(trace: NonNullable<RunResultSample["trace"]>, answered: boolea
 		// fabricated, and a failed send's frame may be too, server headers included. The live
 		// funnel judges it by the same status (`wireRequestHeadersField`).
 		...wireRequestHeadersField(answered, request.rawRequest),
+		// The marker (#4060), or the body's own: a rebuilt frame ends where `request.body` does, and
+		// a row from before the marker was cut by the same cap. Absent when uncut, as live.
+		...((request.rawRequestTruncated || request.bodyTruncated) && {
+			rawRequestTruncated: true,
+		}),
 		rawRequest:
 			request.rawRequest ||
 			buildRawRequest(

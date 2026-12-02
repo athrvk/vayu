@@ -42,6 +42,12 @@
  * `scriptRequestRow` and the script request's hop case fails; make `maskRedirectHops` leave the
  * header lines alone and the Location and Set-Cookie case fails.
  *
+ * Mutation check for a secret a storage cap cut (#4060): drop `response.rawRequestTruncated` from
+ * `maskedExchange`'s `secretMaskedBody` call and the three frame cut cases and "masks that same last
+ * character" fail; drop `record.request.bodyTruncated` from `scriptRequestRow` and "is the marker
+ * when the engine cut the body" fails; mask every body's tail (`applyCut` for all) and both "left as
+ * stored" cases fail.
+ *
  * Mutation check for a binary response body (#4011): return `undefined` for a `rawBytes` response
  * in `sendResponseBody` and "marks a binary body as not kept" fails; drop the `bytes` from the
  * marker and its size assertion fails; mark a response with no `rawBytes` and "keeps a text body"
@@ -874,6 +880,85 @@ describe("a secret variable's value (#4016)", () => {
 			expect(body?.cut).toBe(true);
 			expect(body?.text.startsWith(head)).toBe(true);
 			expect(body?.text.slice(head.length)).toBe("<re");
+		});
+	});
+});
+
+describe("a secret a storage cap cut (#4060)", () => {
+	const SECRET = "s3cr3t/key";
+	const FRAME_HEAD = "POST /v1/acct HTTP/1.1\r\nHost: api.test\r\n\r\n";
+	const cutSend = (bodyText: string, rawRequestTruncated?: boolean) =>
+		send({
+			response: response({
+				rawRequest: FRAME_HEAD + bodyText,
+				...(rawRequestTruncated && { rawRequestTruncated }),
+				authHeaders: [],
+			}),
+			secrets: [SECRET],
+		});
+	const requestBodyText = (sent: CompletedSend) =>
+		(sendConsoleRows(sent).find((row) => row.kind === "send") as ConsoleSendRow).exchange
+			.requestBody?.text;
+
+	it.each([
+		["its first character", "s"],
+		["mid-value", "s3cr3t/"],
+		["one character short of whole", "s3cr3t/ke"],
+	])("is the marker when the stored frame is cut at %s", (_name, prefix) => {
+		expect(requestBodyText(cutSend(`{"key":"${prefix}`, true))).toBe('{"key":"<redacted>');
+	});
+
+	it("leaves a cut that ends in ordinary text as stored", () => {
+		expect(requestBodyText(cutSend('{"region":"eu-1","n":"pla', true))).toBe(
+			'{"region":"eu-1","n":"pla'
+		);
+	});
+
+	it("leaves an uncut frame alone, though it ends in the secret's first character", () => {
+		expect(requestBodyText(cutSend('{"note":"mess', false))).toBe('{"note":"mess');
+	});
+
+	it("masks that same last character once the frame is marked cut", () => {
+		expect(requestBodyText(cutSend('{"note":"mess', true))).toBe('{"note":"mes<redacted>');
+	});
+
+	describe("on a script request's stored body", () => {
+		const scripted = (bodyTruncated?: boolean): ScriptRequestRecord => ({
+			...record("pre", "http://localhost:4000/t"),
+			request: {
+				method: "POST",
+				url: "http://localhost:4000/t",
+				body: "client_secret=s3cr3t/k",
+				...(bodyTruncated && { bodyTruncated }),
+			},
+		});
+		const bodyOfScriptRequest = (bodyTruncated?: boolean) => {
+			const rows = sendConsoleRows(
+				send({
+					response: response({
+						consoleLogs: [
+							{
+								source: "pre",
+								level: "info",
+								message: "POST /t 201",
+								scriptRequest: 0,
+							},
+						],
+						scriptRequests: [scripted(bodyTruncated)],
+					}),
+					secrets: [SECRET],
+				})
+			);
+			const row = rows.find((r) => r.kind === "scriptRequest") as ConsoleScriptRequestRow;
+			return row.exchange.requestBody?.text;
+		};
+
+		it("is the marker when the engine cut the body", () => {
+			expect(bodyOfScriptRequest(true)).toBe("client_secret=<redacted>");
+		});
+
+		it("is left as stored when the body is whole", () => {
+			expect(bodyOfScriptRequest()).toBe("client_secret=s3cr3t/k");
 		});
 	});
 });

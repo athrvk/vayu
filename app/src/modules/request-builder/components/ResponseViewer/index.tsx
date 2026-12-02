@@ -912,6 +912,7 @@ export default function ResponseViewer() {
 				<TabsContent value="raw-request" className="mt-0 flex-1 overflow-hidden">
 					<MaskedRawRequestResponse
 						rawRequest={shown.rawRequest || ""}
+						rawRequestTruncated={shown.rawRequestTruncated}
 						response={shown}
 					/>
 				</TabsContent>

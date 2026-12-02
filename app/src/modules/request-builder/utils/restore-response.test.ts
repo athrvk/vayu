@@ -330,6 +330,68 @@ describe("responseFromRunResult", () => {
 	});
 
 	/**
+	 * A stored frame the engine cut carries `request.rawRequestTruncated` (#4060), and the Raw tab and
+	 * the Console mask its tail on it. A row stored without a frame has one rebuilt from the cut
+	 * `body`, and a row from before the marker was cut by the same cap: both read `bodyTruncated`.
+	 * Mutation checks: drop the spread in `sentSide` and the first three cases fail; read only
+	 * `rawRequestTruncated` and the last two of those fail; set the flag always and the absent case
+	 * fails.
+	 */
+	describe("the stored request's cut (#4060)", () => {
+		const restoredWith = (request: Record<string, unknown>) =>
+			responseFromRunResult(
+				sample({
+					trace: {
+						request: {
+							method: "POST",
+							url: "https://api.example.test/x",
+							headers: {},
+							...request,
+						},
+						response: { headers: {}, body: "ok" },
+					},
+				})
+			);
+
+		it("carries the engine's marker on a stored frame", () => {
+			const restored = restoredWith({
+				rawRequest: 'POST /x HTTP/1.1\r\n\r\n{"k":"to',
+				rawRequestTruncated: true,
+			});
+
+			expect(restored?.rawRequestTruncated).toBe(true);
+			expect(restored?.rawRequest).toBe('POST /x HTTP/1.1\r\n\r\n{"k":"to');
+		});
+
+		it("marks a frame rebuilt from a cut body", () => {
+			const restored = restoredWith({ body: '{"k":"to', bodyTruncated: true });
+
+			expect(restored?.rawRequestTruncated).toBe(true);
+			expect(restored?.rawRequest).toContain('{"k":"to');
+		});
+
+		it("marks a stored frame of a row written before the marker, by its cut body", () => {
+			const restored = restoredWith({
+				rawRequest: 'POST /x HTTP/1.1\r\n\r\n{"k":"to',
+				body: '{"k":"to',
+				bodyTruncated: true,
+			});
+
+			expect(restored?.rawRequestTruncated).toBe(true);
+		});
+
+		it("leaves the field absent for an uncut request, as a live send does", () => {
+			const restored = restoredWith({
+				rawRequest: "POST /x HTTP/1.1\r\n\r\n{}",
+				body: "{}",
+			});
+
+			expect(restored).not.toBeNull();
+			expect(restored).not.toHaveProperty("rawRequestTruncated");
+		});
+	});
+
+	/**
 	 * The negotiated protocol lands on both lines the Raw tab prints - the
 	 * request line (via `buildRawRequest`, baked into `rawRequest` here) and
 	 * the status line (via `ResponseState.httpVersion`, which `RawRequestResponse`

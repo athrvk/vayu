@@ -53,6 +53,7 @@ import { createSecretMasker } from "@/services/codegen";
 import type { ResponseState } from "@/modules/request-builder/types";
 import {
 	maskRedirectHops,
+	maskStoredText,
 	type SecretMasker,
 } from "@/modules/request-builder/utils/secret-display";
 import { timingFromTrace } from "@/modules/request-builder/utils/restore-response";
@@ -92,11 +93,13 @@ function secretMaskedValues(
 	);
 }
 
+/** @p body with each secret value masked; @p cut is `maskStoredText`'s: storage shortened the text. */
 function secretMaskedBody(
 	body: ConsoleBody | undefined,
-	masker: SecretMasker
+	masker: SecretMasker,
+	cut?: boolean
 ): ConsoleBody | undefined {
-	return body && { ...body, text: masker.apply(body.text) };
+	return body && { ...body, text: maskStoredText(masker, body.text, cut) };
 }
 
 /** A body as a row keeps it, or nothing for an absent or empty one. */
@@ -204,7 +207,11 @@ export function maskedExchange(response: ResponseState, masker: SecretMasker): C
 			maskedHeaders(response.requestHeaders ?? {}, authHeaders, authQueryParam),
 			masker
 		),
-		requestBody: secretMaskedBody(rawRequestBody(response.rawRequest), masker),
+		requestBody: secretMaskedBody(
+			rawRequestBody(response.rawRequest),
+			masker,
+			response.rawRequestTruncated
+		),
 		responseHeaders: maskedHeaders(response.headers, authHeaders, authQueryParam),
 		responseBody: sendResponseBody(response),
 		timing: response.timing,
@@ -274,7 +281,11 @@ function scriptRequestRow(
 				record.request.sentHeaders ?? record.request.headers ?? {},
 				masker
 			),
-			requestBody: secretMaskedBody(bodyOf(record.request.body), masker),
+			requestBody: secretMaskedBody(
+				bodyOf(record.request.body),
+				masker,
+				record.request.bodyTruncated
+			),
 			responseHeaders: record.response?.headers ?? {},
 			responseBody: bodyOf(record.response?.body, record.response?.bodyEncoding),
 			timing: timingFromTrace(record, record.totalMs),

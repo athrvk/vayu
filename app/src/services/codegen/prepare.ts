@@ -254,6 +254,13 @@ function secretForms(secret: string): string[] {
  *
  * `placeholder` is what each hit becomes: `<secret>` for code, which must stay
  * readable as text, and a surface that shows the value in a UI picks its own.
+ *
+ * `applyCut` is `apply` for text a storage cap shortened (#4060): a secret the cut went through
+ * leaves a prefix of itself at the end, which no whole-value match finds. After `apply`, the
+ * longest tail that is a non-empty prefix of any secret spelling (a partial percent-escape such
+ * as `%2` included) becomes the placeholder. One character is enough, so an ordinary character
+ * that equals a secret's first one is masked too, which is the price of never showing part of a
+ * secret. Only for text known to be cut: an uncut one keeps its last character.
  */
 export function createSecretMasker(
 	secrets: string[] | undefined,
@@ -276,6 +283,18 @@ export function createSecretMasker(
 		}
 		return out;
 	};
+	const applyCut = (text: string): string => {
+		const out = apply(text);
+		// `values` is longest first: no tail longer than `values[0]` is a prefix of any value.
+		const longest = Math.min(out.length, values[0]?.length ?? 0);
+		for (let length = longest; length > 0; length--) {
+			const tail = out.slice(out.length - length);
+			if (!values.some((secret) => secret.startsWith(tail))) continue;
+			used = true;
+			return out.slice(0, out.length - length) + placeholder;
+		}
+		return out;
+	};
 	const applyHeader = (name: string, value: string): string => {
 		if (!active || value.trim() === "" || !isSensitiveHeaderName(name, apiKeyHeaderName)) {
 			return apply(value);
@@ -283,7 +302,7 @@ export function createSecretMasker(
 		used = true;
 		return placeholder;
 	};
-	return { apply, applyHeader, wasUsed: () => used };
+	return { apply, applyCut, applyHeader, wasUsed: () => used };
 }
 
 /**

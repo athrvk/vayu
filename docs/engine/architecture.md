@@ -2237,7 +2237,7 @@ record shape, the category list, the redaction rule and the file layout
   (`request.sentHeaders`) - and since issue #348 the wire message itself
   (`request.rawRequest`, the `Cookie` line included). Both are credential-grade, both are plaintext under the v1 posture
   above, and a trace that hid what went out would have no reason to exist, so the
-  engine keeps them raw by decision, and the app masks a secret variable's value only where it draws them ([variable resolution](../app/variable-resolution.md), #4016); the MCP server masks a secret
+  engine keeps them raw by decision, and the app masks a secret variable's value only where it draws them ([variable resolution](../app/variable-resolution.md), #4016), including a prefix of one at the end of a `rawRequest` the cap cut, which the engine marks with `request.rawRequestTruncated` for that purpose (#4060); the MCP server masks a secret
   variable's value and a credential header's value in them on the way to an
   agent (`<redacted>`, unless the user turned on Reveal secrets to agents,
   [mcp/secrets.md](mcp/secrets.md#secret-values), #1809). The trace names what auth wrote so
