@@ -8,6 +8,8 @@
 import { describe, expect, test, vi } from "vitest";
 import type { McpSafetyConfig } from "./config.js";
 import type { EngineClient } from "./engine-client.js";
+import { RUN_REPORT_RESOURCE } from "./resources.js";
+import { ctxWith, page } from "./tools.testkit.js";
 import {
 	ALLOW_API,
 	REVEAL,
@@ -206,3 +208,110 @@ describe("run_request's event rows when a secret spans several events (#4157)", 
 		expect(stopped.text).toBe("hello key glob-sec");
 	});
 });
+
+/** A stored stream's `events` node as the engine parses it back out of the body. */
+const eventsNode = (items: Array<Record<string, unknown>>) => ({
+	items,
+	streamText: items.map((item) => item.text).join(""),
+	totalEvents: items.length,
+	eventsTruncated: false,
+});
+
+/** A report whose one trace holds @p items, its response marked as @p response says. */
+const reportOf = (
+	items: Array<Record<string, unknown>>,
+	response: Record<string, unknown> = {}
+) => ({
+	metadata: { runId: "run_1", status: "completed" },
+	summary: { totalRequests: 1 },
+	results: [
+		{
+			id: 1,
+			statusCode: 200,
+			trace: {
+				request: { method: "GET", url: "https://api.example.com/v1" },
+				response: { body: "data: {}\n\n", ...response },
+				events: eventsNode(items),
+			},
+		},
+	],
+});
+
+type StoredItems = Array<Record<string, unknown>>;
+
+/** The stored list after each surface that serves it: get_run_report, get_run_samples, the report resource. */
+const STORED_READS: Array<
+	[string, (items: StoredItems, response?: Record<string, unknown>) => Promise<StoredItems>]
+> = [
+	[
+		"get_run_report",
+		async (items, response) => {
+			const client = runClient({
+				getRunReport: vi.fn().mockResolvedValue(reportOf(items, response)),
+			});
+			const { body } = await read("get_run_report", client, undefined, { runId: "run_1" });
+			return body.results[0].trace.events.items;
+		},
+	],
+	[
+		"get_run_samples",
+		async (items, response) => {
+			const sample = {
+				resultId: 1,
+				response: { body: "data: {}", ...response, events: eventsNode(items) },
+			};
+			const client = runClient({ getRunSamples: vi.fn().mockResolvedValue(page([sample])) });
+			const { body } = await read("get_run_samples", client, undefined, { runId: "run_1" });
+			return body.data[0].response.events.items;
+		},
+	],
+	[
+		"the report resource",
+		async (items, response) => {
+			const client = runClient({
+				getRunReport: vi.fn().mockResolvedValue(reportOf(items, response)),
+			});
+			const report = (await RUN_REPORT_RESOURCE.read(ctxWith(client), "run_1")) as {
+				results: Array<{ trace: { events: { items: StoredItems } } }>;
+			};
+			return report.results[0].trace.events.items;
+		},
+	],
+];
+
+// Mutation check: return `masked` as it stands from `withholdStoredStreamEvents` (no span mapping
+// for a stored list) and the split cases read each fragment back; pass `endedWhole` true for a cut
+// list and the cut case reads `glob-` and `sec`.
+describe.each(STORED_READS)(
+	"%s's stored events when a secret spans several items (#4163)",
+	(_, readItems) => {
+		const split = [
+			token("hello "),
+			token("key glob-"),
+			token("sec"),
+			token("ret-1"),
+			token(" bye"),
+		];
+
+		test("withholds every item the secret crosses", async () => {
+			const items = await readItems(split);
+			expect(items).toEqual([split[0], WITHHELD, WITHHELD, WITHHELD, split[4]]);
+			expectNoFragment(items);
+		});
+
+		test("withholds the items a secret's prefix ends a cut body in", async () => {
+			const items = await readItems(split.slice(0, 3), { bodyCapped: true });
+			expect(items).toEqual([split[0], WITHHELD, WITHHELD]);
+			expectNoFragment(items);
+		});
+
+		test("reads a non-secret split as stored", async () => {
+			const items = [token("key glob-"), token("sec"), token("ond")];
+			expect(await readItems(items)).toEqual(items);
+		});
+
+		test("reads a prefix as stored when the body was not cut", async () => {
+			expect(await readItems(split.slice(0, 3))).toEqual(split.slice(0, 3));
+		});
+	}
+);

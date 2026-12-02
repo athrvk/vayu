@@ -1810,9 +1810,36 @@ function maskCutStreamEvents(
 }
 
 /**
+ * A stored stream's `events` node, its `items` masked as {@link withholdSpannedEvents} masks a read's
+ * rows (#4163): a secret split across whole items matches in none of them, so its spans are found in
+ * the items' joined `text`. A list parsed from a cut body ({@link RecordMasking.eventsCut}) takes
+ * the cut tail too, after the cut mask of its last item, as a read that did not end whole does.
+ */
+function withholdStoredStreamEvents(
+	events: Record<string, unknown> & { items: unknown[] },
+	cut: boolean,
+	rule: RunOutputRule
+): Record<string, unknown> {
+	const masked = cut
+		? maskCutStreamEvents(events, rule)
+		: (withholdRunOutput(events, rule) as Record<string, unknown>);
+	const items = withholdSpannedEvents(events.items, masked.items as unknown[], !cut, rule);
+	return { ...masked, items };
+}
+
+/** Whether @p value is a stored stream's `events` node, which holds its parsed frames in `items`. */
+function isStreamEventsNode(
+	key: string,
+	value: unknown
+): value is Record<string, unknown> & { items: unknown[] } {
+	return key === "events" && isRecord(value) && Array.isArray(value.items);
+}
+
+/**
  * An event carrier masked for the cut that ended it, or undefined when no marker names this member:
  * `dataTruncated` covers the item's own `data`, cut at the per-event cap, and a cut stream body
- * ({@link RecordMasking.eventsCut}) covers the `events` list parsed from it.
+ * ({@link RecordMasking.eventsCut}) covers the `events` list parsed from it. A stream's `events`
+ * node is handled here cut or not, since its items' spans are found across them.
  */
 function maskCutEvents(
 	key: string,
@@ -1822,6 +1849,9 @@ function maskCutEvents(
 ): unknown {
 	if (key === "data" && here.dataCut && typeof value === "string") {
 		return maskCutSecretForms(value, rule.forms);
+	}
+	if (isStreamEventsNode(key, value)) {
+		return withholdStoredStreamEvents(value, here.eventsCut, rule);
 	}
 	if (key === "events" && here.eventsCut && isRecord(value)) {
 		return maskCutStreamEvents(value, rule);
@@ -1899,9 +1929,14 @@ export function withholdRunOutput(value: unknown, rule: RunOutputRule): unknown 
 	);
 }
 
+/** An event's string `text`, or empty for an event with none (or an item that is no record). */
+function eventText(event: unknown): string {
+	return isRecord(event) && typeof event.text === "string" ? event.text : "";
+}
+
 /** The reply a stream text path read: each event's string `text`, in order, joined with nothing between. */
 export function joinedEventText(events: ReadonlyArray<Record<string, unknown>>): string {
-	return events.map((event) => (typeof event.text === "string" ? event.text : "")).join("");
+	return events.map(eventText).join("");
 }
 
 /**
@@ -1938,38 +1973,51 @@ function spanEscapesEvent(span: SecretSpan, start: number, end: number): boolean
 }
 
 /**
- * A streamed read's event rows (#4157), each masked by the whole-value pass, and withheld further
- * where the joined text shows a secret no single row holds whole: a form spanning an event boundary,
- * or on a read that did not end whole (@p endedWhole false), the tail a form's prefix is left in, as
- * {@link maskCutSecretForms} finds it on the raw text. Such a row's `text` and `data` read
- * {@link REDACTED_MARKER} whole, since `data` is the raw payload and has no offsets into the joined
- * text. A row with no text of its own is never withheld this way: it holds no character of the
- * joined text, so its members (an error row's payload) read as the per-event pass leaves them, as
- * does a row whose text no span reaches.
+ * Stream events already masked one by one (@p masked, index for index with @p raw), withheld further
+ * where the joined text of @p raw shows a secret no single event holds whole: a form spanning an
+ * event boundary, or where the events did not end whole (@p endedWhole false), the tail a form's
+ * prefix is left in, as {@link maskCutSecretForms} finds it. Spans and offsets come from the raw
+ * `text`, never the masked one, whose `<redacted>` would move them. Such an event's `text` and
+ * `data` read {@link REDACTED_MARKER} whole, since `data` is the raw payload and has no offsets into
+ * the joined text. An event with no text of its own is never withheld this way: it holds no
+ * character of the joined text, so its members (an error row's payload) read as @p masked has them,
+ * as does an event whose text no span reaches.
  */
+function withholdSpannedEvents(
+	raw: readonly unknown[],
+	masked: readonly unknown[],
+	endedWhole: boolean,
+	rule: RunOutputRule
+): unknown[] {
+	const texts = raw.map(eventText);
+	const joined = texts.join("");
+	const spans = secretFormSpans(joined, rule.forms);
+	const tail = endedWhole ? 0 : secretPrefixTailLength(joined, rule.forms);
+	if (tail > 0) spans.push({ start: joined.length - tail, end: joined.length, whole: false });
+	let offset = 0;
+	return masked.map((event, at) => {
+		const start = offset;
+		offset += texts[at].length;
+		if (start === offset || !isRecord(event)) return event;
+		if (!spans.some((span) => spanEscapesEvent(span, start, offset))) return event;
+		return {
+			...event,
+			text: REDACTED_MARKER,
+			...("data" in event && { data: REDACTED_MARKER }),
+		};
+	});
+}
+
+/** A streamed read's event rows (#4157), each masked by the whole-value pass, then by {@link withholdSpannedEvents}. */
 function withholdStreamEvents(
 	events: ReadonlyArray<Record<string, unknown>>,
 	endedWhole: boolean,
 	rule: RunOutputRule
 ): Array<Record<string, unknown>> {
-	const joined = joinedEventText(events);
-	const spans = secretFormSpans(joined, rule.forms);
-	const tail = endedWhole ? 0 : secretPrefixTailLength(joined, rule.forms);
-	if (tail > 0) spans.push({ start: joined.length - tail, end: joined.length, whole: false });
-	let offset = 0;
-	return events.map((event) => {
-		const start = offset;
-		const length = typeof event.text === "string" ? event.text.length : 0;
-		offset += length;
-		const masked = withholdRunOutput(event, rule) as Record<string, unknown>;
-		if (length === 0) return masked;
-		if (!spans.some((span) => spanEscapesEvent(span, start, offset))) return masked;
-		return {
-			...masked,
-			text: REDACTED_MARKER,
-			...("data" in masked && { data: REDACTED_MARKER }),
-		};
-	});
+	const masked = events.map((event) => withholdRunOutput(event, rule));
+	return withholdSpannedEvents(events, masked, endedWhole, rule) as Array<
+		Record<string, unknown>
+	>;
 }
 
 /** The engine reads a run-output projection is built from. */
