@@ -124,6 +124,10 @@ export default function SampleRequestCard({
 							rawBytes: response.rawBytes,
 							headers: captured.response.headers,
 							status: sample.statusCode,
+							// The trace's `mcp` node says the reply is MCP; a cut body is no
+							// result, so the raw body stays under the notice (#4129).
+							mcp: trace?.mcp !== undefined,
+							bodyIncomplete: captured.response.bodyTruncated,
 						}}
 						// Present only when this sample streamed, which is what
 						// gates the Events tab (issue #657).

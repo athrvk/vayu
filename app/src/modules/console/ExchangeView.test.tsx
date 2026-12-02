@@ -20,12 +20,20 @@
  * stack for a tabbed viewer and "has no tab strip" fails; put a height cap back on the card and
  * "caps no height" fails; drop the `omitted` branch of `AbsentResponseBody` and "says an unkept
  * body is not kept" fails.
+ *
+ * Mutation checks for an MCP reply (#4129): drop `McpResult` from the stack and the cases that draw
+ * the result fail; drop `exchange.responseBodyPartial` from `McpResult`'s `incomplete` and the
+ * partial case fails, `responseBody?.cut` and the cut case fails; drop the `mcp` spread from
+ * `maskedExchange` and the cases driven through the builder fail; drop the box's `max-h-64` and
+ * "bounds the result in a box that scrolls" fails.
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-import type { ConsoleExchange } from "@/stores/console-store";
+import type { ConsoleExchange, ConsoleSendRow } from "@/stores/console-store";
+import type { ResponseState } from "@/modules/request-builder/types";
 import { ExchangeView } from "./ExchangeView";
+import { sendConsoleRows } from "./console-rows";
 import { bodyJson, section } from "./exchange-bands.testkit";
 
 vi.mock("@/components/ui/code-editor", () => ({
@@ -154,5 +162,107 @@ describe("a Console row's expansion", () => {
 		const notice = screen.getByText(/The console kept the first/);
 		expect(notice).toHaveTextContent("of the request and response bodies.");
 		expect(follows(notice, section("Request headers"))).toBe(true);
+	});
+});
+
+describe("an MCP reply in a Console row's expansion (#4129)", () => {
+	const TOOL_RESULT = JSON.stringify({
+		jsonrpc: "2.0",
+		id: 2,
+		result: { isError: true, content: [{ type: "text", text: "City not found" }] },
+	});
+	const mcpExchange = (overrides: Partial<ConsoleExchange> = {}) =>
+		exchange({ mcp: true, responseBody: { text: TOOL_RESULT }, ...overrides });
+
+	const resultView = () => screen.getByLabelText("MCP result");
+
+	it("draws the tool result above the response body band", () => {
+		render(<ExchangeView exchange={mcpExchange()} />);
+
+		expect(resultView()).toHaveTextContent("Tool reported an error");
+		expect(resultView()).toHaveTextContent("City not found");
+		expect(follows(section("Response headers"), resultView())).toBe(true);
+		expect(follows(resultView(), section("Response body"))).toBe(true);
+		expect(bodyJson("Response body")).toEqual(JSON.parse(TOOL_RESULT));
+	});
+
+	it("bounds the result in a box that scrolls, leaving the view's own class alone", () => {
+		render(<ExchangeView exchange={mcpExchange()} />);
+
+		const box = resultView().parentElement;
+		expect(box).toHaveClass("max-h-64", "overflow-auto");
+		expect(resultView()).toHaveClass("shrink-0", "max-h-[50%]", "overflow-auto");
+	});
+
+	it("draws the response body band alone for an exchange not flagged as MCP", () => {
+		render(<ExchangeView exchange={mcpExchange({ mcp: undefined })} />);
+
+		expect(screen.queryByLabelText("MCP result")).toBeNull();
+		expect(bodyJson("Response body")).toEqual(JSON.parse(TOOL_RESULT));
+	});
+
+	it.each([
+		["the ring cut", { responseBody: { text: TOOL_RESULT, cut: true as const } }],
+		["the engine capped or storage truncated", { responseBodyPartial: true as const }],
+	])("draws the band alone for a body %s", (_who, overrides) => {
+		render(<ExchangeView exchange={mcpExchange(overrides)} />);
+
+		expect(screen.queryByLabelText("MCP result")).toBeNull();
+		expect(section("Response body")).toBeInTheDocument();
+	});
+
+	it("draws no empty box for a reply that is no tool result", () => {
+		const { container } = render(
+			<ExchangeView exchange={mcpExchange({ responseBody: { text: "not json" } })} />
+		);
+
+		expect(screen.queryByLabelText("MCP result")).toBeNull();
+		const box = container.querySelector(".max-h-64");
+		expect(box).toBeEmptyDOMElement();
+		expect(box).toHaveClass("empty:hidden");
+	});
+
+	describe("as the Console's builder hands it over", () => {
+		const reply = (overrides: Partial<ResponseState> = {}): ResponseState => ({
+			status: 200,
+			statusText: "OK",
+			headers: { "content-type": "application/json" },
+			body: TOOL_RESULT,
+			bodyRaw: TOOL_RESULT,
+			size: TOOL_RESULT.length,
+			time: 12,
+			...overrides,
+		});
+		const rowExchange = (response: ResponseState): ConsoleExchange =>
+			(
+				sendConsoleRows({
+					method: "POST",
+					url: "https://mcp.test/",
+					response,
+					secrets: [],
+				})[0] as ConsoleSendRow
+			).exchange;
+
+		it("draws the result for a reply carrying the mcp node", () => {
+			render(<ExchangeView exchange={rowExchange(reply({ mcp: {} }))} />);
+
+			expect(resultView()).toHaveTextContent("City not found");
+		});
+
+		it("draws none for a reply without it", () => {
+			render(<ExchangeView exchange={rowExchange(reply())} />);
+
+			expect(screen.queryByLabelText("MCP result")).toBeNull();
+		});
+
+		it.each([["bodyCapped"], ["bodyTruncated"]] as const)(
+			"draws none for a reply whose %s is set",
+			(flag) => {
+				render(<ExchangeView exchange={rowExchange(reply({ mcp: {}, [flag]: true }))} />);
+
+				expect(screen.queryByLabelText("MCP result")).toBeNull();
+				expect(section("Response body")).toBeInTheDocument();
+			}
+		);
 	});
 });

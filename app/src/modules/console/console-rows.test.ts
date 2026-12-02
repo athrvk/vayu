@@ -52,6 +52,11 @@
  * pre or post `scriptErrorRow` call, and the line, script-request or error-line expectation of
  * that case fails; return the name for an empty string in `requestOrigin` and "draws nothing for
  * an unnamed request" fails.
+ *
+ * Mutation check for an MCP reply (#4129): drop the `mcp` spread from `maskedExchange` and "keeps
+ * the fact for a response with an mcp node" fails; drop the `responseBodyPartial` spread and "marks
+ * a capped or truncated body as partial" fails; set either for a response without the fact and the
+ * "leaves ... off" cases fail.
  */
 
 import { beforeEach, describe, expect, it } from "vitest";
@@ -710,6 +715,32 @@ describe("a binary response body (#4011)", () => {
 		expect(
 			bodyOfSend({ headers: {}, status: 0, errorCode: "CONNECTION_FAILED" })
 		).toBeUndefined();
+	});
+});
+
+describe("an MCP reply (#4129)", () => {
+	const exchangeOf = (overrides: Partial<ResponseState>) =>
+		(sendConsoleRows(send({ response: response(overrides) }))[0] as ConsoleSendRow).exchange;
+
+	it("keeps the fact for a response with an mcp node, the healthy empty one included", () => {
+		expect(exchangeOf({ mcp: {} }).mcp).toBe(true);
+	});
+
+	it("leaves the fact off for a response without the node", () => {
+		expect(exchangeOf({}).mcp).toBeUndefined();
+		expect("mcp" in exchangeOf({})).toBe(false);
+	});
+
+	it.each([
+		["the engine capped", { bodyCapped: true }],
+		["storage truncated", { bodyTruncated: true }],
+	])("marks a body %s as partial", (_reason, partial) => {
+		expect(exchangeOf({ mcp: {}, ...partial }).responseBodyPartial).toBe(true);
+	});
+
+	it("leaves a whole body unmarked, whatever the cap flags say", () => {
+		expect("responseBodyPartial" in exchangeOf({ mcp: {} })).toBe(false);
+		expect("responseBodyPartial" in exchangeOf({ mcp: {}, bodyCapped: false })).toBe(false);
 	});
 });
 

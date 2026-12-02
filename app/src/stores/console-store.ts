@@ -65,6 +65,13 @@ export interface ConsoleExchange {
 	timing?: ResponseTiming;
 	/** The hops followed before the answer; `timing`'s phases are summed over them and the final request. */
 	redirects?: RedirectHop[];
+	/** The reply is MCP: the response carried the engine's `mcp` node (#4129). */
+	mcp?: true;
+	/**
+	 * The response body is a prefix for a reason the ring does not see: the engine capped the read or
+	 * storage truncated it. The ring's own cut is {@link ConsoleBody.cut}.
+	 */
+	responseBodyPartial?: true;
 }
 
 /** The summary line every request row draws. */

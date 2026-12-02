@@ -250,7 +250,8 @@ On a load run's error row, the time until the transfer gave up (#2412); `0` for 
 ...**or** one that crossed `slow_threshold_ms` (which also adds `isSlow` / `thresholdMs`, and is stored whether or not the breakdown toggle is on).
 The two have separate retention budgets - `max_success_results` and `max_slow_results` - and an outlier never consumes a sampling slot.
 A **scenario** load run started with `scenario.data` adds **`dataRowIndex`**, the row that iteration bound - the only per-result record of it, since a scenario load run stores no per-step rows.
-A paged `mcp` list (#3824) adds **`mcp`**, `{ "pages": N }`: its `totalMs` is every page's time, and the node says how many requests that was.
+An `mcp` request's trace carries **`mcp`** for every reply (#4129), `{}` when it succeeded in one request, so presence marks the reply as MCP; a request of any other body mode has no such key.
+A paged list (#3824) adds `{ "pages": N }`: its `totalMs` is every page's time, and the node says how many requests that was.
 A failed reply's trace carries the failure class under the same key ([the mcp reply](../api-reference/request-body.md#the-mcp-reply)).
 
 ### Load run, error in full
