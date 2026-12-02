@@ -15,9 +15,14 @@
  * of the three shapes that list reads. The Params SENDS line and the Body Resolved view hide the
  * same value; the pane that shows the request after the send must agree with them.
  *
+ * The final response's own header values are masked the same way, by value alone: a `Location`, a
+ * `Set-Cookie` and a custom header that hold the value verbatim read `••••` in the Headers tab, the
+ * Raw tab's `<` half and the Cookies tab, whichever shape (the lines or the folded map) the pane
+ * reads. The response body is not masked here.
+ *
  * Each case renders the whole pane, so it fails on a tab left unmasked whatever the component
  * below it does. `ResponseState` keeps the true text (save as example, a baseline and a replay
- * read it), the server's own text is not masked, and a variable not marked secret is drawn as sent.
+ * read it), and a variable not marked secret is drawn as sent.
  *
  * Mutation checks (each run, each failed, each restored): hand `RawRequestResponse` the unmasked
  * `rawRequest` in `MaskedSentRequest` and the two Raw cases that hide a value fail; stop
@@ -37,7 +42,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui";
 import { SECRET_UI_MASK } from "@/services/codegen";
-import type { RedirectHop } from "@/types/domain";
+import type { HeaderLine, RedirectHop } from "@/types/domain";
 import type { ResponseState } from "../../types";
 import ResponseViewer from "./index";
 
@@ -146,7 +151,7 @@ describe("the Raw tab's sent request", () => {
 		expect(text).not.toContain(SECRET_UI_MASK);
 	});
 
-	it("leaves the server's text alone and keeps the true text in ResponseState", () => {
+	it("leaves the response body alone and keeps the true text in ResponseState", () => {
 		const shown = response({ body: `echoed ${SECRET}`, bodyRaw: `echoed ${SECRET}` });
 		const text = openRawTab(shown);
 
@@ -342,5 +347,103 @@ describe("the Cookies tab's redirect hops", () => {
 		labelOf(shown);
 
 		expect(shown.redirects?.[0].url).toBe(hopUrl);
+	});
+});
+
+/**
+ * A final response whose `Location`, `Set-Cookie` and a custom header hold the secret verbatim, as
+ * the lines arrived and as the folded map the engine also sends. `X-Region` holds no secret.
+ */
+describe("the final response's headers", () => {
+	const lines: HeaderLine[] = [
+		{ name: "Location", value: `https://api.example.com/cb?t=${ENCODED}` },
+		{ name: "Set-Cookie", value: `sid=${SECRET}; Path=/` },
+		{ name: "X-Echo", value: `got ${SECRET}` },
+		{ name: "X-Region", value: "eu-1" },
+	];
+	const folded = Object.fromEntries(lines.map(({ name, value }) => [name.toLowerCase(), value]));
+	const MASK = SECRET_UI_MASK;
+	const maskedRows = [
+		["Location", `https://api.example.com/cb?t=${MASK}`],
+		["Set-Cookie", `sid=${MASK}; Path=/`],
+		["X-Echo", `got ${MASK}`],
+		["X-Region", "eu-1"],
+	];
+	const shapes: Array<[string, Partial<ResponseState>]> = [
+		["the lines as received", { headers: folded, headerLines: lines }],
+		["the folded map alone", { headers: folded }],
+	];
+
+	/** The Headers tab's response rows; the request carries no header, so its table is not drawn. */
+	function responseHeaderRows(shown: ResponseState): string[][] {
+		const { container } = renderViewer(shown);
+		selectTab(/headers/i);
+		return Array.from(container.querySelectorAll("tbody tr")).map((tr) =>
+			Array.from(tr.querySelectorAll("td")).map((td) => td.textContent ?? "")
+		);
+	}
+
+	function cookieRows(shown: ResponseState): { text: string; rows: string[][] } {
+		const { container } = renderViewer(shown);
+		selectTab(/cookies/i);
+		const rows = Array.from(container.querySelectorAll("tbody tr")).map((tr) =>
+			Array.from(tr.querySelectorAll("td")).map((td) => td.textContent ?? "")
+		);
+		return { text: container.textContent ?? "", rows };
+	}
+
+	describe.each(shapes)("read from %s", (_name, shape) => {
+		it("hides a secret variable in the Headers tab's response list", () => {
+			const rows = responseHeaderRows(response(shape));
+
+			expect(rows.map(([name, value]) => [name.toLowerCase(), value])).toEqual(
+				// The folded map is keyed lower-case, and the lines keep the server's spelling.
+				maskedRows.map(([name, value]) => [name.toLowerCase(), value])
+			);
+		});
+
+		it("hides it in the Raw tab's received half and leaves the other header as received", () => {
+			const text = openRawTab(response(shape));
+			// The folded map is keyed lower-case and the lines keep the server's spelling.
+			const received = text
+				.split("\n")
+				.filter((line) => line.startsWith("< "))
+				.map((line) => line.toLowerCase());
+
+			expect(text).not.toContain(SECRET);
+			expect(text).not.toContain(ENCODED);
+			expect(received).toContain(`< location: https://api.example.com/cb?t=${MASK}`);
+			expect(received).toContain(`< set-cookie: sid=${MASK}; path=/`);
+			expect(received).toContain(`< x-echo: got ${MASK}`);
+			expect(received).toContain("< x-region: eu-1");
+		});
+
+		it("hides it in the Cookies tab's final cookie", () => {
+			const { text, rows } = cookieRows(response(shape));
+
+			expect(rows).toEqual([["sid", MASK, "Path=/"]]);
+			expect(text).not.toContain(SECRET);
+		});
+
+		it("draws every header as received when the variable is not secret", () => {
+			state.variables = { token: { value: SECRET }, region: { value: "eu-1" } };
+			const shown = response(shape);
+
+			expect(responseHeaderRows(shown).map(([, value]) => value)).toEqual(
+				lines.map(({ value }) => value)
+			);
+			cleanup();
+			expect(cookieRows(shown).rows).toEqual([["sid", SECRET, "Path=/"]]);
+			cleanup();
+			expect(openRawTab(shown)).toContain(`sid=${SECRET}; Path=/`);
+		});
+	});
+
+	it("keeps the true headers in ResponseState", () => {
+		const shown = response({ headers: folded, headerLines: lines });
+		responseHeaderRows(shown);
+
+		expect(shown.headers["x-echo"]).toBe(`got ${SECRET}`);
+		expect(shown.headerLines?.[1].value).toBe(`sid=${SECRET}; Path=/`);
 	});
 });

@@ -6,16 +6,18 @@
  */
 
 /**
- * The tabs that draw the request as it was sent, with a secret variable's value hidden (#4016):
- * the Headers tab's request list and the Raw tab's `>` half. The request line's URL, the header
- * lines and the body all sit inside `rawRequest`, so masking that text covers the three. The
- * Cookies tab draws the redirect hops the send followed, whose URL a redirect may have echoed.
+ * The tabs that draw an exchange with a secret variable's value hidden (#4016): the Headers tab's
+ * request list and the Raw tab's `>` half, whose `rawRequest` holds the request line's URL, the
+ * header lines and the body, and every header value the server sent back (the Headers tab's
+ * response list, the Raw tab's `<` header lines, the Cookies tab's final cookies). The Cookies tab
+ * also draws the redirect hops the send followed, whose URL a redirect may have echoed.
  *
  * Masked at render, from the secrets in scope now (the builder's, or a `SentRequestScope` above
  * it): `ResponseState` keeps the true text, so save as example, the baseline actions and a replay
  * send what was sent. A frame the engine cut (`rawRequestTruncated`, #4060) is masked at its tail
- * too, a prefix of a secret included. The response half and the Body tab are the server's text and
- * are not masked; a hop is drawn masked in full, as the Console's hop list is.
+ * too, a prefix of a secret included. A response header is masked by its value alone, never its
+ * name, whatever the server meant by it; the status line and the Body tab are not masked here, and
+ * a hop is drawn masked in full, as the Console's hop list is.
  * One tab each, so a pane that never opens them builds no masker.
  */
 
@@ -26,7 +28,12 @@ import {
 } from "@/components/shared/response-viewer";
 import { useRequestBuilderContext } from "../../context";
 import { useSentRequestVariables } from "../../context/sent-request-scope";
-import { maskSentHeaders, maskStoredText, uiSecretMasker } from "../../utils/secret-display";
+import {
+	maskReceivedHeaders,
+	maskSentHeaders,
+	maskStoredText,
+	uiSecretMasker,
+} from "../../utils/secret-display";
 import RawRequestResponse, { type RawRequestResponseProps } from "./RawRequestResponse";
 import ResponseCookies, { type ResponseCookiesProps } from "./ResponseCookies";
 
@@ -37,16 +44,32 @@ function useMaskingVariables() {
 
 export function MaskedHeadersPanel(props: ResponseHeadersPanelProps) {
 	const getAllVariables = useMaskingVariables();
-	const { requestHeaders, requestHeaderLines, wireRequestHeaders } = props;
-	const masked = useMemo(
-		() =>
-			maskSentHeaders(uiSecretMasker(getAllVariables()), {
-				requestHeaders,
-				requestHeaderLines,
-				wireRequestHeaders,
-			}),
-		[getAllVariables, requestHeaders, requestHeaderLines, wireRequestHeaders]
-	);
+	const {
+		requestHeaders,
+		requestHeaderLines,
+		wireRequestHeaders,
+		responseHeaders,
+		responseHeaderLines,
+	} = props;
+	const masked = useMemo(() => {
+		const masker = uiSecretMasker(getAllVariables());
+		const received = maskReceivedHeaders(masker, {
+			headers: responseHeaders ?? {},
+			headerLines: responseHeaderLines,
+		});
+		return {
+			...maskSentHeaders(masker, { requestHeaders, requestHeaderLines, wireRequestHeaders }),
+			responseHeaders: received.headers,
+			responseHeaderLines: received.headerLines,
+		};
+	}, [
+		getAllVariables,
+		requestHeaders,
+		requestHeaderLines,
+		wireRequestHeaders,
+		responseHeaders,
+		responseHeaderLines,
+	]);
 	return <ResponseHeadersPanel {...props} {...masked} />;
 }
 
@@ -59,12 +82,22 @@ export function MaskedRawRequestResponse({
 	rawRequestTruncated?: boolean;
 }) {
 	const getAllVariables = useMaskingVariables();
+	const { headers, headerLines } = response;
 	// `getAllVariables` changes with any variable, so a secret marked or rotated redraws the tab.
-	const shownRequest = useMemo(
-		() => maskStoredText(uiSecretMasker(getAllVariables()), rawRequest, rawRequestTruncated),
-		[getAllVariables, rawRequest, rawRequestTruncated]
+	// The headers are memoised on their own identities: the exchange the tab builds is keyed on them.
+	const shown = useMemo(() => {
+		const masker = uiSecretMasker(getAllVariables());
+		return {
+			rawRequest: maskStoredText(masker, rawRequest, rawRequestTruncated),
+			...maskReceivedHeaders(masker, { headers, headerLines }),
+		};
+	}, [getAllVariables, rawRequest, rawRequestTruncated, headers, headerLines]);
+	return (
+		<RawRequestResponse
+			rawRequest={shown.rawRequest}
+			response={{ ...response, headers: shown.headers, headerLines: shown.headerLines }}
+		/>
 	);
-	return <RawRequestResponse rawRequest={shownRequest} response={response} />;
 }
 
 export function MaskedResponseCookies(props: Omit<ResponseCookiesProps, "masker">) {

@@ -17,9 +17,9 @@
  * opens this tab, have their own column. A hop's label prints its URL and `Location` through
  * `maskUrlCredentials` (#4052): a redirect that echoes the query would otherwise show on screen
  * what the Console and an MCP read withhold, with the response's `authQueryParam` as an extra name.
- * Given a `masker`, every hop's URL and header line values (a `Location`, a `Set-Cookie`) are drawn
- * through it first, so a secret variable a redirect echoed shows in no label and no hop cookie
- * (#4016); the final response's own cookies are the server's text and are not masked.
+ * Given a `masker`, every hop's URL and header line values (a `Location`, a `Set-Cookie`) and the
+ * final response's own header values are masked before a cookie is parsed, so a secret variable the
+ * server echoed shows in no label and no cookie (#4016).
  */
 
 import { useMemo } from "react";
@@ -35,7 +35,11 @@ import {
 } from "@/components/ui";
 import { maskUrlCredentials } from "@/lib/url-credentials";
 import type { HeaderLine, RedirectHop } from "@/types/domain";
-import { maskRedirectHops, type SecretMasker } from "../../utils/secret-display";
+import {
+	maskReceivedHeaders,
+	maskRedirectHops,
+	type SecretMasker,
+} from "../../utils/secret-display";
 import { parseSetCookie, parseSetCookieLine, type ParsedCookie } from "./parse-set-cookie";
 
 export interface ResponseCookiesProps {
@@ -46,7 +50,7 @@ export interface ResponseCookiesProps {
 	redirects?: RedirectHop[];
 	/** The query parameter this send's auth wrote (#3634), masked in a hop's URL and `Location`. */
 	authQueryParam?: string;
-	/** Hides the secret variables in each hop's URL and header values; absent draws them as received. */
+	/** Hides the secret variables in each hop's URL and header values and the response's; absent draws them as received. */
 	masker?: SecretMasker;
 }
 
@@ -163,12 +167,22 @@ function CookieTable({ cookies }: { cookies: ParsedCookie[] }) {
 }
 
 export default function ResponseCookies({
-	headers,
-	headerLines,
+	headers: receivedHeaders,
+	headerLines: receivedLines,
 	redirects: receivedHops,
 	authQueryParam,
 	masker,
 }: ResponseCookiesProps) {
+	const { headers, headerLines } = useMemo(
+		() =>
+			masker
+				? maskReceivedHeaders(masker, {
+						headers: receivedHeaders,
+						headerLines: receivedLines,
+					})
+				: { headers: receivedHeaders, headerLines: receivedLines },
+		[masker, receivedHeaders, receivedLines]
+	);
 	const redirects = useMemo(
 		() => (masker ? maskRedirectHops(masker, receivedHops) : receivedHops),
 		[masker, receivedHops]

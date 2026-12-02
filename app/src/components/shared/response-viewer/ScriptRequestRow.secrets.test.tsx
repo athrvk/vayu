@@ -14,8 +14,9 @@
  * the summary line and again in the expansion, a header value in both shapes the expansion reads
  * (the sent lines and the folded map), and the body. The engine masks the record by header name
  * only, so a variable spliced into the text is still there. The row holds no provider; the host
- * hands it the masker. The response half is the server's text and is drawn as received, a variable
- * not marked secret is drawn as sent, and a row given no masker draws the record as stored.
+ * hands it the masker. The response half's header values, the final response's and each hop's, are
+ * masked by value too (#4016); the response body is not. A variable not marked secret is drawn as
+ * sent, and a row given no masker draws the record as stored.
  *
  * Mutation checks (each run, each failed, each restored): draw `record.request.url` unmasked in the
  * summary row and the summary case fails; draw the unmasked URL in the expansion and the expansion
@@ -23,7 +24,10 @@
  * read the unmasked `request.sentHeaders` and the folded-map case fails; hand `BodyBand` the
  * unmasked `request.body` and both of those cases fail; collect every variable's value in
  * `uiSecretMasker` and the not-marked case fails. Hand `RedirectHops` the unmasked
- * `response.redirects` and the hop cases that hide a value fail. For a body the engine cut (#4060):
+ * `response.redirects` and the hop cases that hide a value fail. Hand the response's `Response
+ * headers` viewer the unmasked `headers` and the summary-free cases (every `expectNoCopyOutsideTheBody`)
+ * and the final-response header case fail; hand it the unmasked `headerLines` and the lines case
+ * fails; hand the response `BodyBand` the unmasked `headers` and the content-type case fails. For a body the engine cut (#4060):
  * mask `request.body` with `apply` whatever `request.bodyTruncated` says and the cut cases fail;
  * mask every body's tail and the whole-body case fails.
  */
@@ -64,10 +68,13 @@ const open = () => fireEvent.click(summary());
 const headerRow = (name: string) => screen.getByText(`${name}:`).parentElement?.textContent;
 const bodies = () => screen.getAllByTestId("code-editor").map((el) => el.textContent);
 
-/** The one place the value may stay: the server's own header, echoed back. */
-function expectOnlyTheServerEchoKeepsIt(container: HTMLElement) {
-	expect(occurrences(container.textContent ?? "", SECRET)).toBe(1);
-	expect(headerRow("x-echo")).toContain(SECRET);
+/**
+ * No copy anywhere, the server's header echo included: only a response body could keep the value,
+ * and the fixture's body is `ok`.
+ */
+function expectNoCopyOutsideTheBody(container: HTMLElement) {
+	expect(occurrences(container.textContent ?? "", SECRET)).toBe(0);
+	expect(headerRow("x-echo")).toBe(`x-echo:${SECRET_UI_MASK}`);
 }
 
 describe("a script request row's request half", () => {
@@ -91,7 +98,7 @@ describe("a script request row's request half", () => {
 		expect(headerRow("X-Key")).toBe(`X-Key:${SECRET_UI_MASK}`);
 		// The body viewer pretty-prints JSON; the parsed value is what it was handed.
 		expect(JSON.parse(bodies()[0] ?? "")).toEqual({ key: SECRET_UI_MASK, region: NOT_SECRET });
-		expectOnlyTheServerEchoKeepsIt(container);
+		expectNoCopyOutsideTheBody(container);
 	});
 
 	it("hides it in the folded header map when the engine sent no lines", () => {
@@ -100,7 +107,7 @@ describe("a script request row's request half", () => {
 
 		expect(headerRow("X-Key")).toBe(`X-Key:${SECRET_UI_MASK}`);
 		expect(headerRow("X-Region")).toBe(`X-Region:${NOT_SECRET}`);
-		expectOnlyTheServerEchoKeepsIt(container);
+		expectNoCopyOutsideTheBody(container);
 	});
 
 	it("draws a variable that is not marked secret as sent", () => {
@@ -189,8 +196,7 @@ describe("a script request row's redirect hops", () => {
 			`Location:https://h.example.test/next?tenant=${SECRET_UI_MASK}`
 		);
 		expect(headerRow("X-Hop-Region")).toBe(`X-Hop-Region:${NOT_SECRET}`);
-		// The one copy left is the server's own echo in the final response's headers.
-		expectOnlyTheServerEchoKeepsIt(container);
+		expectNoCopyOutsideTheBody(container);
 	});
 
 	it("draws a hop as received when the variable is not secret", () => {
@@ -200,5 +206,64 @@ describe("a script request row's redirect hops", () => {
 
 		expect(screen.getByText(hop.url!)).toBeTruthy();
 		expect(headerRow("Location")).toContain(SECRET);
+	});
+});
+
+describe("a script request row's final response headers (#4016)", () => {
+	const lines = [
+		{ name: "Location", value: `https://h.example.test/cb?k=${SECRET}` },
+		{ name: "Set-Cookie", value: `sid=${SECRET}; Path=/` },
+		{ name: "X-Echo", value: SECRET },
+		{ name: "X-Served-By", value: NOT_SECRET },
+	];
+	const withResponseHeaders = (headerLines?: typeof lines) => {
+		const record = secretRecord();
+		const headers = Object.fromEntries(lines.map(({ name, value }) => [name, value]));
+		return {
+			...record,
+			response: { ...record.response!, headers, ...(headerLines && { headerLines }) },
+		};
+	};
+	const expectMasked = () => {
+		expect(headerRow("Location")).toBe(
+			`Location:https://h.example.test/cb?k=${SECRET_UI_MASK}`
+		);
+		expect(headerRow("Set-Cookie")).toBe(`Set-Cookie:sid=${SECRET_UI_MASK}; Path=/`);
+		expect(headerRow("X-Echo")).toBe(`X-Echo:${SECRET_UI_MASK}`);
+		expect(headerRow("X-Served-By")).toBe(`X-Served-By:${NOT_SECRET}`);
+	};
+
+	it("hides a secret variable in the lines as received", () => {
+		const { container } = renderRow(withResponseHeaders(lines));
+		open();
+
+		expectMasked();
+		expect(occurrences(container.textContent ?? "", SECRET)).toBe(0);
+	});
+
+	it("hides it in the folded map when the engine sent no lines", () => {
+		const { container } = renderRow(withResponseHeaders());
+		open();
+
+		expectMasked();
+		expect(occurrences(container.textContent ?? "", SECRET)).toBe(0);
+	});
+
+	it("draws the headers as received when the variable is not secret", () => {
+		const unmarked = { apiKey: { value: SECRET }, region: { value: NOT_SECRET } };
+		renderRow(withResponseHeaders(lines), unmarked);
+		open();
+
+		expect(headerRow("Location")).toBe(`Location:https://h.example.test/cb?k=${SECRET}`);
+		expect(headerRow("Set-Cookie")).toBe(`Set-Cookie:sid=${SECRET}; Path=/`);
+	});
+
+	it("keeps the true headers in the record", () => {
+		const record = withResponseHeaders(lines);
+		renderRow(record);
+		open();
+
+		expect(record.response.headers["X-Echo"]).toBe(SECRET);
+		expect(record.response.headerLines?.[1].value).toBe(`sid=${SECRET}; Path=/`);
 	});
 });
