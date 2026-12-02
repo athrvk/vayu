@@ -1651,6 +1651,13 @@ interface RecordMasking {
 	 * stored-trace cap (`bodyTruncated`) or the engine's read cap (`bodyCapped`).
 	 */
 	bodyCut: boolean;
+	/** The engine's per-event cap (`sseMaxEventBytes`) cut the event item's `data` (`dataTruncated`). */
+	dataCut: boolean;
+	/**
+	 * A cap cut the stream body the record's `events` list is parsed from: the record's own body on
+	 * a load sample's `response`, the sibling `response`'s on a design or step trace.
+	 */
+	eventsCut: boolean;
 	/** The engine's cap cut the body half of the record's `rawRequest`; the header block is never cut. */
 	rawRequestCut: boolean;
 }
@@ -1689,6 +1696,11 @@ function withholdBase64Body(encoded: string, forms: readonly string[], cut: bool
 	return masked === bytes ? encoded : Buffer.from(masked, "latin1").toString("base64");
 }
 
+/** Either cap cut @p node's `body`: the stored-trace cap (`bodyTruncated`) or the read cap (`bodyCapped`). */
+function isBodyCut(node: Record<string, unknown>): boolean {
+	return node.bodyTruncated === true || node.bodyCapped === true;
+}
+
 /**
  * What the engine's trace says auth wrote into one request record (#1835): the query parameter's
  * raw name (`authQueryParam`) and the header names (`authHeaders`), which neither the URL nor a
@@ -1713,7 +1725,9 @@ function recordMasking(record: Record<string, unknown>, rule: RunOutputRule): Re
 				: []),
 		],
 		base64Body: record.bodyEncoding === "base64",
-		bodyCut: record.bodyTruncated === true || record.bodyCapped === true,
+		bodyCut: isBodyCut(record),
+		dataCut: record.dataTruncated === true,
+		eventsCut: isBodyCut(record) || (isRecord(record.response) && isBodyCut(record.response)),
 		rawRequestCut: record.rawRequestTruncated === true,
 	};
 }
@@ -1751,6 +1765,70 @@ function maskCutMember(
 	return undefined;
 }
 
+/**
+ * The members of a parsed event item that hold its frame's text: the `data`, the `text` read from
+ * it, and the `event:` and `id:` field values (`event`, `sourceId`), any of which a cut can end in.
+ */
+const EVENT_TEXT_MEMBERS: readonly string[] = ["data", "text", "event", "sourceId"];
+
+/**
+ * A stream's `events` list parsed from a body a cap cut (#4144), masked as {@link maskCutSecretForms}
+ * does where the cut ends: the engine's parser serves the frame the cut ended as the last item,
+ * unmarked, so that item's `data` ends in what the body ends in, and so does `streamText`, which
+ * joins each item's `text`. The item's own `text` ends there too when the cut data still parses (a
+ * bare number). Every other item and member is masked by the whole-value pass.
+ *
+ * The last item is masked whenever the body was cut, though the list may have stopped at
+ * `sseMaxStoredEvents` before the cut frame: nothing in it says which. `items.length ===
+ * totalEvents` is no test, since `totalEvents` is the wire count and a cut that dropped the frames
+ * after it leaves the list shorter, which is exactly the case to mask. A whole last frame ending in
+ * a form's first character is masked too, the price the body's rule already accepts; so is a
+ * step's under `bodyTruncated` alone, whose list is parsed from the held body before the storage cut.
+ */
+function maskCutStreamEvents(
+	events: Record<string, unknown>,
+	rule: RunOutputRule
+): Record<string, unknown> {
+	const masked = withholdRunOutput(events, rule) as Record<string, unknown>;
+	const { items, streamText } = events;
+	if (Array.isArray(items) && items.length > 0 && Array.isArray(masked.items)) {
+		const last = items[items.length - 1];
+		const lastMasked = masked.items[masked.items.length - 1];
+		if (isRecord(last) && isRecord(lastMasked)) {
+			const frame = { ...lastMasked };
+			for (const key of EVENT_TEXT_MEMBERS) {
+				const text = last[key];
+				if (typeof text === "string") frame[key] = maskCutSecretForms(text, rule.forms);
+			}
+			masked.items = [...masked.items.slice(0, -1), frame];
+		}
+	}
+	if (typeof streamText === "string") {
+		masked.streamText = maskCutSecretForms(streamText, rule.forms);
+	}
+	return masked;
+}
+
+/**
+ * An event carrier masked for the cut that ended it, or undefined when no marker names this member:
+ * `dataTruncated` covers the item's own `data`, cut at the per-event cap, and a cut stream body
+ * ({@link RecordMasking.eventsCut}) covers the `events` list parsed from it.
+ */
+function maskCutEvents(
+	key: string,
+	value: unknown,
+	rule: RunOutputRule,
+	here: RecordMasking
+): unknown {
+	if (key === "data" && here.dataCut && typeof value === "string") {
+		return maskCutSecretForms(value, rule.forms);
+	}
+	if (key === "events" && here.eventsCut && isRecord(value)) {
+		return maskCutStreamEvents(value, rule);
+	}
+	return undefined;
+}
+
 function withholdRunMember(
 	key: string,
 	value: unknown,
@@ -1765,6 +1843,7 @@ function withholdRunMember(
 	// carried down.
 	const masked =
 		maskCutMember(key, value, rule.forms, here) ??
+		maskCutEvents(key, value, rule, here) ??
 		withholdRunOutput(
 			value,
 			key === "redirects"
