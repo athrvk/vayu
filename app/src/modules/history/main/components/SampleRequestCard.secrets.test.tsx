@@ -16,7 +16,8 @@
  *
  * Mutation checks (each run, each failed, each restored): draw the viewer unmasked (swap
  * `MaskedExchangeViewer` for `UnifiedResponseViewer` in `SampleRequestCard.tsx`) and the masking
- * case fails.
+ * case fails. The sample's transport error (#4158): draw `sample.error` unmasked (drop
+ * `maskStoredText` in `SampleRequestCard.tsx`) and the error cases that hide the value fail.
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -87,5 +88,48 @@ describe("a sampled response's headers", () => {
 
 	it("draws the headers as stored under no scope", () => {
 		expect(occurrences(renderHeaders(), SECRET)).toBe(1);
+	});
+});
+
+const quoted = (value: string) => `Could not resolve host: h.test/v1/${value}/items`;
+
+/** The expanded Error block, which carries the whole message. */
+function errorBlock(error: string, Scope?: ReturnType<typeof scopeOf>) {
+	render(
+		<SampleRequestCard
+			sample={{ timestamp: 1_700_000_000_000, statusCode: 0, latencyMs: 5, error }}
+			index={0}
+			isExpanded={true}
+			onToggle={() => {}}
+		/>,
+		{
+			wrapper: ({ children }: { children: ReactNode }) => (
+				<TooltipProvider>{Scope ? <Scope>{children}</Scope> : children}</TooltipProvider>
+			),
+		}
+	);
+	return screen.getByText("Error").nextElementSibling?.textContent ?? "";
+}
+
+describe("a sample's error text", () => {
+	it("hides a secret variable's value", () => {
+		const shown = errorBlock(quoted(SECRET), scopeOf());
+
+		expect(shown).not.toContain(SECRET);
+		expect(shown).toBe(quoted(SECRET_UI_MASK));
+	});
+
+	it("draws a variable that is not marked secret as stored", () => {
+		expect(errorBlock(quoted(SECRET), scopeOf({ apiKey: { value: SECRET } }))).toBe(
+			quoted(SECRET)
+		);
+	});
+
+	it("leaves a non-secret variable's value in the message", () => {
+		expect(errorBlock(quoted(NOT_SECRET), scopeOf())).toBe(quoted(NOT_SECRET));
+	});
+
+	it("draws the error as stored under no scope", () => {
+		expect(errorBlock(quoted(SECRET))).toBe(quoted(SECRET));
 	});
 });

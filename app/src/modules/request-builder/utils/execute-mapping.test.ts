@@ -15,8 +15,9 @@
  * HTTP/1.1 default, negotiated protocol notwithstanding.
  */
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
+	authFailedToast,
 	buildExecBody,
 	disabledDefaults,
 	execIdentity,
@@ -902,5 +903,29 @@ describe("refusalToast (#4021)", () => {
 
 	it("returns a one-sentence refusal as is", () => {
 		expect(refusalToast("Fix it.")).toBe("Fix it.");
+	});
+});
+
+describe("authFailedToast (#4158)", () => {
+	it("falls back to the settings hint, resolving no variables, when the engine gave no message", () => {
+		const getAllVariables = vi.fn(() => ({}));
+
+		expect(authFailedToast(undefined, getAllVariables)).toBe(
+			"Couldn't get an OAuth 2.0 token. Check the Auth tab's token settings."
+		);
+		expect(getAllVariables).not.toHaveBeenCalled();
+	});
+
+	it("masks a secret variable's value, then relabels the field names", () => {
+		const variables = {
+			key: { value: "s3cr3t-key", secret: true, scope: "global" as const },
+		};
+
+		expect(
+			authFailedToast(
+				"accessTokenUrl https://idp.test/t?k=s3cr3t-key failed",
+				() => variables
+			)
+		).toBe("Access token URL https://idp.test/t?k=•••• failed");
 	});
 });

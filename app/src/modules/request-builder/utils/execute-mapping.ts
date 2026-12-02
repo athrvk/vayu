@@ -37,7 +37,9 @@ import { formatJson } from "@/lib/json-format";
 import { receivedWarnings } from "@/lib/exchange-warnings";
 import { ApiError } from "@/services/http-client";
 import { receivedHeaderLines, receivedRedirects, sentHeaderLines } from "@/lib/header-lines";
+import { humanizeOAuth2Error } from "@/constants/oauth2-fields";
 import { decodeResponseBody } from "./response-bytes";
+import { maskStoredText, uiSecretMasker } from "./secret-display";
 
 /** The body shape `POST /request` and `POST /run` accept. */
 export interface ExecBody {
@@ -320,6 +322,25 @@ function fixInSettings(label: string, message: string | undefined): string | und
 export function refusalToast(refusal: string): string {
 	const end = refusal.indexOf(". ");
 	return end < 0 ? refusal : refusal.slice(0, end + 1);
+}
+
+/**
+ * The toast for an `AUTH_FAILED` answer, shared by the builder's Send and the History run view's
+ * replay (#4158). The engine's message quotes the token URL it failed on, so a secret variable's
+ * value is masked before the field names are relabelled; the response keeps the true text.
+ * @p getAllVariables is called only when there is a message to mask.
+ */
+export function authFailedToast(
+	errorMessage: string | undefined,
+	getAllVariables: () => Parameters<typeof uiSecretMasker>[0]
+): string {
+	if (!errorMessage) {
+		return "Couldn't get an OAuth 2.0 token. Check the Auth tab's token settings.";
+	}
+	const masked = maskStoredText(uiSecretMasker(getAllVariables()), errorMessage, undefined);
+	// The engine's message names JSON fields (accessTokenUrl); the form labels them (Access Token
+	// URL).
+	return humanizeOAuth2Error(masked);
 }
 
 /**

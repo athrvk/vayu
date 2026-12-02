@@ -16,12 +16,22 @@
  * still mutates the DOM. jsdom speaks nothing, so none of this proves a screen
  * reader announces - it proves the preconditions for announcement hold, which
  * is where the Toaster's original bug lived.
+ *
+ * Mutation check for the failure's spoken text (#4158): spell `response.errorMessage` in place of
+ * `spokenError` in the message and "does not speak a secret variable's value" fails; make
+ * `useSentRequestMasker`'s `needed` false and it fails too.
  */
 
 import { describe, it, expect } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
+import { SECRET_UI_MASK } from "@/services/codegen";
 import { RequestBuilderContext } from "../context/RequestBuilderContext";
 import type { RequestBuilderContextValue, ResponseState } from "../types";
+import {
+	NOT_SECRET,
+	SECRET,
+	scopeOf,
+} from "@/components/shared/response-viewer/script-request-secrets.testkit";
 import ResponseAnnouncer from "./ResponseAnnouncer";
 
 function makeResponse(overrides: Partial<ResponseState> = {}): ResponseState {
@@ -100,6 +110,46 @@ describe("ResponseAnnouncer", () => {
 		const text = screen.getByRole("status").textContent ?? "";
 		expect(text).toContain("Couldn't get a response. Could not resolve host");
 		expect(text).not.toContain("0 ");
+	});
+
+	describe("a failure that quotes a secret variable's value (#4158)", () => {
+		const failure = makeResponse({
+			status: 0,
+			statusText: "",
+			errorMessage: `Could not connect to https://h.example.test/${SECRET}/x?r=${NOT_SECRET}`,
+		});
+		const spoken = (wrapper?: ReturnType<typeof scopeOf>) => {
+			render(
+				<RequestBuilderContext.Provider
+					value={
+						{
+							response: failure,
+							isExecuting: false,
+						} as unknown as RequestBuilderContextValue
+					}
+				>
+					<ResponseAnnouncer />
+				</RequestBuilderContext.Provider>,
+				{ wrapper }
+			);
+			return screen.getByRole("status").textContent;
+		};
+
+		it("does not speak a secret variable's value", () => {
+			expect(spoken(scopeOf())).toBe(
+				`Couldn't get a response. Could not connect to https://h.example.test/${SECRET_UI_MASK}/x?r=${NOT_SECRET}`
+			);
+		});
+
+		it("speaks the same text as stored when the variable is not marked secret", () => {
+			expect(
+				spoken(scopeOf({ apiKey: { value: SECRET }, region: { value: NOT_SECRET } }))
+			).toContain(SECRET);
+		});
+
+		it("speaks it as stored with no scope to mask against", () => {
+			expect(spoken()).toContain(SECRET);
+		});
 	});
 
 	it("summarises test results when the request ran tests", () => {
