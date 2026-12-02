@@ -15,6 +15,7 @@
  * `runs.config_snapshot`.
  */
 
+import { useMemo } from "react";
 import {
 	SampledExchange,
 	CapturedResponseNotice,
@@ -77,7 +78,13 @@ export default function SampleRequestCard({
 			? maskStoredText(errorMasker, sample.error, undefined)
 			: sample.error;
 
-	const response = captured ? capturedBody(captured.response) : undefined;
+	// Decoded once per stored response: a base64 body decodes to fresh bytes each call, which
+	// `MaskedExchangeViewer` would search again on every render.
+	const capturedResponse = captured?.response;
+	const response = useMemo(
+		() => (capturedResponse ? capturedBody(capturedResponse) : undefined),
+		[capturedResponse]
+	);
 
 	return (
 		<SampledExchange

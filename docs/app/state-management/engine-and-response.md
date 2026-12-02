@@ -186,7 +186,7 @@ The hops are masked by that value too, in each hop's URL and every header line's
 It is the SENDS line's masker over the same `secretValues` (`request-builder/utils/secret-display.ts`), with the row's marker, so Copy as cURL copies none of it and its tooltip stays true.
 Each completion hands its secrets in as `CompletedSend.secrets`: the buffered Send's from the builder's resolver, a stream's from the provider's, read when the run is finalized.
 The mask runs before the store cuts a body, so a secret straddling the cut leaves no prefix.
-The response body is masked the same way (#4147): a Send's, cut by `bodyCapped || bodyTruncated`, and a script request's, cut by its `bodyTruncated` and, when base64, masked by its bytes, so the ring never holds the true text.
+The response body is masked the same way (#4147): a Send's, cut by `bodyCapped || bodyTruncated`, and a script request's, cut by the same flags and, when base64, masked by its bytes, so the ring never holds the true text.
 A step's exchange, read back from its stored row when the Console expands it, goes through the same `maskedExchange` before it is drawn, and is never put in the ring.
 Its secrets are those of the step's request's collection chain (the run's collection while that request is unknown), the active environment and the globals.
 The masker knows the values in scope now: a value rotated since a run was stored is drawn as stored.

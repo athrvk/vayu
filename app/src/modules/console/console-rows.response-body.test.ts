@@ -17,7 +17,8 @@
  * `response.bodyCapped` alone and the "truncated" row of it fails; mask every body's tail
  * (`applyCut` for all) and "leaves a trailing character that is not a cut prefix" fails; mask the
  * script request's `responseBody` without `secretMaskedBody` and the script cases fail; drop its
- * `bodyTruncated` argument and "hides the prefix a truncation left" fails; mask a base64 body's text
+ * cut argument and both "hides the prefix a cut left" rows fail; pass `bodyTruncated` alone there
+ * and the "the engine capped" row fails; mask a base64 body's text
  * (`maskStoredText` for all) and "hides the value in a base64 body at every alignment" fails; drop
  * the `catch` of `maskStoredBase64` and "keeps a body that is not base64 and does not throw" fails;
  * mask the Send's body in the ring (`withBodiesCut`, after `cutBody`) instead of `sendResponseBody`
@@ -146,12 +147,17 @@ describe("a script request's response body", () => {
 		});
 	});
 
-	it("hides the prefix a truncation left, and only for a truncated body", () => {
+	it.each([
+		["the engine capped", { bodyCapped: true }],
+		["storage truncated", { bodyTruncated: true }],
+	])("hides the prefix a cut left when %s the body", (_who, flags) => {
+		expect(scriptBody({ headers: {}, body: "a=s3cr3", ...flags })?.text).toBe("a=<redacted>");
+	});
+
+	it("leaves the same ending alone when nothing cut the body", () => {
 		const prefix = "a=s3cr3";
-		expect(scriptBody({ headers: {}, body: prefix, bodyTruncated: true })?.text).toBe(
-			"a=<redacted>"
-		);
 		expect(scriptBody({ headers: {}, body: prefix })?.text).toBe(prefix);
+		expect(scriptBody({ headers: {}, body: prefix, bodyCapped: false })?.text).toBe(prefix);
 	});
 
 	describe("as base64", () => {
@@ -178,10 +184,13 @@ describe("a script request's response body", () => {
 			]);
 		});
 
-		it("hides the prefix a truncation left, in the bytes", () => {
-			const body = base64Body("a=s3cr3", { bodyTruncated: true });
-			expect(decoded(body?.text).toString()).toBe("a=<redacted>");
-		});
+		it.each([[{ bodyTruncated: true }], [{ bodyCapped: true }]])(
+			"hides the prefix a cut left, in the bytes (%j)",
+			(flags) => {
+				const body = base64Body("a=s3cr3", flags);
+				expect(decoded(body?.text).toString()).toBe("a=<redacted>");
+			}
+		);
 
 		it("keeps the same text when nothing matched, and when the variable is not secret", () => {
 			const text = base64Of("nothing to hide");

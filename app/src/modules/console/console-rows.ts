@@ -313,7 +313,7 @@ function scriptRequestRow(
 			responseBody: secretMaskedBody(
 				bodyOf(record.response?.body, record.response?.bodyEncoding),
 				masker,
-				record.response?.bodyTruncated
+				record.response?.bodyCapped || record.response?.bodyTruncated
 			),
 			timing: timingFromTrace(record, record.totalMs),
 			redirects: maskRedirectHops(masker, receivedRedirects(record.response?.redirects)),

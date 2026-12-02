@@ -143,7 +143,7 @@ function ScriptRequestDetail({
 			maskResponseBodyFields(
 				masker,
 				{ body: response.body, bodyRaw: response.bodyRaw, rawBytes: response.rawBytes },
-				response.bodyTruncated
+				response.bodyCapped || response.bodyTruncated
 			),
 		[masker, response]
 	);

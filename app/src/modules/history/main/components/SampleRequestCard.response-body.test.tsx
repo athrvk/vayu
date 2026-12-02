@@ -22,7 +22,7 @@
  * from `MaskedExchangeViewer`'s response and the same cases fail; pass `rawBytes` through unmasked
  * and the image case fails; drop `bodyIncomplete` from the mask call and the cut case fails; pass
  * `true` for it and the uncut case fails; compute the mask outside its memo and the mask-once case
- * fails.
+ * fails; decode the body (`capturedBody`) outside its memo and the base64 mask-once case fails.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -149,6 +149,17 @@ describe("a sampled response's body drawn as stored", () => {
 describe("a sampled response's body masked once", () => {
 	it("is searched once however often the card re-renders", () => {
 		const captured = capturedWith({ body: `token=${SECRET}` });
+		const view = render(card(captured), { wrapper: wrapperFor() });
+		expect(maskCalls).toHaveBeenCalledTimes(1);
+
+		view.rerender(card(captured));
+		view.rerender(card(captured));
+
+		expect(maskCalls).toHaveBeenCalledTimes(1);
+	});
+
+	it("is searched once for a base64 body, whose bytes the card decodes afresh on each call", () => {
+		const captured = capturedWith({ body: base64Of(`k=${SECRET}`), bodyEncoding: "base64" });
 		const view = render(card(captured), { wrapper: wrapperFor() });
 		expect(maskCalls).toHaveBeenCalledTimes(1);
 

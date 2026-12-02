@@ -12,15 +12,15 @@
 /**
  * A script request row hides a secret variable's value in the response body it draws (#4147), as
  * it does in the request half and the response headers: a server that echoes a token has disclosed
- * it. A base64 body is masked by its bytes, a body storage cut (`bodyTruncated`) at its tail too, a
+ * it. A base64 body is masked by its bytes, a body a cap went through (`bodyCapped || bodyTruncated`) at its tail too, a
  * prefix of the secret included, and an uncut body is not. A variable not marked secret, and a row
  * given no masker, draw the body as stored. The body is masked once per record, so an image
  * preview's bytes keep their identity across a re-render.
  *
  * Mutation checks (each run, each failed, each restored): hand `BodyBand` `response.body` and
  * `response.bodyRaw` and the text cases fail; hand it `response.rawBytes` and the base64 and image
- * cases fail; pass `response.bodyTruncated` as absent and the cut cases fail, as always true and
- * the uncut case fails; compute `responseBody` outside its memo and the mask-once case fails;
+ * cases fail; pass `response.bodyCapped || response.bodyTruncated` as absent and the cut cases fail,
+ * `response.bodyTruncated` alone and the capped case fails, as always true and the uncut case fails; compute `responseBody` outside its memo and the mask-once case fails;
  * collect every variable's value in `uiSecretMasker` and the not-marked case fails.
  */
 
@@ -141,10 +141,11 @@ describe("a script request row's response body, with a secret variable in scope"
 describe("a script request row's response body storage cut", () => {
 	const PREFIX = SECRET.slice(0, 4);
 
-	it("hides a secret's prefix at the end of a cut body", () => {
-		renderRow(
-			recordWith({ headers: {}, body: `a=${PREFIX}`, bodyTruncated: true, bodyBytes: 99 })
-		);
+	it.each([
+		["storage truncated", { bodyTruncated: true }],
+		["the engine capped", { bodyCapped: true }],
+	])("hides a secret's prefix at the end of a body %s", (_who, flags) => {
+		renderRow(recordWith({ headers: {}, body: `a=${PREFIX}`, bodyBytes: 99, ...flags }));
 
 		expect(responseBody()).toBe(`a=${SECRET_UI_MASK}`);
 	});
