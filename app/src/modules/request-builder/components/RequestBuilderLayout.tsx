@@ -21,6 +21,7 @@ import {
 	ResizablePanelGroup,
 } from "@/components/ui";
 import { useLayoutStore } from "@/stores";
+import { ErrorBoundary } from "@/errors";
 import { useRequestBuilderContext } from "../context";
 import { useResolvedResponsePosition } from "../hooks/useResolvedResponsePosition";
 import { SEND_CHORD, LOAD_TEST_CHORD, matchesChord } from "@/constants/shortcuts";
@@ -209,7 +210,13 @@ export default function RequestBuilderLayout() {
 						{...paneBounds}
 						className="flex flex-col"
 					>
-						<RequestTabs />
+						{/*
+						 * `resetKey`: the provider stays mounted when the tab shows another request,
+						 * so a held crash would outlive the request that caused it.
+						 */}
+						<ErrorBoundary region="request editor" resetKey={request.id}>
+							<RequestTabs />
+						</ErrorBoundary>
 					</ResizablePanel>
 
 					<ResizableHandle withHandle onReset={resetSplit} />
@@ -221,7 +228,9 @@ export default function RequestBuilderLayout() {
 						{...paneBounds}
 						className="flex flex-col"
 					>
-						<ResponseViewer />
+						<ErrorBoundary region="response" resetKey={request.id}>
+							<ResponseViewer />
+						</ErrorBoundary>
 					</ResizablePanel>
 				</ResizablePanelGroup>
 			</HeadingSection>

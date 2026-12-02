@@ -38,6 +38,7 @@ import {
 } from "@/constants/layout";
 import { useWindowHeight } from "@/hooks/useWindowWidth";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui";
+import { ErrorBoundary } from "@/errors";
 import { ConsoleTab } from "@/modules/console";
 import { LogsTab } from "@/modules/logs";
 import { PanelResizeHandle } from "./PanelResizeHandle";
@@ -98,7 +99,10 @@ export function BottomPanel() {
 							value={tab.id}
 							className="flex min-h-0 flex-1 flex-col overflow-hidden"
 						>
-							<Body />
+							{/* A crash in one body leaves the other tab, and the list, reachable. */}
+							<ErrorBoundary region={tab.label.toLowerCase()}>
+								<Body />
+							</ErrorBoundary>
 						</TabsContent>
 					);
 				})}

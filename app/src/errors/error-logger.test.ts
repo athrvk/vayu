@@ -71,6 +71,17 @@ describe("logError - with electronAPI", () => {
 		);
 	});
 
+	it("carries the region as a field of its own", () => {
+		const { log } = stubElectron();
+		logError(new Error("boom"), "high", { component: "boundary", region: "console" });
+
+		expect(log).toHaveBeenCalledWith(
+			expect.objectContaining({
+				fields: expect.objectContaining({ region: "console" }),
+			})
+		);
+	});
+
 	it("uses the context's component as cat when it is itself a valid category", () => {
 		const { log } = stubElectron();
 		logError(new Error("boom"), "high", { component: "boundary" });

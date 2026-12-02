@@ -13,7 +13,7 @@ Three shared primitives in `components/shared/` now cover it.
 | State | Component | Notes |
 |-------|-----------|-------|
 | Nothing here yet | `EmptyState` | `variant="inline"` for a single muted line inside a list; default is the centred icon + title + description. [Details](#emptystate-in-full) |
-| It broke | `ErrorState` | Takes the raw `detail` and an `onRetry` |
+| It broke | `ErrorState` | Takes the raw `detail` and an `onRetry`. A render crash in a region is this too, through `ErrorBoundary` ([app shell](../app/COMPONENTS/app-shell.md#error-handling-errors)) |
 | Still loading | `DetailSkeleton` | `rows` prop, default 4 |
 
 A pane title (`EmptyState` and `ErrorState` alike) is a heading at the main pane's outline level - the tab's `h1` when the state is the whole tab, an `h2` under it otherwise - and a paragraph in the drawer and the context bar; see Accessibility (#3498).
@@ -55,7 +55,11 @@ The context bar's `SectionEmpty` is this component (inline, compact), so every s
 |-------|------------|-----------|
 | Field | One control refused one value | `FieldError` |
 | Block | A condition about the form or the pane, which may stack with others | `Callout` |
-| Pane | The thing you came to look at did not load | `ErrorState` |
+| Pane | The thing you came to look at did not load, or its render crashed | `ErrorState` |
+
+A render crash is a pane-level error that no query reports, so the region's `ErrorBoundary` draws the same `ErrorState`: the title names the region ("Couldn't render the console"), `detail` is the error's message, `onRetry` re-renders that region alone, and "Copy error info" sits in the `action` slot.
+The `inline` variant is a title and its buttons on one row and drops `detail`, so the boundary composes around it for a strip as narrow as the context bar's 220px minimum: the row wraps (`flex-wrap`, no `p-8`) and the error's message sits under it on a line of its own, `break-words` and clamped to four lines, in a `p-3 text-xs` block as `EmptyState compact` serves the same bar.
+A long message wraps or clamps and never widens the strip; "Copy error info" carries the whole of it.
 
 Field-level messages were hand-written before, in `text-sm`, `text-xs` and `text-[11px]` - the import dialog carried all three - some with a leading glyph, some announced and most not.
 `FieldError` is one size (`text-xs`; the sizes were the order the code was written in, not a hierarchy) and always `role="alert"`, because a message that appears after a keystroke is a change nobody is looking at.

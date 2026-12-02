@@ -62,6 +62,7 @@ import { CommandPalette } from "@/modules/palette";
 import { DetailSkeleton } from "@/components/shared/DetailSkeleton";
 import { HeadingSection } from "@/components/ui/heading";
 import RequestBuilder from "@/modules/request-builder";
+import { ErrorBoundary } from "@/errors";
 
 /*
  * One tab's surface is mounted at a time, so each is its own chunk, fetched when its tab is first
@@ -123,6 +124,14 @@ function renderTabContent(tab: Tab | null): React.ReactNode {
 		default:
 			return null;
 	}
+}
+
+/**
+ * Changes when the panel shows a different thing: another tab, or the same singleton tab retargeted
+ * (the inbox tab is one tab that every inbox row points at its own entity).
+ */
+function panelResetKey(tab: Tab | null): string {
+	return tab ? `${tab.id}:${tab.entityId ?? ""}` : "";
 }
 
 /**
@@ -462,6 +471,13 @@ export default function Shell() {
 										 * each branch would be the same fallback written eight
 										 * times. It sits inside the panel div so the tab's aria
 										 * relationship holds while its chunk is still loading.
+										 *
+										 * The error boundary below is the same: one, keyed by the
+										 * active tab's identity rather than by `key`, so switching
+										 * tabs clears a crash without remounting a healthy tab
+										 * (`shell-tab-identity.test.tsx`). It offers "Reload app"
+										 * because a lazy chunk that failed to load rejects again on
+										 * every retry.
 										 */}
 										<Suspense
 											fallback={
@@ -476,7 +492,13 @@ export default function Shell() {
 											    `h1` and every heading below it is levelled from that
 											    one (`heading-level.tsx`, #3498). */}
 											<HeadingSection level={1}>
-												{renderTabContent(activeTab)}
+												<ErrorBoundary
+													region="tab"
+													resetKey={panelResetKey(activeTab)}
+													reloadable
+												>
+													{renderTabContent(activeTab)}
+												</ErrorBoundary>
 											</HeadingSection>
 										</Suspense>
 									</div>

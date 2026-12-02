@@ -9,6 +9,7 @@ import { useCallback } from "react";
 import { flushSync } from "react-dom";
 import * as CollapsiblePrimitive from "@radix-ui/react-collapsible";
 import { useLayoutStore } from "@/stores";
+import { ErrorBoundary } from "@/errors";
 import { cn } from "@/lib/utils";
 import { Collapsible } from "@/components/ui";
 import { PanelResizeHandle } from "./PanelResizeHandle";
@@ -97,12 +98,18 @@ export function Drawer({ mode = "push", siblingMode = "push" }: DrawerProps) {
 						 * empty tree.
 						 */}
 						<DrawerItemOpenedProvider value={onItemOpened}>
-							{drawerView === "collections" && <CollectionTree />}
-							{drawerView === "history" && <HistoryList />}
-							{drawerView === "variables" && <VariablesCategoryTree />}
-							{drawerView === "services" && <ServicesPanel />}
-							{drawerView === "trash" && <TrashList />}
-							{drawerView === "settings" && <SettingsCategoryTree />}
+							{/*
+							 * Inside the keyed div, so a view switch remounts the boundary and clears a
+							 * crash with no `resetKey`; the ActivityRail still switches views.
+							 */}
+							<ErrorBoundary region={`${drawerView} sidebar`}>
+								{drawerView === "collections" && <CollectionTree />}
+								{drawerView === "history" && <HistoryList />}
+								{drawerView === "variables" && <VariablesCategoryTree />}
+								{drawerView === "services" && <ServicesPanel />}
+								{drawerView === "trash" && <TrashList />}
+								{drawerView === "settings" && <SettingsCategoryTree />}
+							</ErrorBoundary>
 						</DrawerItemOpenedProvider>
 					</div>
 
