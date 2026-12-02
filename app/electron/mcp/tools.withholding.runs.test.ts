@@ -289,6 +289,53 @@ describe("secret withholding", () => {
 		expect(revealed.body.text).toBe("key glob-secret-1 ok");
 	});
 
+	// The secret `glob-secret-1` split over three token events. Mutation check: return the joined
+	// text through the whole-value `withhold` for a stopped read and the first two cases read
+	// `key glob-sec`.
+	describe("a streamed run's text when a bound stopped the read (#4151)", () => {
+		const tokens = ["key glob-", "sec", "ret-1 big"];
+		const streamed = (consumed: Record<string, unknown>) =>
+			runClient({
+				composeRequest: vi.fn().mockResolvedValue({
+					method: "GET",
+					url: "https://api.example.com/v1",
+					stream: true,
+					streamTextPath: "$.t",
+				}),
+				executeRequest: vi
+					.fn()
+					.mockResolvedValue({ runId: "run_s", eventsUrl: "/runs/run_s/events" }),
+				consumeStreamEvents: vi.fn().mockResolvedValue({
+					events: tokens
+						.slice(0, consumed.completed ? 3 : 2)
+						.map((text) => ({ event: "token", data: "{}", text })),
+					...consumed,
+				}),
+			});
+		const textOf = (consumed: Record<string, unknown>, safety: Partial<McpSafetyConfig> = {}) =>
+			read(
+				"run_request",
+				streamed(consumed),
+				{ ...ALLOW_API, ...safety },
+				{ requestId: "req_1", events: false }
+			).then(({ body }) => body.text);
+
+		test.each([
+			["the cap", { completed: false, capReached: true }],
+			["the budget", { completed: false, capReached: false }],
+		])("masks the prefix %s left at the end", async (_bound, consumed) => {
+			expect(await textOf(consumed)).toBe("key <redacted>");
+		});
+
+		test("reads as stored when the stream ended on its own, and with reveal on", async () => {
+			const ended = { completed: true, capReached: false };
+			// Ends in a form's first character, which only a cut read masks.
+			expect(await textOf(ended)).toBe("key <redacted> big");
+			const cut = { completed: false, capReached: true };
+			expect(await textOf(cut, REVEAL)).toBe("key glob-sec");
+		});
+	});
+
 	// The engine's `isError` mark is not a string to mask, and neither tool may drop it.
 	test("run_request and get_run_report keep an event's error mark while masking its data", async () => {
 		const marked = { event: "message", data: '{"error":"glob-secret-1"}', isError: true };
