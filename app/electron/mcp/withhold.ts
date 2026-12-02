@@ -1829,12 +1829,25 @@ function maskCutEvents(
 	return undefined;
 }
 
+/**
+ * A live answer's `body` is the parsed value of `bodyRaw`, and the engine parses a cut text that is
+ * still valid JSON only to a bare number (#4149): `123`, cut from `12345`, is a prefix of the secret
+ * that no whole-value match finds. `bodyRaw` carries the text and is tail-masked, so the number is
+ * dropped rather than re-spelled: the JSON text of a parsed number (`1e2` is `100`) need not be the
+ * text the cut left, so a tail mask on it could miss a prefix. Kept apart from {@link maskCutMember},
+ * whose undefined means "not handled" and whose caller falls through on null.
+ */
+function isCutScalarBody(key: string, value: unknown, here: RecordMasking): boolean {
+	return key === "body" && here.bodyCut && typeof value === "number";
+}
+
 function withholdRunMember(
 	key: string,
 	value: unknown,
 	rule: RunOutputRule,
 	here: RecordMasking
 ): unknown {
+	if (isCutScalarBody(key, value, here)) return null;
 	if (here.base64Body && BODY_MEMBERS.has(key) && typeof value === "string") {
 		return withholdBase64Body(value, rule.forms, here.bodyCut);
 	}
