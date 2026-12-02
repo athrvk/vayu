@@ -10,7 +10,8 @@
  * its recorded size. The engine cuts a stored body at `maxTraceBodyBytes` before any mask, so a
  * secret it went through leaves a prefix of itself at the end of the text, which no whole-value
  * match finds. On the engine's marker (`rawRequestTruncated` for the body half of `rawRequest`,
- * `bodyTruncated` for the sibling `body`) that prefix is masked, down to one character.
+ * `bodyTruncated` or `bodyCapped` (#4144, the engine's read cap) for the sibling `body`) that prefix
+ * is masked, down to one character.
  *
  * The renderer's `applyCut` is the same rule (`src/services/codegen/prepare.ts`); `electron/` cannot
  * import it, so `withhold.ts` holds a copy and the conformance block below runs both on one input.
@@ -18,8 +19,9 @@
  * Mutation checks (each run, each failed, each restored): make `maskCutMember` return undefined and
  * every cut case fails while the uncut, other-field and header cases still pass; have `maskCutWireFrame`
  * cut the whole frame rather than its body half and the header-block case fails; start the tail scan at
- * length 2 and the one-character cases fail; read `bodyCut` for `rawRequest` (or the reverse) and the
- * other-field cases fail; always return the
+ * length 2 and the one-character cases fail; drop the `bodyCapped` read in `recordMasking` and the
+ * `bodyCapped` cut cases fail while the `bodyTruncated` ones still pass; read `bodyCut` for
+ * `rawRequest` (or the reverse) and the other-field cases fail; always return the
  * whole-value-first result and the prefix-overlap conformance case fails, always the tail-first one and
  * the straddle case fails; pass `false` for `cut` in `withholdBase64Body` and the base64 case fails.
  */
@@ -144,6 +146,30 @@ describe("a body cut through a secret (#4142)", () => {
 		expect(bodyOf({ body: "tag=s", bodyTruncated: false })).toBe("tag=s");
 	});
 
+	test.each([
+		["one character", "token=s"],
+		["mid-value", "token=s3cret-"],
+		["one short of whole", "token=s3cret-valu"],
+	])("masks the prefix of a body the engine's read cap cut: %s", (_name, body) => {
+		expect(bodyOf({ body, bodyCapped: true })).toBe(`token=${R}`);
+	});
+
+	test("leaves a read-capped body that ends in ordinary text as it is", () => {
+		const node = { body: '{"region":"eu-1","note":"hel', bodyCapped: true };
+		expect(bodyOf(node)).toBe(node.body);
+	});
+
+	test("leaves the last character of a body neither marker names", () => {
+		expect(bodyOf({ body: "tag=s", bodyCapped: false })).toBe("tag=s");
+		expect(bodyOf({ body: "tag=s", bodyCapped: false, bodyTruncated: false })).toBe("tag=s");
+	});
+
+	test("masks a body both markers name", () => {
+		expect(bodyOf({ body: "token=s3cr", bodyCapped: true, bodyTruncated: true })).toBe(
+			`token=${R}`
+		);
+	});
+
 	test("masks a form that is the prefix of a longer one, whole, and the longer one's tail", () => {
 		const both: RunOutputRule = { forms: secretForms(["abcd", "abcdefgh"]), apiKeyHeaders: [] };
 		expect(bodyOf({ body: "x=abcdefg", bodyTruncated: true }, both)).toBe(`x=${R}`);
@@ -176,6 +202,11 @@ describe("each marker covers its own field (#4142)", () => {
 		const node = { rawRequest: `${FRAME_HEAD}{"k":"s`, body: "tag=s3c", bodyTruncated: true };
 		expect(withholdRunOutput(node, rule)).toEqual({ ...node, body: `tag=${R}` });
 	});
+
+	test("bodyCapped leaves the sibling rawRequest's last character", () => {
+		const node = { rawRequest: `${FRAME_HEAD}{"k":"s`, body: "tag=s3c", bodyCapped: true };
+		expect(withholdRunOutput(node, rule)).toEqual({ ...node, body: `tag=${R}` });
+	});
 });
 
 describe("a base64 body cut through a secret (#4142)", () => {
@@ -189,6 +220,17 @@ describe("a base64 body cut through a secret (#4142)", () => {
 			{ body, bodyEncoding: "base64", bodyTruncated: true },
 			rule
 		) as { body: string };
+		expect(decode(masked.body)).toBe(`tok=${R}`);
+	});
+
+	test("masks the prefix in a base64 body the engine's read cap cut", () => {
+		const body = encode("tok=s3cret-v");
+		const masked = withholdRunOutput(
+			{ body, bodyEncoding: "base64", bodyCapped: true },
+			rule
+		) as {
+			body: string;
+		};
 		expect(decode(masked.body)).toBe(`tok=${R}`);
 	});
 
@@ -224,5 +266,6 @@ describe("withhold's tail mask equals the renderer's applyCut (#4142)", () => {
 		);
 		const here: RunOutputRule = { forms: secretForms(secrets), apiKeyHeaders: [] };
 		expect(bodyOf({ body: text, bodyTruncated: true }, here)).toBe(renderer);
+		expect(bodyOf({ body: text, bodyCapped: true }, here)).toBe(renderer);
 	});
 });

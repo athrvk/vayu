@@ -1646,7 +1646,10 @@ interface RecordMasking {
 	 * `<redacted>` there would stop it decoding.
 	 */
 	base64Body: boolean;
-	/** The engine's cap cut the record's `body` (`bodyTruncated`), so its tail may hold a secret's prefix (#4142). */
+	/**
+	 * A cap cut the record's `body`, so its tail may hold a secret's prefix (#4142, #4144): the
+	 * stored-trace cap (`bodyTruncated`) or the engine's read cap (`bodyCapped`).
+	 */
 	bodyCut: boolean;
 	/** The engine's cap cut the body half of the record's `rawRequest`; the header block is never cut. */
 	rawRequestCut: boolean;
@@ -1707,7 +1710,7 @@ function recordMasking(record: Record<string, unknown>, rule: RunOutputRule): Re
 				: []),
 		],
 		base64Body: record.bodyEncoding === "base64",
-		bodyCut: record.bodyTruncated === true,
+		bodyCut: record.bodyTruncated === true || record.bodyCapped === true,
 		rawRequestCut: record.rawRequestTruncated === true,
 	};
 }
@@ -1729,8 +1732,8 @@ function maskCutWireFrame(frame: string, forms: readonly string[]): string {
 
 /**
  * A member's text masked for the cap that cut it, or undefined when the record's marker does not
- * name this member: each marker covers its own field, `bodyTruncated` the `body` and
- * `rawRequestTruncated` the `rawRequest`, never the other.
+ * name this member: each marker covers its own field, `bodyTruncated` and `bodyCapped` the `body`
+ * and `rawRequestTruncated` the `rawRequest`, never the other.
  */
 function maskCutMember(
 	key: string,
