@@ -26,7 +26,8 @@
  * `rawRequest` (or the reverse) and the other-field cases fail; always return the
  * whole-value-first result and the prefix-overlap conformance case fails, always the tail-first one and
  * the straddle case fails; pass `false` for `cut` in `withholdBase64Body` and the base64 case fails; test `key === "body"`
- * rather than `BODY_MEMBERS.has(key)` in `maskCutMember` and the live-answer `bodyRaw` cut cases fail.
+ * rather than `BODY_MEMBERS.has(key)` in `maskCutMember` and the live-answer `bodyRaw` cut cases fail;
+ * make `isCutScalarBody` return false and the parsed-scalar-body cut cases fail (#4149) while the uncut ones pass.
  * Drop `maskCutEvents` from `withholdRunMember` and every event cut case fails while the uncut ones
  * pass; set `dataCut` false and the per-event cap cases fail, stored and live; drop the sibling
  * `response` read from `eventsCut` and the trace and streamText cases fail while the sample ones
@@ -226,6 +227,43 @@ describe("a live answer's bodyRaw cut through a secret (#4146)", () => {
 	test("rawRequestTruncated leaves the bodyRaw's last character", () => {
 		const node = { bodyRaw: "tag=s3c", bodyEncoding: "utf8", rawRequestTruncated: true };
 		expect(withholdRunOutput(node, rule)).toEqual(node);
+	});
+});
+
+describe("a live answer's parsed scalar body, cut through a secret (#4149)", () => {
+	const numeric = { forms: secretForms(["12345"]), apiKeyHeaders: [] } satisfies RunOutputRule;
+	const answer = { body: 123, bodyRaw: "123", bodyEncoding: "utf8" };
+
+	describe.each([["bodyCapped"], ["bodyTruncated"]])("cut by %s", (marker) => {
+		test("shows the secret's prefix in neither member", () => {
+			expect(withholdRunOutput({ ...answer, [marker]: true }, numeric)).toEqual({
+				...answer,
+				body: null,
+				bodyRaw: R,
+				[marker]: true,
+			});
+		});
+
+		test("nulls the number inside a sample's response too", () => {
+			const masked = withholdRunOutput(
+				{ samples: [{ response: { ...answer, [marker]: true } }] },
+				numeric
+			) as { samples: Array<{ response: { body: unknown } }> };
+			expect(masked.samples[0].response.body).toBeNull();
+		});
+	});
+
+	test.each([
+		["flag false", { bodyCapped: false, bodyTruncated: false }],
+		["flag absent", {}],
+	])("returns an uncut numeric body as stored: %s", (_name, flags) => {
+		const node = { ...answer, ...flags };
+		expect(withholdRunOutput(node, numeric)).toEqual(node);
+	});
+
+	test("leaves a cut answer's other numbers and a string body alone", () => {
+		const node = { body: "ok", bodyRaw: "ok", bodyCapped: true, bodyBytes: 2, status: 200 };
+		expect(withholdRunOutput(node, numeric)).toEqual(node);
 	});
 });
 
