@@ -20,6 +20,8 @@ import { spokenSymbols } from "@/lib/spoken-text";
 import { countErrorEvents } from "@/lib/stream-events";
 import { pluralize } from "@/modules/dashboard/utils/format";
 import { useRequestBuilderContext } from "../context";
+import { useSentRequestMasker } from "../hooks/useSentRequestMasker";
+import { maskStoredText } from "../utils/secret-display";
 
 const SPOKEN_UNIT = { ms: "millisecond", s: "second" } as const;
 
@@ -35,6 +37,15 @@ function spokenDuration(ms: number): string {
 
 export default function ResponseAnnouncer() {
 	const { response, isExecuting } = useRequestBuilderContext();
+
+	// A transport error quotes the URL it failed on, and a screen reader would speak a secret
+	// variable's value from it (#4158). Built only for the failure that speaks one.
+	const storedError = !isExecuting && response?.status === 0 ? response.errorMessage : undefined;
+	const errorMasker = useSentRequestMasker(!!storedError);
+	const spokenError =
+		errorMasker && storedError
+			? maskStoredText(errorMasker, storedError, undefined)
+			: storedError;
 
 	// A live region speaks when its DOM content changes; two byte-identical responses leave the
 	// node untouched and the second is silent, which reads as a failed send. A key bumped per
@@ -57,7 +68,7 @@ export default function ResponseAnnouncer() {
 		if (response.status === 0) {
 			// No server response: status 0 is the client-side failure sentinel, not a code worth
 			// speaking.
-			message = `Couldn't get a response. ${response.errorMessage || response.errorCode || "The server didn't respond."}`;
+			message = `Couldn't get a response. ${spokenError || response.errorCode || "The server didn't respond."}`;
 		} else {
 			const parts = [
 				`${response.status} ${response.statusText}`.trim(),

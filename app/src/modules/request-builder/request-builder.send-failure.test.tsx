@@ -17,6 +17,10 @@
  * `INTERNAL_ERROR` showed the generic "Couldn't send the request" instead
  * (docs/ux-writing.md, "Errors have three sources"). An `ApiError` from the
  * engine keeps the code the engine gave it.
+ *
+ * Mutation check for the `AUTH_FAILED` toast (#4158): have `authFailedToast` humanize the
+ * message without `maskStoredText` and "hides a secret variable's value" fails; pass
+ * `() => ({})` for `getAllVariables` at `handleExecute`'s call and it fails too.
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -26,6 +30,7 @@ import type { ReactNode } from "react";
 import { useTabsStore, useSessionStore, useToastStore } from "@/stores";
 import { queryKeys } from "@/queries/keys";
 import { ApiError } from "@/services/http-client";
+import { SECRET_UI_MASK } from "@/services/codegen";
 import ClientErrorView from "./components/ResponseViewer/ClientErrorView";
 import type { LoadTestConfig } from "@/types";
 import type { RequestState, ResponseState, StreamStartResult } from "./types";
@@ -69,12 +74,17 @@ vi.mock("@/queries", async (importOriginal) => {
 	};
 });
 
+/** What the builder's resolver answers; a case marks a variable secret, `beforeEach` empties it. */
+const scope = vi.hoisted(() => ({
+	variables: {} as Record<string, { value: string; secret?: boolean }>,
+}));
+
 vi.mock("@/hooks", () => ({
 	useEngine: () => ({ composeRequest, executeRequest }),
 	useVariableResolver: () => ({
 		resolveObject: <T,>(value: T) => value,
 		resolveString: (value: string) => value,
-		getAllVariables: () => ({}),
+		getAllVariables: () => ({ ...scope.variables }),
 	}),
 	useCopy: () => vi.fn(),
 }));
@@ -145,6 +155,7 @@ beforeEach(() => {
 	startLoadTest.mockReset();
 	providerProps = {};
 	dialogProps = {};
+	scope.variables = {};
 	useToastStore.setState({ toasts: [] });
 	useTabsStore.setState({
 		openTabs: [{ id: "t1", type: "request", entityId: "req_1", title: "Req" } as never],
@@ -271,5 +282,47 @@ describe("a load test that doesn't start", () => {
 		expect(useToastStore.getState().toasts.map((t) => t.message)).toEqual([
 			"Couldn't start the load test - port in use",
 		]);
+	});
+});
+
+/** The engine's `AUTH_FAILED` message quotes the token URL, which can carry a secret variable. */
+describe("the AUTH_FAILED toast (#4158)", () => {
+	const TOKEN = "s3cr3t-token-9f2";
+	const answer = {
+		status: 0,
+		statusText: "",
+		headers: {},
+		body: "",
+		bodyRaw: "",
+		bodySize: 0,
+		timing: { totalMs: 0 },
+		errorCode: "AUTH_FAILED",
+		errorMessage: `accessTokenUrl https://idp.example.test/token?k=${TOKEN} refused the client`,
+	};
+	const toasts = () => useToastStore.getState().toasts.map((t) => t.message);
+
+	beforeEach(() => {
+		composeRequest.mockResolvedValue({ method: "GET", url: "https://api.test/u" });
+		executeRequest.mockResolvedValue(answer);
+	});
+
+	it("hides a secret variable's value, and still relabels the field", async () => {
+		scope.variables = { tokenKey: { value: TOKEN, secret: true } };
+		renderBuilder();
+
+		await send();
+
+		expect(toasts()).toEqual([
+			`Access token URL https://idp.example.test/token?k=${SECRET_UI_MASK} refused the client`,
+		]);
+	});
+
+	it("draws a variable that is not marked secret as the engine said it", async () => {
+		scope.variables = { tokenKey: { value: TOKEN } };
+		renderBuilder();
+
+		await send();
+
+		expect(toasts()[0]).toContain(`k=${TOKEN}`);
 	});
 });

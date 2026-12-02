@@ -43,7 +43,6 @@ import { DetailSkeleton, EmptyState, ErrorState } from "@/components/shared";
 import { ENGINE_NO_ANSWER } from "@/lib/engine-error-text";
 import { Button } from "@/components/ui";
 import { useCopy, useEngine, useVariableResolver, type ColumnAuditRequest } from "@/hooks";
-import { humanizeOAuth2Error } from "@/constants/oauth2-fields";
 import { DEFAULT_STREAM_FIRST_CONTENT_MARKER, DEFAULT_STREAM_TEXT_PATH } from "@/constants/request";
 import { apiService, loadTestService } from "@/services";
 import { generateCurl } from "@/services/codegen";
@@ -82,6 +81,7 @@ import { snapshotListOf } from "./utils/list-snapshot-baseline";
 import { appendSendToConsole } from "@/modules/console";
 import { secretValues } from "./utils/secret-display";
 import {
+	authFailedToast,
 	disabledDefaults,
 	streamFirstContentMarkerOf,
 	streamLoadRefusal,
@@ -581,14 +581,7 @@ export default function RequestBuilder() {
 						"error"
 					);
 				} else if (result.errorCode === "AUTH_FAILED") {
-					// The engine's message names JSON fields (accessTokenUrl); the form labels them
-					// (Access Token URL).
-					showToast(
-						result.errorMessage
-							? humanizeOAuth2Error(result.errorMessage)
-							: "Couldn't get an OAuth 2.0 token. Check the Auth tab's token settings.",
-						"error"
-					);
+					showToast(authFailedToast(result.errorMessage, getAllVariables), "error");
 				}
 
 				// Shared with the History run view's send path (execute-mapping.ts).

@@ -42,7 +42,7 @@ import {
 	queryKeys,
 	useSetRunBaselineMutation,
 } from "@/queries";
-import { useEngine } from "@/hooks";
+import { useEngine, useVariableResolver } from "@/hooks";
 import { useSessionStore, useToastStore } from "@/stores";
 import {
 	Button,
@@ -56,6 +56,7 @@ import {
 import { DetailSkeleton, ErrorState, SentBodyFileNote } from "@/components/shared";
 import type { RequestState, ResponseState } from "@/modules/request-builder/types";
 import {
+	authFailedToast,
 	disabledDefaults,
 	responseFromExecuteResult,
 	elementsMayWriteVariables,
@@ -63,7 +64,6 @@ import {
 import { buildComposeBody } from "@/modules/request-builder/utils/compose-body";
 import { snapshotListOf } from "@/modules/request-builder/utils/list-snapshot-baseline";
 import { responseFromRunResult } from "@/modules/request-builder/utils/restore-response";
-import { humanizeOAuth2Error } from "@/constants/oauth2-fields";
 import { ApiError } from "@/services";
 import { seedFromRun, scriptPartToElement, type DesignRunSeed } from "./design-run-seed";
 import SaveRunToRequestDialog from "./SaveRunToRequestDialog";
@@ -169,6 +169,9 @@ export default function DesignRunView({ run }: DesignRunViewProps) {
 	 * below.
 	 */
 	const maskingCollectionId = liveCollectionId ?? run.configSnapshot?.collectionId;
+	// The replay's `AUTH_FAILED` toast masks against the same chain. `SentRequestScope` sits below
+	// this component, so the toast resolves it here, by the same call.
+	const { getAllVariables } = useVariableResolver({ collectionId: maskingCollectionId });
 
 	/*
 	 * Memoized: the provider reads it in an effect, not only in a `useState` initialiser, so a
@@ -263,13 +266,7 @@ export default function DesignRunView({ run }: DesignRunViewProps) {
 						"error"
 					);
 				} else if (result.errorCode === "AUTH_FAILED") {
-					// Same engine message, same relabelling as the builder's send path.
-					showToast(
-						result.errorMessage
-							? humanizeOAuth2Error(result.errorMessage)
-							: "Couldn't get an OAuth 2.0 token. Check the Auth tab's token settings.",
-						"error"
-					);
+					showToast(authFailedToast(result.errorMessage, getAllVariables), "error");
 				}
 
 				// Shared with the builder's own send path - see execute-mapping.ts
@@ -298,6 +295,7 @@ export default function DesignRunView({ run }: DesignRunViewProps) {
 			liveCollectionId,
 			queryClient,
 			showToast,
+			getAllVariables,
 		]
 	);
 

@@ -24,13 +24,16 @@
  * builder's own `getAllVariables` in `useSentRequestVariables` (`sent-request-scope.ts`) and every
  * "hides" case fails. For the Params and Body previews (#4059): have `useVariableSupport` mask
  * against the builder's own `getAllVariables` and the Body case fails; read it in `ParamsPanel`
- * from the context and the SENDS case does.
+ * from the context and the SENDS case does. For the replay's `AUTH_FAILED` toast (#4158): drop
+ * `maskStoredText` from `authFailedToast` (`execute-mapping.ts`) and the "hides" case fails; resolve
+ * `getAllVariables` there from no collection (`collectionId: undefined`) and it fails too.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { useToastStore } from "@/stores";
 import { SECRET_UI_MASK } from "@/services/codegen";
 import type { Collection, Request, Run } from "@/types";
 import DesignRunView from "./DesignRunView";
@@ -40,10 +43,15 @@ const SECRET = "tenant-s3cr3t";
 const scope = vi.hoisted(() => ({
 	liveRequest: undefined as Request | undefined,
 	collections: [] as Collection[],
+	executeRequest: vi.fn(),
+	composeRequest: vi.fn(),
 }));
 
 vi.mock("@/hooks/useEngine", () => ({
-	useEngine: () => ({ executeRequest: vi.fn(), composeRequest: vi.fn() }),
+	useEngine: () => ({
+		executeRequest: scope.executeRequest,
+		composeRequest: scope.composeRequest,
+	}),
 }));
 
 vi.mock("@/queries", async () => {
@@ -140,6 +148,9 @@ beforeEach(() => {
 		auth: { mode: "none" },
 	} as unknown as Request;
 	scope.collections = [collectionWithTenant(true)];
+	scope.composeRequest.mockReset().mockResolvedValue({});
+	scope.executeRequest.mockReset();
+	useToastStore.setState({ toasts: [] });
 });
 
 afterEach(cleanup);
@@ -217,5 +228,37 @@ describe("a reopened design run's Params and Body previews (#4059)", () => {
 		expect(sendsLine(runWithSecret(LITERAL))).toContain(`tenant=${SECRET}`);
 		cleanup();
 		expect(resolvedBody(runWithSecret(LITERAL))).toContain(`"tenant":"${SECRET}"`);
+	});
+});
+
+describe("a replay's AUTH_FAILED toast (#4158)", () => {
+	const authFailed = {
+		status: 0,
+		statusText: "",
+		headers: {},
+		body: "",
+		errorCode: "AUTH_FAILED",
+		errorMessage: `accessTokenUrl https://idp.example.test/token?tenant=${SECRET} refused the client`,
+	};
+
+	/** The toast a replay raises, after pressing Send on the reopened run. */
+	async function toastAfterSend(): Promise<string> {
+		scope.executeRequest.mockResolvedValue(authFailed);
+		renderView(runWithSecret());
+		fireEvent.click(screen.getByRole("button", { name: /^send$/i }));
+		await waitFor(() => expect(useToastStore.getState().toasts).toHaveLength(1));
+		return useToastStore.getState().toasts[0].message;
+	}
+
+	it("hides a secret defined on the run's collection, and still relabels the field", async () => {
+		expect(await toastAfterSend()).toBe(
+			`Access token URL https://idp.example.test/token?tenant=${SECRET_UI_MASK} refused the client`
+		);
+	});
+
+	it("draws a collection variable that is not secret as the engine said it", async () => {
+		scope.collections = [collectionWithTenant(false)];
+
+		expect(await toastAfterSend()).toContain(`tenant=${SECRET} refused`);
 	});
 });
