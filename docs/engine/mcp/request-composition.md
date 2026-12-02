@@ -147,8 +147,8 @@ How each tool uses `POST /compose` (`tools/compose.ts::composeViaEngine`):
   It is the reply of the events *this read collected*: under `capReached` or `budgetExhausted` it is the reply so far, and `get_run_report` holds the stored trace's `streamText`, the whole reply, once the run has ended.
   The key is absent, not `""`, when the request declares no path; a declared path that has read nothing yet is `""`.
   `events: false` returns the result without the rows (`eventCount`, `totalEvents` and the stop flags stay), which is how a reply of some forty tokens comes back in under 1 KB.
-  A path rides beside `stream: true` only, so a call that does not stream drops it from the payload (`setStreamFlag`, shared with `start_load_run` and `run_collection_smoke`), and `text` is masked as the rows are, after the events are joined, so a secret split across two of them is still caught.
-  A read a bound stopped also masks the tail a secret's prefix leaves ([secrets](secrets.md#secret-values)).
+  A path rides beside `stream: true` only, so a call that does not stream drops it from the payload (`setStreamFlag`, shared with `start_load_run` and `run_collection_smoke`), and `text` is masked after the events are joined, so a secret split across two of them is still caught; the rows that hold a piece of such a secret are withheld by the spans found there.
+  A read a bound stopped also masks the tail a secret's prefix leaves, in `text` and in the rows it reaches ([secrets](secrets.md#secret-values)).
   A saved request's path is stored with `create_request` / `update_request` and a by-id send reads it from there.
   An ad-hoc send (`url`) states its own as `run_request`'s `streamTextPath` (#3818), which `/compose` copies onto the payload like any other inline field; a by-id send ignores that argument, and so does a send that does not stream.
   **`errorEventCount` (#3996) is the number of those events the engine flagged `isError`**, on every streaming answer, counted over the events this read collected as `eventCount` is.

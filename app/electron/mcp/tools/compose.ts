@@ -22,7 +22,12 @@ import {
 	type LoadRunParams,
 	parseDurationSeconds,
 } from "../safety.js";
-import { runOutputShape, streamOutputShape, withheldAuthMembers } from "../withhold.js";
+import {
+	joinedEventText,
+	runOutputShape,
+	streamOutputShape,
+	withheldAuthMembers,
+} from "../withhold.js";
 import type { ToolContext, ToolResult } from "./contract.js";
 import {
 	engineErrorResult,
@@ -261,11 +266,6 @@ export function setStreamFlag(payload: Record<string, unknown>, stream: boolean)
 	delete payload.streamFirstContentMarker;
 }
 
-/** The reply the request's stream text path read: each event's `text`, in order, joined with nothing between. */
-function joinedEventText(events: ReadonlyArray<Record<string, unknown>>): string {
-	return events.map((event) => (typeof event.text === "string" ? event.text : "")).join("");
-}
-
 /**
  * Start a streaming execute and read its events under the caller's bounds (issue #575).
  * `POST /execute` with `stream: true` answers `202 {runId, eventsUrl}` and hands the transfer to an
@@ -324,7 +324,9 @@ export async function runStreamingRequest(
 		return engineErrorResult(err, ctx);
 	}
 
-	const { withhold, withholdCutText } = await streamOutputShape(ctx, signal, [payload.auth]);
+	const { withhold, withholdCutText, withholdEvents } = await streamOutputShape(ctx, signal, [
+		payload.auth,
+	]);
 	const budgetExhausted = !consumed.completed && !consumed.capReached;
 	// A read that did not reach the relay's `complete` (the cap or the budget ended it) stopped
 	// wherever the bound fell, which can be between the tokens of a secret (#4151).
@@ -333,8 +335,10 @@ export async function runStreamingRequest(
 	// Declared by the request, not inferred from the events: a path that read
 	// nothing yet is an empty reply, and no path is no `text` at all.
 	const declaresText = typeof payload.streamTextPath === "string";
+	// Masked over every event, then filtered: a secret's span is found in the text all of them join.
+	const events = withholdEvents(consumed.events, consumed.completed);
 	// The engine's flag (`isError`), read as it came; this tool never judges an event itself.
-	const errorEvents = consumed.events.filter((event) => event.isError === true);
+	const errorEvents = events.filter((event) => event.isError === true);
 	return structuredResult({
 		runId,
 		eventsUrl: started.eventsUrl,
@@ -350,10 +354,10 @@ export async function runStreamingRequest(
 		eventCount: consumed.events.length,
 		errorEventCount: errorEvents.length,
 		...(declaresText && { text }),
-		...(args.events !== false && { events: withhold(consumed.events) }),
+		...(args.events !== false && { events }),
 		// Rowless, the flagged rows still come back: an agent that left out the rows to save
 		// tokens must not lose the one thing it needs to see went wrong.
-		...(args.events === false && { errorEvents: withhold(errorEvents) }),
+		...(args.events === false && { errorEvents }),
 		nextStep: consumed.completed
 			? "The stream has ended. get_run_report has the stored events and any test results."
 			: "The run is still streaming engine-side. get_run says whether it is done and get_run_report reads the events stored so far; end it with stop_run.",
