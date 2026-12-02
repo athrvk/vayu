@@ -15,7 +15,7 @@
  * (the sent lines and the folded map), and the body. The engine masks the record by header name
  * only, so a variable spliced into the text is still there. The row holds no provider; the host
  * hands it the masker. The response half's header values, the final response's and each hop's, are
- * masked by value too (#4016); the response body is not. A variable not marked secret is drawn as
+ * masked by value too (#4016); the response body is `ScriptRequestRow.response-body.test.tsx`. A variable not marked secret is drawn as
  * sent, and a row given no masker draws the record as stored.
  *
  * Mutation checks (each run, each failed, each restored): draw `record.request.url` unmasked in the

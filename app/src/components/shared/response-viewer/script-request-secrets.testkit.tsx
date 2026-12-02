@@ -30,9 +30,12 @@ export function scopeOf(variables: TestVariables = SECRET_VARIABLES) {
 	const resolved: Record<string, ResolvedVariable> = Object.fromEntries(
 		Object.entries(variables).map(([name, v]) => [name, { ...v, scope: "global" as const }])
 	);
+	// One getter per scope: the masker is keyed on its identity, so a new one each render would
+	// rebuild it and hide what a mask-count assertion counts.
+	const getVariables = () => resolved;
 	return function Scope({ children }: { children: ReactNode }) {
 		return (
-			<SentRequestScopeContext.Provider value={() => resolved}>
+			<SentRequestScopeContext.Provider value={getVariables}>
 				{children}
 			</SentRequestScopeContext.Provider>
 		);
@@ -44,8 +47,8 @@ export const STORED_URL = `https://h.example.test/${SECRET}/x?r=${NOT_SECRET}`;
 
 /**
  * The record a script made. The response header echoes the secret, as a server may: a surface that
- * hides the value hides that copy too (#4016), so only the response body could keep it, and this
- * body does not.
+ * hides the value hides that copy too (#4016). The body echoes nothing; a case about a body that
+ * does replaces `response` (`ScriptRequestRow.response-body.test.tsx`).
  */
 export function secretRecord(overrides: Partial<ScriptRequestRecord["request"]> = {}) {
 	const record: ScriptRequestRecord = {

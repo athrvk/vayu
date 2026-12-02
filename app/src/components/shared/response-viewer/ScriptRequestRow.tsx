@@ -15,8 +15,8 @@
  * a secret *variable* spliced into the URL, a header value or the body is still in the text, so the
  * request half is drawn through the `masker` the host passes (#4057), and so is each redirect hop's
  * URL and header values, which a redirect to a URL carrying the value has echoed, and the final
- * response's own header values (#4016). The row holds no provider, so the host owns which
- * variables are in scope. The response body is not masked here.
+ * response's own header values (#4016) and body (#4147; a base64 body by its bytes, a body storage
+ * cut at its tail too). The row holds no provider, so the host owns which variables are in scope.
  */
 
 import { useMemo, useState } from "react";
@@ -30,6 +30,7 @@ import {
 	maskReceivedHeaders,
 	maskRedirectHops,
 	maskSentHeaders,
+	maskResponseBodyFields,
 	maskStoredText,
 	type SecretMasker,
 } from "@/modules/request-builder/utils/secret-display";
@@ -134,6 +135,18 @@ function ScriptRequestDetail({
 		const stored = { headers: response?.headers ?? {}, headerLines: response?.headerLines };
 		return masker ? maskReceivedHeaders(masker, stored) : stored;
 	}, [masker, response]);
+	// Once per body: the bytes above are decoded once, and the masked copy keeps them when nothing
+	// matched, so the image preview inside `BodyBand` keeps its object URL across renders.
+	const responseBody = useMemo(
+		() =>
+			response &&
+			maskResponseBodyFields(
+				masker,
+				{ body: response.body, bodyRaw: response.bodyRaw, rawBytes: response.rawBytes },
+				response.bodyTruncated
+			),
+		[masker, response]
+	);
 	const phases = phasesFromTrace(record);
 
 	return (
@@ -167,12 +180,12 @@ function ScriptRequestDetail({
 						headerLines={received.headerLines}
 						title="Response headers"
 					/>
-					{(response.bodyRaw || response.rawBytes) && (
+					{responseBody && (response.bodyRaw || response.rawBytes) && (
 						<BodyBand
 							title="Response body"
-							body={response.body}
-							bodyRaw={response.bodyRaw}
-							rawBytes={response.rawBytes}
+							body={responseBody.body}
+							bodyRaw={responseBody.bodyRaw}
+							rawBytes={responseBody.rawBytes}
 							headers={received.headers}
 							truncatedFrom={response.bodyTruncated ? response.bodyBytes : undefined}
 						/>
