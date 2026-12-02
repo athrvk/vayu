@@ -88,6 +88,10 @@ An `events` list is parsed back out of a stored stream body, and the frame a cut
 When that body is cut (`bodyTruncated` or `bodyCapped` on a trace's sibling `response`, or on a load sample's `response` that holds the list), the last item's `data`, `text`, `event` and `sourceId` and the list's `streamText` are masked the same way; the earlier items read by whole values.
 The last item is masked whenever that body was cut, even where `sseMaxStoredEvents` stopped the list before the cut frame, since the list does not say which.
 The tail is found after and before the whole-value pass and the result that shows fewer characters is kept, as the app's Raw tab does ([variable resolution](../../app/variable-resolution.md)).
+A streamed `run_request` read that a bound stopped (`capReached` or `budgetExhausted`, anything but `completed`) is a cut of its own (#4151): the read can end between the tokens of a secret that spans several token events, and each event is whole, so no per-event match sees it.
+Its joined `text` (a request that declares a `streamTextPath`) is masked as a cut body is, the whole-value pass and then the longest tail that is a prefix of a form, with the same one-character false positive.
+A read that ended on its own (`completed`) reads as stored, as does every read with reveal on.
+The residual is `events`, on a read that stopped and on one that did not: a secret split across whole events cannot be matched event by event, so any event's `data` and `text` can hold a fragment of one, and the rows read together give the secret back. `text` is the field this rule protects; `events: false` leaves the rows out.
 `compare_runs` forwards numbers only and has nothing to mask.
 
 **Masking fails closed.**

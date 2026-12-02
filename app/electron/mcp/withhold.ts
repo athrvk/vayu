@@ -1999,7 +1999,34 @@ export async function runOutputShape(
 	signal?: AbortSignal,
 	auth: readonly unknown[] = []
 ): Promise<Projection> {
-	if (ctx.config.revealSecretsToAgents) return (value) => value;
+	return (await streamOutputShape(ctx, signal, auth)).withhold;
+}
+
+/** {@link runOutputShape}'s projection beside the one for text a read stopped in the middle of. */
+export interface StreamOutputShape {
+	withhold: Projection;
+	/**
+	 * Masks joined text as {@link maskCutSecretForms} does, for text a cap or budget ended
+	 * (#4151): the last character of a secret's prefix is masked too, and the identity when the
+	 * user reveals secrets to agents. Only for text known to be cut; an uncut one keeps its last
+	 * character.
+	 */
+	withholdCutText: (text: string) => string;
+}
+
+/**
+ * {@link runOutputShape}, plus the mask for text a stream read stopped inside. A secret split across
+ * whole token events is matched by neither the whole-value pass nor a per-event tail, so the joined
+ * text a capped read ends with is where its prefix would show.
+ */
+export async function streamOutputShape(
+	ctx: RunOutputContext,
+	signal?: AbortSignal,
+	auth: readonly unknown[] = []
+): Promise<StreamOutputShape> {
+	if (ctx.config.revealSecretsToAgents) {
+		return { withhold: (value) => value, withholdCutText: (text) => text };
+	}
 	const { globals, environments, collections, requests } = await readScopes(ctx.client, signal);
 	const ownerAuth = [...collections, ...requests].map((row) =>
 		isRecord(row) ? row.auth : undefined
@@ -2011,7 +2038,10 @@ export async function runOutputShape(
 		]),
 		apiKeyHeaders: [...ownerAuth, ...auth].flatMap((block) => apiKeyHeaderName(block) || []),
 	};
-	return (value) => withholdRunOutput(value, rule);
+	return {
+		withhold: (value) => withholdRunOutput(value, rule),
+		withholdCutText: (text) => maskCutSecretForms(text, rule.forms),
+	};
 }
 
 /**

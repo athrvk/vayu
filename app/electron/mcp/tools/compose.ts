@@ -22,7 +22,7 @@ import {
 	type LoadRunParams,
 	parseDurationSeconds,
 } from "../safety.js";
-import { runOutputShape, withheldAuthMembers } from "../withhold.js";
+import { runOutputShape, streamOutputShape, withheldAuthMembers } from "../withhold.js";
 import type { ToolContext, ToolResult } from "./contract.js";
 import {
 	engineErrorResult,
@@ -324,8 +324,12 @@ export async function runStreamingRequest(
 		return engineErrorResult(err, ctx);
 	}
 
-	const withhold = await runOutputShape(ctx, signal, [payload.auth]);
+	const { withhold, withholdCutText } = await streamOutputShape(ctx, signal, [payload.auth]);
 	const budgetExhausted = !consumed.completed && !consumed.capReached;
+	// A read that did not reach the relay's `complete` (the cap or the budget ended it) stopped
+	// wherever the bound fell, which can be between the tokens of a secret (#4151).
+	const joinedText = joinedEventText(consumed.events);
+	const text = consumed.completed ? withhold(joinedText) : withholdCutText(joinedText);
 	// Declared by the request, not inferred from the events: a path that read
 	// nothing yet is an empty reply, and no path is no `text` at all.
 	const declaresText = typeof payload.streamTextPath === "string";
@@ -345,7 +349,7 @@ export async function runStreamingRequest(
 		...(consumed.totalEvents !== undefined && { totalEvents: consumed.totalEvents }),
 		eventCount: consumed.events.length,
 		errorEventCount: errorEvents.length,
-		...(declaresText && { text: withhold(joinedEventText(consumed.events)) }),
+		...(declaresText && { text }),
 		...(args.events !== false && { events: withhold(consumed.events) }),
 		// Rowless, the flagged rows still come back: an agent that left out the rows to save
 		// tokens must not lose the one thing it needs to see went wrong.
