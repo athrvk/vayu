@@ -1662,7 +1662,10 @@ interface RecordMasking {
 	rawRequestCut: boolean;
 }
 
-/** The members a record's body is spelled in: the live answer's `bodyRaw`, a trace node's `body`. */
+/**
+ * The members a record's body is spelled in: a trace node's `body`, a live answer's `bodyRaw`
+ * (which carries the text when `body` is the parsed value or null, #4146).
+ */
 const BODY_MEMBERS: ReadonlySet<string> = new Set(["body", "bodyRaw"]);
 
 /**
@@ -1746,8 +1749,9 @@ function maskCutWireFrame(frame: string, forms: readonly string[]): string {
 
 /**
  * A member's text masked for the cap that cut it, or undefined when the record's marker does not
- * name this member: each marker covers its own field, `bodyTruncated` and `bodyCapped` the `body`
- * and `rawRequestTruncated` the `rawRequest`, never the other.
+ * name this member: each marker covers its own field, `bodyTruncated` and `bodyCapped` the body
+ * (a trace's `body`, a live answer's UTF-8 `bodyRaw`) and `rawRequestTruncated` the `rawRequest`,
+ * never the other. A base64 body never reaches here; {@link withholdBase64Body} masks it by bytes.
  */
 function maskCutMember(
 	key: string,
@@ -1756,7 +1760,7 @@ function maskCutMember(
 	here: RecordMasking
 ): string | undefined {
 	if (typeof value !== "string") return undefined;
-	if (key === "body" && here.bodyCut) return maskCutSecretForms(value, forms);
+	if (BODY_MEMBERS.has(key) && here.bodyCut) return maskCutSecretForms(value, forms);
 	if (key === "rawRequest" && here.rawRequestCut) return maskCutWireFrame(value, forms);
 	return undefined;
 }

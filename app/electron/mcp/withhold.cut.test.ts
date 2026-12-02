@@ -25,7 +25,8 @@
  * `bodyCapped` cut cases fail while the `bodyTruncated` ones still pass; read `bodyCut` for
  * `rawRequest` (or the reverse) and the other-field cases fail; always return the
  * whole-value-first result and the prefix-overlap conformance case fails, always the tail-first one and
- * the straddle case fails; pass `false` for `cut` in `withholdBase64Body` and the base64 case fails.
+ * the straddle case fails; pass `false` for `cut` in `withholdBase64Body` and the base64 case fails; test `key === "body"`
+ * rather than `BODY_MEMBERS.has(key)` in `maskCutMember` and the live-answer `bodyRaw` cut cases fail.
  * Drop `maskCutEvents` from `withholdRunMember` and every event cut case fails while the uncut ones
  * pass; set `dataCut` false and the per-event cap cases fail, stored and live; drop the sibling
  * `response` read from `eventsCut` and the trace and streamText cases fail while the sample ones
@@ -189,6 +190,42 @@ describe("a body cut through a secret (#4142)", () => {
 			apiKeyHeaders: [],
 		};
 		expect(bodyOf({ body: `A ${SECRET}`, bodyTruncated: true }, both)).toBe(`A ${R}`);
+	});
+});
+
+describe("a live answer's bodyRaw cut through a secret (#4146)", () => {
+	const answerOf = (bodyRaw: string, cut: Record<string, boolean>) =>
+		withholdRunOutput({ body: null, bodyRaw, bodyEncoding: "utf8", ...cut }, rule) as {
+			bodyRaw: string;
+		};
+
+	describe.each([["bodyCapped"], ["bodyTruncated"]])("cut by %s", (marker) => {
+		test.each([
+			["one character", "token=s"],
+			["mid-value", "token=s3cret-"],
+			["one short of whole", "token=s3cret-valu"],
+		])("masks the prefix the cut left: %s", (_name, bodyRaw) => {
+			expect(answerOf(bodyRaw, { [marker]: true }).bodyRaw).toBe(`token=${R}`);
+		});
+
+		test("leaves a cut that ends in ordinary text as it is", () => {
+			const bodyRaw = '{"region":"eu-1","note":"hel';
+			expect(answerOf(bodyRaw, { [marker]: true }).bodyRaw).toBe(bodyRaw);
+		});
+	});
+
+	test("leaves an uncut answer's last character", () => {
+		expect(answerOf("tag=s", { bodyCapped: false }).bodyRaw).toBe("tag=s");
+		expect(answerOf("tag=s", {}).bodyRaw).toBe("tag=s");
+	});
+
+	test("still masks a whole value in an uncut answer", () => {
+		expect(answerOf(`t=${SECRET}`, { bodyCapped: false }).bodyRaw).toBe(`t=${R}`);
+	});
+
+	test("rawRequestTruncated leaves the bodyRaw's last character", () => {
+		const node = { bodyRaw: "tag=s3c", bodyEncoding: "utf8", rawRequestTruncated: true };
+		expect(withholdRunOutput(node, rule)).toEqual(node);
 	});
 });
 
