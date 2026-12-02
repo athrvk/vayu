@@ -33,8 +33,11 @@
  * to a URL that carries it has echoed it, and the text a script wrote, a `console` line or the error
  * it threw, which has no exception for being the script's own. Masked here, before the ring cuts a
  * body, so a secret straddling the cut leaves no prefix, and Copy as cURL, which reads the row,
- * copies none of it. The marker is the row's own, so the copy stays text. Only a response body is
- * kept as received (#4147 owns it).
+ * copies none of it. The marker is the row's own, so the copy stays text. The same holds for a
+ * response body (#4147): a Send's, a step's read back from its stored trace, and a script request's,
+ * a base64 one by its bytes, each cut by the flag that says storage or the engine's cap shortened it,
+ * so a secret's prefix at its end is hidden as well. A binary body the ring never holds stays a
+ * marker.
  */
 
 import type { RedirectHop, ScriptRequestRecord, ScriptSource } from "@/types";
@@ -55,6 +58,7 @@ import { createSecretMasker } from "@/services/codegen";
 import type { ResponseState } from "@/modules/request-builder/types";
 import {
 	maskRedirectHops,
+	maskStoredBase64,
 	maskStoredText,
 	type SecretMasker,
 } from "@/modules/request-builder/utils/secret-display";
@@ -95,13 +99,18 @@ function secretMaskedValues(
 	);
 }
 
-/** @p body with each secret value masked; @p cut is `maskStoredText`'s: storage shortened the text. */
+/**
+ * @p body with each secret value masked, a base64 one by its bytes; @p cut is `maskStoredText`'s:
+ * storage shortened the text.
+ */
 function secretMaskedBody(
 	body: ConsoleBody | undefined,
 	masker: SecretMasker,
 	cut?: boolean
 ): ConsoleBody | undefined {
-	return body && { ...body, text: maskStoredText(masker, body.text, cut) };
+	if (!body) return undefined;
+	const mask = body.base64 ? maskStoredBase64 : maskStoredText;
+	return { ...body, text: mask(masker, body.text, cut) };
 }
 
 /** A body as a row keeps it, or nothing for an absent or empty one. */
@@ -122,15 +131,20 @@ function rawRequestBody(rawRequest: string | undefined): ConsoleBody | undefined
  * The response body a Send row keeps: the received text. A binary body is kept as a marker with
  * its size and no text (the ring's budget is text; History's trace holds the bytes), so the row
  * can say it was not kept rather than read as an empty body. A failure that received no header
- * block keeps none, since the pane's body is then the error message.
+ * block keeps none, since the pane's body is then the error message. The text is masked here, cut
+ * when the engine capped the read or storage truncated it, before the ring's own cut.
  */
-function sendResponseBody(response: ResponseState): ConsoleBody | undefined {
+function sendResponseBody(response: ResponseState, masker: SecretMasker): ConsoleBody | undefined {
 	const answered = !response.errorCode || Object.keys(response.headers).length > 0;
 	if (!answered) return undefined;
 	if (response.rawBytes && !response.rawBytes.isText) {
 		return { text: "", omitted: { reason: "binary", bytes: response.size } };
 	}
-	return bodyOf(response.bodyRaw ?? response.body);
+	return secretMaskedBody(
+		bodyOf(response.bodyRaw ?? response.body),
+		masker,
+		response.bodyCapped || response.bodyTruncated
+	);
 }
 
 /** The header names whose value is a URL the server named (the engine's `is_url_valued_header`, #4052). */
@@ -197,9 +211,9 @@ function maskedRedirects(
 
 /**
  * A response's exchange as a row keeps it, its header values masked by name and
- * by the `authHeaders` it carries, and its request half by @p masker: a Send's,
- * and a collection-run step's when its stored row is read back for the
- * Console's expansion.
+ * by the `authHeaders` it carries, its request half and its body by @p masker:
+ * a Send's, and a collection-run step's when its stored row is read back for
+ * the Console's expansion.
  */
 export function maskedExchange(response: ResponseState, masker: SecretMasker): ConsoleExchange {
 	const { authQueryParam } = response;
@@ -218,7 +232,7 @@ export function maskedExchange(response: ResponseState, masker: SecretMasker): C
 			maskedHeaders(response.headers, authHeaders, authQueryParam),
 			masker
 		),
-		responseBody: sendResponseBody(response),
+		responseBody: sendResponseBody(response, masker),
 		timing: response.timing,
 		redirects: maskedRedirects(response.redirects, masker, authHeaders, authQueryParam),
 		...(response.mcp !== undefined && { mcp: true as const }),
@@ -296,7 +310,11 @@ function scriptRequestRow(
 				record.request.bodyTruncated
 			),
 			responseHeaders: secretMaskedValues(record.response?.headers ?? {}, masker),
-			responseBody: bodyOf(record.response?.body, record.response?.bodyEncoding),
+			responseBody: secretMaskedBody(
+				bodyOf(record.response?.body, record.response?.bodyEncoding),
+				masker,
+				record.response?.bodyTruncated
+			),
 			timing: timingFromTrace(record, record.totalMs),
 			redirects: maskRedirectHops(masker, receivedRedirects(record.response?.redirects)),
 		},

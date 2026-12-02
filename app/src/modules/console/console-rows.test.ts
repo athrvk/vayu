@@ -7,7 +7,8 @@
 
 /**
  * What one Send hands the session Console (#3634): its rows in execution order,
- * masked before they are stored, bodies intact.
+ * masked before they are stored, a response body's secret values included (#4147; the cases
+ * for it are in `console-rows.response-body.test.ts`).
  *
  * Mutation check: mask with `maskSensitiveHeaderValue` alone in `maskedExchange`
  * and "masks a header the engine's logger names" and every fixture-name case
@@ -785,10 +786,10 @@ describe("a secret variable's value (#4016)", () => {
 		expect(requestHeaders).toEqual({ "X-Trace": "id-<redacted>", Accept: "application/json" });
 	});
 
-	it("is the marker in the request body, and the server's response body is kept", () => {
+	it("is the marker in the request body and in the server's response body (#4147)", () => {
 		const { exchange } = sendOf(sendConsoleRows(withSecret()));
 		expect(exchange.requestBody).toEqual({ text: '{"key":"<redacted>"}' });
-		expect(exchange.responseBody).toEqual({ text: `{"echo":"${SECRET}"}` });
+		expect(exchange.responseBody).toEqual({ text: '{"echo":"<redacted>"}' });
 	});
 
 	it("is the marker on a script request of that Send: URL, headers, body and line", () => {

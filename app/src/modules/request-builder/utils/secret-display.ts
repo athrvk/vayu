@@ -26,7 +26,7 @@
 import type { ResponseHeadersPanelProps } from "@/components/shared/response-viewer";
 import { SECRET_UI_MASK, collectSecrets, createSecretMasker } from "@/services/codegen";
 import type { HeaderLine, RedirectHop } from "@/types/domain";
-import type { ResponseBytes } from "./response-bytes";
+import { base64FromBytes, bytesFromBase64, type ResponseBytes } from "./response-bytes";
 
 type Variables = Parameters<typeof collectSecrets>[0];
 
@@ -58,6 +58,27 @@ export function maskStoredBytes(
 	cut: boolean | undefined
 ): Uint8Array<ArrayBuffer> {
 	return masker.applyBytes(bytes, cut === true);
+}
+
+/**
+ * A base64 body @p base64 with each secret value masked in its bytes ({@link maskStoredBytes}), the
+ * same string when none matched. Masking the base64 text would find nothing: a value is spelled in
+ * base64 differently at each of three alignments. Text that does not decode is masked as text, so a
+ * malformed body never throws where a row is built.
+ */
+export function maskStoredBase64(
+	masker: SecretMasker,
+	base64: string,
+	cut: boolean | undefined
+): string {
+	let bytes: Uint8Array<ArrayBuffer>;
+	try {
+		bytes = bytesFromBase64(base64);
+	} catch {
+		return maskStoredText(masker, base64, cut);
+	}
+	const masked = maskStoredBytes(masker, bytes, cut);
+	return masked === bytes ? base64 : base64FromBytes(masked);
 }
 
 /** A response body as a surface draws it: the text, the text as received, a base64 body's bytes. */

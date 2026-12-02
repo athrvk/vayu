@@ -180,6 +180,17 @@ export function bytesFromBase64(base64: string): Uint8Array<ArrayBuffer> {
 	return bytes;
 }
 
+/** The base64 spelling of @p bytes, the inverse of {@link bytesFromBase64}. */
+export function base64FromBytes(bytes: Uint8Array<ArrayBuffer>): string {
+	// String.fromCharCode takes its arguments on the stack, so a large body goes in slices.
+	const SLICE = 0x8000;
+	let binary = "";
+	for (let i = 0; i < bytes.length; i += SLICE) {
+		binary += String.fromCharCode(...bytes.subarray(i, i + SLICE));
+	}
+	return btoa(binary);
+}
+
 /**
  * The body the pane shows. A `"utf8"` (or absent) body is its own text. A `"base64"` one is decoded
  * to bytes, and a text type read through `TextDecoder` with the BOM's charset, else the declared
