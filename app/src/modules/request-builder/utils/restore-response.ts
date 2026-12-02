@@ -196,7 +196,9 @@ function sentSide(trace: NonNullable<RunResultSample["trace"]>, answered: boolea
 		// funnel judges it by the same status (`wireRequestHeadersField`).
 		...wireRequestHeadersField(answered, request.rawRequest),
 		// The marker (#4060), or the body's own: a rebuilt frame ends where `request.body` does, and
-		// a row from before the marker was cut by the same cap. Absent when uncut, as live.
+		// a row from before the marker was cut by the same cap. A legacy row is covered only when its
+		// `body` was cut too: a multipart frame cut with no `bodyTruncated` shows its prefix. Absent
+		// when uncut, as live.
 		...((request.rawRequestTruncated || request.bodyTruncated) && {
 			rawRequestTruncated: true,
 		}),

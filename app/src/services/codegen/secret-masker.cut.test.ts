@@ -14,7 +14,8 @@
  * spelling cases fail; start the scan at length 2 and the one-character case fails; drop the
  * `apply` call and the whole-value case fails; return the tail unmasked when `used` is set and the
  * `wasUsed` case fails; replace only the first matching tail character and the longest-tail case
- * fails.
+ * fails. Drop the tail-first result (return the apply-first one) and the prefix-overlap case
+ * fails; always prefer the tail-first result and the straddle case fails.
  */
 
 import { describe, expect, it } from "vitest";
@@ -57,6 +58,17 @@ describe("applyCut", () => {
 
 	it("masks the prefix of whichever secret the cut ended", () => {
 		expect(cut("a=ab,b=zz-s", ["abcdef", "zz-secret"])).toBe(`a=ab,b=${MASK}`);
+	});
+
+	it("masks the tail of a longer secret whose prefix is another secret", () => {
+		// `abc` is masked whole, which would leave `de`, no prefix of anything.
+		expect(cut("x=abcde", ["abc", "abcdef"])).toBe(`x=${MASK}`);
+		expect(cut("x=abcde", ["abcdef", "abc"])).toBe(`x=${MASK}`);
+	});
+
+	it("masks the whole value first when a secret straddles the start of another", () => {
+		// Tail first would stop at `cd` and show `ab`; whole values first leaves only `d`.
+		expect(cut("xabcd", ["cd", "abc"])).toBe(`x${MASK}d`);
 	});
 
 	it("masks text that is itself shorter than a prefix of the secret", () => {

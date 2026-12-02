@@ -256,11 +256,14 @@ function secretForms(secret: string): string[] {
  * readable as text, and a surface that shows the value in a UI picks its own.
  *
  * `applyCut` is `apply` for text a storage cap shortened (#4060): a secret the cut went through
- * leaves a prefix of itself at the end, which no whole-value match finds. After `apply`, the
- * longest tail that is a non-empty prefix of any secret spelling (a partial percent-escape such
- * as `%2` included) becomes the placeholder. One character is enough, so an ordinary character
- * that equals a secret's first one is masked too, which is the price of never showing part of a
- * secret. Only for text known to be cut: an uncut one keeps its last character.
+ * leaves a prefix of itself at the end, which no whole-value match finds. The longest tail that is
+ * a non-empty prefix of any secret spelling (a partial percent-escape such as `%2` included) becomes
+ * the placeholder. It is found twice, on the text after `apply` and on the raw text, and the result
+ * that shows fewer characters is kept: a secret that is a prefix of a longer one hides the longer
+ * one's tail from the first, and a secret that straddles another hides it from the second. One
+ * character is enough, so an ordinary character that equals a secret's first one is masked too,
+ * which is the price of never showing part of a secret. Only for text known to be cut: an uncut one
+ * keeps its last character.
  */
 export function createSecretMasker(
 	secrets: string[] | undefined,
@@ -283,17 +286,34 @@ export function createSecretMasker(
 		}
 		return out;
 	};
-	const applyCut = (text: string): string => {
-		const out = apply(text);
+	/** Length of the longest tail of `text` that is a non-empty prefix of a value, 0 if none. */
+	const secretPrefixTailLength = (text: string): number => {
 		// `values` is longest first: no tail longer than `values[0]` is a prefix of any value.
-		const longest = Math.min(out.length, values[0]?.length ?? 0);
+		const longest = Math.min(text.length, values[0]?.length ?? 0);
 		for (let length = longest; length > 0; length--) {
-			const tail = out.slice(out.length - length);
-			if (!values.some((secret) => secret.startsWith(tail))) continue;
-			used = true;
-			return out.slice(0, out.length - length) + placeholder;
+			const tail = text.slice(text.length - length);
+			if (values.some((secret) => secret.startsWith(tail))) return length;
 		}
-		return out;
+		return 0;
+	};
+	const unmaskedLength = (text: string): number => text.split(placeholder).join("").length;
+	const applyCut = (text: string): string => {
+		// Whole values first, then the tail no value matched.
+		const applied = apply(text);
+		const appliedTail = secretPrefixTailLength(applied);
+		if (appliedTail > 0) used = true;
+		const applyFirst =
+			appliedTail > 0
+				? applied.slice(0, applied.length - appliedTail) + placeholder
+				: applied;
+		// Tail first: a value that is a prefix of a longer one (`abc` in `abcdef`, cut at `abcde`) is
+		// masked whole and leaves the remainder outside every prefix. Neither order wins on every input
+		// (`cd` and `abc` against `xabcd`), so the one that leaves fewer characters showing is kept.
+		const rawTail = secretPrefixTailLength(text);
+		if (rawTail === 0) return applyFirst;
+		used = true;
+		const tailFirst = apply(text.slice(0, text.length - rawTail)) + placeholder;
+		return unmaskedLength(tailFirst) < unmaskedLength(applyFirst) ? tailFirst : applyFirst;
 	};
 	const applyHeader = (name: string, value: string): string => {
 		if (!active || value.trim() === "" || !isSensitiveHeaderName(name, apiKeyHeaderName)) {
