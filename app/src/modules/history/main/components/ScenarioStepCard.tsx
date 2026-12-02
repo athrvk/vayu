@@ -56,7 +56,6 @@ import {
 	HttpVersionDowngradeNote,
 	SampledExchange,
 	TestsChip,
-	UnifiedResponseViewer,
 	ValidationChip,
 	phasesFromTrace,
 } from "@/components/shared/response-viewer";
@@ -68,10 +67,11 @@ import type { ResponseState } from "@/modules/request-builder/types";
 import { responseFromRunResult } from "@/modules/request-builder/utils/restore-response";
 import { heldBodySize } from "@/modules/request-builder/utils/response-bytes";
 import { cn } from "@/lib/utils";
+import MaskedExchangeViewer from "./MaskedExchangeViewer";
 import { stepsNotRunText, tallyTests, type ScenarioStepRow } from "../scenario-steps";
 import { STEP_OUTCOME_CHIP, STEP_OUTCOME_STATE, stepWasAnswered } from "../step-outcome";
 
-type StepEvents = NonNullable<ComponentProps<typeof UnifiedResponseViewer>["events"]>;
+type StepEvents = NonNullable<ComponentProps<typeof MaskedExchangeViewer>["events"]>;
 
 /**
  * The viewer's `events` node, drawn from the restored response (`eventsFromTrace` already mapped
@@ -355,7 +355,7 @@ function ScenarioStepCard({
 						<HttpVersionDowngradeNote httpVersion={response.httpVersion} />
 					)}
 					<ExchangeWarnings warnings={response.warnings} />
-					<UnifiedResponseViewer
+					<MaskedExchangeViewer
 						response={{
 							body: response.body,
 							bodyRaw: response.bodyRaw,

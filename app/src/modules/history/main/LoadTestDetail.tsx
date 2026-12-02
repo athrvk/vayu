@@ -459,13 +459,16 @@ export default function LoadTestDetail({ report, runId }: LoadTestDetailProps) {
 								)}
 
 								<TabsContent value="samples" className="mt-0 space-y-4">
-									<SamplesTab
-										report={report}
-										derived={derived}
-										filter={sampleFilter}
-										onFilterChange={setSampleFilter}
-										initialExpandedNumber={sampleToExpand}
-									/>
+									{/* A sampled response's header values are masked against the run's collection (#4016). */}
+									<SentRequestScope collectionId={scenarioIdentity?.collectionId}>
+										<SamplesTab
+											report={report}
+											derived={derived}
+											filter={sampleFilter}
+											onFilterChange={setSampleFilter}
+											initialExpandedNumber={sampleToExpand}
+										/>
+									</SentRequestScope>
 								</TabsContent>
 							</div>
 						</ScrollArea>

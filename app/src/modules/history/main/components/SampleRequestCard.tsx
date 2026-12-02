@@ -16,7 +16,6 @@
  */
 
 import {
-	UnifiedResponseViewer,
 	SampledExchange,
 	CapturedResponseNotice,
 	phasesFromTrace,
@@ -30,6 +29,7 @@ import { isSlowSample } from "../sample-filter";
 import { capturedBody } from "../sample-body";
 import type { SampleResult } from "../../types";
 import type { RunSample } from "@/types/domain";
+import MaskedExchangeViewer from "./MaskedExchangeViewer";
 import { SampleTraceDetails } from "./SampleTraceDetails";
 
 interface SampleRequestCardProps {
@@ -118,7 +118,7 @@ export default function SampleRequestCard({
 							{response.unreadable}
 						</Callout>
 					)}
-					<UnifiedResponseViewer
+					<MaskedExchangeViewer
 						response={{
 							body: response.body,
 							rawBytes: response.rawBytes,
