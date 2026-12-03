@@ -18,7 +18,8 @@
  * The final response's own header values are masked the same way, by value alone: a `Location`, a
  * `Set-Cookie` and a custom header that hold the value verbatim read `••••` in the Headers tab, the
  * Raw tab's `<` half and the Cookies tab, whichever shape (the lines or the folded map) the pane
- * reads. The response body is not masked here.
+ * reads. The response body is masked by the pane too (#4147); `response-body-secrets.test.tsx`
+ * holds every case of it, and this file keeps the one that pins the Raw tab's half.
  *
  * A send that never got a response draws its `errorMessage` in `ClientErrorView` (#4154), which a
  * transport error fills with the URL it failed on: the same value is hidden there, as the Console
@@ -48,7 +49,8 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui";
 import { SECRET_UI_MASK } from "@/services/codegen";
 import type { HeaderLine, RedirectHop } from "@/types/domain";
-import type { ResponseState } from "../../types";
+import type { RequestBuilderContextValue, ResponseState } from "../../types";
+import { RequestBuilderContext } from "../../context/RequestBuilderContext";
 import ResponseViewer from "./index";
 
 // Monaco does not run under jsdom; the Raw tab's text is the assertion.
@@ -106,10 +108,16 @@ function response(overrides: Partial<ResponseState> = {}): ResponseState {
 
 function renderViewer(shown: ResponseState) {
 	state.response = shown;
+	// The body's masker reads the real context, the tabs below the mocked hook; both see `state`.
+	const builder = {
+		getAllVariables: () => state.variables,
+	} as unknown as RequestBuilderContextValue;
 	return render(
-		<TooltipProvider>
-			<ResponseViewer />
-		</TooltipProvider>
+		<RequestBuilderContext.Provider value={builder}>
+			<TooltipProvider>
+				<ResponseViewer />
+			</TooltipProvider>
+		</RequestBuilderContext.Provider>
 	);
 }
 
@@ -156,13 +164,15 @@ describe("the Raw tab's sent request", () => {
 		expect(text).not.toContain(SECRET_UI_MASK);
 	});
 
-	it("leaves the response body alone and keeps the true text in ResponseState", () => {
+	it("hides a value the response body echoes and keeps the true text in ResponseState", () => {
 		const shown = response({ body: `echoed ${SECRET}`, bodyRaw: `echoed ${SECRET}` });
 		const text = openRawTab(shown);
 
 		expect(text).toContain("< HTTP/1.1 200");
-		expect(text).toContain(`echoed ${SECRET}`);
-		expect(shown.rawRequest).toBe(RAW_REQUEST);
+		expect(text).toContain(`echoed ${SECRET_UI_MASK}`);
+		expect(text).not.toContain(`echoed ${SECRET}`);
+		expect(shown.bodyRaw).toBe(`echoed ${SECRET}`);
+		expect(shown.body).toBe(`echoed ${SECRET}`);
 	});
 
 	it("masks the request of a send that got no response, too", () => {

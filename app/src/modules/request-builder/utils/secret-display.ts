@@ -15,7 +15,8 @@
  * the hop list and the Cookies tab's hop labels would otherwise undo the masked request line. The
  * final response's own header values go through it too ({@link maskReceivedHeaders}), by value and
  * never by name: a header that merely holds the value verbatim is the same disclosure. The response
- * body is not masked here.
+ * body goes through it as well (#4147), each text field and a base64 body's bytes
+ * ({@link maskResponseBodyFields}): a server that echoes a token in its reply has disclosed it.
  *
  * Display only. Callers mask what they draw and keep the true text in state, so a replay, a save
  * as example and a baseline still hold the value that was sent. A value rotated since a stored
@@ -25,6 +26,7 @@
 import type { ResponseHeadersPanelProps } from "@/components/shared/response-viewer";
 import { SECRET_UI_MASK, collectSecrets, createSecretMasker } from "@/services/codegen";
 import type { HeaderLine, RedirectHop } from "@/types/domain";
+import { base64FromBytes, bytesFromBase64, type ResponseBytes } from "./response-bytes";
 
 type Variables = Parameters<typeof collectSecrets>[0];
 
@@ -47,6 +49,75 @@ export function uiSecretMasker(variables: Variables): SecretMasker {
  */
 export function maskStoredText(masker: SecretMasker, text: string, cut: boolean | undefined) {
 	return cut ? masker.applyCut(text) : masker.apply(text);
+}
+
+/** @p bytes with each secret value masked as {@link maskStoredText} masks text, the same instance when none matched. */
+export function maskStoredBytes(
+	masker: SecretMasker,
+	bytes: Uint8Array<ArrayBuffer>,
+	cut: boolean | undefined
+): Uint8Array<ArrayBuffer> {
+	return masker.applyBytes(bytes, cut === true);
+}
+
+/**
+ * A base64 body @p base64 with each secret value masked in its bytes ({@link maskStoredBytes}), the
+ * same string when none matched. Masking the base64 text would find nothing: a value is spelled in
+ * base64 differently at each of three alignments. Text that does not decode is masked as text, so a
+ * malformed body never throws where a row is built.
+ */
+export function maskStoredBase64(
+	masker: SecretMasker,
+	base64: string,
+	cut: boolean | undefined
+): string {
+	let bytes: Uint8Array<ArrayBuffer>;
+	try {
+		bytes = bytesFromBase64(base64);
+	} catch {
+		return maskStoredText(masker, base64, cut);
+	}
+	const masked = maskStoredBytes(masker, bytes, cut);
+	return masked === bytes ? base64 : base64FromBytes(masked);
+}
+
+/** A response body as a surface draws it: the text, the text as received, a base64 body's bytes. */
+export interface ResponseBodyFields {
+	body: string;
+	bodyRaw?: string;
+	rawBytes?: ResponseBytes;
+}
+
+/**
+ * @p fields with each secret value masked: `body` and `bodyRaw` as text (the Pretty `body` is a
+ * different string from the received `bodyRaw`, so each is searched, and once when they are one
+ * string), and `rawBytes.data` by bytes, its `isText` and `notice` kept. @p cut is
+ * `bodyCapped || bodyTruncated`: a cap went through the body, so a secret's prefix at its end is
+ * masked too. A field nothing matched comes back as the same value, `rawBytes` as the same object,
+ * so a memo keyed on it downstream holds.
+ */
+export function maskResponseBodyFields(
+	masker: SecretMasker | undefined,
+	fields: ResponseBodyFields,
+	cut: boolean | undefined
+): ResponseBodyFields {
+	const { body, bodyRaw, rawBytes } = fields;
+	if (!masker) return { body, bodyRaw, rawBytes };
+	const maskedBody = maskStoredText(masker, body, cut);
+	return {
+		body: maskedBody,
+		bodyRaw: bodyRaw === body ? maskedBody : bodyRaw && maskStoredText(masker, bodyRaw, cut),
+		rawBytes: rawBytes && maskResponseBytes(masker, rawBytes, cut),
+	};
+}
+
+function maskResponseBytes(
+	masker: SecretMasker,
+	rawBytes: ResponseBytes,
+	cut: boolean | undefined
+): ResponseBytes {
+	const data = maskStoredBytes(masker, rawBytes.data, cut);
+	return data === rawBytes.data ? rawBytes : { ...rawBytes, data };
 }
 
 const maskHeaderMap = (masker: SecretMasker, headers: Record<string, string>) =>

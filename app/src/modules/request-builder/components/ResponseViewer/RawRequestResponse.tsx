@@ -21,8 +21,12 @@
  *   status no server sent; it shows the sent request alone, or an empty state when none was
  *   recorded (a failure before sending, such as an invalid URL). Any other response renders both
  *   halves, with or without a request: restored traces omit `rawRequest`.
- * - **The body is as received** (`bodyRaw`, #2459), not Pretty's indented copy: indentation the
- *   server never sent is not part of the exchange.
+ * - **The body is the received text** (`bodyRaw`, #2459), not Pretty's indented copy: indentation
+ *   the server never sent is not part of the exchange. It prints what it is handed, so the caller
+ *   masks a secret variable's value out of it first (`MaskedRawRequestResponse`, #4147): before
+ *   the cut below, so a value straddling it leaves no prefix. Masking a 2MB body measures 4ms for
+ *   one text field and about 24ms for text plus its bytes, once per body (`useMaskedResponseBody`
+ *   memoises it), so no size is left unmasked.
  * - **Headers are the lines as received** (#2460): `Set-Cookie` twice is two lines, names keep the
  *   server's case. A response restored from before lines were stored prints the folded map.
  * - **A body with no text view is one line saying so** (#2458): its bytes are `rawBytes`, and
@@ -60,7 +64,7 @@ export interface RawRequestResponseProps {
 		 */
 		headerLines?: HeaderLine[];
 		body: string;
-		/** `ResponseState.bodyRaw`: the body as received, which the received half prints. */
+		/** `ResponseState.bodyRaw`: the body as received, which the received half prints; masked by the caller. */
 		bodyRaw?: string;
 		/**
 		 * The negotiated protocol (`ResponseState.httpVersion`); `buildRawResponse` documents the
@@ -111,7 +115,7 @@ function ReceivedExchange({ rawRequest, response }: RawRequestResponseProps) {
 			{bodyLength !== null && (
 				<LargeBodyNotice
 					bodyLength={bodyLength}
-					downloadNote="Download from the Body tab saves the body the app received."
+					downloadNote="Download from the Body tab saves the whole body, with any secret values hidden."
 				/>
 			)}
 			<div className="flex-1 min-h-0">

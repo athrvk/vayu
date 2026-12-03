@@ -26,7 +26,9 @@
  * against the builder's own `getAllVariables` and the Body case fails; read it in `ParamsPanel`
  * from the context and the SENDS case does. For the replay's `AUTH_FAILED` toast (#4158): drop
  * `maskStoredText` from `authFailedToast` (`execute-mapping.ts`) and the "hides" case fails; resolve
- * `getAllVariables` there from no collection (`collectionId: undefined`) and it fails too.
+ * `getAllVariables` there from no collection (`collectionId: undefined`) and it fails too. For the
+ * response body (#4147): leave `maskedBody` out of the response `MaskedRawRequestResponse` gets in
+ * `ResponseViewer/index.tsx` and the "hides a secret the server echoed" case fails.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -180,6 +182,29 @@ describe("a reopened design run's Raw tab (#4016)", () => {
 
 		expect(raw).toContain(`POST /users?tenant=${SECRET} HTTP/1.1`);
 		expect(raw).toContain(`{"tenant":"${SECRET}"}`);
+	});
+});
+
+/** The run with a server that echoed the collection's secret in its reply (#4147). */
+function runEchoing(): Run {
+	const run = runWithSecret();
+	const trace = run.result?.trace as { response: { body: string } };
+	trace.response.body = `{"echo":"${SECRET}"}`;
+	return run;
+}
+
+describe("a reopened design run's response body (#4147)", () => {
+	it("hides a secret the server echoed, in the Raw tab's received half", () => {
+		const raw = rawText(runEchoing());
+
+		expect(raw).toContain(`{"echo":"${SECRET_UI_MASK}"}`);
+		expect(raw).not.toContain(SECRET);
+	});
+
+	it("draws it as received when the collection variable is not secret", () => {
+		scope.collections = [collectionWithTenant(false)];
+
+		expect(rawText(runEchoing())).toContain(`{"echo":"${SECRET}"}`);
 	});
 });
 

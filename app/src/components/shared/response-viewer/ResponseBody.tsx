@@ -15,6 +15,10 @@
  * multi-megabyte response would freeze the window between Send and the pane painting (the constant
  * in `utils.ts` has the passes and why 2MB). The request builder's Raw tab (`RawRequestResponse`)
  * caps its copy alike, with the same notice.
+ *
+ * It draws the text and bytes it is handed and holds no masker: a host that hides a secret
+ * variable's value (#4147) masks before the call, so the length gate, the type sniff and the
+ * preview all read the masked body and none sees a value or a prefix of one.
  */
 
 import { useMemo, useState, type ReactNode } from "react";
@@ -173,7 +177,11 @@ export default function ResponseBody({
 				<LargeBodyNotice
 					bodyLength={bodyLength}
 					formattingOff
-					downloadNote={actions ? "Download saves the body the app received." : undefined}
+					downloadNote={
+						actions
+							? "Download saves the whole body, with any secret values hidden."
+							: undefined
+					}
 				/>
 			)}
 			{rawBytes?.notice && (
@@ -249,7 +257,9 @@ function DecodeNoticeCallout({
 	notice: DecodeNotice;
 	canDownload: boolean;
 }) {
-	const download = canDownload ? " Download saves the exact bytes." : "";
+	const download = canDownload
+		? " Download saves the original bytes, with any secret values hidden."
+		: "";
 	const replaced = notice.replaced
 		? ` Bytes that aren't valid ${notice.charset} appear as \uFFFD.`
 		: "";

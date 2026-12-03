@@ -264,6 +264,10 @@ function secretForms(secret: string): string[] {
  * character is enough, so an ordinary character that equals a secret's first one is masked too,
  * which is the price of never showing part of a secret. Only for text known to be cut: an uncut one
  * keeps its last character.
+ *
+ * `applyBytes` is `apply` (or `applyCut`, when `cut`) over a body's bytes ({@link byteSpellings}),
+ * the placeholder written as its UTF-8 bytes. Bytes that match nothing come back as the same
+ * instance, so a caller memoising on the array (an image preview's object URL) keeps its result.
  */
 export function createSecretMasker(
 	secrets: string[] | undefined,
@@ -277,11 +281,42 @@ export function createSecretMasker(
 			].sort((a, b) => b.length - a.length)
 		: [];
 	let used = false;
+	const markUsed = () => {
+		used = true;
+	};
+	const { apply, applyCut } = spellingMasker(values, placeholder, markUsed);
+	let byteMasker: ReturnType<typeof spellingMasker> | undefined;
+	const applyBytes = (bytes: Uint8Array<ArrayBuffer>, cut = false): Uint8Array<ArrayBuffer> => {
+		if (values.length === 0) return bytes;
+		byteMasker ??= spellingMasker(
+			byteSpellings(values),
+			latin1Of(new TextEncoder().encode(placeholder)),
+			markUsed
+		);
+		const text = latin1Of(bytes);
+		const masked = cut ? byteMasker.applyCut(text) : byteMasker.apply(text);
+		return masked === text ? bytes : bytesOfLatin1(masked);
+	};
+	const applyHeader = (name: string, value: string): string => {
+		if (!active || value.trim() === "" || !isSensitiveHeaderName(name, apiKeyHeaderName)) {
+			return apply(value);
+		}
+		used = true;
+		return placeholder;
+	};
+	return { apply, applyCut, applyBytes, applyHeader, wasUsed: () => used };
+}
+
+/**
+ * `apply` and `applyCut` over @p values (longest first), each hit written as @p placeholder and
+ * reported to @p onHit. One rule for text and for a body's bytes read one character per byte.
+ */
+function spellingMasker(values: readonly string[], placeholder: string, onHit: () => void) {
 	const apply = (text: string): string => {
 		let out = text;
 		for (const secret of values) {
 			if (!out.includes(secret)) continue;
-			used = true;
+			onHit();
 			out = out.split(secret).join(placeholder);
 		}
 		return out;
@@ -301,7 +336,7 @@ export function createSecretMasker(
 		// Whole values first, then the tail no value matched.
 		const applied = apply(text);
 		const appliedTail = secretPrefixTailLength(applied);
-		if (appliedTail > 0) used = true;
+		if (appliedTail > 0) onHit();
 		const applyFirst =
 			appliedTail > 0
 				? applied.slice(0, applied.length - appliedTail) + placeholder
@@ -311,18 +346,52 @@ export function createSecretMasker(
 		// (`cd` and `abc` against `xabcd`), so the one that leaves fewer characters showing is kept.
 		const rawTail = secretPrefixTailLength(text);
 		if (rawTail === 0) return applyFirst;
-		used = true;
+		onHit();
 		const tailFirst = apply(text.slice(0, text.length - rawTail)) + placeholder;
 		return unmaskedLength(tailFirst) < unmaskedLength(applyFirst) ? tailFirst : applyFirst;
 	};
-	const applyHeader = (name: string, value: string): string => {
-		if (!active || value.trim() === "" || !isSensitiveHeaderName(name, apiKeyHeaderName)) {
-			return apply(value);
-		}
-		used = true;
-		return placeholder;
-	};
-	return { apply, applyCut, applyHeader, wasUsed: () => used };
+	return { apply, applyCut };
+}
+
+/**
+ * Each spelling as bytes read one character per byte can hold it, longest first: as written, which
+ * is its Latin-1 spelling (one with a character past U+00FF never matches whole that way), and as
+ * its UTF-8 bytes. The MCP server's `byteSpellings` (`electron/mcp/withhold.ts`) by the same rule,
+ * kept apart because `electron/` compiles without `src/` and the renderer imports nothing from it.
+ */
+function byteSpellings(values: readonly string[]): string[] {
+	const encoder = new TextEncoder();
+	const spellings = new Set<string>();
+	for (const value of values) {
+		spellings.add(value);
+		spellings.add(latin1Of(encoder.encode(value)));
+	}
+	return [...spellings].sort((a, b) => b.length - a.length);
+}
+
+/** Bytes per `String.fromCharCode` call, well below a JavaScript VM's argument-count limit. */
+const LATIN1_CHUNK = 0x2000;
+
+/**
+ * @p bytes as one character per byte. Not `TextDecoder("latin1")`: the Encoding Standard maps that
+ * label to windows-1252, which reads 0x80-0x9F as other code points. `Reflect.apply` over the typed
+ * array, not a spread: the spread walks the iterator and is about 6x slower on a 2 MB body.
+ */
+function latin1Of(bytes: Uint8Array): string {
+	const chunks: string[] = [];
+	for (let at = 0; at < bytes.length; at += LATIN1_CHUNK) {
+		chunks.push(
+			Reflect.apply(String.fromCharCode, null, bytes.subarray(at, at + LATIN1_CHUNK))
+		);
+	}
+	return chunks.join("");
+}
+
+/** The inverse of {@link latin1Of}; every character is below U+0100. */
+function bytesOfLatin1(text: string): Uint8Array<ArrayBuffer> {
+	const bytes = new Uint8Array(text.length);
+	for (let at = 0; at < text.length; at++) bytes[at] = text.charCodeAt(at);
+	return bytes;
 }
 
 /**
