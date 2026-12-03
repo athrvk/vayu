@@ -426,7 +426,7 @@ describe("an event cut through a secret (#4144)", () => {
 		["one character", "s"],
 		["mid-value", "s3cret-"],
 		["one short of whole", "s3cret-valu"],
-	])("masks the streamText and last text of a cut stream: %s", (_name, tail) => {
+	])("masks the streamText and withholds the last text of a cut stream: %s", (_name, tail) => {
 		const events = traceEventsOf({
 			response: { body: "data: 1\n\n", bodyCapped: true },
 			events: {
@@ -435,7 +435,9 @@ describe("an event cut through a secret (#4144)", () => {
 			},
 		});
 		expect(events.streamText).toBe(`reply: the key is ${R}`);
-		expect(events.items[0].text).toBe(`the key is ${R}`);
+		// The cut tail of the items' joined text withholds the item it reaches whole, as a stopped
+		// read's row is (#4163).
+		expect(events.items[0]).toEqual({ event: "message", data: R, text: R });
 	});
 
 	test.each([
