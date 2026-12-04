@@ -85,8 +85,11 @@ Each marker covers its own field (`bodyTruncated` and `bodyCapped` the `body` an
 One character is enough, with no minimum length: an ordinary last character that equals a form's first one is masked too, which the rule accepts so that no part of a secret shows.
 A stream's events carry the same cut. An event the per-event cap (`sseMaxEventBytes`) cut is marked `dataTruncated: true`, and its `data` is masked the same way, in `run_request`'s live events and in a stored read alike.
 An `events` list is parsed back out of a stored stream body, and the frame a cut ended is its last item, with no marker of its own.
-When that body is cut (`bodyTruncated` or `bodyCapped` on a trace's sibling `response`, or on a load sample's `response` that holds the list), the last item's `data`, `text`, `event` and `sourceId` and the list's `streamText` are masked the same way; the earlier items read by whole values, then by the spans below.
-The last item is masked whenever that body was cut, even where `sseMaxStoredEvents` stopped the list before the cut frame, since the list does not say which.
+A stored stream did not end whole when that body is cut (`bodyTruncated` or `bodyCapped` on a trace's sibling `response`, or on a load sample's `response` that holds the list), or when the list says so, as a live read is judged: an `endReason` other than `completed`, or `eventsTruncated: true`.
+A load sample's and a scenario step's list carry no `endReason`, since nothing per sample records why a stream ended, so only `eventsTruncated` and a cut body judge them.
+Such a stream's last item's `data`, `text`, `event` and `sourceId`, the list's `streamText`, and the stored `body` the list is parsed from (a trace's sibling `response.body`, a load sample's own) are masked the same way; the earlier items read by whole values, then by the rules below.
+A frame the transfer's own end cut (a stop, the duration cap, an idle timeout, an error) is flushed with no marker of its own, and is that last item.
+The last item is masked whenever the stream did not end whole, even where `sseMaxStoredEvents` stopped the list before the cut frame, since the list does not say which.
 The tail is found after and before the whole-value pass and the result that shows fewer characters is kept, as the app's Raw tab does ([variable resolution](../../app/variable-resolution.md)).
 A streamed `run_request` read is a cut of its own (#4151) unless the engine's completion frame arrived with reason `completed`, the stream the server ended.
 A read this tool's cap or budget stopped (`capReached`, `budgetExhausted`), a stream the engine ended for any other reason (`stopped`, `shutdown`, `maxStreamEvents`, `maxStreamDurationMs`, `idleTimeout`, `error`) and a completion frame with no readable reason all end wherever they fell.
@@ -96,10 +99,16 @@ A read that ended with reason `completed` has no tail to mask, and every read wi
 The read's `events` rows (and `errorEvents`, with `events: false`) are masked from the same joined text (#4157), cut or not: every occurrence of every form is found in it, overlapping ones included, plus the tail above on a cut read, and each span is mapped back to the events it covers by their `text` offsets.
 A form inside one event's `text` is masked in place by the whole-value pass.
 An event with text that a span crosses into or out of, or that the tail reaches, has its `text` and its `data` read `<redacted>` whole, since `data` is the raw payload and has no offsets into the joined text; on a cut read that includes a last event ending in a whole form, and one ending in a form's first character.
-An event with no `text` of its own (a ping, an error frame the path does not read) holds no character of the joined text and reads as the whole-value pass leaves it, as does an event no span reaches, a split that is not a secret included.
+An event with text that no span reaches reads as the whole-value pass leaves it, a split that is not a secret included.
+What sits outside every `text` has no offset into the joined text, so nothing says which member carries the content (#4162): an event with no `text` of its own (a request with no `streamTextPath`, a ping, a payload or an error frame the path does not read), and in an event with text, the members of its payload the path does not read.
+In every event's `data`, `event` and `sourceId`, every run of 4 or more characters that is a substring of a secret value is masked in place, overlapping and touching runs as one `<redacted>`, so the row keeps its shape.
+Every form above found in the joined `data` of the events is masked too, in each event it covers, which finds a bare token stream whose pieces are each shorter than 4 characters.
+In an event with text, the part of `data` that spells that text (as JSON string content) is judged with the text, by its spans, and left as the text is.
+A run of 1 to 3 characters between other text (JSON framing, say) stays visible, so a live frame the transfer's own end cut shows at most 3 characters of a secret's prefix, and a 4-character run that a secret shares with ordinary text is masked, the rule's cost.
+The runs come from each value as written, not from its encoded forms, whose runs include escape sequences (`%40`, `&amp`) that recur in unrelated payloads.
 `errorEvents` are those rows filtered after the mask, so a flagged event is judged by the spans of every event the read collected.
-A stored `events` list (`get_run_report`, `get_run_samples` and the `vayu://run/{runId}/report` resource) takes the same span rule over its items' joined `text` (#4163), after the item-by-item mask above: a list whose body was cut takes the tail as a cut read does, so a last item with text that a prefix ends in reads `<redacted>` whole, and an uncut list takes no tail.
-The residual is a stream whose events carry no `text` (a request with no `streamTextPath`, a payload the path does not read, or a secret in a `data` member the path skips), live rows and stored items alike: those cannot be mapped to the joined text, so a secret split across their `data` is masked item by item only.
+A stored `events` list (`get_run_report`, `get_run_samples` and the `vayu://run/{runId}/report` resource) takes the same run rule and the same span rule over its items' joined `text` (#4163), after the item-by-item mask above.
+A list that did not end whole takes the tail as a cut read does, so a last item with text that a prefix ends in reads `<redacted>` whole, and the last item's members keep their tail; a list that ended whole takes no tail.
 `compare_runs` forwards numbers only and has nothing to mask.
 
 **Masking fails closed.**
