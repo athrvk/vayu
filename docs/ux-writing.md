@@ -130,9 +130,10 @@ scattered strings land the same way.
   whole numbers above, thousands separators), `formatPercent` for percentages
   (one decimal). They return digits only; the caller adds the unit, so a p99
   reads `2.27ms` in the History tile, the step table, the stat card and a chart
-  tooltip. A measured latency under 0.01 ms reads `<0.01`, never `0`: a
-  request that took 0.4 ms did not take no time, and only an exact 0 prints
-  as `0`. `formatLatencyParts` returns the digits and the unit together
+  tooltip. A measured latency or rate under 0.01 reads `<0.01`, never `0`: a
+  request that took 0.4 ms did not take no time, a stream that delivered an
+  event every 250 s did not deliver none, and only an exact 0 prints as `0`
+  (#4188). `formatLatencyParts` returns the digits and the unit together
   (`{ value: "1.23", unit: "s" }` for 1234 ms), and a stat tile that draws the
   unit in a slot of its own renders both halves from it, never a literal "ms"
   beside `formatMs`: 1234 ms reads `1.23 s` on every tile. `formatLatency` is
