@@ -55,7 +55,7 @@ vi.hoisted(() => {
 	});
 });
 
-import { useToastStore, useSessionStore } from "@/stores";
+import { useToastStore, useSessionStore, useEnvSwitcherStore } from "@/stores";
 import TitleBar from "./TitleBar";
 import { TooltipProvider } from "@/components/ui";
 
@@ -109,6 +109,9 @@ function renderTitleBar(TitleBar: () => React.ReactNode) {
 
 beforeEach(() => {
 	cleanup();
+	// A test that leaves the menu open would hand the next one a menu already open, with the
+	// trigger hidden behind it.
+	useEnvSwitcherStore.setState({ isOpen: false });
 	useToastStore.setState({ toasts: [] });
 	useSessionStore.setState({ activeEnvironmentId: null });
 	updateEnvironment.mockReset();
@@ -196,6 +199,59 @@ describe("environment switch notification", () => {
 		fireEvent.click(menu.getByText("No environment"));
 
 		expect(messages()).toEqual([]);
+	});
+});
+
+describe("environment menu choice state", () => {
+	/*
+	 * The environments are one choice from a set, so the menu has to expose which one is in
+	 * force: a decorative check on a plain `menuitem` told assistive technology nothing (WCAG
+	 * 4.1.2). Rows that are actions, not choices, stay `menuitem` and carry no checked state.
+	 */
+	const checkedRows = (menu: ReturnType<typeof openMenu>) =>
+		menu
+			.getAllByRole("menuitemradio")
+			.filter((row) => row.getAttribute("aria-checked") === "true")
+			.map((row) => row.textContent);
+
+	it("checks the active environment and only it", () => {
+		useSessionStore.setState({ activeEnvironmentId: "env-1" });
+		renderTitleBar(TitleBar);
+		const menu = openMenu();
+
+		expect(menu.getByRole("menuitemradio", { name: "Staging" })).toHaveAttribute(
+			"aria-checked",
+			"true"
+		);
+		expect(menu.getByRole("menuitemradio", { name: "No environment" })).toHaveAttribute(
+			"aria-checked",
+			"false"
+		);
+		expect(checkedRows(menu)).toEqual(["Staging"]);
+	});
+
+	it("checks No environment, and only it, when none is active", () => {
+		renderTitleBar(TitleBar);
+		const menu = openMenu();
+
+		expect(menu.getByRole("menuitemradio", { name: "No environment" })).toHaveAttribute(
+			"aria-checked",
+			"true"
+		);
+		expect(menu.getByRole("menuitemradio", { name: "Staging" })).toHaveAttribute(
+			"aria-checked",
+			"false"
+		);
+		expect(checkedRows(menu)).toEqual(["No environment"]);
+	});
+
+	it("leaves the create and import rows as plain actions", () => {
+		renderTitleBar(TitleBar);
+		const menu = openMenu();
+
+		for (const name of ["New environment", "Import environment…"]) {
+			expect(menu.getByRole("menuitem", { name })).not.toHaveAttribute("aria-checked");
+		}
 	});
 });
 
