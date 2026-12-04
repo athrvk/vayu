@@ -20,7 +20,9 @@
 // one .cpp defines it. `version_isolation_test.cpp` guards the rule.
 #include "vayu/core/user_agent.hpp"
 // VAYU_PLATFORM_WINDOWS / VAYU_PLATFORM_MACOS, for pacing::spin_tail_us below.
-#include "vayu/platform/platform.hpp"
+// The macros only: `platform.hpp` would drag its standard includes into every
+// unit that reaches this header (`version_isolation_test.cpp` guards it).
+#include "vayu/platform/platform_macros.hpp"
 
 namespace vayu::core::constants {
 /**

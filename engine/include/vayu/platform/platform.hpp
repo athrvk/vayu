@@ -22,31 +22,7 @@
 #include <system_error>
 #include <vector>
 
-// Macros, not an enum: every consumer is a preprocessor conditional
-// (`#if VAYU_PLATFORM_WINDOWS`), which an enum cannot serve.
-// NOLINTBEGIN(modernize-macro-to-enum)
-#ifdef _WIN32
-#define VAYU_PLATFORM_WINDOWS 1
-#define VAYU_PLATFORM_UNIX 0
-#define VAYU_PLATFORM_MACOS 0
-#define VAYU_PLATFORM_LINUX 0
-#elif defined(__APPLE__)
-#define VAYU_PLATFORM_WINDOWS 0
-#define VAYU_PLATFORM_UNIX 1
-#define VAYU_PLATFORM_MACOS 1
-#define VAYU_PLATFORM_LINUX 0
-#elif defined(__linux__)
-#define VAYU_PLATFORM_WINDOWS 0
-#define VAYU_PLATFORM_UNIX 1
-#define VAYU_PLATFORM_MACOS 0
-#define VAYU_PLATFORM_LINUX 1
-#else
-#define VAYU_PLATFORM_WINDOWS 0
-#define VAYU_PLATFORM_UNIX 1
-#define VAYU_PLATFORM_MACOS 0
-#define VAYU_PLATFORM_LINUX 0
-#endif
-// NOLINTEND(modernize-macro-to-enum)
+#include "vayu/platform/platform_macros.hpp"
 
 namespace vayu::platform {
 
