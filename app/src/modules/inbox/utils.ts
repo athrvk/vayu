@@ -7,6 +7,12 @@
 
 import { formatBytes } from "@/lib/format-number";
 import { decodeResponseBody } from "@/modules/request-builder/utils/response-bytes";
+import {
+	maskStoredBase64,
+	maskStoredBytes,
+	maskStoredText,
+	type SecretMasker,
+} from "@/modules/request-builder/utils/secret-display";
 import type { InboxCannedResponse, InboxCapture } from "@/types";
 
 /**
@@ -67,4 +73,34 @@ export function binaryBodyPlaceholder(
 		return `[Binary data, not shown as text: the first ${formatBytes(held)} of ${received} was kept.]`;
 	}
 	return `[${received} of binary data, not shown as text.]`;
+}
+
+/**
+ * A capture's text, bytes or base64 body with each secret variable's value hidden, or as stored
+ * under no masker (#4016). @p cut is the capture's `bodyTruncated`: storage shortened the body, so a
+ * value's prefix at its end is hidden too. The stored capture is never changed; the pane that draws
+ * it, its Copy and its Download all go through these, so the file follows what is drawn.
+ */
+export function maskCaptureText(
+	masker: SecretMasker | undefined,
+	text: string,
+	cut = false
+): string {
+	return masker ? maskStoredText(masker, text, cut) : text;
+}
+
+export function maskCaptureBytes(
+	masker: SecretMasker | undefined,
+	bytes: Uint8Array<ArrayBuffer>,
+	cut = false
+): Uint8Array<ArrayBuffer> {
+	return masker ? maskStoredBytes(masker, bytes, cut) : bytes;
+}
+
+export function maskCaptureBase64(
+	masker: SecretMasker | undefined,
+	base64: string,
+	cut = false
+): string {
+	return masker ? maskStoredBase64(masker, base64, cut) : base64;
 }
