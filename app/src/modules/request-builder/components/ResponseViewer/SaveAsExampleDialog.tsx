@@ -14,7 +14,7 @@
  * for a modal's feature.
  */
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Loader2 } from "lucide-react";
 import {
 	Button,
@@ -33,7 +33,8 @@ import { Callout } from "@/components/shared";
 import { formatBytes } from "@/lib/format-number";
 import { useCreateRequestExampleMutation } from "@/queries";
 import { isCommitEnter } from "@/lib/keyboard";
-import { defaultExampleName, exampleFromResponse } from "./save-as-example";
+import { defaultExampleName, exampleFromResponse, responseHoldsSecret } from "./save-as-example";
+import { useSentRequestMasker } from "../../hooks/useSentRequestMasker";
 import { cappedReadExtent, heldBodySize } from "../../utils/response-bytes";
 import type { ResponseState } from "../../types";
 
@@ -52,6 +53,8 @@ export interface SaveAsExampleDialogProps {
 export function SaveAsExampleDialog({ requestId, response, onClose }: SaveAsExampleDialogProps) {
 	const [name, setName] = useState(() => defaultExampleName(response));
 	const save = useCreateRequestExampleMutation();
+	const masker = useSentRequestMasker();
+	const holdsSecret = useMemo(() => responseHoldsSecret(masker, response), [masker, response]);
 
 	const trimmed = name.trim();
 	const pending = save.isPending;
@@ -124,6 +127,22 @@ export function SaveAsExampleDialog({ requestId, response, onClose }: SaveAsExam
 							Vayu&apos;s engine stops a Send there, so re-sending reads the same
 							amount, and that is what gets saved. Raise Max Send response body in
 							Settings to read more.
+						</Callout>
+					)}
+
+					{/*
+					 * Info, not a refusal (#4167): a mock serves the body as received, so the real
+					 * value is the point of the save, but every pane hides it and an export would
+					 * carry it out of the app.
+					 */}
+					{holdsSecret && (
+						<Callout
+							severity="info"
+							title="This response contains a secret variable's value"
+						>
+							The saved example stores the real value, not the mask, and it travels
+							with an export of this collection. Save it only if that is what you
+							want.
 						</Callout>
 					)}
 
