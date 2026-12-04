@@ -14,9 +14,9 @@ interface ScriptsOverrideToggleProps {
 }
 
 /**
- * The `elements.scripts` run override (#1594): `RunCollectionDialog`'s Scripts toggle, the same
- * three values. No Timers control: the engine does apply `elements.timers` here
- * (`load_strategy.cpp`'s `step.before` / `step.between`), but a single request's only accepted
+ * The `elements.scripts` run override (#1594), drawn by this dialog and by `RunCollectionDialog` so
+ * the hint cannot drift between them. No Timers control: the engine does apply `elements.timers`
+ * here (`load_strategy.cpp`'s `step.before` / `step.between`), but a single request's only accepted
  * timer is its own `timer.think`, and this dialog has no UI for it.
  */
 export function ScriptsOverrideToggle({ value, onChange }: ScriptsOverrideToggleProps) {

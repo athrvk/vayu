@@ -80,7 +80,11 @@ import {
 	DisabledHint,
 	ICON_MOTION,
 } from "@/components/ui";
-import { resolveLoadTestLimits } from "@/constants/load-test";
+import {
+	MAX_RESPONSE_SAMPLES,
+	RESPONSE_SAMPLE_PERIOD,
+	resolveLoadTestLimits,
+} from "@/constants/load-test";
 import { COLLECTION_ITERATIONS_LABEL } from "@/constants/load-test-modes";
 import { Callout, NumberField, StopRunButton } from "@/components/shared";
 import {
@@ -129,6 +133,11 @@ import { OAUTH2_GATE_REASON } from "@/modules/request-builder/components/oauth2-
 import { usesDuration } from "@/modules/request-builder/components/LoadTestConfigDialog/profile";
 import { ProfileFields } from "@/modules/request-builder/components/LoadTestConfigDialog/ProfileFields";
 import { RetryAfterFields } from "@/modules/request-builder/components/LoadTestConfigDialog/RetryAfterFields";
+import { ScriptsOverrideToggle } from "@/modules/request-builder/components/LoadTestConfigDialog/ScriptsOverrideToggle";
+import {
+	SCRIPTS_DEFAULT,
+	type ScriptsOverride,
+} from "@/modules/request-builder/components/LoadTestConfigDialog/buildLoadTestConfig";
 import { StreamCapFields } from "@/modules/request-builder/components/LoadTestConfigDialog/StreamCapFields";
 import {
 	ProfilePicker,
@@ -146,6 +155,7 @@ import {
 } from "@/modules/request-builder/components/LoadTestConfigDialog/scenarioProfile";
 import { summarise } from "@/modules/request-builder/components/LoadTestConfigDialog/summary";
 import type { LoadTestProfile } from "@/modules/request-builder/components/LoadTestConfigDialog/useSavedLoadTestConfig";
+import { anyReplayedPostScript } from "./replayed-post-script";
 import DataFilePicker, { type SelectedDataFile } from "./DataFilePicker";
 import { collectSubtreeIds } from "./tree-utils";
 import { useRunOAuth2Configs } from "./useRunOAuth2Configs";
@@ -191,7 +201,6 @@ const SEQUENCE_PROFILE_COPY: ProfilePickerCopy = {
  * event loop. Matches `docs/engine/api-reference/load-runs.md`'s "elements" block.
  */
 const TIMERS_DEFAULT = "asConfigured";
-const SCRIPTS_DEFAULT = "asMarked";
 
 const NO_COLUMNS: string[] = [];
 const NO_COLLECTION_IDS: string[] = [];
@@ -281,9 +290,7 @@ export default function RunCollectionDialog({
 	const updateProfile = (patch: Partial<LoadTestProfile>) =>
 		setProfile((prev) => ({ ...prev, ...patch, mode: prev.mode }));
 	const [timersOverride, setTimersOverride] = useState<"asConfigured" | "off">(TIMERS_DEFAULT);
-	const [scriptsOverride, setScriptsOverride] = useState<
-		"asMarked" | "allInline" | "allDeferred"
-	>(SCRIPTS_DEFAULT);
+	const [scriptsOverride, setScriptsOverride] = useState<ScriptsOverride>(SCRIPTS_DEFAULT);
 	/**
 	 * Pass/fail budgets (issue #1564), with `LoadTestConfigDialog`'s disclosure and payload shape
 	 * (shared in `budgets.ts`): a collection run is judged against them too, load test or not.
@@ -364,6 +371,10 @@ export default function RunCollectionDialog({
 		requestsByCollection.get(id)?.some((request) => request.body?.mode === "mcp")
 	);
 	const budgetScope: BudgetScope = { streaming: anyStreams, mcp: anyMcp };
+	// All inline runs every post-request script per response, so there is no sample to warn about.
+	const showSampleNotice =
+		scriptsOverride !== "allInline" &&
+		anyReplayedPostScript(auditedCollectionIds, collections, requestsByCollection);
 
 	/*
 	 * Only a duration-based load run can be cut short by a token's lifetime (issue #3199): the
@@ -671,35 +682,22 @@ export default function RunCollectionDialog({
 								}
 							/>
 
-							<div className="flex items-center justify-between gap-4">
-								<span className="block text-sm font-medium leading-snug">
-									Scripts
-									<span className="block text-xs font-normal text-muted-foreground">
-										As marked runs a script inline only where its own element
-										says to; the other two override every script this run.
-									</span>
-								</span>
-								<ToggleGroup
-									size="sm"
-									aria-label="Scripts"
-									value={scriptsOverride}
-									onValueChange={(value) => {
-										if (
-											value === "asMarked" ||
-											value === "allInline" ||
-											value === "allDeferred"
-										) {
-											setScriptsOverride(value);
-										}
-									}}
-								>
-									<ToggleGroupItem value="asMarked">As marked</ToggleGroupItem>
-									<ToggleGroupItem value="allInline">All inline</ToggleGroupItem>
-									<ToggleGroupItem value="allDeferred">
-										All deferred
-									</ToggleGroupItem>
-								</ToggleGroup>
-							</div>
+							<ScriptsOverrideToggle
+								value={scriptsOverride}
+								onChange={setScriptsOverride}
+							/>
+
+							{showSampleNotice && (
+								<Callout severity="info" title="Tests run afterwards, on a sample">
+									Each step&apos;s post-request script is replayed after the run
+									on about 1 in {RESPONSE_SAMPLE_PERIOD} of that step&apos;s
+									responses, not on every response. The run&apos;s{" "}
+									{MAX_RESPONSE_SAMPLES.toLocaleString()}-sample budget is shared
+									among the steps that have one. assert.* elements check every
+									response. To run the scripts on every response, set Scripts to
+									All inline - it costs throughput.
+								</Callout>
+							)}
 						</>
 					)}
 
