@@ -5,10 +5,11 @@
  * LICENSE file in the "app" directory of this source tree.
  */
 
+import { formatRate } from "@/lib/format-number";
 import type { RunReport } from "@/types";
 import { InfoChip } from "../shared";
 import { TOOLTIPS } from "../tooltips";
-import { formatCount, formatRate, pluralize } from "../../utils/format";
+import { formatCount, pluralize } from "../../utils/format";
 import { DurationValue } from "./PhasePercentiles";
 import { StreamStat } from "./StreamStat";
 
@@ -69,11 +70,7 @@ export function StreamMetrics({ report }: { report: RunReport | null }) {
 	return (
 		<div className="space-y-2.5">
 			<div className="grid grid-cols-3 gap-2.5">
-				<StreamStat
-					label="events/s"
-					value={formatCount(stream.eventsPerSecond, 1)}
-					emphasis
-				/>
+				<StreamStat label="events/s" value={formatRate(stream.eventsPerSecond)} emphasis />
 				<StreamStat label="events" value={formatCount(stream.totalEvents)} />
 				<StreamStat label="streams" value={formatCount(stream.completions)} />
 			</div>

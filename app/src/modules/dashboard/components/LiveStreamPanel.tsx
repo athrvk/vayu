@@ -17,6 +17,7 @@
 
 import { memo } from "react";
 import { Card } from "@/components/ui/card";
+import { formatRate } from "@/lib/format-number";
 import type { LoadTestMetrics, StreamDistribution } from "@/types";
 import { formatPhaseDuration } from "@/components/shared/response-viewer/utils";
 import { formatCount } from "../utils/format";
@@ -50,11 +51,7 @@ function LiveStreamPanel({ metrics, history, firstEvent }: LiveStreamPanelProps)
 					<StreamStat label="events so far" value={formatCount(stream_events)} />
 				)}
 				{events_per_second !== undefined && (
-					<StreamStat
-						label="events/sec"
-						value={formatCount(events_per_second, 1)}
-						emphasis
-					/>
+					<StreamStat label="events/sec" value={formatRate(events_per_second)} emphasis />
 				)}
 				{streams_open !== undefined && (
 					<StreamStat label="streams open" value={formatCount(streams_open)} />

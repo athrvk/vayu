@@ -87,8 +87,11 @@ describe("formatMs and formatLatency: a measured sub-0.01 ms value is never 0", 
 		expect(formatLatency(input)).toBe(withUnit);
 	});
 
-	it("leaves a sub-0.01 rate to the plain digits rule", () => {
-		expect(formatRate(0.0004)).toBe("0");
+	it("reads a measured rate under 0.01 as <0.01 and an exact 0 as 0, as a latency does", () => {
+		expect(formatRate(0.0004)).toBe("<0.01");
+		expect(formatRate(0.0099)).toBe("<0.01");
+		expect(formatRate(0.01)).toBe("0.01");
+		expect(formatRate(0)).toBe("0");
 	});
 });
 

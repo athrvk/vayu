@@ -69,7 +69,7 @@ describe("PerformanceTab stream events card", () => {
 
 		expect(screen.getByText(/^Stream events/)).toBeInTheDocument();
 		expect(screen.getByText("events/s", { selector: "div" }).previousSibling).toHaveTextContent(
-			"300.0"
+			"300"
 		);
 		expect(screen.getByText("events").previousSibling).toHaveTextContent("1,200");
 		expect(

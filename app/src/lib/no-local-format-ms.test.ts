@@ -12,7 +12,8 @@
  * moved to seconds. A local `formatSeconds` is the same defect for a clock
  * (#2318): the anomaly labels rounded to a tenth beside a latency that printed
  * two decimals. `lib/format-number.ts` is the only place a duration's digits are
- * decided.
+ * decided. A local `formatRate` is the same defect for a rate (#4188): a
+ * second floor for a measured rate prints one figure two ways.
  */
 
 import { describe, it, expect } from "vitest";
@@ -33,9 +34,9 @@ function sources(dir: string): string[] {
 }
 
 const LOCAL_FORMAT_DURATION =
-	/\b(?:function\s+(?:formatMs|formatSeconds)\b|(?:const|let|var)\s+(?:formatMs|formatSeconds)\b)/;
+	/\b(?:function\s+(?:formatMs|formatSeconds|formatRate)\b|(?:const|let|var)\s+(?:formatMs|formatSeconds|formatRate)\b)/;
 
-describe("no module declares its own formatMs or formatSeconds", () => {
+describe("no module declares its own formatMs, formatSeconds or formatRate", () => {
 	const files = sources(srcRoot).filter((f) => f !== sharedHome);
 
 	it("scanned a non-empty tree", () => {
@@ -43,6 +44,7 @@ describe("no module declares its own formatMs or formatSeconds", () => {
 		const home = readFileSync(sharedHome, "utf8");
 		expect(home).toMatch(/export\s+function\s+formatMs\b/);
 		expect(home).toMatch(/export\s+function\s+formatSeconds\b/);
+		expect(home).toMatch(/export\s+function\s+formatRate\b/);
 	});
 
 	it("finds a declaration only in lib/format-number.ts", () => {
@@ -62,6 +64,15 @@ describe("no module declares its own formatMs or formatSeconds", () => {
 		);
 		expect(
 			LOCAL_FORMAT_DURATION.test("import { formatSeconds } from '@/lib/format-number';")
+		).toBe(false);
+		expect(LOCAL_FORMAT_DURATION.test("export function formatRate(value: number) {}")).toBe(
+			true
+		);
+		expect(LOCAL_FORMAT_DURATION.test("const formatRate = (value: number) => value;")).toBe(
+			true
+		);
+		expect(
+			LOCAL_FORMAT_DURATION.test("import { formatRate } from '@/lib/format-number';")
 		).toBe(false);
 	});
 });

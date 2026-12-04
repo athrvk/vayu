@@ -65,12 +65,29 @@ describe("StreamMetrics", () => {
 				})}
 			/>
 		);
-		expect(screen.getByText("12.5")).toBeInTheDocument();
+		expect(screen.getByText("13")).toBeInTheDocument();
 		expect(screen.getByText("120")).toBeInTheDocument();
 		expect(tileCaption("events/s")).toBeInTheDocument();
 		// The per-stream p50, which is the number that separates "one long
 		// stream" from "many short ones" at the same rate.
 		expect(screen.getByText("40")).toBeInTheDocument();
+	});
+
+	// Mutation check: put `formatCount(value, 1)` back on the tile and a slow run reads 0.0.
+	it("reads a slow run's rate as <0.01 on the tile, never 0.0", () => {
+		render(
+			<StreamMetrics
+				report={report({
+					completions: 3,
+					totalEvents: 120,
+					capped: 1,
+					eventsPerSecond: 0.004,
+					events,
+				})}
+			/>
+		);
+		expect(screen.getByText("<0.01")).toBeInTheDocument();
+		expect(screen.queryByText("0.0")).not.toBeInTheDocument();
 	});
 
 	it("warns when every stream was ended by a cap", () => {
@@ -318,8 +335,8 @@ describe("StreamMetrics", () => {
 
 		it("keeps a slow stream's measured rate off zero", () => {
 			// 0.033 events/s at one decimal read "0.0", a zero for a rate the
-			// engine measured. Mutation check: format the cells with
-			// `formatCount(value, 1)` again and this reads 0.0 twice.
+			// engine measured. Mutation check: format the cells with `formatCount(value)`
+			// and this reads 0 twice.
 			const slow = { p50: 0.004, p95: 0.033, p99: 4.25, max: 12.6, count: 4 };
 			render(<StreamMetrics report={report({ ...base, eventRate: slow })} />);
 			expect(rateCells()).toEqual(["<0.01", "0.03", "4.25", "13"]);

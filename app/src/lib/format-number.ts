@@ -81,8 +81,17 @@ export function formatNumber(num: number | undefined | null): string {
 	return num.toLocaleString();
 }
 
-/** Below this a latency is real but would round to "0" at two decimals. */
-const LATENCY_FLOOR_MS = 0.01;
+/** Below this a measured latency or rate is real but would round to "0" at two decimals. */
+const MEASURED_FLOOR = 0.01;
+
+/**
+ * `formatMagnitude`, except a positive value under the floor prints "<0.01": "0" would claim the
+ * figure was measured and found none. Only an exact 0 prints "0".
+ */
+function formatMeasured(num: number | undefined | null): string {
+	if (!isMissing(num) && num > 0 && num < MEASURED_FLOOR) return "<0.01"; // keep in step with MEASURED_FLOOR
+	return formatMagnitude(num);
+}
 
 /**
  * A duration in milliseconds as digits, no unit: 2.2749 -> "2.27", 1234 -> "1,234". The caller
@@ -91,8 +100,7 @@ const LATENCY_FLOOR_MS = 0.01;
  * took no time (#2243); only an exact 0 prints "0".
  */
 export function formatMs(ms: number | undefined | null): string {
-	if (!isMissing(ms) && ms > 0 && ms < LATENCY_FLOOR_MS) return "<0.01"; // keep in step with LATENCY_FLOOR_MS
-	return formatMagnitude(ms);
+	return formatMeasured(ms);
 }
 
 /** A latency split for a surface that draws its unit in a slot of its own. */
@@ -154,9 +162,12 @@ export function formatSeconds(seconds: number | undefined | null): string {
 	return formatLatency(isMissing(seconds) ? null : seconds * 1000);
 }
 
-/** A per-second rate as digits, no unit, by the same digits rule as `formatMs`. */
+/**
+ * A per-second rate as digits, no unit, by the same digits rule as `formatMs`: a measured rate
+ * under 0.01 prints "<0.01", never a "0" it did not measure (#4188).
+ */
 export function formatRate(perSecond: number | undefined | null): string {
-	return formatMagnitude(perSecond);
+	return formatMeasured(perSecond);
 }
 
 /** A byte rate split for a surface that draws its unit in a slot of its own. */
