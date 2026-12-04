@@ -27,7 +27,8 @@
  * whole-value-first result and the prefix-overlap conformance case fails, always the tail-first one and
  * the straddle case fails; pass `false` for `cut` in `withholdBase64Body` and the base64 case fails; test `key === "body"`
  * rather than `BODY_MEMBERS.has(key)` in `maskCutMember` and the live-answer `bodyRaw` cut cases fail;
- * make `isCutScalarBody` return false and the parsed-scalar-body cut cases fail (#4149) while the uncut ones pass.
+ * make `isCutParsedBody` return false and the parsed-body cut cases fail (#4149) while the uncut ones pass;
+ * narrow it back to `typeof value === "number"` and the boolean and container cases fail, the numeric ones pass.
  * Drop `maskCutEvents` from `withholdRunMember` and every event cut case fails while the uncut ones
  * pass; set `dataCut` false and the per-event cap cases fail, stored and live; drop the sibling
  * `response` read from `eventsCut` and the trace and streamText cases fail while the sample ones
@@ -230,18 +231,36 @@ describe("a live answer's bodyRaw cut through a secret (#4146)", () => {
 	});
 });
 
-describe("a live answer's parsed scalar body, cut through a secret (#4149)", () => {
+describe("a live answer's parsed body, cut through a secret (#4149)", () => {
 	const numeric = { forms: secretForms(["12345"]), apiKeyHeaders: [] } satisfies RunOutputRule;
 	const answer = { body: 123, bodyRaw: "123", bodyEncoding: "utf8" };
 
+	// Each cut text is a prefix of its secret that the engine still parses: a boolean, an array, an object.
+	const parsedCuts: Array<[string, unknown, string, string]> = [
+		["a number", 123, "123", "12345"],
+		["true", true, "true", "trueblue42"],
+		["false", false, "false", "falsetto-9"],
+		["an array", [1, 2], "[1,2]", "[1,2]-tail"],
+		["an object", { a: 1 }, '{"a":1}', '{"a":1}-tail'],
+	];
+
 	describe.each([["bodyCapped"], ["bodyTruncated"]])("cut by %s", (marker) => {
-		test("shows the secret's prefix in neither member", () => {
-			expect(withholdRunOutput({ ...answer, [marker]: true }, numeric)).toEqual({
-				...answer,
-				body: null,
-				bodyRaw: R,
-				[marker]: true,
-			});
+		test.each(parsedCuts)(
+			"shows the secret's prefix in neither member: %s",
+			(_name, body, bodyRaw, secret) => {
+				const here: RunOutputRule = { forms: secretForms([secret]), apiKeyHeaders: [] };
+				const node = { body, bodyRaw, bodyEncoding: "utf8", [marker]: true };
+				expect(withholdRunOutput(node, here)).toEqual({ ...node, body: null, bodyRaw: R });
+			}
+		);
+
+		test("nulls a boolean inside a sample's response too", () => {
+			const here: RunOutputRule = { forms: secretForms(["trueblue42"]), apiKeyHeaders: [] };
+			const masked = withholdRunOutput(
+				{ samples: [{ response: { body: true, bodyRaw: "true", [marker]: true } }] },
+				here
+			) as { samples: Array<{ response: { body: unknown } }> };
+			expect(masked.samples[0].response.body).toBeNull();
 		});
 
 		test("nulls the number inside a sample's response too", () => {
@@ -253,12 +272,15 @@ describe("a live answer's parsed scalar body, cut through a secret (#4149)", () 
 		});
 	});
 
-	test.each([
+	describe.each([
 		["flag false", { bodyCapped: false, bodyTruncated: false }],
 		["flag absent", {}],
-	])("returns an uncut numeric body as stored: %s", (_name, flags) => {
-		const node = { ...answer, ...flags };
-		expect(withholdRunOutput(node, numeric)).toEqual(node);
+	])("an uncut answer, %s", (_name, flags) => {
+		test.each(parsedCuts)("returns %s body as stored", (_kind, body, bodyRaw, secret) => {
+			const here: RunOutputRule = { forms: secretForms([secret]), apiKeyHeaders: [] };
+			const node = { body, bodyRaw, bodyEncoding: "utf8", ...flags };
+			expect(withholdRunOutput(node, here)).toEqual(node);
+		});
 	});
 
 	test("leaves a cut answer's other numbers and a string body alone", () => {
