@@ -38,7 +38,7 @@
  * cannot name is a promise this card cannot keep.
  */
 
-import { memo, useMemo, type ComponentProps } from "react";
+import { memo, useMemo, type ComponentProps, type ReactNode } from "react";
 import { ExternalLink } from "lucide-react";
 
 import { Badge, Button } from "@/components/ui";
@@ -59,6 +59,7 @@ import {
 	ValidationChip,
 	phasesFromTrace,
 } from "@/components/shared/response-viewer";
+import { StepScope } from "@/modules/request-builder/context";
 import ConsoleOutput from "@/modules/request-builder/components/ResponseViewer/ConsoleOutput";
 import ElementOutcomes from "@/modules/request-builder/components/ResponseViewer/ElementOutcomes";
 import SchemaValidation from "@/modules/request-builder/components/ResponseViewer/SchemaValidation";
@@ -103,15 +104,71 @@ export interface ScenarioStepCardProps {
 	 */
 	onToggle: (step: ScenarioStepRow) => void;
 	runId: string;
+	/**
+	 * The run's collection, the scope a step masks against while its own request is unknown (#4175).
+	 * Given, the card masks against its request's collection chain (`StepScope`); absent, against
+	 * whatever scope encloses it.
+	 */
+	runCollectionId?: string;
 }
 
-function ScenarioStepCard({
+/**
+ * The step's own failure text: a test assertion that did not hold, or the error that stopped the
+ * step. A stopped step's stored error is the cancel ("Request cancelled"), which the Stopped chip
+ * already says and a red Error block would contradict.
+ */
+function storedErrorOf(step: ScenarioStepRow): string | undefined {
+	return step.outcome === "stopped" ? undefined : step.result?.error;
+}
+
+/** `StepScope` when the card was given the run's collection, else the enclosing scope as is. */
+function MaybeStepScope({
+	requestId,
+	runCollectionId,
+	children,
+}: {
+	requestId: string | undefined;
+	runCollectionId: string | undefined;
+	children: ReactNode;
+}) {
+	if (runCollectionId === undefined) return <>{children}</>;
+	return (
+		<StepScope requestId={requestId} runCollectionId={runCollectionId}>
+			{children}
+		</StepScope>
+	);
+}
+
+/**
+ * Where the card's scope sits (#4175). A card holding an error draws masked text in its collapsed
+ * row, so the whole card is under the scope. Any other draws it only once expanded, so the scope
+ * wraps the expansion alone: a collapsed card builds no resolver and asks for no request, as one of
+ * up to 200 mounted cards must, and the row's toggle keeps its identity (and the keyboard focus on
+ * it) across an expand, which a wrapper added around the whole card would not.
+ */
+function ScenarioStepCard({ runCollectionId, ...cardProps }: ScenarioStepCardProps) {
+	const { step } = cardProps;
+	if (runCollectionId === undefined || !storedErrorOf(step)) {
+		return <ScenarioStepCardBody {...cardProps} expansionScopeCollectionId={runCollectionId} />;
+	}
+	return (
+		<StepScope requestId={step.requestId} runCollectionId={runCollectionId}>
+			<ScenarioStepCardBody {...cardProps} />
+		</StepScope>
+	);
+}
+
+function ScenarioStepCardBody({
 	step,
 	showIteration,
 	isExpanded,
 	onToggle,
 	runId,
-}: ScenarioStepCardProps) {
+	expansionScopeCollectionId,
+}: Omit<ScenarioStepCardProps, "runCollectionId"> & {
+	/** Set when the expansion alone is scoped; the card above is not. */
+	expansionScopeCollectionId?: string;
+}) {
 	const openTab = useTabsStore((s) => s.openTab);
 	const openRequestWithDataRow = useTabsStore((s) => s.openRequestWithDataRow);
 
@@ -150,12 +207,9 @@ function ScenarioStepCard({
 	const hasConsole =
 		consoleLogs.length > 0 || !!scriptRequests?.length || !!preScriptError || !!postScriptError;
 
-	// The step's own failure text: a test assertion that did not hold, or the
-	// error that stopped the step. A live row has none until its stored row
-	// arrives, which is why the shell renders without one rather than blank.
-	// A stopped step's stored error is the cancel ("Request cancelled"), which
-	// the Stopped chip already says and a red Error block would contradict.
-	const storedError = step.outcome === "stopped" ? undefined : step.result?.error;
+	// A live row has no error until its stored row arrives, which is why the shell renders without
+	// one rather than blank.
+	const storedError = storedErrorOf(step);
 	// A transport error quotes the URL it failed on, and a secret variable's value may be in it
 	// (#4154). Masked at render; the stored row keeps the text. No masker is built for a step with
 	// no error, which is nearly all of the up to 200 cards.
@@ -285,106 +339,109 @@ function ScenarioStepCard({
 			// between steps has to come from the shared parent, where `:last-child` is the actual
 			// last step. Status rides the icon tint alone, as in `SampleRequestCard`.
 		>
-			{!response && (
-				<p className="text-xs text-muted-foreground">
-					{step.result
-						? // A stored row whose trace carried neither a response nor an
-							// error - `responseFromRunResult` returns null for it rather
-							// than a hollow 0-byte response.
-							"This step recorded no exchange."
-						: "The request and response appear here once the run finishes - steps are stored when it ends."}
-				</p>
-			)}
+			<MaybeStepScope requestId={requestId} runCollectionId={expansionScopeCollectionId}>
+				{!response && (
+					<p className="text-xs text-muted-foreground">
+						{step.result
+							? // A stored row whose trace carried neither a response nor an
+								// error - `responseFromRunResult` returns null for it rather
+								// than a hollow 0-byte response.
+								"This step recorded no exchange."
+							: "The request and response appear here once the run finishes - steps are stored when it ends."}
+					</p>
+				)}
 
-			{/*
-			 * The verdict in full, inside the expansion: the response pane's Tests-tab section, not
-			 * a second layout. Its failure list and unevaluated-keyword disclosure are what make
-			 * the chip above honest, and a copy would miss that section's fixes.
-			 */}
-			{validation && <SchemaValidation validation={validation} />}
+				{/*
+				 * The verdict in full, inside the expansion: the response pane's Tests-tab section, not
+				 * a second layout. Its failure list and unevaluated-keyword disclosure are what make
+				 * the chip above honest, and a copy would miss that section's fixes.
+				 */}
+				{validation && <SchemaValidation validation={validation} />}
 
-			{/*
-			 * Every assertion the step's scripts made (#724), from the stored trace, both phases,
-			 * grouped by script (#810): the response pane's Tests-tab component, stacked under the
-			 * schema verdict as that tab stacks them, `inset={false}` because this expansion owns
-			 * the padding, as the tab does. A live row has none: the list rides the stored trace,
-			 * so the chip's frame tally is all there is until the row is written.
-			 */}
-			{testResults && testResults.length > 0 && (
-				<TestResults results={testResults} inset={false} />
-			)}
+				{/*
+				 * Every assertion the step's scripts made (#724), from the stored trace, both phases,
+				 * grouped by script (#810): the response pane's Tests-tab component, stacked under the
+				 * schema verdict as that tab stacks them, `inset={false}` because this expansion owns
+				 * the padding, as the tab does. A live row has none: the list rides the stored trace,
+				 * so the chip's frame tally is all there is until the row is written.
+				 */}
+				{testResults && testResults.length > 0 && (
+					<TestResults results={testResults} inset={false} />
+				)}
 
-			{/*
-			 * The step's typed elements (#1512): extractors, assertions and timers, beside the
-			 * script results above, from the same stored trace, so a live row shows none until the
-			 * row is written.
-			 */}
-			{response?.elements && response.elements.length > 0 && (
-				<ElementOutcomes
-					outcomes={response.elements}
-					listPages={response.mcp?.pages}
-					inset={false}
-				/>
-			)}
-
-			{/*
-			 * The step's console lines and script errors (#3126), under the Tests they belong with:
-			 * the response pane's own `ConsoleOutput`, so the level labels, the filter and the
-			 * progressive window are one implementation. It fills a parent of definite height in
-			 * the Console tab; the expansion has none, so the box is bounded to the response
-			 * viewer's 400px and scrolls. Rendered only with something to show, so a scriptless
-			 * step gains no "No console output" block.
-			 */}
-			{hasConsole && (
-				<div className="max-h-[400px] overflow-auto">
-					<ConsoleOutput
-						logs={consoleLogs}
-						scriptRequests={scriptRequests}
-						errors={{ pre: preScriptError, post: postScriptError }}
+				{/*
+				 * The step's typed elements (#1512): extractors, assertions and timers, beside the
+				 * script results above, from the same stored trace, so a live row shows none until the
+				 * row is written.
+				 */}
+				{response?.elements && response.elements.length > 0 && (
+					<ElementOutcomes
+						outcomes={response.elements}
+						listPages={response.mcp?.pages}
+						inset={false}
 					/>
-				</div>
-			)}
+				)}
 
-			{sentFile && <SentBodyFileNote file={sentFile} />}
+				{/*
+				 * The step's console lines and script errors (#3126), under the Tests they belong with:
+				 * the response pane's own `ConsoleOutput`, so the level labels, the filter and the
+				 * progressive window are one implementation. It fills a parent of definite height in
+				 * the Console tab; the expansion has none, so the box is bounded to the response
+				 * viewer's 400px and scrolls. Rendered only with something to show, so a scriptless
+				 * step gains no "No console output" block.
+				 */}
+				{hasConsole && (
+					<div className="max-h-[400px] overflow-auto">
+						<ConsoleOutput
+							logs={consoleLogs}
+							scriptRequests={scriptRequests}
+							errors={{ pre: preScriptError, post: postScriptError }}
+						/>
+					</div>
+				)}
 
-			{response && (
-				<div className="space-y-2">
-					{/* The engine caps a stored trace body at `maxTraceBodyBytes`,
+				{sentFile && <SentBodyFileNote file={sentFile} />}
+
+				{response && (
+					<div className="space-y-2">
+						{/* The engine caps a stored trace body at `maxTraceBodyBytes`,
 					    so what is below can be a slice. Saying so is what keeps a
 					    clipped body from reading as the whole response - the same
 					    notice the builder's response pane shows for the same
 					    reason. */}
-					{response.bodyTruncated && (
-						<Callout severity="warning" title="Body truncated for storage">
-							Only the first {formatBytes(heldBodySize(response))} of{" "}
-							{formatBytes(response.bodyBytes ?? heldBodySize(response))} was kept.
-						</Callout>
-					)}
-					{/* The viewer below has no status bar to carry it (#3262). */}
-					{response.httpVersionDowngraded && (
-						<HttpVersionDowngradeNote httpVersion={response.httpVersion} />
-					)}
-					<ExchangeWarnings warnings={response.warnings} />
-					<MaskedExchangeViewer
-						response={{
-							body: response.body,
-							bodyRaw: response.bodyRaw,
-							rawBytes: response.rawBytes,
-							// The stored `mcp` node says the reply is MCP; a cut body is no
-							// whole result to read.
-							mcp: response.mcp !== undefined,
-							bodyIncomplete: response.bodyTruncated || response.bodyCapped,
-							headers: response.headers,
-							headerLines: response.headerLines,
-							status: response.status,
-							statusText: response.statusText,
-						}}
-						request={{ headers: response.requestHeaders }}
-						events={events}
-						className="max-h-[400px]"
-					/>
-				</div>
-			)}
+						{response.bodyTruncated && (
+							<Callout severity="warning" title="Body truncated for storage">
+								Only the first {formatBytes(heldBodySize(response))} of{" "}
+								{formatBytes(response.bodyBytes ?? heldBodySize(response))} was
+								kept.
+							</Callout>
+						)}
+						{/* The viewer below has no status bar to carry it (#3262). */}
+						{response.httpVersionDowngraded && (
+							<HttpVersionDowngradeNote httpVersion={response.httpVersion} />
+						)}
+						<ExchangeWarnings warnings={response.warnings} />
+						<MaskedExchangeViewer
+							response={{
+								body: response.body,
+								bodyRaw: response.bodyRaw,
+								rawBytes: response.rawBytes,
+								// The stored `mcp` node says the reply is MCP; a cut body is no
+								// whole result to read.
+								mcp: response.mcp !== undefined,
+								bodyIncomplete: response.bodyTruncated || response.bodyCapped,
+								headers: response.headers,
+								headerLines: response.headerLines,
+								status: response.status,
+								statusText: response.statusText,
+							}}
+							request={{ headers: response.requestHeaders }}
+							events={events}
+							className="max-h-[400px]"
+						/>
+					</div>
+				)}
+			</MaybeStepScope>
 		</SampledExchange>
 	);
 }
