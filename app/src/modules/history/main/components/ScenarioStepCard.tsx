@@ -144,7 +144,8 @@ function MaybeStepScope({
  * row, so the whole card is under the scope. Any other draws it only once expanded, so the scope
  * wraps the expansion alone: a collapsed card builds no resolver and asks for no request, as one of
  * up to 200 mounted cards must, and the row's toggle keeps its identity (and the keyboard focus on
- * it) across an expand, which a wrapper added around the whole card would not.
+ * it) across an expand, which a wrapper added around the whole card would not. A live row that
+ * gains its stored error remounts once, when the stored row arrives.
  */
 function ScenarioStepCard({ runCollectionId, ...cardProps }: ScenarioStepCardProps) {
 	const { step } = cardProps;
