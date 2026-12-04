@@ -1417,8 +1417,8 @@ export function secretForms(values: readonly string[]): string[] {
 export interface RunOutputRule {
 	forms: readonly string[];
 	/**
-	 * The secret values as written, which {@link withholdTextlessEvents} takes its fragments from;
-	 * left out, a stream row with no `text` is masked by whole values only.
+	 * The secret values as written, which {@link withholdEventFragments} takes its fragments from;
+	 * left out, a stream row is masked by whole values and spans only.
 	 */
 	values?: readonly string[];
 	apiKeyHeaders: readonly string[];
@@ -1659,10 +1659,16 @@ interface RecordMasking {
 	/** The engine's per-event cap (`sseMaxEventBytes`) cut the event item's `data` (`dataTruncated`). */
 	dataCut: boolean;
 	/**
-	 * A cap cut the stream body the record's `events` list is parsed from: the record's own body on
-	 * a load sample's `response`, the sibling `response`'s on a design or step trace.
+	 * The stream the record's `events` list is parsed from did not end whole: a cap cut its body (the
+	 * record's own on a load sample's `response`, the sibling `response`'s on a design or step trace),
+	 * or the list itself says so ({@link storedStreamCut}).
 	 */
 	eventsCut: boolean;
+	/**
+	 * The record's own `events` node says its stream did not end whole, so the body of its sibling
+	 * `response` (a design trace's) ends where the stream did and is masked as a cut body.
+	 */
+	responseStreamCut: boolean;
 	/** The engine's cap cut the body half of the record's `rawRequest`; the header block is never cut. */
 	rawRequestCut: boolean;
 }
@@ -1707,14 +1713,35 @@ function isBodyCut(node: Record<string, unknown>): boolean {
 }
 
 /**
+ * Whether a stored stream's `events` node says the stream did not end whole, the live read's rule
+ * (#4162): an `endReason` other than `completed`, or `eventsTruncated` (the list is shorter than
+ * `totalEvents`, or its body is a prefix). A load sample's and a scenario step's node carry no
+ * `endReason`, since nothing per sample records why a stream ended, so an absent one cuts nothing
+ * by itself; `eventsTruncated` and a cut body still do.
+ */
+function storedStreamCut(events: unknown): boolean {
+	if (!isRecord(events)) return false;
+	return (
+		events.eventsTruncated === true ||
+		(events.endReason !== undefined && events.endReason !== "completed")
+	);
+}
+
+/**
  * What the engine's trace says auth wrote into one request record (#1835): the query parameter's
  * raw name (`authQueryParam`) and the header names (`authHeaders`), which neither the URL nor a
  * header set can show on its own. The stored value is raw but the URL carries the name as
  * `encode_query_component` wrote it unless `disableUrlEncoding` was set, so both spellings are
- * matched. Anything of another type reads as nothing written.
+ * matched. Anything of another type reads as nothing written. @p streamCut is set on a design
+ * trace's `response` whose sibling `events` node says the stream did not end whole.
  */
-function recordMasking(record: Record<string, unknown>, rule: RunOutputRule): RecordMasking {
+function recordMasking(
+	record: Record<string, unknown>,
+	rule: RunOutputRule,
+	streamCut: boolean
+): RecordMasking {
 	const param = record.authQueryParam;
+	const ownStreamCut = storedStreamCut(record.events);
 	const written = Array.isArray(record.authHeaders) ? record.authHeaders : [];
 	return {
 		apiKeyHeaders: [
@@ -1730,9 +1757,14 @@ function recordMasking(record: Record<string, unknown>, rule: RunOutputRule): Re
 				: []),
 		],
 		base64Body: record.bodyEncoding === "base64",
-		bodyCut: isBodyCut(record),
+		// A load sample's `response` holds its `events` beside the body they are parsed from.
+		bodyCut: isBodyCut(record) || streamCut || ownStreamCut,
 		dataCut: record.dataTruncated === true,
-		eventsCut: isBodyCut(record) || (isRecord(record.response) && isBodyCut(record.response)),
+		eventsCut:
+			isBodyCut(record) ||
+			(isRecord(record.response) && isBodyCut(record.response)) ||
+			ownStreamCut,
+		responseStreamCut: ownStreamCut,
 		rawRequestCut: record.rawRequestTruncated === true,
 	};
 }
@@ -1777,8 +1809,9 @@ function maskCutMember(
 const EVENT_TEXT_MEMBERS: readonly string[] = ["data", "text", "event", "sourceId"];
 
 /**
- * A stream's `events` list parsed from a body a cap cut (#4144), masked as {@link maskCutSecretForms}
- * does where the cut ends: the engine's parser serves the frame the cut ended as the last item,
+ * A stream's `events` list parsed from a body that did not end whole (#4144, #4162): a cap cut it,
+ * or the list says so ({@link storedStreamCut}). Masked as {@link maskCutSecretForms} does where the
+ * cut ends: the engine's parser serves the frame the cut ended as the last item,
  * unmarked, so that item's `data` ends in what the body ends in, and so does `streamText`, which
  * joins each item's `text`. The item's own `text` ends there too when the cut data still parses (a
  * bare number). Every other item and member is masked by the whole-value pass.
@@ -1815,11 +1848,12 @@ function maskCutStreamEvents(
 }
 
 /**
- * A stored stream's `events` node, its `items` masked as {@link withholdSpannedEvents} masks a read's
- * rows (#4163): a secret split across whole items matches in none of them, so its spans are found in
- * the items' joined `text`. A list parsed from a cut body ({@link RecordMasking.eventsCut}) takes
- * the cut tail too, after the cut mask of its last item, as a read that did not end whole does.
- * Items with no `text` take {@link withholdTextlessEvents}, the cut list's last one keeping its tail.
+ * A stored stream's `events` node, its `items` masked as a read's rows are: by
+ * {@link withholdEventFragments}, the cut list's last item keeping its tail, then by
+ * {@link withholdSpannedEvents} (#4163), since a secret split across whole items matches in none of
+ * them and its spans are found in the items' joined `text`. A list that did not end whole
+ * ({@link RecordMasking.eventsCut}) takes the cut tail too, after the cut mask of its last item, as
+ * a read that did not end whole does.
  */
 function withholdStoredStreamEvents(
 	events: Record<string, unknown> & { items: unknown[] },
@@ -1829,8 +1863,8 @@ function withholdStoredStreamEvents(
 	const masked = cut
 		? maskCutStreamEvents(events, rule)
 		: (withholdRunOutput(events, rule) as Record<string, unknown>);
-	const spanned = withholdSpannedEvents(events.items, masked.items as unknown[], !cut, rule);
-	return { ...masked, items: withholdTextlessEvents(events.items, spanned, cut, rule) };
+	const fragmented = withholdEventFragments(events.items, masked.items as unknown[], cut, rule);
+	return { ...masked, items: withholdSpannedEvents(events.items, fragmented, !cut, rule) };
 }
 
 /** Whether @p value is a stored stream's `events` node, which holds its parsed frames in `items`. */
@@ -1886,6 +1920,9 @@ function withholdRunMember(
 	here: RecordMasking
 ): unknown {
 	if (isCutParsedBody(key, value, here)) return null;
+	if (key === "response" && here.responseStreamCut && isRecord(value)) {
+		return withholdRecord(value, rule, true);
+	}
 	if (here.base64Body && BODY_MEMBERS.has(key) && typeof value === "string") {
 		return withholdBase64Body(value, rule.forms, here.bodyCut);
 	}
@@ -1928,9 +1965,18 @@ export function withholdRunOutput(value: unknown, rule: RunOutputRule): unknown 
 	if (typeof value === "string") return maskSecretForms(value, rule.forms);
 	if (Array.isArray(value)) return value.map((item) => withholdRunOutput(item, rule));
 	if (!isRecord(value)) return value;
-	const here = recordMasking(value, rule);
+	return withholdRecord(value, rule, false);
+}
+
+/** One record of {@link withholdRunOutput}, its body masked as cut when @p streamCut says so. */
+function withholdRecord(
+	record: Record<string, unknown>,
+	rule: RunOutputRule,
+	streamCut: boolean
+): Record<string, unknown> {
+	const here = recordMasking(record, rule, streamCut);
 	return Object.fromEntries(
-		Object.entries(value).map(([key, member]) => [
+		Object.entries(record).map(([key, member]) => [
 			key,
 			withholdRunMember(key, member, rule, here),
 		])
@@ -1988,8 +2034,8 @@ function spanEscapesEvent(span: SecretSpan, start: number, end: number): boolean
  * `text`, never the masked one, whose `<redacted>` would move them. Such an event's `text` and
  * `data` read {@link REDACTED_MARKER} whole, since `data` is the raw payload and has no offsets into
  * the joined text. An event with no text of its own is never withheld this way: it holds no
- * character of the joined text, so it is returned as @p masked has it, for
- * {@link withholdTextlessEvents} to mask, as is an event whose text no span reaches.
+ * character of the joined text, so it is returned as @p masked has it, as is an event whose text no
+ * span reaches.
  */
 function withholdSpannedEvents(
 	raw: readonly unknown[],
@@ -2076,19 +2122,17 @@ function maskRanges(text: string, ranges: readonly TextRange[]): string {
 	return masked + text.slice(shown);
 }
 
-/** The string `data` of an event with no text of its own, or empty. */
-function textlessData(event: unknown): string {
-	return eventText(event) === "" && isRecord(event) && typeof event.data === "string"
-		? event.data
-		: "";
+/** An event's string `data`, or empty. */
+function eventData(event: unknown): string {
+	return isRecord(event) && typeof event.data === "string" ? event.data : "";
 }
 
 /**
  * For each event, the ranges of its `data` that a form matched in the joined `data` of every event
- * with no text covers: a bare token stream splits a secret into pieces too short to be fragments.
+ * covers: a bare token stream splits a secret into pieces too short to be fragments.
  */
 function joinedDataRanges(raw: readonly unknown[], forms: readonly string[]): TextRange[][] {
-	const datas = raw.map(textlessData);
+	const datas = raw.map(eventData);
 	const spans = secretFormSpans(datas.join(""), forms);
 	let offset = 0;
 	return datas.map((data) => {
@@ -2107,7 +2151,32 @@ function joinedDataRanges(raw: readonly unknown[], forms: readonly string[]): Te
 	});
 }
 
-interface TextlessMasking {
+/**
+ * The members of an event that {@link withholdEventFragments} masks: every text member but `text`,
+ * which {@link withholdSpannedEvents} judges by the spans of the joined text.
+ */
+const FRAGMENT_MEMBERS: readonly string[] = ["data", "event", "sourceId"];
+
+/**
+ * The ranges of @p data that spell @p text, the event's own `text`, as JSON string content: the part
+ * of the payload its path read, judged with the text by its spans and shown wherever the text is.
+ * A spelling the engine wrote otherwise (an escaped character) is not found, and the fragments in
+ * it are masked, the safe way to be wrong.
+ */
+function readTextRanges(data: string, text: string): TextRange[] {
+	if (text === "") return [];
+	const spelled = escapeJsonStringContent(text);
+	const ranges: TextRange[] = [];
+	for (let at = data.indexOf(spelled); at !== -1; at = data.indexOf(spelled, at + 1)) {
+		ranges.push({ start: at, end: at + spelled.length });
+	}
+	return ranges;
+}
+
+const isWithin = (range: TextRange, outer: readonly TextRange[]): boolean =>
+	outer.some((around) => around.start <= range.start && range.end <= around.end);
+
+interface FragmentMasking {
 	forms: readonly string[];
 	fragments: ReadonlySet<string>;
 	/** The ranges {@link joinedDataRanges} found in this event's `data`. */
@@ -2117,24 +2186,37 @@ interface TextlessMasking {
 }
 
 /**
- * One event with no text, each text member that holds a fragment or a joined match masked again
- * from @p raw, since `<redacted>` in @p masked would move the offsets. The whole forms and a cut
- * member's tail ({@link maskCutSecretForms}'s rule) are masked with them, so nothing the first pass
- * masked shows again; a member with neither keeps @p masked's text.
+ * The fragments and joined matches in @p value, @p raw's member @p key, less those inside the
+ * spelling of the event's own `text` in its `data`.
  */
-function withholdTextlessEvent(
+function fragmentsIn(
+	raw: Record<string, unknown>,
+	key: string,
+	value: string,
+	here: FragmentMasking
+): TextRange[] {
+	const found = fragmentRanges(value, here.fragments);
+	if (key !== "data") return found;
+	const read = readTextRanges(value, eventText(raw));
+	return [...found, ...here.dataRanges].filter((range) => !isWithin(range, read));
+}
+
+/**
+ * One event, each member that holds a fragment or a joined match masked again from @p raw, since
+ * `<redacted>` in @p masked would move the offsets. The whole forms and a cut member's tail
+ * ({@link maskCutSecretForms}'s rule) are masked with them, so nothing the first pass masked shows
+ * again; a member with neither keeps @p masked's text.
+ */
+function withholdEventFragment(
 	raw: Record<string, unknown>,
 	masked: Record<string, unknown>,
-	here: TextlessMasking
+	here: FragmentMasking
 ): Record<string, unknown> {
 	const out = { ...masked };
-	for (const key of EVENT_TEXT_MEMBERS) {
+	for (const key of FRAGMENT_MEMBERS) {
 		const text = raw[key];
 		if (typeof text !== "string") continue;
-		const found = [
-			...fragmentRanges(text, here.fragments),
-			...(key === "data" ? here.dataRanges : []),
-		];
+		const found = fragmentsIn(raw, key, text, here);
 		if (found.length === 0) continue;
 		const cut = here.cut || (key === "data" && raw.dataTruncated === true);
 		const tail = cut ? secretPrefixTailLength(text, here.forms) : 0;
@@ -2145,14 +2227,16 @@ function withholdTextlessEvent(
 }
 
 /**
- * Stream events already masked (@p masked, index for index with @p raw), each event with no text of
- * its own masked further (#4162): no offsets say which member carries the content, so every run of
- * {@link MIN_FRAGMENT_CHARS} or more characters of a secret value in its `data`, `event` and
- * `sourceId` is masked in place, and so is every form matched in the joined `data` of those events.
- * A run of one to three characters stays visible, and a non-secret run of four that a secret
- * shares is masked too. @p lastCut marks the last event as the frame a cut stream body ended.
+ * Stream events already masked (@p masked, index for index with @p raw), masked further where a
+ * secret's pieces sit outside any `text` (#4162): an event with no text, or a member its path does
+ * not read. No offsets say which member carries such a piece, so every run of
+ * {@link MIN_FRAGMENT_CHARS} or more characters of a secret value in an event's `data`, `event` and
+ * `sourceId` is masked in place, and so is every form matched in the joined `data` of the events.
+ * In an event with text, the part of `data` that spells that text is left to the span rule. A run
+ * of one to three characters stays visible, and a non-secret run of four that a secret shares is
+ * masked too. @p lastCut marks the last event as the frame a cut stream body ended.
  */
-function withholdTextlessEvents(
+function withholdEventFragments(
 	raw: readonly unknown[],
 	masked: readonly unknown[],
 	lastCut: boolean,
@@ -2162,20 +2246,19 @@ function withholdTextlessEvents(
 	const dataRanges = joinedDataRanges(raw, rule.forms);
 	return masked.map((event, at) => {
 		const source = raw[at];
-		if (eventText(source) !== "" || !isRecord(source) || !isRecord(event)) return event;
-		const cut = lastCut && at === raw.length - 1;
-		return withholdTextlessEvent(source, event, {
+		if (!isRecord(source) || !isRecord(event)) return event;
+		return withholdEventFragment(source, event, {
 			forms: rule.forms,
 			fragments,
 			dataRanges: dataRanges[at],
-			cut,
+			cut: lastCut && at === raw.length - 1,
 		});
 	});
 }
 
 /**
  * A streamed read's event rows (#4157), each masked by the whole-value pass, then by
- * {@link withholdSpannedEvents} and {@link withholdTextlessEvents}. A live row with no `text` takes
+ * {@link withholdEventFragments} and {@link withholdSpannedEvents}. A live row with no `text` takes
  * a cut tail only under `dataTruncated`: the frame the transfer's own end cut carries no marker, so
  * the run rule is what masks it, leaving at most three characters of a secret's prefix.
  */
@@ -2185,8 +2268,10 @@ function withholdStreamEvents(
 	rule: RunOutputRule
 ): Array<Record<string, unknown>> {
 	const masked = events.map((event) => withholdRunOutput(event, rule));
-	const spanned = withholdSpannedEvents(events, masked, endedWhole, rule);
-	return withholdTextlessEvents(events, spanned, false, rule) as Array<Record<string, unknown>>;
+	const fragmented = withholdEventFragments(events, masked, false, rule);
+	return withholdSpannedEvents(events, fragmented, endedWhole, rule) as Array<
+		Record<string, unknown>
+	>;
 }
 
 /** The engine reads a run-output projection is built from. */
