@@ -129,6 +129,11 @@ import { OAUTH2_GATE_REASON } from "@/modules/request-builder/components/oauth2-
 import { usesDuration } from "@/modules/request-builder/components/LoadTestConfigDialog/profile";
 import { ProfileFields } from "@/modules/request-builder/components/LoadTestConfigDialog/ProfileFields";
 import { RetryAfterFields } from "@/modules/request-builder/components/LoadTestConfigDialog/RetryAfterFields";
+import { ScriptsOverrideToggle } from "@/modules/request-builder/components/LoadTestConfigDialog/ScriptsOverrideToggle";
+import {
+	SCRIPTS_DEFAULT,
+	type ScriptsOverride,
+} from "@/modules/request-builder/components/LoadTestConfigDialog/buildLoadTestConfig";
 import { StreamCapFields } from "@/modules/request-builder/components/LoadTestConfigDialog/StreamCapFields";
 import {
 	ProfilePicker,
@@ -191,7 +196,6 @@ const SEQUENCE_PROFILE_COPY: ProfilePickerCopy = {
  * event loop. Matches `docs/engine/api-reference/load-runs.md`'s "elements" block.
  */
 const TIMERS_DEFAULT = "asConfigured";
-const SCRIPTS_DEFAULT = "asMarked";
 
 const NO_COLUMNS: string[] = [];
 const NO_COLLECTION_IDS: string[] = [];
@@ -281,9 +285,7 @@ export default function RunCollectionDialog({
 	const updateProfile = (patch: Partial<LoadTestProfile>) =>
 		setProfile((prev) => ({ ...prev, ...patch, mode: prev.mode }));
 	const [timersOverride, setTimersOverride] = useState<"asConfigured" | "off">(TIMERS_DEFAULT);
-	const [scriptsOverride, setScriptsOverride] = useState<
-		"asMarked" | "allInline" | "allDeferred"
-	>(SCRIPTS_DEFAULT);
+	const [scriptsOverride, setScriptsOverride] = useState<ScriptsOverride>(SCRIPTS_DEFAULT);
 	/**
 	 * Pass/fail budgets (issue #1564), with `LoadTestConfigDialog`'s disclosure and payload shape
 	 * (shared in `budgets.ts`): a collection run is judged against them too, load test or not.
@@ -671,35 +673,10 @@ export default function RunCollectionDialog({
 								}
 							/>
 
-							<div className="flex items-center justify-between gap-4">
-								<span className="block text-sm font-medium leading-snug">
-									Scripts
-									<span className="block text-xs font-normal text-muted-foreground">
-										As marked runs a script inline only where its own element
-										says to; the other two override every script this run.
-									</span>
-								</span>
-								<ToggleGroup
-									size="sm"
-									aria-label="Scripts"
-									value={scriptsOverride}
-									onValueChange={(value) => {
-										if (
-											value === "asMarked" ||
-											value === "allInline" ||
-											value === "allDeferred"
-										) {
-											setScriptsOverride(value);
-										}
-									}}
-								>
-									<ToggleGroupItem value="asMarked">As marked</ToggleGroupItem>
-									<ToggleGroupItem value="allInline">All inline</ToggleGroupItem>
-									<ToggleGroupItem value="allDeferred">
-										All deferred
-									</ToggleGroupItem>
-								</ToggleGroup>
-							</div>
+							<ScriptsOverrideToggle
+								value={scriptsOverride}
+								onChange={setScriptsOverride}
+							/>
 						</>
 					)}
 
