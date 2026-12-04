@@ -65,6 +65,9 @@ sent to it, so building a webhook consumer needs no cloud tunnel. Engine contrac
   bytes come from `captureBinaryBytes` (`utils.ts`), which reuses `decodeResponseBody` and never
   throws, so a body that does not decode leaves Copy and drops Download. A text body prints as it
   always did. There is no hex view: the Download is the way to inspect the bytes.
+  A secret variable's value is hidden in the Raw text, in **Copy as base64** (`maskStoredBase64`, by the
+  body's bytes) and in **Download body** (`maskStoredBytes`), so the file holds what the pane draws (#4016);
+  the pane hands it its one masker (`masker` prop), and with none the capture is as stored.
 - `capture-notifier.ts` - the OS notification a capture raises while Vayu is in the background
   (issue #1388), and the two gates it passes first: the global opt-in, read by `services/notify.ts`
   for every kind, and this inbox's own `Notify` toggle in the header, read here and off by default.
@@ -86,9 +89,15 @@ sent to it, so building a webhook consumer needs no cloud tunnel. Engine contrac
   (the "Binary data" pane, or the image), never as base64 text, and bytes that do not decode
   fall back to the Raw view's placeholder line (shown as text whatever type the capture
   declared, so its content-type is left off that request), and an empty one reads "No body".
+  A secret variable's value is hidden in everything the pane draws (#4016): the URL line, the request
+  headers, the text body (cut by `bodyTruncated`) and a base64 body's bytes, through one `useSentRequestMasker`
+  masker that also feeds `CaptureRaw`. A capture names no collection, so the masker reads the
+  `SentRequestScope` the tab mounts (globals and the active environment); under none the capture is drawn
+  as stored. Copy for agent (`captureReference`) is unchanged.
   The list's `CaptureRow` shows a long path through `truncateUrl`, so the tail that tells
   captures apart survives, with the full path in a `Tooltip` on the row that opens on hover
-  and on focus; a path that is not cut has no tooltip.
+  and on focus; a path that is not cut has no tooltip. The row masks its path and query under the list's one masker (`CaptureRows`),
+  and the path before it is cut, so the tooltip and the equality test read the masked path (#4016).
 - `useInboxLive.ts` - the view's reference to the stream, not the stream itself. It retains the
   addressed inbox in `services/inbox-watch-service.ts` while the tab is mounted, renders the
   `watching` / `stopped` that service reports, and offers its Resume. Releasing the reference does

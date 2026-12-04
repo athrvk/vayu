@@ -52,6 +52,12 @@ const inbox: Inbox = {
 
 const noop = { mutate: vi.fn(), isPending: false };
 
+// The list and the detail pane mount a `SentRequestScope`, whose variable queries these suites do
+// not serve (#4016): the masking has its own suites.
+vi.mock("@/hooks/useVariableResolver", () => ({
+	useVariableResolver: () => ({ getAllVariables: () => ({}) }),
+}));
+
 vi.mock("@/queries", () => ({
 	useInboxesQuery: () => ({
 		data: [inbox],

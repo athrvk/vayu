@@ -78,6 +78,9 @@ import { describeOriginPolicy } from "@/lib/allowed-origins";
 import { shownService } from "@/lib/shown-service";
 import { truncateUrl } from "@/lib/truncate-url";
 import { pickByCount } from "@/modules/dashboard/utils/format";
+import { SentRequestScope } from "@/modules/request-builder/context";
+import { useSentRequestMasker } from "@/modules/request-builder/hooks/useSentRequestMasker";
+import type { SecretMasker } from "@/modules/request-builder/utils/secret-display";
 import type { Inbox, InboxCannedResponse, InboxCapture } from "@/types";
 import { CannedResponseControls } from "./CannedResponseControls";
 import { CaptureDetail } from "./CaptureDetail";
@@ -85,7 +88,7 @@ import { DeleteInboxDialog } from "./DeleteInboxDialog";
 import { InboxStartOptions } from "./InboxStartOptions";
 import { capturesAtRisk, useInboxDeletion } from "./useInboxDeletion";
 import { useInboxLive } from "./useInboxLive";
-import { cannedResponseKey } from "./utils";
+import { cannedResponseKey, maskCaptureText } from "./utils";
 
 /**
  * The per-inbox half of capture notifications (#1388). Here, not in the Notifications settings
@@ -128,6 +131,7 @@ interface CaptureRowProps {
 	capture: InboxCapture;
 	selected: boolean;
 	onSelect: () => void;
+	masker: SecretMasker | undefined;
 }
 
 /**
@@ -137,8 +141,15 @@ interface CaptureRowProps {
  */
 const CAPTURE_PATH_CHARS = 11;
 
-function CaptureRow({ capture, selected, onSelect }: CaptureRowProps) {
-	const shownPath = truncateUrl(capture.path, CAPTURE_PATH_CHARS);
+/**
+ * A row draws a secret variable's value as `••••` in the path and the query, as the detail pane
+ * does (#4016). The path is masked before it is truncated and before the tooltip's equality test,
+ * so a value is never half-cut into a spelling the masker would miss.
+ */
+function CaptureRow({ capture, selected, onSelect, masker }: CaptureRowProps) {
+	const path = maskCaptureText(masker, capture.path);
+	const query = maskCaptureText(masker, capture.query);
+	const shownPath = truncateUrl(path, CAPTURE_PATH_CHARS);
 	const row = (
 		<button
 			type="button"
@@ -162,11 +173,11 @@ function CaptureRow({ capture, selected, onSelect }: CaptureRowProps) {
 			    so until it was opened (issue #556). */}
 			<span className="text-xs text-muted-foreground">
 				{capture.bodyBytes} bytes{capture.bodyTruncated ? " (truncated)" : ""}
-				{capture.query ? ` · ?${capture.query}` : ""}
+				{query ? ` · ?${query}` : ""}
 			</span>
 		</button>
 	);
-	if (shownPath === capture.path) return row;
+	if (shownPath === path) return row;
 
 	// The row is the trigger, so focus reveals the path as well as hover: a native
 	// `title` never shows on focus (#3492).
@@ -174,10 +185,30 @@ function CaptureRow({ capture, selected, onSelect }: CaptureRowProps) {
 		<Tooltip>
 			<TooltipTrigger asChild>{row}</TooltipTrigger>
 			<TooltipContent side="right">
-				<TooltipValue className="font-mono">{capture.path}</TooltipValue>
+				<TooltipValue className="font-mono">{path}</TooltipValue>
 			</TooltipContent>
 		</Tooltip>
 	);
+}
+
+interface CaptureRowsProps {
+	captures: InboxCapture[];
+	selectedId: number | undefined;
+	onSelect: (captureId: number) => void;
+}
+
+/** The list's rows under one masker, built here once rather than per row. */
+function CaptureRows({ captures, selectedId, onSelect }: CaptureRowsProps) {
+	const masker = useSentRequestMasker();
+	return captures.map((capture) => (
+		<CaptureRow
+			key={capture.id}
+			capture={capture}
+			selected={selectedId === capture.id}
+			onSelect={() => onSelect(capture.id)}
+			masker={masker}
+		/>
+	));
 }
 
 /**
@@ -556,66 +587,66 @@ export default function InboxView() {
 				</div>
 			)}
 
-			<div className="flex min-h-0 flex-1">
-				<aside className="flex w-72 min-h-0 shrink-0 flex-col border-r border-border">
-					<div className="flex items-center justify-between px-3 py-2">
-						<span className="text-xs font-medium text-muted-foreground">Captured</span>
-						<Badge variant="outline">{capturesLoading ? "-" : capturesTotal}</Badge>
-					</div>
-					{/* What the list is showing against what the inbox holds. The
+			{/* The list and the detail pane mask a secret variable's value against the globals and
+			    the active environment: a capture names no collection (#4016). */}
+			<SentRequestScope collectionId={undefined}>
+				<div className="flex min-h-0 flex-1">
+					<aside className="flex w-72 min-h-0 shrink-0 flex-col border-r border-border">
+						<div className="flex items-center justify-between px-3 py-2">
+							<span className="text-xs font-medium text-muted-foreground">
+								Captured
+							</span>
+							<Badge variant="outline">{capturesLoading ? "-" : capturesTotal}</Badge>
+						</div>
+						{/* What the list is showing against what the inbox holds. The
 					    surface fetched one page and said nothing about the rest, so
 					    an inbox at its retention ceiling showed the newest 50 and
 					    read as an inbox that had received 50 (issue #556). */}
-					{captures.length < capturesTotal && (
-						<p className="px-3 pb-1 text-xs text-muted-foreground">
-							Showing {captures.length} of {capturesTotal}
-						</p>
-					)}
-					<div className="min-h-0 flex-1 overflow-y-auto px-1 pb-2">
-						{capturesLoading ? (
-							<ListSkeleton rows={4} leading={false} badge />
-						) : captures.length === 0 ? (
-							<EmptyState
-								variant="inline"
-								title="No captures yet. Point a webhook at the URL above."
-							/>
-						) : (
-							<>
-								{captures.map((capture) => (
-									<CaptureRow
-										key={capture.id}
-										capture={capture}
-										selected={selectedCapture?.id === capture.id}
-										onSelect={() =>
-											setSelection({
-												inboxId: inbox.inboxId,
-												captureId: capture.id,
-											})
+						{captures.length < capturesTotal && (
+							<p className="px-3 pb-1 text-xs text-muted-foreground">
+								Showing {captures.length} of {capturesTotal}
+							</p>
+						)}
+						<div className="min-h-0 flex-1 overflow-y-auto px-1 pb-2">
+							{capturesLoading ? (
+								<ListSkeleton rows={4} leading={false} badge />
+							) : captures.length === 0 ? (
+								<EmptyState
+									variant="inline"
+									title="No captures yet. Point a webhook at the URL above."
+								/>
+							) : (
+								<>
+									<CaptureRows
+										captures={captures}
+										selectedId={selectedCapture?.id}
+										onSelect={(captureId) =>
+											setSelection({ inboxId: inbox.inboxId, captureId })
 										}
 									/>
-								))}
-								{hasMoreCaptures && (
-									<Button
-										variant="ghost"
-										size="sm"
-										className="mt-1 w-full"
-										onClick={loadMoreCaptures}
-										disabled={loadMore.isPending}
-									>
-										{loadMore.isPending ? "Loading…" : "Load more"}
-									</Button>
-								)}
-							</>
-						)}
-					</div>
-				</aside>
+									{hasMoreCaptures && (
+										<Button
+											variant="ghost"
+											size="sm"
+											className="mt-1 w-full"
+											onClick={loadMoreCaptures}
+											disabled={loadMore.isPending}
+										>
+											{loadMore.isPending ? "Loading…" : "Load more"}
+										</Button>
+									)}
+								</>
+							)}
+						</div>
+					</aside>
 
-				<div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-					<HeadingSection>
-						<CaptureDetail capture={selectedCapture} inboxUrl={inbox.url} />
-					</HeadingSection>
+					<div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+						<HeadingSection>
+							<CaptureDetail capture={selectedCapture} inboxUrl={inbox.url} />
+						</HeadingSection>
+					</div>
 				</div>
-			</div>
+			</SentRequestScope>
 		</div>
 	);
 }

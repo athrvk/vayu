@@ -10,7 +10,8 @@
  * own (#4016). History's run copy mounts its provider with no collection: the provider's
  * `collectionId` also scopes the previews, the data contract, the inherited chain and the copy's
  * own state, which the copy must not take on. The run's collection reaches the masker through
- * here instead, and nothing else reads it.
+ * here instead, and nothing else reads it. A host with no collection (a single-request load run, the
+ * inbox tab) declares it with `collectionId` undefined: the globals and the active environment.
  */
 
 import type { ReactNode } from "react";
