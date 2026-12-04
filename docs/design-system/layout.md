@@ -76,8 +76,9 @@ The request/response split is `react-resizable-panels` through `components/ui/re
 The builder's divider resets its arrangement to an even split on double-click (`ResizableHandle`'s `onReset`), the drawer handle's own gesture; stacked panes take a `160px` floor rather than the 20% side-by-side ones do, because 20% of a short window is a response pane that cannot show a status line and a row of body.
 
 **An editor inside a pane is not one of them.**
-The Body and script editors fill the pane they sit in - a `flex-1` box with a `min-h-40` floor and no ceiling - because a drag there resized a box inside a pane the user had already sized, and held that size in component state that Radix threw away on the next tab switch (#1323).
-The pane's own splitter is the one control for how tall an editor is.
+The Body editor fills the pane it sits in - a `flex-1` box with a `min-h-40` floor and no ceiling - because a drag there resized a box inside a pane the user had already sized, and held that size in component state that Radix threw away on the next tab switch (#1323).
+The pane's own splitter is the one control for how tall the Body editor is.
+A script editor is the exception: it has a stored height per row (`scriptEditorHeights` in `layout-store`) and its own handle under the box (`ScriptElementForm`), which drags, takes the keyboard and resets on a double-click like the panel handles.
 
 ## A run pane's grids answer to the pane, not the window
 
@@ -157,7 +158,7 @@ It renders nothing while `drawerOpen` is false, and it is labelled by the view s
 `useResizeGesture` (`lib/resize-gesture.ts`, issue #1738) paints the live value straight into the DOM -
 `PanelResizeHandle` onto the `<aside>`'s inline `style.width` (it is the handle's own `parentElement`), the script editor's own resize handle (`ScriptElementForm`, `components/shared/ElementList/`) onto its box's `style.height` - once per animation frame, and commits to the store it persists to exactly once, on `pointerup`.
 A `pointercancel` (a touch interruption, an OS overlay) reverts the live value to where the drag started and commits nothing.
-A discrete keyboard press or the double-click reset still commit immediately; only a held key's own repeats are throttled to one commit per 200 ms (flushed on keyup and blur; OS key repeat is slower than a frame, so per-frame coalescing would not help), so holding a key does not flood `localStorage` with one write per repeat.
+A discrete keyboard press or the double-click reset (both handles have one) still commit immediately; only a held key's own repeats are throttled to one commit per 200 ms (flushed on keyup and blur; OS key repeat is slower than a frame, so per-frame coalescing would not help), so holding a key does not flood `localStorage` with one write per repeat.
 Both handles share this one hook rather than each carrying its own copy, after the two independently-written copies this started from had already drifted (only one handled keyboard Page/Home/End and a reset; neither handled `pointercancel`).
 
 **The Drawer wraps no view in a scroll region.**

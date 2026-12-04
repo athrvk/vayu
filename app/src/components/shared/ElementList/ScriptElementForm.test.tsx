@@ -517,6 +517,18 @@ describe("the resize handle", () => {
 		expect(useLayoutStore.getState().scriptEditorHeights.s1).toBe(DEFAULT_SCRIPT_EDITOR_HEIGHT);
 	});
 
+	it("resets to the default on a double-click, like the panel handles (#4185)", () => {
+		renderForm();
+		const handle = heightHandle();
+
+		fireEvent.keyDown(handle, { key: "End" });
+		expect(useLayoutStore.getState().scriptEditorHeights.s1).toBe(SCRIPT_EDITOR_MAX_HEIGHT);
+
+		fireEvent.doubleClick(handle);
+
+		expect(useLayoutStore.getState().scriptEditorHeights.s1).toBe(DEFAULT_SCRIPT_EDITOR_HEIGHT);
+	});
+
 	// Holding an arrow key auto-repeats every 30-100 ms (#1738) - slower than
 	// a frame, so a per-frame coalesce still writes once per repeat. A single
 	// press still commits immediately (the test above); a held key's repeats
@@ -600,6 +612,23 @@ describe("the editor height, per row", () => {
 		);
 
 		rafSpy.mockRestore();
+	});
+
+	it("double-clicking one row's handle resets that row and leaves the other row's height alone (#4185)", () => {
+		useLayoutStore.setState({
+			scriptEditorHeights: { s1: 300, s2: 340 },
+			scriptEditorHeightDefault: 340,
+		});
+		const { preBox, postBox, preHandle } = renderTwoRows();
+
+		fireEvent.doubleClick(preHandle);
+
+		expect(preBox).toHaveStyle({ height: `${DEFAULT_SCRIPT_EDITOR_HEIGHT}px` });
+		expect(postBox).toHaveStyle({ height: "340px" });
+		expect(useLayoutStore.getState().scriptEditorHeights).toEqual({
+			s1: DEFAULT_SCRIPT_EDITOR_HEIGHT,
+			s2: 340,
+		});
 	});
 
 	it("starts a freshly mounted row with no entry of its own from the shared default", () => {
