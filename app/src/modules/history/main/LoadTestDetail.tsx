@@ -48,7 +48,7 @@ import { buildRampOverlay } from "@/modules/dashboard/utils/metricsTransforms";
 import { pluralize } from "@/modules/dashboard/utils/format";
 import { detectAnomalies } from "@/modules/dashboard/utils/detectAnomalies";
 import { SentRequestScope } from "@/modules/request-builder/context";
-import { useCollectionName } from "@/queries/collections";
+import { useCollectionName, useRequestQuery } from "@/queries/collections";
 import { useRunMonitorSeriesQuery, useRunQuery, useRunTimeSeriesQuery } from "@/queries/runs";
 import { useClientSettingsStore, useLayoutStore, useTabsStore } from "@/stores";
 import {
@@ -238,6 +238,19 @@ export default function LoadTestDetail({ report, runId }: LoadTestDetailProps) {
 	const identity = run ? runIdentity(run) : null;
 
 	/*
+	 * The collection both scopes below mask against (#4177). A collection run names it in its
+	 * identity; a single-request run carries none, so it is its request's live collection, or for a
+	 * deleted request the one the run composed against (`DesignRunView` masks a design run by the
+	 * same pair). A run with neither is masked by the environment and the globals alone.
+	 */
+	const { data: liveRequest } = useRequestQuery(
+		isCollectionRun ? null : (run?.requestId ?? null)
+	);
+	const maskingCollectionId = isCollectionRun
+		? scenarioIdentity?.collectionId
+		: (liveRequest?.collectionId ?? run?.configSnapshot?.collectionId);
+
+	/*
 	 * A "Compare with…" chosen on this run's History row (#2164) lands as a store intent, because
 	 * `openTab` can only name the run, and the tab may already be open, so it cannot be a
 	 * mount-time initial state. Taken once, so reopening the tab later opens on the report.
@@ -409,8 +422,8 @@ export default function LoadTestDetail({ report, runId }: LoadTestDetailProps) {
 							<div className="@container flex flex-col gap-4 p-6">
 								{runContext}
 								<TabsContent value="overview" className="mt-0 space-y-4">
-									{/* The setup / teardown card masks script requests against the run's collection (#4057). */}
-									<SentRequestScope collectionId={scenarioIdentity?.collectionId}>
+									{/* The setup / teardown card masks script requests against the run's collection (#4057, #4177). */}
+									<SentRequestScope collectionId={maskingCollectionId}>
 										<OverviewTab
 											report={report}
 											runId={runId}
@@ -459,8 +472,8 @@ export default function LoadTestDetail({ report, runId }: LoadTestDetailProps) {
 								)}
 
 								<TabsContent value="samples" className="mt-0 space-y-4">
-									{/* A sampled response's header values are masked against the run's collection (#4016). */}
-									<SentRequestScope collectionId={scenarioIdentity?.collectionId}>
+									{/* A sampled response's error text, headers and body are masked against the run's collection (#4016, #4177). */}
+									<SentRequestScope collectionId={maskingCollectionId}>
 										<SamplesTab
 											report={report}
 											derived={derived}
