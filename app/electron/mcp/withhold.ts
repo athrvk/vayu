@@ -1860,15 +1860,17 @@ function maskCutEvents(
 }
 
 /**
- * A live answer's `body` is the parsed value of `bodyRaw`, and the engine parses a cut text that is
- * still valid JSON only to a bare number (#4149): `123`, cut from `12345`, is a prefix of the secret
- * that no whole-value match finds. `bodyRaw` carries the text and is tail-masked, so the number is
- * dropped rather than re-spelled: the JSON text of a parsed number (`1e2` is `100`) need not be the
- * text the cut left, so a tail mask on it could miss a prefix. Kept apart from {@link maskCutMember},
+ * A live answer's `body` is the parsed value of `bodyRaw`, so a cut text that is still valid JSON
+ * keeps a parsed `body` that is not a string (#4149): a number (`123`, cut from `12345`), a boolean
+ * (`true`, cut from `trueblue42`), or a container. Each is a prefix of the secret that no whole-value
+ * match finds. `bodyRaw` carries the text and is tail-masked, so the parsed value is dropped rather
+ * than re-spelled: the JSON text of a parsed value (`1e2` is `100`) need not be the text the cut
+ * left, so a tail mask on it could miss a prefix. A string `body` is a cut trace's text and takes
+ * {@link maskCutMember}'s tail mask; null has nothing to leak. Kept apart from `maskCutMember`,
  * whose undefined means "not handled" and whose caller falls through on null.
  */
-function isCutScalarBody(key: string, value: unknown, here: RecordMasking): boolean {
-	return key === "body" && here.bodyCut && typeof value === "number";
+function isCutParsedBody(key: string, value: unknown, here: RecordMasking): boolean {
+	return key === "body" && here.bodyCut && value !== null && typeof value !== "string";
 }
 
 function withholdRunMember(
@@ -1877,7 +1879,7 @@ function withholdRunMember(
 	rule: RunOutputRule,
 	here: RecordMasking
 ): unknown {
-	if (isCutScalarBody(key, value, here)) return null;
+	if (isCutParsedBody(key, value, here)) return null;
 	if (here.base64Body && BODY_MEMBERS.has(key) && typeof value === "string") {
 		return withholdBase64Body(value, rule.forms, here.bodyCut);
 	}
