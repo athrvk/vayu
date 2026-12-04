@@ -18,6 +18,7 @@ import { ElementMessages } from "./ElementMessages";
 import { ScriptRequestRow } from "./response-viewer/ScriptRequestRow";
 import { useSentRequestMasker } from "@/modules/request-builder/hooks/useSentRequestMasker";
 import { SentRequestScope } from "@/modules/request-builder/context/SentRequestScope";
+import { useCollectionsQuery } from "@/queries";
 import type { LifecycleElementOutcome, RunReport } from "@/types/domain";
 
 const PHASE_LABELS: Record<"setup" | "teardown", string> = {
@@ -50,17 +51,21 @@ interface LifecycleRowProps {
 }
 
 /**
- * A recursive run takes the lifecycle scripts of every collection beneath the run's and runs each
- * against its own collection, so a row masks against the collection it names (#4176), not the scope
- * the card sits in. A row with no collection origin keeps the scope above.
+ * A recursive run takes the lifecycle scripts of the run's collection and every collection beneath
+ * it, and runs each against its own collection, so a row masks against the collection it names
+ * (#4176), not the scope the card sits in. A row with no collection origin, or whose collection is
+ * no longer loaded (trashed since the run), keeps the scope above: an empty chain would unmask what
+ * that scope hid.
  */
 function LifecycleRow({ phase, outcome }: LifecycleRowProps) {
 	const { origin } = outcome;
-	if (origin?.kind !== "collection" || !origin.id) {
+	const { data: collections } = useCollectionsQuery();
+	const named = origin?.kind === "collection" ? origin.id : undefined;
+	if (!named || !collections?.some((collection) => collection.id === named)) {
 		return <LifecycleRowBody phase={phase} outcome={outcome} />;
 	}
 	return (
-		<SentRequestScope collectionId={origin.id}>
+		<SentRequestScope collectionId={named}>
 			<LifecycleRowBody phase={phase} outcome={outcome} />
 		</SentRequestScope>
 	);

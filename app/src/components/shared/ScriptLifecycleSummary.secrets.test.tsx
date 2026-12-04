@@ -11,9 +11,9 @@
 
 /**
  * The setup / teardown card hides a secret variable's value in the script requests listed under a
- * row (#4057), in the summary line's URL and in the expansion, for setup and teardown alike. The
- * card holds no provider; the scope above it names the variables. Without a scope the records are
- * drawn as stored.
+ * row (#4057), in the summary line's URL and in the expansion, for setup and teardown alike. A row
+ * with no collection origin reads the scope above the card; without one the records are drawn
+ * as stored.
  *
  * A recursive run's nested collection runs its own setup and teardown, so a row naming a collection
  * masks against that collection's chain, not the scope the card sits in (#4176). The resolver is
@@ -57,6 +57,11 @@ vi.mock("@/hooks/useVariableResolver", () => ({
 					)
 				: {},
 	}),
+}));
+
+vi.mock("@/queries", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/queries")>()),
+	useCollectionsQuery: () => ({ data: [{ id: NESTED }, { id: "col_other" }] }),
 }));
 
 vi.mock("@/components/ui/code-editor", () => ({
@@ -174,6 +179,21 @@ describe("a row that names a collection", () => {
 		const [masked, drawn] = screen.getAllByRole("button", { name: /POST/ });
 		expect(masked?.textContent).toContain(SECRET_UI_MASK);
 		expect(drawn?.textContent).toContain(SECRET);
+	});
+
+	it.each<[string, LifecycleElementOutcome["origin"]]>([
+		["a collection origin with no id", { kind: "collection", scope: "folder" }],
+		["a collection no longer loaded", { kind: "collection", scope: "folder", id: "col_gone" }],
+	])("keeps the scope above for %s", (_label, origin) => {
+		withNestedVariables(SECRET_VARIABLES);
+		render(
+			<ScriptLifecycleSummary lifecycle={{ setup: [{ ...setup, origin }] }} />,
+			scopeOf(SECRET_VARIABLES)
+		);
+
+		expect(screen.getByRole("button", { name: /POST/ }).textContent).toContain(
+			`/${SECRET_UI_MASK}/x`
+		);
 	});
 
 	it("keeps the scope above for a row with no origin or a request origin", () => {

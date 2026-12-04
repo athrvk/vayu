@@ -409,7 +409,7 @@ export default function LoadTestDetail({ report, runId }: LoadTestDetailProps) {
 							<div className="@container flex flex-col gap-4 p-6">
 								{runContext}
 								<TabsContent value="overview" className="mt-0 space-y-4">
-									{/* The setup / teardown card masks script requests against the run's collection (#4057). */}
+									{/* The setup / teardown card masks script requests against the run's collection, a row naming a loaded collection against its own (#4057, #4176). */}
 									<SentRequestScope collectionId={scenarioIdentity?.collectionId}>
 										<OverviewTab
 											report={report}

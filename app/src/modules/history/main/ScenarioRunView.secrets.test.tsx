@@ -33,7 +33,10 @@ import {
 import ScenarioRunView from "./ScenarioRunView";
 
 const reportQuery = { data: undefined as RunReport | undefined, isLoading: false };
-vi.mock("@/queries", () => ({ useRunReportQuery: () => reportQuery }));
+vi.mock("@/queries", () => ({
+	useRunReportQuery: () => reportQuery,
+	useCollectionsQuery: () => ({ data: [] }),
+}));
 vi.mock("@/services/api", () => ({ apiService: { stopRun: vi.fn() } }));
 
 const scope = vi.hoisted(() => ({

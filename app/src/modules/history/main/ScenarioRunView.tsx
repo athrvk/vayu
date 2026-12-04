@@ -117,7 +117,7 @@ function showsCountChip(outcome: StepOutcome, count: number, isActive: boolean):
 /**
  * A step's script requests and the setup / teardown card draw the request a script wrote, which
  * holds any secret variable it spliced in (#4057). The run's collection is the scope they mask
- * against; the run has no builder above it to supply one.
+ * against (a lifecycle row naming a loaded collection masks against that one, #4176); the run has no builder above it to supply one.
  */
 export default function ScenarioRunView({ run }: ScenarioRunViewProps) {
 	const collectionId = useMemo(() => scenarioFromSnapshot(run)?.collectionId, [run]);

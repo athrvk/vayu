@@ -35,6 +35,7 @@ The Params SENDS line and the Body Resolved view read the same scope (#4059), as
 A run with neither, or whose collection is gone too, is masked by the environment and globals alone.
 The provider keeps `collectionId={null}`: that prop also scopes the copy's previews, data contract and inherited chain.
 A scenario run's step cards and its Setup / teardown card mask the script requests they list the same way (#4057): `ScenarioRunView` declares a `SentRequestScope` over the snapshot's `scenario.collectionId`, and `LoadTestDetail` does the same around the Overview tab from the report's `metadata.scenario.collectionId`. A run with no collection is masked by the environment and globals alone.
+A lifecycle row naming a loaded collection masks against that collection's chain (#4176).
 The same scopes mask a secret variable's value in the header values `ScenarioStepCard` and `SampleRequestCard` list, the request's and the response's, by value and whatever the header's name (#4016).
 `ScenarioStepCard` masks its `error` text the same way, in the row's preview and the Error block (#4154), and `SampleRequestCard` its sample's `error` (#4158); `useSentRequestMasker(needed)` builds no masker for a step or a sample with no error.
 `DesignRunView` masks its replay's `AUTH_FAILED` toast too (#4158): `SentRequestScope` renders below it, so it resolves `useVariableResolver({ collectionId: maskingCollectionId })` itself.
