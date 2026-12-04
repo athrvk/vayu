@@ -34,7 +34,6 @@ import { TruncatedText } from "@/components/shared/TruncatedText";
 import { SampledExchange, phasesFromTrace } from "@/components/shared/response-viewer";
 import { formatBytes } from "@/lib/format-number";
 import { cn } from "@/lib/utils";
-import { useRequestQuery } from "@/queries/collections";
 import { useRunReportQuery } from "@/queries/runs";
 import { useScenarioRunStore } from "@/stores";
 import type { ConsoleRow, ConsoleStepRow } from "@/stores/console-store";
@@ -54,7 +53,7 @@ import {
 	ScriptError,
 	ScriptLogs,
 } from "@/modules/request-builder/components/ResponseViewer/console/ScriptSection";
-import { SentRequestScope } from "@/modules/request-builder/context";
+import { StepScope } from "@/modules/request-builder/context";
 import { useSentRequestScope } from "@/modules/request-builder/context/sent-request-scope";
 import { responseFromRunResult } from "@/modules/request-builder/utils/restore-response";
 import type { ResponseState } from "@/modules/request-builder/types";
@@ -123,27 +122,6 @@ function PendingDetail({
 		);
 	}
 	return <Note>History has no stored copy of this step.</Note>;
-}
-
-/**
- * What a step's script requests are masked against (#4057): the step's own collection, else the
- * run's. Mounted only inside an open row's content, so a collapsed row builds no resolver.
- */
-function StepScope({
-	requestId,
-	runCollectionId,
-	children,
-}: {
-	requestId: string | undefined;
-	runCollectionId: string | undefined;
-	children: ReactNode;
-}) {
-	const { data: request } = useRequestQuery(requestId ?? null);
-	return (
-		<SentRequestScope collectionId={request?.collectionId ?? runCollectionId}>
-			{children}
-		</SentRequestScope>
-	);
 }
 
 /** The stored exchange, masked against the secret variables of the enclosing `StepScope`. */

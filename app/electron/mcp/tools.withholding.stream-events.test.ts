@@ -217,11 +217,16 @@ const eventsNode = (items: Array<Record<string, unknown>>) => ({
 	eventsTruncated: false,
 });
 
-/** A report whose one trace holds @p items, its response marked as @p response says. */
-const reportOf = (
-	items: Array<Record<string, unknown>>,
-	response: Record<string, unknown> = {}
-) => ({
+type StoredItems = Array<Record<string, unknown>>;
+
+/** What a stored stream fixture overrides: its `response` node's members, and its `events` node's. */
+interface StoredOverrides {
+	response?: Record<string, unknown>;
+	node?: Record<string, unknown>;
+}
+
+/** A report whose one trace holds @p items, its nodes marked as @p overrides says. */
+const reportOf = (items: StoredItems, { response, node }: StoredOverrides = {}) => ({
 	metadata: { runId: "run_1", status: "completed" },
 	summary: { totalRequests: 1 },
 	results: [
@@ -231,53 +236,79 @@ const reportOf = (
 			trace: {
 				request: { method: "GET", url: "https://api.example.com/v1" },
 				response: { body: "data: {}\n\n", ...response },
-				events: eventsNode(items),
+				events: { ...eventsNode(items), ...node },
 			},
 		},
 	],
 });
 
-type StoredItems = Array<Record<string, unknown>>;
+/** A stored stream as a read serves it: the `events` node, and the `body` it was parsed from. */
+interface StoredStream {
+	events: { items: StoredItems; streamText?: string };
+	body: unknown;
+}
 
-/** The stored list after each surface that serves it: get_run_report, get_run_samples, the report resource. */
-const STORED_READS: Array<
-	[string, (items: StoredItems, response?: Record<string, unknown>) => Promise<StoredItems>]
+type Trace = { response: { body: unknown }; events: StoredStream["events"] };
+
+const traceStream = (trace: Trace): StoredStream => ({
+	events: trace.events,
+	body: trace.response.body,
+});
+
+/** Each surface that serves a stored stream: get_run_report, get_run_samples, the report resource. */
+const STORED_STREAMS: Array<
+	[string, (items: StoredItems, overrides?: StoredOverrides) => Promise<StoredStream>]
 > = [
 	[
 		"get_run_report",
-		async (items, response) => {
+		async (items, overrides) => {
 			const client = runClient({
-				getRunReport: vi.fn().mockResolvedValue(reportOf(items, response)),
+				getRunReport: vi.fn().mockResolvedValue(reportOf(items, overrides)),
 			});
 			const { body } = await read("get_run_report", client, undefined, { runId: "run_1" });
-			return body.results[0].trace.events.items;
+			return traceStream(body.results[0].trace);
 		},
 	],
 	[
 		"get_run_samples",
-		async (items, response) => {
+		async (items, { response, node } = {}) => {
 			const sample = {
 				resultId: 1,
-				response: { body: "data: {}", ...response, events: eventsNode(items) },
+				response: {
+					body: "data: {}",
+					...response,
+					events: { ...eventsNode(items), ...node },
+				},
 			};
 			const client = runClient({ getRunSamples: vi.fn().mockResolvedValue(page([sample])) });
 			const { body } = await read("get_run_samples", client, undefined, { runId: "run_1" });
-			return body.data[0].response.events.items;
+			const served = body.data[0].response;
+			return { events: served.events, body: served.body };
 		},
 	],
 	[
 		"the report resource",
-		async (items, response) => {
+		async (items, overrides) => {
 			const client = runClient({
-				getRunReport: vi.fn().mockResolvedValue(reportOf(items, response)),
+				getRunReport: vi.fn().mockResolvedValue(reportOf(items, overrides)),
 			});
 			const report = (await RUN_REPORT_RESOURCE.read(ctxWith(client), "run_1")) as {
-				results: Array<{ trace: { events: { items: StoredItems } } }>;
+				results: Array<{ trace: Trace }>;
 			};
-			return report.results[0].trace.events.items;
+			return traceStream(report.results[0].trace);
 		},
 	],
 ];
+
+/** The stored list after each surface that serves it. */
+const STORED_READS = STORED_STREAMS.map(
+	([name, readStream]) =>
+		[
+			name,
+			async (items: StoredItems, response?: Record<string, unknown>) =>
+				(await readStream(items, { response })).events.items,
+		] as const
+);
 
 // Mutation check: return `masked` as it stands from `withholdStoredStreamEvents` (no span mapping
 // for a stored list) and the split cases read each fragment back; pass `endedWhole` true for a cut
@@ -310,8 +341,294 @@ describe.each(STORED_READS)(
 			expect(await readItems(items)).toEqual(items);
 		});
 
-		test("reads a prefix as stored when the body was not cut", async () => {
+		// The fixture's node carries no `endReason`, as a load sample's does not.
+		test("reads a prefix as stored when the list ended whole", async () => {
 			expect(await readItems(split.slice(0, 3))).toEqual(split.slice(0, 3));
 		});
+	}
+);
+
+/** One event with no `text`: a request with no `streamTextPath`, or a payload its path does not read. */
+const frame = (data: string, extra: Record<string, unknown> = {}) => ({
+	event: "message",
+	data,
+	...extra,
+});
+
+const frames = (datas: string[], extra: Record<string, unknown> = {}) =>
+	datas.map((data) => frame(data, extra));
+
+const SECRET = "glob-secret-1";
+
+/** Every four-character run of the global secret, none of which a masked row may show. */
+const SECRET_RUNS = Array.from({ length: SECRET.length - 3 }, (_, at) => SECRET.slice(at, at + 4));
+
+const expectNoRun = (rows: unknown) => {
+	const shown = JSON.stringify(rows);
+	for (const run of SECRET_RUNS) expect(shown, run).not.toContain(run);
+};
+
+const R = "<redacted>";
+
+/** Streams of events with no `text` that split the global secret: each one's `data` as served and as read. */
+const SPLIT_DATA: Array<[string, string[], string[]]> = [
+	[
+		"two rows",
+		['{"delta":"key glob-se"}', '{"delta":"cret-1 ok"}'],
+		[`{"delta":"key ${R}"}`, `{"delta":"${R} ok"}`],
+	],
+	[
+		"three rows of four characters or more",
+		['{"delta":"key glob"}', '{"delta":"-secr"}', '{"delta":"et-1"}'],
+		[`{"delta":"key ${R}"}`, `{"delta":"${R}"}`, `{"delta":"${R}"}`],
+	],
+	// The middle row's three characters stay: the owner's floor for a fragment.
+	[
+		"three rows, one under four characters",
+		['{"t":"key glob-"}', '{"t":"sec"}', '{"t":"ret-1"}'],
+		[`{"t":"key ${R}"}`, '{"t":"sec"}', `{"t":"${R}"}`],
+	],
+	// Each piece is under four characters, so only the match over the joined `data` finds them.
+	[
+		"a bare token stream",
+		["hi gl", "ob-", "sec", "ret", "-1 ok"],
+		[`hi ${R}`, R, R, R, `${R} ok`],
+	],
+];
+
+/** Streams of events with no `text` that read as stored. */
+const KEPT_DATA: Array<[string, string[]]> = [
+	[
+		"runs of three characters or fewer between JSON framing",
+		['{"t":"glo"}', '{"t":"b-s"}', '{"t":"ecr"}', '{"t":"et-"}', '{"t":"1"}'],
+	],
+	["a stream holding no secret", ['{"delta":"hello "}', '{"delta":"world"}']],
+];
+
+// Mutation check: return `event` unchanged from `withholdEventFragments` (no fragment pass) and
+// every split case reads its runs back; drop `joinedDataRanges` and the bare token stream does.
+describe("run_request's event rows with no text when a secret spans several (#4162)", () => {
+	test.each(SPLIT_DATA)("masks every run of four or more in %s", async (_, served, read) => {
+		const body = await readEvents(frames(served), ENDED);
+		expect(body.events).toEqual(frames(read));
+		expectNoRun(body.events);
+	});
+
+	test.each(SPLIT_DATA)(
+		"masks %s flagged as errors, with events false",
+		async (_, served, read) => {
+			const flagged = { isError: true };
+			const body = await readEvents(frames(served, flagged), ENDED, { rowless: true });
+			expect(body.errorEvents).toEqual(frames(read, flagged));
+			expectNoRun(body.errorEvents);
+		}
+	);
+
+	test.each(KEPT_DATA)("reads %s as stored", async (_, served) => {
+		const body = await readEvents([...frames(served), { event: "ping" }], ENDED);
+		expect(body.events).toEqual([...frames(served), { event: "ping" }]);
+	});
+
+	test("masks a run a secret shares, overlapping runs as one marker", async () => {
+		const body = await readEvents(frames(['{"delta":"secretary"}']), ENDED);
+		expect(body.events).toEqual(frames([`{"delta":"${R}ary"}`]));
+	});
+
+	test("masks the rows with no text in a stream whose other rows have it", async () => {
+		const failure = frame('{"error":"glob-secr"}', { isError: true });
+		const body = await readEvents([token("key glob-"), failure], ENDED);
+		expect(body.events).toEqual([token("key glob-"), { ...failure, data: `{"error":"${R}"}` }]);
+	});
+
+	// Mutation check: drop `dataTruncated` from the cut test in `withholdEventFragment` and the
+	// last `g` reads back.
+	test("keeps the cut tail of a row the per-event cap cut", async () => {
+		const cut = { dataTruncated: true };
+		const body = await readEvents(frames(["key glob z g"], cut), ENDED);
+		expect(body.events).toEqual(frames([`key ${R} z ${R}`], cut));
+	});
+
+	test("returns the rows as stored with reveal on", async () => {
+		const served = frames(SPLIT_DATA[0][1]);
+		const body = await readEvents(served, ENDED, { safety: REVEAL });
+		expect(body.events).toEqual(served);
+	});
+});
+
+describe.each(STORED_READS)("%s's stored items with no text (#4162)", (_, readItems) => {
+	test.each(SPLIT_DATA)("masks every run of four or more in %s", async (_, served, read) => {
+		const items = await readItems(frames(served));
+		expect(items).toEqual(frames(read));
+		expectNoRun(items);
+	});
+
+	test.each(KEPT_DATA)("reads %s as stored", async (_, served) => {
+		expect(await readItems(frames(served))).toEqual(frames(served));
+	});
+
+	// Mutation check: pass `lastCut` false from `withholdStoredStreamEvents` and the last `g` reads back.
+	test("keeps the cut tail of the last item a cut body ended", async () => {
+		const items = await readItems(frames(["hello", "glob z g"]), { bodyCapped: true });
+		expect(items).toEqual(frames(["hello", `${R} z ${R}`]));
+	});
+});
+
+/** Every way a stored list says its stream did not end whole: each reason but `completed`, and the list's own flag. */
+const UNWHOLE_LISTS: Array<[string, Record<string, unknown>]> = [
+	...[
+		"stopped",
+		"shutdown",
+		"maxStreamEvents",
+		"maxStreamDurationMs",
+		"idleTimeout",
+		"error",
+	].map((endReason): [string, Record<string, unknown>] => [`reason ${endReason}`, { endReason }]),
+	["eventsTruncated", { eventsTruncated: true }],
+];
+
+/** The lists that ended whole: reason `completed`, and no reason at all (a load sample's node). */
+const WHOLE_LISTS: Array<[string, Record<string, unknown>]> = [
+	["reason completed", { endReason: "completed" }],
+	["no reason", {}],
+];
+
+/** A stream the transfer's own end cut inside a frame: the engine flushes it unterminated, unmarked. */
+const CUT_FRAME = '{"t":"key gl';
+const CUT_FRAME_BODY = `data: {"t":"hello "}\n\ndata: ${CUT_FRAME}`;
+
+// Mutation check: drop the `endReason` test from `storedStreamCut` and the reason cases read
+// `glob-`, `sec` and `gl` back; drop the `eventsTruncated` test and the flag's case does; skip the
+// `response` hand-down in `withholdRunMember` and a trace's body keeps its `gl`.
+describe.each(STORED_STREAMS)(
+	"%s's stored stream that did not end whole (#4162)",
+	(_, readStream) => {
+		const prefix = [token("hello "), token("key glob-"), token("sec")];
+
+		test.each(UNWHOLE_LISTS)(
+			"withholds the items and streamText a secret's prefix ends in, %s",
+			async (_, node) => {
+				const { events } = await readStream(prefix, { node });
+				expect(events.items).toEqual([prefix[0], WITHHELD, WITHHELD]);
+				expectNoFragment(events.items);
+				expect(events.streamText).toBe("hello key <redacted>");
+			}
+		);
+
+		test.each(UNWHOLE_LISTS)(
+			"masks the body and the last item a frame cut by the transfer's end, %s",
+			async (_, node) => {
+				const items = [token("hello "), frame(CUT_FRAME)];
+				const stream = await readStream(items, {
+					response: { body: CUT_FRAME_BODY },
+					node,
+				});
+				expect(stream.events.items).toEqual([items[0], frame(`{"t":"key ${R}`)]);
+				expect(stream.body).toBe(`data: {"t":"hello "}\n\ndata: {"t":"key ${R}`);
+			}
+		);
+
+		test.each(WHOLE_LISTS)("reads a list that ended whole as stored, %s", async (_, node) => {
+			const ended = await readStream(prefix, { node });
+			expect(ended.events.items).toEqual(prefix);
+			expect(ended.events.streamText).toBe("hello key glob-sec");
+			const items = [token("hello "), frame(CUT_FRAME)];
+			const cut = await readStream(items, { response: { body: CUT_FRAME_BODY }, node });
+			expect(cut.events.items).toEqual(items);
+			expect(cut.body).toBe(CUT_FRAME_BODY);
+		});
+	}
+);
+
+// A live frame the transfer's own end cut carries no marker, so the run rule is what masks it, and a
+// prefix of one to three characters stays, the owner's floor. Mutation check: find no range in
+// `withholdEventFragment` and the stopped frame reads `glob-se` back.
+describe("run_request's frame cut by the transfer's own end (#4162)", () => {
+	test.each(["stopped", "maxStreamDurationMs", "idleTimeout", "error"])(
+		"masks the runs of four or more in the last frame, reason %s",
+		async (endReason) => {
+			const events = [token("hello "), frame('{"t":"key glob-se')];
+			const body = await readEvents(events, { ...ENDED, endReason });
+			expect(body.events).toEqual([events[0], frame(`{"t":"key ${R}`)]);
+			expectNoRun(body.events);
+		}
+	);
+
+	test("keeps a prefix under four characters", async () => {
+		const events = [token("hello "), frame(CUT_FRAME)];
+		const body = await readEvents(events, { ...ENDED, endReason: "stopped" });
+		expect(body.events).toEqual(events);
+	});
+});
+
+/** A token event whose payload carries @p other beside the `t` member its path reads. */
+const tokenWith = (text: string, other: Record<string, unknown>) => ({
+	event: "token",
+	data: JSON.stringify({ t: text, ...other }),
+	text,
+});
+
+/** Token events that split the global secret across a member their path does not read: as served and as read. */
+const OTHER_MEMBER: Array<[string, StoredItems, StoredItems]> = [
+	[
+		"a member the path does not read",
+		[tokenWith("hello", { id: "glob-se" }), tokenWith(" world", { id: "cret-1" })],
+		[
+			{ event: "token", data: `{"t":"hello","id":"${R}"}`, text: "hello" },
+			{ event: "token", data: `{"t":" world","id":"${R}"}`, text: " world" },
+		],
+	],
+	[
+		"an event's sourceId and event name",
+		[
+			{ ...token("hello"), sourceId: "glob-sec" },
+			{ ...token(" world"), event: "ret-1" },
+		],
+		[
+			{ ...token("hello"), sourceId: R },
+			{ ...token(" world"), event: R },
+		],
+	],
+];
+
+// Mutation check: skip an event with text in `withholdEventFragments` and every case reads its runs
+// back; drop the `readTextRanges` filter and "reads a non-secret split as stored" masks `glob`.
+describe("run_request's event rows with text and a secret outside it (#4162)", () => {
+	test.each(OTHER_MEMBER)("masks every run of four or more in %s", async (_, served, shown) => {
+		const body = await readEvents(served, ENDED);
+		expect(body.events).toEqual(shown);
+		expectNoRun(body.events);
+	});
+
+	test.each(OTHER_MEMBER)(
+		"masks %s flagged as errors, with events false",
+		async (_, served, shown) => {
+			const flagged = { isError: true };
+			const body = await readEvents(
+				served.map((event) => ({ ...event, ...flagged })),
+				ENDED,
+				{ rowless: true }
+			);
+			expect(body.errorEvents).toEqual(shown.map((event) => ({ ...event, ...flagged })));
+		}
+	);
+
+	test("keeps the part of data its text spells, which the span rule judges", async () => {
+		const events = [tokenWith("glob-secret-2", { n: 1 })];
+		const body = await readEvents(events, ENDED);
+		expect(body.events).toEqual(events);
+	});
+});
+
+describe.each(STORED_READS)(
+	"%s's stored items with text and a secret outside it (#4162)",
+	(_, readItems) => {
+		test.each(OTHER_MEMBER)(
+			"masks every run of four or more in %s",
+			async (_, served, shown) => {
+				const items = await readItems(served);
+				expect(items).toEqual(shown);
+				expectNoRun(items);
+			}
+		);
 	}
 );
