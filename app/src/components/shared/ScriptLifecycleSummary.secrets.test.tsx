@@ -11,13 +11,17 @@
 
 /**
  * The setup / teardown card hides a secret variable's value in the script requests listed under a
- * row (#4057), in the summary line's URL and in the expansion, for setup and teardown alike. The
- * card holds no provider; the scope above it names the variables. Without a scope the records are
- * drawn as stored.
+ * row (#4057), in the summary line's URL and in the expansion, for setup and teardown alike. A row
+ * with no collection origin reads the scope above the card; without one the records are drawn
+ * as stored.
+ *
+ * A recursive run's nested collection runs its own setup and teardown, so a row naming a collection
+ * masks against that collection's chain, not the scope the card sits in (#4176). The resolver is
+ * mocked to answer by `collectionId`: the secret lives on exactly one collection.
  *
  * Mutation checks (each run, each failed, each restored): drop `masker` from the
- * `ScriptRequestRow` in `LifecycleRow` and the masking cases fail; stop passing `masker` to the
- * teardown `LifecycleRow` and the teardown case fails.
+ * `ScriptRequestRow` in `LifecycleRowBody` and the masking cases fail; render the row without
+ * its `SentRequestScope` and the nested-collection cases fail.
  */
 
 import { describe, expect, it, vi } from "vitest";
@@ -25,15 +29,40 @@ import { fireEvent, render as rtlRender, screen, within } from "@testing-library
 import type { ReactNode } from "react";
 import { TooltipProvider } from "@/components/ui";
 import { SECRET_UI_MASK } from "@/services/codegen";
-import type { LifecycleElementOutcome } from "@/types/domain";
+import type { LifecycleElementOutcome, RunReport } from "@/types/domain";
 import {
 	NOT_SECRET,
 	SECRET,
+	SECRET_VARIABLES,
 	occurrences,
 	scopeOf,
 	secretRecord,
+	type TestVariables,
 } from "./response-viewer/script-request-secrets.testkit";
 import { ScriptLifecycleSummary } from "./ScriptLifecycleSummary";
+
+const NESTED = "col_nested";
+const nestedScope = vi.hoisted(() => ({
+	variables: {} as Record<string, { value: string; secret?: boolean }>,
+}));
+vi.mock("@/hooks/useVariableResolver", () => ({
+	useVariableResolver: (options?: { collectionId?: string }) => ({
+		getAllVariables: () =>
+			options?.collectionId === "col_nested"
+				? Object.fromEntries(
+						Object.entries(nestedScope.variables).map(([name, v]) => [
+							name,
+							{ ...v, scope: "collection" },
+						])
+					)
+				: {},
+	}),
+}));
+
+vi.mock("@/queries", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/queries")>()),
+	useCollectionsQuery: () => ({ data: [{ id: NESTED }, { id: "col_other" }] }),
+}));
 
 vi.mock("@/components/ui/code-editor", () => ({
 	CodeEditor: ({ value }: { value: string }) => <div data-testid="code-editor">{value}</div>,
@@ -91,5 +120,93 @@ describe("the setup / teardown card's script requests", () => {
 		render(<ScriptLifecycleSummary lifecycle={{ setup: [setup] }} />);
 
 		expect(screen.getByRole("button", { name: /POST/ }).textContent).toContain(SECRET);
+	});
+});
+
+describe("a row that names a collection", () => {
+	const nestedSetup: LifecycleElementOutcome = {
+		...setup,
+		origin: { kind: "collection", scope: "folder", id: NESTED },
+	};
+	const nestedTeardown: LifecycleElementOutcome = {
+		...teardown,
+		origin: { kind: "collection", scope: "folder", id: NESTED },
+	};
+
+	function withNestedVariables(variables: TestVariables) {
+		nestedScope.variables = variables;
+	}
+
+	it.each<[string, RunReport["lifecycle"]]>([
+		["setup", { setup: [nestedSetup] }],
+		["teardown", { teardown: [nestedTeardown] }],
+	])(
+		"masks a %s secret held only by that collection, though the scope above has none",
+		(_phase, lifecycle) => {
+			withNestedVariables(SECRET_VARIABLES);
+			const { container } = render(
+				<ScriptLifecycleSummary lifecycle={lifecycle} />,
+				scopeOf({})
+			);
+			const row = screen.getByRole("button", { name: /POST/ });
+
+			expect(row.textContent).toContain(`/${SECRET_UI_MASK}/x?r=${NOT_SECRET}`);
+			fireEvent.click(row);
+			expect(occurrences(container.textContent ?? "", SECRET)).toBe(0);
+		}
+	);
+
+	it("draws the value as stored once the variable is not marked secret", () => {
+		withNestedVariables({ apiKey: { value: SECRET }, region: { value: NOT_SECRET } });
+		const { container } = render(
+			<ScriptLifecycleSummary lifecycle={{ setup: [nestedSetup] }} />,
+			scopeOf({})
+		);
+
+		expect(screen.getByRole("button", { name: /POST/ }).textContent).toContain(SECRET);
+		expect(container.textContent).not.toContain(SECRET_UI_MASK);
+	});
+
+	it("masks each row against its own collection, not its neighbour's", () => {
+		withNestedVariables(SECRET_VARIABLES);
+		const other: LifecycleElementOutcome = {
+			...setup,
+			id: "el_other",
+			origin: { kind: "collection", scope: "folder", id: "col_other" },
+		};
+		render(<ScriptLifecycleSummary lifecycle={{ setup: [nestedSetup, other] }} />, scopeOf({}));
+
+		const [masked, drawn] = screen.getAllByRole("button", { name: /POST/ });
+		expect(masked?.textContent).toContain(SECRET_UI_MASK);
+		expect(drawn?.textContent).toContain(SECRET);
+	});
+
+	it.each<[string, LifecycleElementOutcome["origin"]]>([
+		["a collection origin with no id", { kind: "collection", scope: "folder" }],
+		["a collection no longer loaded", { kind: "collection", scope: "folder", id: "col_gone" }],
+	])("keeps the scope above for %s", (_label, origin) => {
+		withNestedVariables(SECRET_VARIABLES);
+		render(
+			<ScriptLifecycleSummary lifecycle={{ setup: [{ ...setup, origin }] }} />,
+			scopeOf(SECRET_VARIABLES)
+		);
+
+		expect(screen.getByRole("button", { name: /POST/ }).textContent).toContain(
+			`/${SECRET_UI_MASK}/x`
+		);
+	});
+
+	it("keeps the scope above for a row with no origin or a request origin", () => {
+		withNestedVariables({});
+		const requestRow: LifecycleElementOutcome = {
+			...setup,
+			id: "el_req",
+			origin: { kind: "request", id: NESTED },
+		};
+		render(<ScriptLifecycleSummary lifecycle={{ setup: [setup, requestRow] }} />, scopeOf());
+
+		const rows = screen.getAllByRole("button", { name: /POST/ });
+		expect(rows).toHaveLength(2);
+		for (const row of rows) expect(row.textContent).toContain(`/${SECRET_UI_MASK}/x`);
 	});
 });

@@ -73,8 +73,10 @@ its phase; an empty or blank one reads as absent and the row falls back to "Fail
 sequential run's row also carries its script's `scriptRequests` (#3633), listed under it as
 `ScriptRequestRow`s in call order: the `console` sample folds repeats, so no line indexes a
 record and the two are not interleaved as the Console tab interleaves them. The card
-masks a secret variable's value in each record's request half through the `SentRequestScope`
-its host declares (#4057); under none it draws the records as stored.
+masks a secret variable's value in each record's request half (#4057). A row whose `origin` is a
+collection with an `id` that is still loaded reads its masker under a `SentRequestScope` of that collection (a recursive run
+runs a nested collection's setup against that collection, #4176); any other row uses the
+`SentRequestScope` its host declares, and under none the records are drawn as stored.
 
 ## Extractor Misses (`components/shared/ExtractorMisses.tsx`)
 
