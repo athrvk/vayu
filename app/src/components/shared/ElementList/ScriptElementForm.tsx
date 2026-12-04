@@ -265,6 +265,7 @@ export function ScriptElementForm({
 					tabIndex={0}
 					onPointerDown={(e) => gesture.startDrag(e, "y")}
 					onKeyDown={onHandleKeyDown}
+					onDoubleClick={() => setStoredHeight(id, DEFAULT_SCRIPT_EDITOR_HEIGHT)}
 					onKeyUp={gesture.flushKey}
 					onBlur={gesture.flushKey}
 					className={cn(
