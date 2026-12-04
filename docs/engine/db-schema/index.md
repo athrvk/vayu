@@ -12,6 +12,7 @@ The schema is defined in `engine/src/db/database_impl.hpp` and the struct defini
 `Database`'s own code is nine translation units under `engine/src/db/` (issue #1614), one per table family, over that shared internal header:
 `database.cpp` (construction, locking, transactions), `db_collections.cpp`, `db_requests.cpp`, `db_environments.cpp`, `db_runs.cpp` (runs and every run-scoped artifact: metric ticks, monitor samples, results, the webhook inbox), `db_specs.cpp`, `db_credentials.cpp`, `db_config.cpp` and `db_maintenance.cpp` (schema migration, corruption recovery, `init()`'s startup repair passes, workspace backup).
 `database.hpp`'s section comments name which file defines each member.
+The public header includes `<sqlite3.h>` only (`column_text` needs it); sqlite_orm stays inside `src/db/`, held by `DbLayout.NoPublicHeaderNamesSqliteOrm`, because a header including it makes every unit that names `Database` parse the library.
 
 > **Breaking changes**: a destructive schema change is now a versioned migration, not a wipe.
 > `PRAGMA user_version` is the marker: `Database::Database`'s `migrate_before_sync` (issue #1514)

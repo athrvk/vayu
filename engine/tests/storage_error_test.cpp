@@ -25,6 +25,7 @@
 #include <gtest/gtest.h>
 
 #include <sqlite3.h>
+#include <sqlite_orm/sqlite_orm.h>
 
 #include <algorithm>
 #include <cerrno>
