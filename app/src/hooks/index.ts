@@ -27,4 +27,5 @@ export { useElectronTheme } from "./useElectronTheme";
 export { useOverflowTitle } from "./useOverflowTitle";
 export { usePrefersReducedMotion } from "./usePrefersReducedMotion";
 export { useCopy } from "./useCopy";
+export { useAnnouncement, type Announcement } from "./useAnnouncement";
 export { useInlineRename, type UseInlineRenameOptions, type InlineRename } from "./useInlineRename";
