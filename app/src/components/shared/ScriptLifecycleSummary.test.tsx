@@ -23,10 +23,16 @@
  * row; drop the list from `LifecycleRow` and the records case fails.
  */
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { ScriptLifecycleSummary } from "./ScriptLifecycleSummary";
 import type { LifecycleElementOutcome } from "@/types/domain";
+
+// A collection-origin row asks which collections are loaded; no provider here.
+vi.mock("@/queries", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/queries")>()),
+	useCollectionsQuery: () => ({ data: [] }),
+}));
 
 function outcome(overrides: Partial<LifecycleElementOutcome> = {}): LifecycleElementOutcome {
 	return { id: "el_1", kind: "script.setup", outcome: "ok", ...overrides };

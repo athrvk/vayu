@@ -33,7 +33,10 @@ import {
 import ScenarioRunView from "./ScenarioRunView";
 
 const reportQuery = { data: undefined as RunReport | undefined, isLoading: false };
-vi.mock("@/queries", () => ({ useRunReportQuery: () => reportQuery }));
+vi.mock("@/queries", () => ({
+	useRunReportQuery: () => reportQuery,
+	useCollectionsQuery: () => ({ data: [] }),
+}));
 vi.mock("@/services/api", () => ({ apiService: { stopRun: vi.fn() } }));
 // Each step card reads its request's collection (#4175); none is known here, so every card masks
 // against the run's collection. `ScenarioRunView.step-scope.test.tsx` answers the lookup.

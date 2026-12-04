@@ -119,7 +119,8 @@ function showsCountChip(outcome: StepOutcome, count: number, isActive: boolean):
  * holds any secret variable it spliced in (#4057). The run's collection is the scope they mask
  * against; the run has no builder above it to supply one. A step card narrows it to its request's
  * own collection (#4175), as a recursive run's nested requests have secrets the run's chain lacks;
- * this scope is its fallback and the setup / teardown card's.
+ * this scope is its fallback and the setup / teardown card's, which narrows a row naming a loaded
+ * collection to that collection (#4176).
  */
 export default function ScenarioRunView({ run }: ScenarioRunViewProps) {
 	const collectionId = useMemo(() => scenarioFromSnapshot(run)?.collectionId, [run]);
