@@ -15,6 +15,7 @@
  */
 
 import { useState } from "react";
+import { LiveRegion } from "@/components/ui";
 import { formatLatencyParts } from "@/lib/format-number";
 import { spokenSymbols } from "@/lib/spoken-text";
 import { countErrorEvents } from "@/lib/stream-events";
@@ -95,14 +96,5 @@ export default function ResponseAnnouncer() {
 		}
 	}
 
-	return (
-		<div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
-			{/*
-			 * aria-atomic is written out: `role="status"` implies "true", the value wanted, but the
-			 * Toaster assumed false and was wrong, so both call sites state it. One utterance,
-			 * whole message, suits a single-line region.
-			 */}
-			<span key={seq}>{message}</span>
-		</div>
-	);
+	return <LiveRegion text={message} seq={seq} />;
 }

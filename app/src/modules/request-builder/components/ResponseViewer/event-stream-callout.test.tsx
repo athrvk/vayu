@@ -116,6 +116,28 @@ describe("the buffered text/event-stream callout", () => {
 		);
 	});
 
+	it("announces again on a second press in the same mount of the pane", () => {
+		// The mocked `setRequest` leaves `request.stream` false, so the offer stays for a second
+		// press, as it does for another request tab or after Settings turns the stream off again.
+		renderPane(reply());
+		const region = screen.getByRole("status");
+		const records: MutationRecord[] = [];
+		const observer = new MutationObserver((batch) => records.push(...batch));
+		observer.observe(region, { childList: true, subtree: true });
+		const mutations = () => {
+			records.push(...observer.takeRecords());
+			return records.splice(0).length;
+		};
+
+		fireEvent.click(screen.getByRole("button", { name: OFFER }));
+		expect(mutations()).toBeGreaterThan(0);
+		fireEvent.click(screen.getByRole("button", { name: OFFER }));
+		expect(mutations()).toBeGreaterThan(0);
+		observer.disconnect();
+
+		expect(screen.getByRole("status")).toBe(region);
+	});
+
 	it("keeps an Accept the user wrote", () => {
 		const theirs: KeyValueItem = { id: "h1", key: "Accept", value: "*/*", enabled: true };
 		request = { id: "req_1", stream: false, headers: [theirs] };

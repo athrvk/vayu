@@ -194,3 +194,5 @@ export { Skeleton } from "./skeleton";
 
 export { Switch } from "./switch";
 export { toastVariants } from "./toast-variants";
+export { LiveRegion } from "./live-region";
+export type { LiveRegionProps } from "./live-region";

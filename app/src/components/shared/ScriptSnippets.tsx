@@ -37,7 +37,9 @@ import {
 	CommandItem,
 	CommandList,
 	EYEBROW_CLASS,
+	LiveRegion,
 } from "@/components/ui";
+import { useAnnouncement } from "@/hooks/useAnnouncement";
 import { EmptyState } from "./EmptyState";
 import { useScriptCompletionsQuery } from "@/queries";
 import { countSnippets, snippetsForContext } from "@/lib/script-snippets";
@@ -83,15 +85,10 @@ export function ScriptSnippets({
 	const total = countSnippets(groups);
 
 	/*
-	 * What just happened, said aloud (the explorer's pattern, `GraphQLBody.tsx`): an insertion
-	 * lands out of the list's sight, and a live region speaks only when its text *changes*, so the
-	 * same template twice would be silent; the sequence number makes the repeat audible.
+	 * What just happened, said aloud: an insertion lands out of the list's sight, and the same
+	 * template twice must still be heard (`LiveRegion`).
 	 */
-	const [announcement, setAnnouncement] = useState<{ text: string; seq: number }>({
-		text: "",
-		seq: 0,
-	});
-	const say = (text: string) => setAnnouncement((prev) => ({ text, seq: prev.seq + 1 }));
+	const { announcement, announce: say } = useAnnouncement();
 
 	/*
 	 * The one outcome with nothing to look at: an insertion shows in the editor, but a refusal in
@@ -139,9 +136,7 @@ export function ScriptSnippets({
 					{notice}
 				</p>
 			)}
-			<span key={announcement.seq} className="sr-only" aria-live="polite">
-				{announcement.text}
-			</span>
+			<LiveRegion {...announcement} />
 
 			<CollapsibleContent className="mt-2">
 				{/*

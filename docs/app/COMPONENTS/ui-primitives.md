@@ -113,6 +113,17 @@ keeps changing (bytes received): the information is in the text and the motion i
 only the hint that something is still happening. Sole consumer so far is
 `modules/collections/ImportProgressView.tsx`.
 
+## `live-region`
+
+`LiveRegion({ text, seq })` is the one visually hidden polite `role="status"` region (`aria-atomic="true"`
+written out), for a message with no visible line (#4186). The text sits in a child keyed on `seq`, so
+a repeat of the same words replaces the child and is a change a screen reader speaks, while the region
+element itself never remounts: a region inserted with its text is not announced. Render it
+unconditionally, empty until used. `useAnnouncement()` (`hooks/useAnnouncement.ts`) returns
+`{ announcement, announce }` for a message spoken from an event handler: `<LiveRegion {...announcement} />`.
+`RunAnnouncer` and `ResponseAnnouncer` derive their message during render and pass their own `seq`.
+The rules are in [accessibility](../../design-system/accessibility.md). → `live-region.test.tsx`.
+
 ## `info-chip`
 
 The 12px "i" dot with a tooltip, beside a label that needs a sentence -

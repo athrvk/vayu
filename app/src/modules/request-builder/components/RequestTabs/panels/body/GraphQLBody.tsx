@@ -12,7 +12,7 @@
  * file.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
 	AlertCircle,
 	Braces,
@@ -38,8 +38,10 @@ import {
 	SelectItem,
 	SelectTrigger,
 	SelectValue,
+	LiveRegion,
 	TooltipIconButton,
 } from "@/components/ui";
+import { useAnnouncement } from "@/hooks/useAnnouncement";
 import {
 	schemaCacheKey,
 	useSchemaCache,
@@ -378,12 +380,10 @@ export function GraphQLBody({
 
 	/*
 	 * The explorer's non-document outputs: what to say, and which variables the pane could not be
-	 * given. The announcement is keyed as well as stored: a live region speaks only when its text
-	 * *changes*, so a second identical insertion would be silent, reading as a missed click (as
-	 * `ResponseAnnouncer` fixes it).
+	 * given. The announcement goes through `LiveRegion`, so a second identical insertion is still
+	 * heard rather than reading as a missed click.
 	 */
-	const [announcement, setAnnouncement] = useState("");
-	const [announcementSeq, setAnnouncementSeq] = useState(0);
+	const { announcement, announce } = useAnnouncement();
 	/*
 	 * The announcement's words on screen, for the one outcome with nothing else to see: an
 	 * insertion shows in the editor and an already-there selects its line, but a refusal reached
@@ -398,11 +398,6 @@ export function GraphQLBody({
 		text: string;
 	} | null>(null);
 	const [pendingVariables, setPendingVariables] = useState<string[]>([]);
-	// Stable, so the reveal effect can depend on it; the setters already are, this only says so.
-	const announce = useCallback((message: string) => {
-		setAnnouncement(message);
-		setAnnouncementSeq((n) => n + 1);
-	}, []);
 
 	/*
 	 * Where to put the caret once the new document reaches the editor, deferred to an effect: the
@@ -858,11 +853,9 @@ export function GraphQLBody({
 
 			{/*
 			 * Mounted whether or not it has anything to say: a region added with its first message
-			 * is not announced (the trap `ResponseAnnouncer` and the Toaster record).
+			 * is not announced (`LiveRegion`).
 			 */}
-			<div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
-				<span key={announcementSeq}>{announcement}</span>
-			</div>
+			<LiveRegion {...announcement} />
 		</ResizablePanelGroup>
 	);
 }

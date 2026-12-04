@@ -61,6 +61,14 @@ Vayu's engine stopped" (#3621), once, never over an ending already heard, and a 
 A lost stream and the wait for the report are not announced.
 The run's progress bar is the `Progress` primitive ("Run progress"), read on demand; the hero row's fidelity gauges (`MiniBar`) are `aria-hidden`, since the percentage above each states the same value in words.
 
+**A message with no visible line is spoken through `LiveRegion`, fed by `useAnnouncement`.**
+`LiveRegion` (`components/ui/live-region.tsx`) is the one visually hidden polite region; no surface builds an `sr-only` `aria-live` `div` by hand.
+It meets the two rules a region has.
+It speaks only when its content changes, so a repeat of the same words needs a new node: the text sits in a child keyed on `seq`, and a message sent twice mutates the region both times.
+And it has to be in the DOM before its message, so the region renders unconditionally, empty until used, and its own element is never keyed or conditionally mounted; a region inserted with its text is not announced.
+`useAnnouncement` (`hooks/`) returns `{ announcement, announce }` for a message spoken from an event handler (`<LiveRegion {...announcement} />`, `announce("Inserted ...")`).
+A message derived during render from a store or prop transition (`RunAnnouncer`, `ResponseAnnouncer`) keeps its own derivation and passes its own `seq`.
+
 **A `role="img"` is a promise that the element has something to say.**
 A decorative glyph given the role and no label announces as an unlabelled image; a labelled one beside text that already says the same thing announces twice.
 `jsx-a11y` can see neither case.
