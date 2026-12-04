@@ -13,7 +13,8 @@
  *
  * Reads the two contexts and nothing else: a pane under neither (a bare render of a shared
  * component) gets `undefined` and draws the records as stored, rather than throwing or reaching for
- * a query client. Every host in the app declares a scope.
+ * a query client. Every host in the app declares a scope, the inbox tab's capture list and detail
+ * pane included (#4016).
  *
  * @p needed is false for a host that has nothing to draw yet (a step card with no error, one of up
  * to 200 mounted at once): no masker is built, and the hook order is unchanged.
