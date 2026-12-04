@@ -55,7 +55,7 @@ async function renderBar() {
 	return { useEnvSwitcherStore };
 }
 
-const menuItem = () => screen.queryByRole("menuitem", { name: "Staging" });
+const menuItem = () => screen.queryByRole("menuitemradio", { name: "Staging" });
 
 beforeEach(cleanup);
 afterEach(() => vi.resetModules());

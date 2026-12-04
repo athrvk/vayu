@@ -38,6 +38,9 @@ vi.mock("@/queries", () => ({
 	useCollectionsQuery: () => ({ data: [] }),
 }));
 vi.mock("@/services/api", () => ({ apiService: { stopRun: vi.fn() } }));
+// Each step card reads its request's collection (#4175); none is known here, so every card masks
+// against the run's collection. `ScenarioRunView.step-scope.test.tsx` answers the lookup.
+vi.mock("@/queries/collections", () => ({ useRequestQuery: () => ({ data: undefined }) }));
 
 const scope = vi.hoisted(() => ({
 	variables: {} as TestVariables,

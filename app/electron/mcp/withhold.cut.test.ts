@@ -393,10 +393,11 @@ describe("an event cut through a secret (#4144)", () => {
 				samples: Array<{ response: { events: Events } }>;
 			}
 		).samples[0].response.events;
+	// A list that ended whole by its own account: a cut here comes from a body marker alone.
 	const eventsNode = (items: Array<Record<string, unknown>>) => ({
 		items,
-		totalEvents: 40,
-		eventsTruncated: true,
+		totalEvents: items.length,
+		eventsTruncated: false,
 		endReason: "completed",
 	});
 

@@ -117,18 +117,24 @@ function showsCountChip(outcome: StepOutcome, count: number, isActive: boolean):
 /**
  * A step's script requests and the setup / teardown card draw the request a script wrote, which
  * holds any secret variable it spliced in (#4057). The run's collection is the scope they mask
- * against (a lifecycle row naming a loaded collection masks against that one, #4176); the run has no builder above it to supply one.
+ * against; the run has no builder above it to supply one. A step card narrows it to its request's
+ * own collection (#4175), as a recursive run's nested requests have secrets the run's chain lacks;
+ * this scope is its fallback and the setup / teardown card's, which narrows a row naming a loaded
+ * collection to that collection (#4176).
  */
 export default function ScenarioRunView({ run }: ScenarioRunViewProps) {
 	const collectionId = useMemo(() => scenarioFromSnapshot(run)?.collectionId, [run]);
 	return (
 		<SentRequestScope collectionId={collectionId}>
-			<ScenarioRunBody run={run} />
+			<ScenarioRunBody run={run} runCollectionId={collectionId} />
 		</SentRequestScope>
 	);
 }
 
-function ScenarioRunBody({ run }: ScenarioRunViewProps) {
+function ScenarioRunBody({
+	run,
+	runCollectionId,
+}: ScenarioRunViewProps & { runCollectionId: string | undefined }) {
 	const { data: report, isLoading } = useRunReportQuery(run.id);
 
 	// The live steps belong to this run only: the store holds one run at a time, so an older run's
@@ -555,6 +561,7 @@ function ScenarioRunBody({ run }: ScenarioRunViewProps) {
 										isExpanded={expanded === stepKey(step)}
 										onToggle={toggle}
 										runId={run.id}
+										runCollectionId={runCollectionId}
 									/>
 								</div>
 							))}
