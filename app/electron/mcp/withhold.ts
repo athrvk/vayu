@@ -1416,6 +1416,11 @@ export function secretForms(values: readonly string[]): string[] {
 /** What masks one run's output: the secret forms, and the API-key header names beside the list. */
 export interface RunOutputRule {
 	forms: readonly string[];
+	/**
+	 * The secret values as written, which {@link withholdTextlessEvents} takes its fragments from;
+	 * left out, a stream row with no `text` is masked by whole values only.
+	 */
+	values?: readonly string[];
 	apiKeyHeaders: readonly string[];
 	/**
 	 * Query names auth wrote into the enclosing record, handed to a nested record with no
@@ -1814,6 +1819,7 @@ function maskCutStreamEvents(
  * rows (#4163): a secret split across whole items matches in none of them, so its spans are found in
  * the items' joined `text`. A list parsed from a cut body ({@link RecordMasking.eventsCut}) takes
  * the cut tail too, after the cut mask of its last item, as a read that did not end whole does.
+ * Items with no `text` take {@link withholdTextlessEvents}, the cut list's last one keeping its tail.
  */
 function withholdStoredStreamEvents(
 	events: Record<string, unknown> & { items: unknown[] },
@@ -1823,8 +1829,8 @@ function withholdStoredStreamEvents(
 	const masked = cut
 		? maskCutStreamEvents(events, rule)
 		: (withholdRunOutput(events, rule) as Record<string, unknown>);
-	const items = withholdSpannedEvents(events.items, masked.items as unknown[], !cut, rule);
-	return { ...masked, items };
+	const spanned = withholdSpannedEvents(events.items, masked.items as unknown[], !cut, rule);
+	return { ...masked, items: withholdTextlessEvents(events.items, spanned, cut, rule) };
 }
 
 /** Whether @p value is a stored stream's `events` node, which holds its parsed frames in `items`. */
@@ -1982,8 +1988,8 @@ function spanEscapesEvent(span: SecretSpan, start: number, end: number): boolean
  * `text`, never the masked one, whose `<redacted>` would move them. Such an event's `text` and
  * `data` read {@link REDACTED_MARKER} whole, since `data` is the raw payload and has no offsets into
  * the joined text. An event with no text of its own is never withheld this way: it holds no
- * character of the joined text, so its members (an error row's payload) read as @p masked has them,
- * as does an event whose text no span reaches.
+ * character of the joined text, so it is returned as @p masked has it, for
+ * {@link withholdTextlessEvents} to mask, as is an event whose text no span reaches.
  */
 function withholdSpannedEvents(
 	raw: readonly unknown[],
@@ -2010,16 +2016,177 @@ function withholdSpannedEvents(
 	});
 }
 
-/** A streamed read's event rows (#4157), each masked by the whole-value pass, then by {@link withholdSpannedEvents}. */
+/**
+ * The shortest run of a secret value a row with no `text` has masked (#4162): one to three
+ * characters recur in ordinary payloads and say little about the secret, so they stay visible.
+ */
+const MIN_FRAGMENT_CHARS = 4;
+
+type TextRange = Pick<SecretSpan, "start" | "end">;
+
+/**
+ * Every run of {@link MIN_FRAGMENT_CHARS} characters in each value. A longer run is masked as the
+ * union of the runs it holds, so these are all a search needs. Taken from the values as written and
+ * never from their encoded forms: an encoded form's runs include escape sequences (`%40`, `&amp`,
+ * `\u00`) that recur in unrelated payloads.
+ */
+function secretFragments(values: readonly string[]): Set<string> {
+	const fragments = new Set<string>();
+	for (const value of values) {
+		const chars = Array.from(value);
+		for (let at = 0; at + MIN_FRAGMENT_CHARS <= chars.length; at++) {
+			fragments.add(chars.slice(at, at + MIN_FRAGMENT_CHARS).join(""));
+		}
+	}
+	return fragments;
+}
+
+/** Where in @p text each of @p fragments occurs, by code unit, so an astral character is never split. */
+function fragmentRanges(text: string, fragments: ReadonlySet<string>): TextRange[] {
+	if (fragments.size === 0) return [];
+	const chars = Array.from(text);
+	const offsets = [0];
+	for (const char of chars) offsets.push(offsets[offsets.length - 1] + char.length);
+	const ranges: TextRange[] = [];
+	for (let at = 0; at + MIN_FRAGMENT_CHARS <= chars.length; at++) {
+		if (fragments.has(chars.slice(at, at + MIN_FRAGMENT_CHARS).join(""))) {
+			ranges.push({ start: offsets[at], end: offsets[at + MIN_FRAGMENT_CHARS] });
+		}
+	}
+	return ranges;
+}
+
+/** @p text with each run of overlapping or touching @p ranges replaced by one {@link REDACTED_MARKER}. */
+function maskRanges(text: string, ranges: readonly TextRange[]): string {
+	const merged: TextRange[] = [];
+	const sorted = ranges
+		.filter((range) => range.end > range.start)
+		.sort((a, b) => a.start - b.start);
+	for (const range of sorted) {
+		const last = merged[merged.length - 1];
+		if (last !== undefined && range.start <= last.end) last.end = Math.max(last.end, range.end);
+		else merged.push({ ...range });
+	}
+	let masked = "";
+	let shown = 0;
+	for (const { start, end } of merged) {
+		masked += text.slice(shown, start) + REDACTED_MARKER;
+		shown = end;
+	}
+	return masked + text.slice(shown);
+}
+
+/** The string `data` of an event with no text of its own, or empty. */
+function textlessData(event: unknown): string {
+	return eventText(event) === "" && isRecord(event) && typeof event.data === "string"
+		? event.data
+		: "";
+}
+
+/**
+ * For each event, the ranges of its `data` that a form matched in the joined `data` of every event
+ * with no text covers: a bare token stream splits a secret into pieces too short to be fragments.
+ */
+function joinedDataRanges(raw: readonly unknown[], forms: readonly string[]): TextRange[][] {
+	const datas = raw.map(textlessData);
+	const spans = secretFormSpans(datas.join(""), forms);
+	let offset = 0;
+	return datas.map((data) => {
+		const start = offset;
+		offset += data.length;
+		return spans.flatMap((span) =>
+			span.start < offset && start < span.end
+				? [
+						{
+							start: Math.max(span.start, start) - start,
+							end: Math.min(span.end, offset) - start,
+						},
+					]
+				: []
+		);
+	});
+}
+
+interface TextlessMasking {
+	forms: readonly string[];
+	fragments: ReadonlySet<string>;
+	/** The ranges {@link joinedDataRanges} found in this event's `data`. */
+	dataRanges: readonly TextRange[];
+	/** The event is the frame a cut stream body ended, whose members end where the cut fell. */
+	cut: boolean;
+}
+
+/**
+ * One event with no text, each text member that holds a fragment or a joined match masked again
+ * from @p raw, since `<redacted>` in @p masked would move the offsets. The whole forms and a cut
+ * member's tail ({@link maskCutSecretForms}'s rule) are masked with them, so nothing the first pass
+ * masked shows again; a member with neither keeps @p masked's text.
+ */
+function withholdTextlessEvent(
+	raw: Record<string, unknown>,
+	masked: Record<string, unknown>,
+	here: TextlessMasking
+): Record<string, unknown> {
+	const out = { ...masked };
+	for (const key of EVENT_TEXT_MEMBERS) {
+		const text = raw[key];
+		if (typeof text !== "string") continue;
+		const found = [
+			...fragmentRanges(text, here.fragments),
+			...(key === "data" ? here.dataRanges : []),
+		];
+		if (found.length === 0) continue;
+		const cut = here.cut || (key === "data" && raw.dataTruncated === true);
+		const tail = cut ? secretPrefixTailLength(text, here.forms) : 0;
+		const tailRange = { start: text.length - tail, end: text.length };
+		out[key] = maskRanges(text, [...secretFormSpans(text, here.forms), ...found, tailRange]);
+	}
+	return out;
+}
+
+/**
+ * Stream events already masked (@p masked, index for index with @p raw), each event with no text of
+ * its own masked further (#4162): no offsets say which member carries the content, so every run of
+ * {@link MIN_FRAGMENT_CHARS} or more characters of a secret value in its `data`, `event` and
+ * `sourceId` is masked in place, and so is every form matched in the joined `data` of those events.
+ * A run of one to three characters stays visible, and a non-secret run of four that a secret
+ * shares is masked too. @p lastCut marks the last event as the frame a cut stream body ended.
+ */
+function withholdTextlessEvents(
+	raw: readonly unknown[],
+	masked: readonly unknown[],
+	lastCut: boolean,
+	rule: RunOutputRule
+): unknown[] {
+	const fragments = secretFragments(rule.values ?? []);
+	const dataRanges = joinedDataRanges(raw, rule.forms);
+	return masked.map((event, at) => {
+		const source = raw[at];
+		if (eventText(source) !== "" || !isRecord(source) || !isRecord(event)) return event;
+		const cut = lastCut && at === raw.length - 1;
+		return withholdTextlessEvent(source, event, {
+			forms: rule.forms,
+			fragments,
+			dataRanges: dataRanges[at],
+			cut,
+		});
+	});
+}
+
+/**
+ * A streamed read's event rows (#4157), each masked by the whole-value pass, then by
+ * {@link withholdSpannedEvents} and {@link withholdTextlessEvents}. A live row with no `text` takes
+ * a cut tail only under `dataTruncated`: the frame the transfer's own end cut carries no marker, so
+ * the run rule is what masks it, leaving at most three characters of a secret's prefix.
+ */
 function withholdStreamEvents(
 	events: ReadonlyArray<Record<string, unknown>>,
 	endedWhole: boolean,
 	rule: RunOutputRule
 ): Array<Record<string, unknown>> {
 	const masked = events.map((event) => withholdRunOutput(event, rule));
-	return withholdSpannedEvents(events, masked, endedWhole, rule) as Array<
-		Record<string, unknown>
-	>;
+	const spanned = withholdSpannedEvents(events, masked, endedWhole, rule);
+	return withholdTextlessEvents(events, spanned, false, rule) as Array<Record<string, unknown>>;
 }
 
 /** The engine reads a run-output projection is built from. */
@@ -2170,11 +2337,13 @@ export async function streamOutputShape(
 	const ownerAuth = [...collections, ...requests].map((row) =>
 		isRecord(row) ? row.auth : undefined
 	);
+	const values = [
+		...[...globals, ...environments, ...collections].flatMap(secretValuesOf),
+		...ownerAuth.flatMap(authCredentialValues),
+	];
 	const rule: RunOutputRule = {
-		forms: secretForms([
-			...[...globals, ...environments, ...collections].flatMap(secretValuesOf),
-			...ownerAuth.flatMap(authCredentialValues),
-		]),
+		forms: secretForms(values),
+		values,
 		apiKeyHeaders: [...ownerAuth, ...auth].flatMap((block) => apiKeyHeaderName(block) || []),
 	};
 	return {

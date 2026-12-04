@@ -315,3 +315,128 @@ describe.each(STORED_READS)(
 		});
 	}
 );
+
+/** One event with no `text`: a request with no `streamTextPath`, or a payload its path does not read. */
+const frame = (data: string, extra: Record<string, unknown> = {}) => ({
+	event: "message",
+	data,
+	...extra,
+});
+
+const frames = (datas: string[], extra: Record<string, unknown> = {}) =>
+	datas.map((data) => frame(data, extra));
+
+const SECRET = "glob-secret-1";
+
+/** Every four-character run of the global secret, none of which a masked row may show. */
+const SECRET_RUNS = Array.from({ length: SECRET.length - 3 }, (_, at) => SECRET.slice(at, at + 4));
+
+const expectNoRun = (rows: unknown) => {
+	const shown = JSON.stringify(rows);
+	for (const run of SECRET_RUNS) expect(shown, run).not.toContain(run);
+};
+
+const R = "<redacted>";
+
+/** Streams of events with no `text` that split the global secret: each one's `data` as served and as read. */
+const SPLIT_DATA: Array<[string, string[], string[]]> = [
+	[
+		"two rows",
+		['{"delta":"key glob-se"}', '{"delta":"cret-1 ok"}'],
+		[`{"delta":"key ${R}"}`, `{"delta":"${R} ok"}`],
+	],
+	[
+		"three rows of four characters or more",
+		['{"delta":"key glob"}', '{"delta":"-secr"}', '{"delta":"et-1"}'],
+		[`{"delta":"key ${R}"}`, `{"delta":"${R}"}`, `{"delta":"${R}"}`],
+	],
+	// The middle row's three characters stay: the owner's floor for a fragment.
+	[
+		"three rows, one under four characters",
+		['{"t":"key glob-"}', '{"t":"sec"}', '{"t":"ret-1"}'],
+		[`{"t":"key ${R}"}`, '{"t":"sec"}', `{"t":"${R}"}`],
+	],
+	// Each piece is under four characters, so only the match over the joined `data` finds them.
+	[
+		"a bare token stream",
+		["hi gl", "ob-", "sec", "ret", "-1 ok"],
+		[`hi ${R}`, R, R, R, `${R} ok`],
+	],
+];
+
+/** Streams of events with no `text` that read as stored. */
+const KEPT_DATA: Array<[string, string[]]> = [
+	[
+		"runs of three characters or fewer between JSON framing",
+		['{"t":"glo"}', '{"t":"b-s"}', '{"t":"ecr"}', '{"t":"et-"}', '{"t":"1"}'],
+	],
+	["a stream holding no secret", ['{"delta":"hello "}', '{"delta":"world"}']],
+];
+
+// Mutation check: return `event` unchanged from `withholdTextlessEvents` (no fragment pass) and
+// every split case reads its runs back; drop `joinedDataRanges` and the bare token stream does.
+describe("run_request's event rows with no text when a secret spans several (#4162)", () => {
+	test.each(SPLIT_DATA)("masks every run of four or more in %s", async (_, served, read) => {
+		const body = await readEvents(frames(served), ENDED);
+		expect(body.events).toEqual(frames(read));
+		expectNoRun(body.events);
+	});
+
+	test.each(SPLIT_DATA)(
+		"masks %s flagged as errors, with events false",
+		async (_, served, read) => {
+			const flagged = { isError: true };
+			const body = await readEvents(frames(served, flagged), ENDED, { rowless: true });
+			expect(body.errorEvents).toEqual(frames(read, flagged));
+			expectNoRun(body.errorEvents);
+		}
+	);
+
+	test.each(KEPT_DATA)("reads %s as stored", async (_, served) => {
+		const body = await readEvents([...frames(served), { event: "ping" }], ENDED);
+		expect(body.events).toEqual([...frames(served), { event: "ping" }]);
+	});
+
+	test("masks a run a secret shares, overlapping runs as one marker", async () => {
+		const body = await readEvents(frames(['{"delta":"secretary"}']), ENDED);
+		expect(body.events).toEqual(frames([`{"delta":"${R}ary"}`]));
+	});
+
+	test("masks the rows with no text in a stream whose other rows have it", async () => {
+		const failure = frame('{"error":"glob-secr"}', { isError: true });
+		const body = await readEvents([token("key glob-"), failure], ENDED);
+		expect(body.events).toEqual([token("key glob-"), { ...failure, data: `{"error":"${R}"}` }]);
+	});
+
+	// Mutation check: drop `dataTruncated` from the cut test in `withholdTextlessEvent` and the
+	// last `g` reads back.
+	test("keeps the cut tail of a row the per-event cap cut", async () => {
+		const cut = { dataTruncated: true };
+		const body = await readEvents(frames(["key glob z g"], cut), ENDED);
+		expect(body.events).toEqual(frames([`key ${R} z ${R}`], cut));
+	});
+
+	test("returns the rows as stored with reveal on", async () => {
+		const served = frames(SPLIT_DATA[0][1]);
+		const body = await readEvents(served, ENDED, { safety: REVEAL });
+		expect(body.events).toEqual(served);
+	});
+});
+
+describe.each(STORED_READS)("%s's stored items with no text (#4162)", (_, readItems) => {
+	test.each(SPLIT_DATA)("masks every run of four or more in %s", async (_, served, read) => {
+		const items = await readItems(frames(served));
+		expect(items).toEqual(frames(read));
+		expectNoRun(items);
+	});
+
+	test.each(KEPT_DATA)("reads %s as stored", async (_, served) => {
+		expect(await readItems(frames(served))).toEqual(frames(served));
+	});
+
+	// Mutation check: pass `lastCut` false from `withholdStoredStreamEvents` and the last `g` reads back.
+	test("keeps the cut tail of the last item a cut body ended", async () => {
+		const items = await readItems(frames(["hello", "glob z g"]), { bodyCapped: true });
+		expect(items).toEqual(frames(["hello", `${R} z ${R}`]));
+	});
+});

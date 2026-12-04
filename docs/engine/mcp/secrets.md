@@ -96,10 +96,16 @@ A read that ended with reason `completed` has no tail to mask, and every read wi
 The read's `events` rows (and `errorEvents`, with `events: false`) are masked from the same joined text (#4157), cut or not: every occurrence of every form is found in it, overlapping ones included, plus the tail above on a cut read, and each span is mapped back to the events it covers by their `text` offsets.
 A form inside one event's `text` is masked in place by the whole-value pass.
 An event with text that a span crosses into or out of, or that the tail reaches, has its `text` and its `data` read `<redacted>` whole, since `data` is the raw payload and has no offsets into the joined text; on a cut read that includes a last event ending in a whole form, and one ending in a form's first character.
-An event with no `text` of its own (a ping, an error frame the path does not read) holds no character of the joined text and reads as the whole-value pass leaves it, as does an event no span reaches, a split that is not a secret included.
+An event with text that no span reaches reads as the whole-value pass leaves it, a split that is not a secret included.
+An event with no `text` of its own (a request with no `streamTextPath`, a ping, a payload or an error frame the path does not read) holds no character of the joined text, so no offset says which member carries the content (#4162).
+In its `data`, `event` and `sourceId`, every run of 4 or more characters that is a substring of a secret value is masked in place, overlapping and touching runs as one `<redacted>`, so the row keeps its shape.
+Every form above found in the joined `data` of those events is masked too, in each event it covers, which finds a bare token stream whose pieces are each shorter than 4 characters.
+A run of 1 to 3 characters between other text (JSON framing, say) stays visible, and a 4-character run that a secret shares with ordinary text is masked, the rule's cost.
+The runs come from each value as written, not from its encoded forms, whose runs include escape sequences (`%40`, `&amp`) that recur in unrelated payloads.
 `errorEvents` are those rows filtered after the mask, so a flagged event is judged by the spans of every event the read collected.
 A stored `events` list (`get_run_report`, `get_run_samples` and the `vayu://run/{runId}/report` resource) takes the same span rule over its items' joined `text` (#4163), after the item-by-item mask above: a list whose body was cut takes the tail as a cut read does, so a last item with text that a prefix ends in reads `<redacted>` whole, and an uncut list takes no tail.
-The residual is a stream whose events carry no `text` (a request with no `streamTextPath`, a payload the path does not read, or a secret in a `data` member the path skips), live rows and stored items alike: those cannot be mapped to the joined text, so a secret split across their `data` is masked item by item only.
+Its items with no `text` take the run rule above, and the last item of a cut list keeps its tail.
+An event with `text` is judged by its text's spans, so a secret split across `data` members its path skips is masked event by event, by whole values only.
 `compare_runs` forwards numbers only and has nothing to mask.
 
 **Masking fails closed.**
