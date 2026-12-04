@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 import { ElementMessages } from "./ElementMessages";
 import { ScriptRequestRow } from "./response-viewer/ScriptRequestRow";
 import { useSentRequestMasker } from "@/modules/request-builder/hooks/useSentRequestMasker";
-import type { SecretMasker } from "@/modules/request-builder/utils/secret-display";
+import { SentRequestScope } from "@/modules/request-builder/context/SentRequestScope";
 import type { LifecycleElementOutcome, RunReport } from "@/types/domain";
 
 const PHASE_LABELS: Record<"setup" | "teardown", string> = {
@@ -44,15 +44,31 @@ const ROW_TONES: Record<"ran" | "skipped" | "failed", { className: string; fallb
 	failed: { className: "text-destructive-text", fallback: "Failed" },
 };
 
-function LifecycleRow({
-	phase,
-	outcome,
-	masker,
-}: {
+interface LifecycleRowProps {
 	phase: "setup" | "teardown";
 	outcome: LifecycleElementOutcome;
-	masker: SecretMasker | undefined;
-}) {
+}
+
+/**
+ * A recursive run takes the lifecycle scripts of every collection beneath the run's and runs each
+ * against its own collection, so a row masks against the collection it names (#4176), not the scope
+ * the card sits in. A row with no collection origin keeps the scope above.
+ */
+function LifecycleRow({ phase, outcome }: LifecycleRowProps) {
+	const { origin } = outcome;
+	if (origin?.kind !== "collection" || !origin.id) {
+		return <LifecycleRowBody phase={phase} outcome={outcome} />;
+	}
+	return (
+		<SentRequestScope collectionId={origin.id}>
+			<LifecycleRowBody phase={phase} outcome={outcome} />
+		</SentRequestScope>
+	);
+}
+
+/** Reads the masker, so it must render below the row's scope. */
+function LifecycleRowBody({ phase, outcome }: LifecycleRowProps) {
+	const masker = useSentRequestMasker();
 	const ran = outcome.outcome === "ok";
 	const tone = ROW_TONES[ran ? "ran" : isFailure(outcome) ? "failed" : "skipped"];
 	// A passing script has nothing to say; the other two carry the engine's reason, and a blank one
@@ -84,7 +100,6 @@ function LifecycleRow({
 }
 
 export function ScriptLifecycleSummary({ lifecycle, className }: ScriptLifecycleSummaryProps) {
-	const masker = useSentRequestMasker();
 	if (!lifecycle || (!lifecycle.setup?.length && !lifecycle.teardown?.length)) return null;
 
 	const anyFailed = lifecycle.setup?.some(isFailure) || lifecycle.teardown?.some(isFailure);
@@ -101,19 +116,13 @@ export function ScriptLifecycleSummary({ lifecycle, className }: ScriptLifecycle
 					 * not one folded verdict.
 					 */}
 					{lifecycle.setup?.map((outcome, index) => (
-						<LifecycleRow
-							key={`setup-${index}`}
-							phase="setup"
-							outcome={outcome}
-							masker={masker}
-						/>
+						<LifecycleRow key={`setup-${index}`} phase="setup" outcome={outcome} />
 					))}
 					{lifecycle.teardown?.map((outcome, index) => (
 						<LifecycleRow
 							key={`teardown-${index}`}
 							phase="teardown"
 							outcome={outcome}
-							masker={masker}
 						/>
 					))}
 				</ul>
