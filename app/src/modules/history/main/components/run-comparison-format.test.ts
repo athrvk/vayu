@@ -39,6 +39,11 @@ describe("stream figures", () => {
 		expect(formatValue({ metric: "stream.events.p50" }, 20)).toBe("20");
 	});
 
+	it("draws a measured rate under 0.01 as <0.01, never 0 (#4188)", () => {
+		expect(formatValue({ metric: "stream.eventRate.p50" }, 0.004)).toBe("<0.01 events/s");
+		expect(formatValue({ metric: "summary.avgRps" }, 0.004)).toBe("<0.01 rps");
+	});
+
 	it("draws the error counts as bare counts, a delta signed (#4077)", () => {
 		expect(formatValue({ metric: "stream.erroredStreams" }, 3)).toBe("3");
 		expect(formatValue({ metric: "stream.errorEvents" }, 0)).toBe("0");

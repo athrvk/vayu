@@ -173,7 +173,7 @@ rightmost column shown sits flush and every other one keeps the `pr-3` gutter.
 
 Every latency in the card (headline, knee, budget, table) is `formatLatency`, so
 a level at 1234 ms reads `1.23s` like the rest of the app; the same holds for
-`TransactionsSummary`. No module declares a `formatMs` or `formatSeconds` of its own
+`TransactionsSummary`. No module declares a `formatMs`, `formatSeconds` or `formatRate` of its own
 (`lib/no-local-format-ms.test.ts`), and no component calls `toFixed` on a latency, rate
 or percentage: `lib/no-hand-built-numbers.test.ts` fails on a `.toFixed(` outside its
 short allowlist (the MCP run-compare text and the `Nx baseline` multiplier). A fixed or

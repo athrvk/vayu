@@ -64,7 +64,7 @@ describe("MetricsView stream panel", () => {
 
 		expect(await screen.findByText("events so far")).toBeTruthy();
 		expect(tile("events so far")).toBe("1,200");
-		expect(tile("events/sec")).toBe("340.5");
+		expect(tile("events/sec")).toBe("341");
 		expect(tile("streams open")).toBe("8");
 	});
 
@@ -73,7 +73,7 @@ describe("MetricsView stream panel", () => {
 
 		expect(await screen.findByText("events so far")).toBeTruthy();
 		expect(tile("events so far")).toBe("0");
-		expect(tile("events/sec")).toBe("0.0");
+		expect(tile("events/sec")).toBe("0");
 		expect(tile("streams open")).toBe("0");
 	});
 
@@ -106,7 +106,7 @@ describe("MetricsView stream panel", () => {
 
 			expect(await screen.findByText("events so far")).toBeTruthy();
 			expect(tile("events so far")).toBe("1,200");
-			expect(tile("events/sec")).toBe("340.5");
+			expect(tile("events/sec")).toBe("341");
 			expect(tile("streams open")).toBe("8");
 			expect(screen.getByText("SEQUENCE")).toBeTruthy();
 		});
@@ -131,7 +131,7 @@ describe("MetricsView stream panel", () => {
 
 			expect(await screen.findByText("events so far")).toBeTruthy();
 			expect(tile("events so far")).toBe("0");
-			expect(tile("events/sec")).toBe("0.0");
+			expect(tile("events/sec")).toBe("0");
 			expect(tile("streams open")).toBe("0");
 		});
 
