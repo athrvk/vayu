@@ -18,6 +18,7 @@
  */
 
 import { useState } from "react";
+import { LiveRegion } from "@/components/ui";
 import { useDashboardStore } from "@/stores/dashboard-store";
 import { useScenarioRunStore } from "@/stores/scenario-run-store";
 import {
@@ -85,10 +86,5 @@ export function RunAnnouncer() {
 		});
 	}
 
-	return (
-		// aria-atomic written out, as `ResponseAnnouncer` explains.
-		<div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
-			<span key={heard.seq}>{heard.message}</span>
-		</div>
-	);
+	return <LiveRegion text={heard.message} seq={heard.seq} />;
 }

@@ -27,6 +27,7 @@ import {
 	Button,
 	DisabledHint,
 	Kbd,
+	LiveRegion,
 } from "@/components/ui";
 import { useRequestBuilderContext } from "../../context";
 import { useMaskedResponseBody } from "../../hooks/useMaskedResponseBody";
@@ -37,6 +38,7 @@ import { chordKeys } from "@/lib/platform";
 import { SEND_CHORD } from "@/constants/shortcuts";
 import { TIMING } from "@/config/timing";
 import { useHeldValue } from "@/hooks/useHeldValue";
+import { useAnnouncement } from "@/hooks/useAnnouncement";
 import {
 	ResponseBody as SharedResponseBody,
 	McpResultView,
@@ -268,7 +270,7 @@ export default function ResponseViewer() {
 	const [savingExample, setSavingExample] = useState(false);
 	// `enableEventStream` below says what these two are for.
 	const bodyTriggerRef = useRef<HTMLButtonElement>(null);
-	const [streamAnnouncement, setStreamAnnouncement] = useState("");
+	const { announcement: streamAnnouncement, announce: announceStream } = useAnnouncement();
 
 	// Called before the early returns, which would skip it; the wrapper it measures exists once
 	// there is a response. Labels and triggers are the one `strip`.
@@ -478,13 +480,13 @@ export default function ResponseViewer() {
 	 * the document body and says nothing. Focus moves to the nearest surviving control, the Body
 	 * tab's trigger, and this pane's own polite region speaks the change: `ResponseAnnouncer` is
 	 * driven by the response, which a setting change does not touch, and a toast would repeat a
-	 * change the pane already shows. The region is always mounted (empty until used) so a change to
-	 * it is observed.
+	 * change the pane already shows. `LiveRegion` is always mounted (empty until used) so a change
+	 * to it is observed, and a repeat press is heard again.
 	 */
 	const enableEventStream = () => {
 		setRequest(streamPatch(request, true));
 		bodyTriggerRef.current?.focus();
-		setStreamAnnouncement("Event stream on. Events arrive live from the next Send.");
+		announceStream("Event stream on. Events arrive live from the next Send.");
 	};
 
 	/*
@@ -596,9 +598,7 @@ export default function ResponseViewer() {
 			aria-busy={busy}
 		>
 			{busy && <SendingWave />}
-			<div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
-				{streamAnnouncement}
-			</div>
+			<LiveRegion {...streamAnnouncement} />
 			{/*
 			 * Its own band above the tabs: a response's status is the first thing looked at, and a
 			 * row shared with eight triggers and the actions is no place for a headline. Dense

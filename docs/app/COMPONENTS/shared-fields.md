@@ -145,3 +145,7 @@ The whole header is the control, per the composite-row hit-area rule, and the
 body is rendered only while it is open. `cmdk` (`Command`) owns the arrow
 keys, the highlight, Enter to insert and the filter field, rather than a
 third copy of that keyboard handling.
+
+**What happened is spoken through `LiveRegion`** (`useAnnouncement`): "Inserted <label> at the cursor." or the
+refusal. The region stays mounted and only its keyed child is replaced, so the same template inserted twice
+is heard twice. The visible refusal line above it is a separate `role="status"` paragraph for sighted users.

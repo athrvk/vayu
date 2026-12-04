@@ -229,46 +229,49 @@ describe("ScriptSnippets", () => {
 		});
 
 		it("speaks again when the same template is inserted twice", () => {
-			render(
+			const { container } = render(
 				<Controlled context="pre" onInsert={() => ({ placement: "cursor" as const })} />
 			);
 			open();
 			insertFirst();
+			const region = container.querySelector("[aria-live]");
 			const first = screen.getByText("Inserted Set a header at the cursor.");
 			insertFirst();
 
 			/*
-			 * A live region only announces when its text changes, so the second
-			 * insertion has to arrive as a different node - keyed, as
-			 * `ResponseAnnouncer` and the explorer both are. Same text, new
-			 * element: silence here reads as the click not landing.
+			 * A live region only announces when its text changes, and only if it was already in
+			 * the document, so the second insertion has to arrive as a new child of the same
+			 * region. A keyed region would replace itself and satisfy "a different node" too.
 			 */
+			expect(container.querySelector("[aria-live]")).toBe(region);
 			expect(screen.getByText("Inserted Set a header at the cursor.")).not.toBe(first);
 		});
 
 		it("shows a refusal on screen, not only to a screen reader", () => {
-			render(<Controlled context="pre" onInsert={() => null} />);
+			const { container } = render(<Controlled context="pre" onInsert={() => null} />);
 			open();
 			insertFirst();
 
 			// The whole defect this surface was fixed for was a click that, to a
-			// sighted user, did nothing.
-			const notice = screen.getByRole("status");
-			expect(notice.textContent).toMatch(/no editor to go into/i);
+			// sighted user, did nothing. The visible line, not the hidden region.
+			const notice = container.querySelector("p[role=status]");
+			expect(notice?.textContent).toMatch(/no editor to go into/i);
 		});
 
 		it("clears the refusal once an insertion lands", () => {
 			let answer: { placement: "cursor" } | null = null;
-			const { rerender } = render(<Controlled context="pre" onInsert={() => answer} />);
+			const { container, rerender } = render(
+				<Controlled context="pre" onInsert={() => answer} />
+			);
 			open();
 			insertFirst();
-			expect(screen.queryByRole("status")).toBeTruthy();
+			expect(container.querySelector("p[role=status]")).toBeTruthy();
 
 			answer = { placement: "cursor" };
 			rerender(<Controlled context="pre" onInsert={() => answer} />);
 			insertFirst();
 
-			expect(screen.queryByRole("status")).toBeNull();
+			expect(container.querySelector("p[role=status]")).toBeNull();
 		});
 	});
 
