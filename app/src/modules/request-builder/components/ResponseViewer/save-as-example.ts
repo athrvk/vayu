@@ -21,6 +21,7 @@ import type { CreateRequestExampleRequest, KeyValueEntry } from "@/types";
 import { resolveHeaderLines } from "@/lib/header-lines";
 import type { ResponseState } from "../../types";
 import { receivedBody } from "../../utils/response-bytes";
+import { maskStoredText, type SecretMasker } from "../../utils/secret-display";
 
 /**
  * The starting name: the status line, what a saved response is usually called and unique enough to
@@ -57,6 +58,32 @@ function headerEntries(response: ResponseState): KeyValueEntry[] {
 }
 
 /**
+ * Whether the stored example is partial: stored-run truncation or a read stopped at the Send cap
+ * (`bodyCapped`, #3422), neither what the server sent, and a mock serves it as whole.
+ */
+const isPartialBody = (response: Pick<ResponseState, "bodyTruncated" | "bodyCapped">) =>
+	Boolean(response.bodyTruncated || response.bodyCapped);
+
+/**
+ * Whether the example @p response would save holds a secret variable's value (#4167), in its body
+ * or in a header value: what {@link exampleFromResponse} stores is the received text, so a value a
+ * server echoed is kept whole. Found by the masker changing the text, the way the panes hide it; a
+ * cut body also matches a prefix of a value at its tail, which is only part of one. No masker (a
+ * render under no scope) holds nothing.
+ */
+export function responseHoldsSecret(
+	masker: SecretMasker | undefined,
+	response: ResponseState
+): boolean {
+	if (!masker) return false;
+	const body = receivedBody(response);
+	if (maskStoredText(masker, body, isPartialBody(response)) !== body) return true;
+	return headerEntries(response).some(
+		({ value }) => maskStoredText(masker, value, undefined) !== value
+	);
+}
+
+/**
  * The create payload for @p response under @p name. `contentType` is the response's Content-Type
  * header verbatim, found case-insensitively, with the Postman importer's "" fallback, not a parsed
  * media type: the engine denormalizes it for the mock server, and a value disagreeing with the
@@ -79,10 +106,8 @@ export function exampleFromResponse(
 		contentType: headers.find((h) => h.key.toLowerCase() === "content-type")?.value ?? "",
 		// Always `user`: a spec sync reads this to leave the row alone (#627).
 		origin: "user",
-		// Partial either way: stored-run truncation or a read stopped at the Send cap
-		// (`bodyCapped`, #3422), neither what the server sent, and a mock serves it as whole.
 		// Absent means "not partial", not "unknown", for a response never through a trace.
-		bodyTruncated: Boolean(response.bodyTruncated || response.bodyCapped),
+		bodyTruncated: isPartialBody(response),
 		...(response.sentRequest && {
 			savedFrom: {
 				request: response.sentRequest,

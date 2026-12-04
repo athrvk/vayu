@@ -57,6 +57,9 @@ import { exampleReference } from "@/lib/agent-reference";
 import { collectionNamePath } from "@/modules/collections/tree-utils";
 import { useImportModalStore } from "@/stores";
 import { useRequestBuilderContext } from "../../../context";
+import { useMaskedResponseBody } from "../../../hooks/useMaskedResponseBody";
+import { useSentRequestMasker } from "../../../hooks/useSentRequestMasker";
+import { maskStoredText } from "../../../utils/secret-display";
 import type { MockResponseMode, Request, RequestExample } from "@/types";
 import { Eyebrow } from "@/components/ui/eyebrow";
 
@@ -88,6 +91,17 @@ function ExampleRow({
 }) {
 	const [open, setOpen] = useState(false);
 	const Chevron = open ? ChevronDown : ChevronRight;
+	// Display only (#4167): the stored example, and what a mock serves, keep the true text. Built
+	// for an open row alone, as a request can list many.
+	const masker = useSentRequestMasker(open);
+	const { body } = useMaskedResponseBody({ body: example.body }, example.bodyTruncated, open);
+	const headerValues = useMemo(
+		() =>
+			masker
+				? example.headers.map((h) => maskStoredText(masker, h.value, undefined))
+				: example.headers.map((h) => h.value),
+		[masker, example.headers]
+	);
 
 	return (
 		<div className="rounded-md border border-rule surface-card">
@@ -172,14 +186,14 @@ function ExampleRow({
 							{example.headers.map((header, i) => (
 								<div key={i} className="flex gap-2 font-mono text-label">
 									<span className="text-muted-foreground">{header.key}</span>
-									<span className="truncate">{header.value}</span>
+									<span className="truncate">{headerValues[i]}</span>
 								</div>
 							))}
 						</div>
 					)}
 					<div className="h-64">
 						<ResponseBody
-							body={example.body}
+							body={body}
 							headers={headerMap(example)}
 							showModeToggle={false}
 						/>
