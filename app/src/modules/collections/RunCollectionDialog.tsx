@@ -80,7 +80,11 @@ import {
 	DisabledHint,
 	ICON_MOTION,
 } from "@/components/ui";
-import { resolveLoadTestLimits } from "@/constants/load-test";
+import {
+	MAX_RESPONSE_SAMPLES,
+	RESPONSE_SAMPLE_PERIOD,
+	resolveLoadTestLimits,
+} from "@/constants/load-test";
 import { COLLECTION_ITERATIONS_LABEL } from "@/constants/load-test-modes";
 import { Callout, NumberField, StopRunButton } from "@/components/shared";
 import {
@@ -151,6 +155,7 @@ import {
 } from "@/modules/request-builder/components/LoadTestConfigDialog/scenarioProfile";
 import { summarise } from "@/modules/request-builder/components/LoadTestConfigDialog/summary";
 import type { LoadTestProfile } from "@/modules/request-builder/components/LoadTestConfigDialog/useSavedLoadTestConfig";
+import { anyReplayedPostScript } from "./replayed-post-script";
 import DataFilePicker, { type SelectedDataFile } from "./DataFilePicker";
 import { collectSubtreeIds } from "./tree-utils";
 import { useRunOAuth2Configs } from "./useRunOAuth2Configs";
@@ -366,6 +371,10 @@ export default function RunCollectionDialog({
 		requestsByCollection.get(id)?.some((request) => request.body?.mode === "mcp")
 	);
 	const budgetScope: BudgetScope = { streaming: anyStreams, mcp: anyMcp };
+	// All inline runs every post-request script per response, so there is no sample to warn about.
+	const showSampleNotice =
+		scriptsOverride !== "allInline" &&
+		anyReplayedPostScript(auditedCollectionIds, collections, requestsByCollection);
 
 	/*
 	 * Only a duration-based load run can be cut short by a token's lifetime (issue #3199): the
@@ -677,6 +686,18 @@ export default function RunCollectionDialog({
 								value={scriptsOverride}
 								onChange={setScriptsOverride}
 							/>
+
+							{showSampleNotice && (
+								<Callout severity="info" title="Tests run afterwards, on a sample">
+									Each step&apos;s post-request script is replayed after the run
+									on about 1 in {RESPONSE_SAMPLE_PERIOD} of that step&apos;s
+									responses, not on every response. The run&apos;s{" "}
+									{MAX_RESPONSE_SAMPLES.toLocaleString()}-sample budget is shared
+									among the steps that have one. assert.* elements check every
+									response. To run the scripts on every response, set Scripts to
+									All inline - it costs throughput.
+								</Callout>
+							)}
 						</>
 					)}
 

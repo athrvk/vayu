@@ -61,6 +61,8 @@ The absence of `mode` is what still means a design-mode collection run, so a pay
   A step that carries no script, whose script ran inline this run, or whose script never got a sampled response, carries no `tests` object at all rather than a row of zeros.
 
   Sampling is keyed per step for the same reason: the run's `max_response_samples` budget is split evenly across the steps that carry a deferred script (floored at one apiece), so the last step of a forty-step plan is sampled instead of being crowded out by the first.
+  The `response_sample_rate` period is counted per step too: each step keeps one of its *own* completions in every `response_sample_rate` (default 100), rather than the run's completions rotating through the steps, so every step is replayed against about 1 in 100 of its responses.
+  The `max_response_samples` budget (default 1,000) is a run-wide total, divided among those steps; the floor of one apiece is the only way a plan with more such steps than slots holds more than that.
   The whole-run `testValidation` section still reports the aggregate - it says *something* failed, and the per-step `tests` say where.
 - **Data rows are claimed from one shared cursor**, one per virtual-user iteration, wrapping when they run out - so two virtual users never *start* with the same row while unclaimed rows remain, which is what a credentials file is for.
   Once every row has been claimed the cursor wraps and rows are reused, concurrently: a 10-row file under 50 virtual users, or any duration-mode run past the row count, has several users on one row at a time.
@@ -332,7 +334,7 @@ A completed request is recorded in the aggregate counters always; whether its *d
 |--------|-----------|------------|
 | Sampled timing traces | 1 in `success_sample_rate` completions, only while `save_timing_breakdown` is on | `max_success_results` |
 | Slow-request traces | any completion at or past `slow_threshold_ms`, **regardless** of `save_timing_breakdown` | `max_slow_results` (the traces only: the slow *count* is an aggregate counter) |
-| Response samples (post-run test scripts) | 1 in `response_sample_rate` completions | `max_response_samples`, **and** `max_response_sample_bytes` |
+| Response samples (post-run test scripts) | 1 in `response_sample_rate` completions (of each step, on a scenario run) | `max_response_samples`, **and** `max_response_sample_bytes` |
 | Per-status exemplars (captured responses) | the first three completions of each distinct status code **that no other budget already stored** | `max_exemplar_results` |
 
 None of these budgets bound the report's `timingBreakdown.phases`: the per-phase histograms are fed by every completion and hold counts rather than records, so the phase distribution, and the `avg*` fields read from its means, are the whole population no matter how hard the stores above thin.
