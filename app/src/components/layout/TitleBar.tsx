@@ -28,7 +28,6 @@ import {
 	X,
 	Maximize2,
 	Square,
-	Check,
 	ChevronDown,
 	Cloud,
 	ArrowLeft,
@@ -57,6 +56,8 @@ import {
 	DropdownMenu,
 	DropdownMenuContent,
 	DropdownMenuItem,
+	DropdownMenuRadioGroup,
+	DropdownMenuRadioItem,
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 	ICON_MOTION,
@@ -295,6 +296,12 @@ function NavigationControls() {
 	);
 }
 
+/*
+ * The radio group's value for "No environment". Radix values are strings and `null` is not one;
+ * the engine mints every environment id as `env_<suffix>`, so this can never equal one.
+ */
+const NO_ENVIRONMENT_VALUE = "none";
+
 function EnvSwitcher() {
 	const activeEnvironmentId = useSessionStore((s) => s.activeEnvironmentId);
 	const { data: environments = [] } = useEnvironmentsQuery();
@@ -447,20 +454,21 @@ function EnvSwitcher() {
 					<span className="flex-1">Import environment…</span>
 				</DropdownMenuItem>
 				<DropdownMenuSeparator />
-				<DropdownMenuItem onClick={() => selectEnvironment(null)} className="text-xs gap-2">
-					<span className="flex-1">No environment</span>
-					{!activeEnv && <Check className="size-icon-sm" />}
-				</DropdownMenuItem>
-				{environments.map((env) => (
-					<DropdownMenuItem
-						key={env.id}
-						onClick={() => selectEnvironment(env.id)}
-						className="text-xs gap-2"
-					>
-						<span className="flex-1 truncate">{env.name}</span>
-						{env.id === activeEnvironmentId && <Check className="size-icon-sm" />}
-					</DropdownMenuItem>
-				))}
+				<DropdownMenuRadioGroup
+					value={activeEnv?.id ?? NO_ENVIRONMENT_VALUE}
+					onValueChange={(value) =>
+						selectEnvironment(value === NO_ENVIRONMENT_VALUE ? null : value)
+					}
+				>
+					<DropdownMenuRadioItem value={NO_ENVIRONMENT_VALUE} className="text-xs">
+						No environment
+					</DropdownMenuRadioItem>
+					{environments.map((env) => (
+						<DropdownMenuRadioItem key={env.id} value={env.id} className="text-xs">
+							<span className="flex-1 truncate">{env.name}</span>
+						</DropdownMenuRadioItem>
+					))}
+				</DropdownMenuRadioGroup>
 			</DropdownMenuContent>
 		</DropdownMenu>
 	);

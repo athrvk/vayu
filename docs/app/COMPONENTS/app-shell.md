@@ -66,6 +66,8 @@ The env switcher's accessible name is its visible text behind an `sr-only` "Envi
 
 The env switcher's menu is controlled by `env-switcher-store` (issue #2115) rather than left to Radix: the import's toast action **Choose environment** has no other way to open it. The menu's own open and close write back to the store. → `TitleBar.env-switcher.test.tsx`.
 
+The menu's environment rows are one `DropdownMenuRadioGroup` ("No environment" plus one `DropdownMenuRadioItem` per environment), not plain items with a drawn check, so the choice in force is exposed as `aria-checked` (WCAG 4.1.2); the create and import rows above the separator stay `DropdownMenuItem` because they are actions. → `env-switch-toast.test.tsx`.
+
 `NavigationControls` puts Back and Forward at the leading edge, each a `TooltipIconButton` with its own `no-drag`, disabled when its half of `navHistory` is empty (`canGoBack` / `canGoForward`), and a tooltip naming its chord (`GO_BACK_CHORD` / `GO_FORWARD_CHORD`).
 
 The logo is imported as a module (`@shared/icon_png/...`), not referenced as `/icon.png`: the import is what puts the file through the build and into `dist/`. The packaged document is served from `vayu-app://app/` (#2380), so a root-absolute path now resolves against `dist/` rather than the filesystem root, but it still names a file the build never emits.
