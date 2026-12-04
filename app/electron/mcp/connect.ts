@@ -32,6 +32,7 @@
 
 import { spawn } from "node:child_process";
 import type { ChildProcess, SpawnOptions } from "node:child_process";
+import { posix } from "node:path";
 
 export type McpConnectClient = "claude" | "vscode";
 
@@ -123,14 +124,31 @@ function pickWindowsBin(paths: string[]): string | null {
 	return withExt([".exe", ".com"]) ?? withExt([".cmd", ".bat"]) ?? paths[0] ?? null;
 }
 
+const POSIX_ANSWER_MARKER = "vayu-bin:";
+
+/**
+ * A login shell runs the user's profile first, and whatever that prints (a
+ * greeting, an `ssh-agent` line) precedes the answer on stdout. The probe
+ * prints its answer behind a marker, so pick by what the line is, as
+ * `pickWindowsBin` does. `command -v` answers a bare name for a function and an
+ * `alias ...` line for an alias; `spawn` can start neither, so only an absolute
+ * path counts.
+ */
+function pickPosixBin(lines: string[]): string | null {
+	const answer = lines.filter((l) => l.startsWith(POSIX_ANSWER_MARKER)).pop();
+	const path = answer?.slice(POSIX_ANSWER_MARKER.length).trim();
+	return path && posix.isAbsolute(path) ? path : null;
+}
+
 /** Resolve a CLI to an absolute path, or null when it is not installed. */
 async function resolveBin(bin: string, spawnImpl: SpawnFn): Promise<string | null> {
 	if (process.platform === "win32") {
 		return pickWindowsBin(await capture(spawnImpl, "where", [bin]));
 	}
 	for (const shell of posixShells()) {
-		const [first] = await capture(spawnImpl, shell, ["-lc", `command -v ${bin} 2>/dev/null`]);
-		if (first) return first;
+		const probe = `printf '${POSIX_ANSWER_MARKER}%s\\n' "$(command -v ${bin} 2>/dev/null)"`;
+		const found = pickPosixBin(await capture(spawnImpl, shell, ["-lc", probe]));
+		if (found) return found;
 	}
 	return null;
 }

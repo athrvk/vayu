@@ -36,7 +36,9 @@ Ensure Vayu is running, then register the endpoint once per machine.
 In the app, **Settings → MCP** offers a one-click **Connect** for Claude Code and VS Code (shells out to their CLIs) and copyable snippets for the rest.
 
 Connect resolves the client CLI before running it, because a GUI-launched app often has a stripped PATH.
-On macOS and Linux that means the login shell (`$SHELL -lc`, falling back to `/bin/sh -lc` for a shell that does not accept `-lc`); on Windows it means `where`, preferring an `.exe` and then a `.cmd` shim over the extensionless POSIX script VS Code also installs.
+On macOS and Linux that means the login shell (`$SHELL -lc`, falling back to `/bin/sh -lc` for a shell that does not accept `-lc`).
+The answer is read from a marked line, so a profile that prints something does not affect it, and is accepted only as an absolute path (a shell function or alias is not found).
+On Windows it means `where`, preferring an `.exe` and then a `.cmd` shim over the extensionless POSIX script VS Code also installs.
 A `.cmd`/`.bat` shim is run through `cmd.exe`, which Node has required since 20.12.
 If the CLI is not installed, or the run fails for any reason, Connect says so and the snippet below it is the manual path.
 

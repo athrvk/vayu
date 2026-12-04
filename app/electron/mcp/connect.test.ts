@@ -214,14 +214,17 @@ describe("connectClient on POSIX", () => {
 	it("probes the login shell first, since that is what sources the real PATH", async () => {
 		process.env.SHELL = "/bin/zsh";
 		const { spawnImpl, calls } = recorder((call, child, index) =>
-			freshClaude("/opt/homebrew/bin/claude\n")(child, index)
+			freshClaude("vayu-bin:/opt/homebrew/bin/claude\n")(child, index)
 		);
 
 		const res = await connectClient("claude", URL, spawnImpl);
 
 		expect(res.ok).toBe(true);
 		expect(calls[0].command).toBe("/bin/zsh");
-		expect(calls[0].args).toEqual(["-lc", "command -v claude 2>/dev/null"]);
+		expect(calls[0].args).toEqual([
+			"-lc",
+			`printf 'vayu-bin:%s\\n' "$(command -v claude 2>/dev/null)"`,
+		]);
 		// The JSON/URL is never interpolated into a shell string off Windows.
 		expect(calls[2].command).toBe("/opt/homebrew/bin/claude");
 		expect(calls[2].options.shell).toBeUndefined();
@@ -233,7 +236,7 @@ describe("connectClient on POSIX", () => {
 		const { spawnImpl, calls } = recorder((call, child, index) => {
 			// nushell rejects `-lc` outright: nonzero, nothing on stdout.
 			if (index === 0) finish(child, "", 1);
-			else finish(child, index === 1 ? "/usr/local/bin/code\n" : "Added.");
+			else finish(child, index === 1 ? "vayu-bin:/usr/local/bin/code\n" : "Added.");
 		});
 
 		const res = await connectClient("vscode", URL, spawnImpl);
@@ -260,7 +263,7 @@ describe("connectClient on POSIX", () => {
 		process.env.SHELL = "/usr/bin/xonsh";
 		// The throwing shell never reaches the recorder, so /bin/sh is call 0.
 		const { spawnImpl, calls } = recorder((call, child, index) =>
-			freshClaude("/usr/bin/claude\n")(child, index)
+			freshClaude("vayu-bin:/usr/bin/claude\n")(child, index)
 		);
 		const throwingSpawn: SpawnFn = (command, args, options) => {
 			if (command === "/usr/bin/xonsh") throw new Error("ENOENT");
@@ -271,6 +274,68 @@ describe("connectClient on POSIX", () => {
 
 		expect(res.ok).toBe(true);
 		expect(calls[0].command).toBe("/bin/sh");
+	});
+
+	it("ignores what a login profile prints before the answer", async () => {
+		process.env.SHELL = "/bin/zsh";
+		const { spawnImpl, calls } = recorder((call, child, index) =>
+			freshClaude("Welcome back\nAgent pid 4242\nvayu-bin:/opt/homebrew/bin/claude\n")(
+				child,
+				index
+			)
+		);
+
+		const res = await connectClient("claude", URL, spawnImpl);
+
+		expect(res.ok).toBe(true);
+		expect(calls[2].command).toBe("/opt/homebrew/bin/claude");
+	});
+
+	it("reports cli-not-found, not a spawn error, when only the profile printed", async () => {
+		process.env.SHELL = "/bin/zsh";
+		// Both shells source the same profile; the marker is present but empty.
+		const { spawnImpl, calls } = recorder((call, child) =>
+			finish(child, "Welcome back\nvayu-bin:\n")
+		);
+
+		const res = await connectClient("claude", URL, spawnImpl);
+
+		expect(res).toEqual({ ok: false, reason: "cli-not-found" });
+		expect(calls.map((c) => c.command)).toEqual(["/bin/zsh", "/bin/sh"]);
+	});
+
+	it("reports cli-not-found when the answer is a bare name (a shell function)", async () => {
+		process.env.SHELL = "/bin/zsh";
+		const { spawnImpl, calls } = recorder((call, child) => finish(child, "vayu-bin:claude\n"));
+
+		const res = await connectClient("claude", URL, spawnImpl);
+
+		expect(res).toEqual({ ok: false, reason: "cli-not-found" });
+		expect(calls.map((c) => c.command)).toEqual(["/bin/zsh", "/bin/sh"]);
+	});
+
+	it("reports cli-not-found when the answer is an alias line", async () => {
+		process.env.SHELL = "/bin/sh";
+		const { spawnImpl } = recorder((call, child) =>
+			finish(child, "vayu-bin:alias claude='/opt/claude/bin/claude'\n")
+		);
+
+		const res = await connectClient("claude", URL, spawnImpl);
+
+		expect(res).toEqual({ ok: false, reason: "cli-not-found" });
+	});
+
+	it("tries the next shell when the login shell found nothing", async () => {
+		process.env.SHELL = "/bin/zsh";
+		const { spawnImpl, calls } = recorder((call, child, index) => {
+			if (index === 0) finish(child, "Welcome back\nvayu-bin:\n");
+			else freshClaude("vayu-bin:/usr/bin/claude\n")(child, index - 1);
+		});
+
+		const res = await connectClient("claude", URL, spawnImpl);
+
+		expect(res.ok).toBe(true);
+		expect(calls[1].command).toBe("/bin/sh");
 	});
 });
 
@@ -291,7 +356,7 @@ describe("connectClient for claude is idempotent", () => {
 		rest: (child: FakeChild, args: readonly string[]) => void
 	) {
 		return recorder((call, child, index) => {
-			if (index === 0) finish(child, `${BIN}\n`);
+			if (index === 0) finish(child, `vayu-bin:${BIN}\n`);
 			else if (index === 1) get(child);
 			else rest(child, call.args);
 		});
@@ -307,7 +372,7 @@ describe("connectClient for claude is idempotent", () => {
 
 		expect(res).toEqual({ ok: true, alreadyConnected: true });
 		expect(calls.map((c) => c.args)).toEqual([
-			["-lc", "command -v claude 2>/dev/null"],
+			["-lc", `printf 'vayu-bin:%s\\n' "$(command -v claude 2>/dev/null)"`],
 			["mcp", "get", "vayu"],
 		]);
 	});
