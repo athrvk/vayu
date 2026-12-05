@@ -9,6 +9,8 @@
  * The seven engine settings categories, declared once and in sidebar order, mirroring
  * `app-panels.ts` on the client side. One array is the single label per category (for the sidebar
  * tree's label and icon and the main view's title and description) and the written-down order.
+ * Data only: the cards a category renders are `main/engine-category-cards.ts`, because this file
+ * loads at startup with the Drawer's category tree.
  *
  * **Order is by likelihood of visit** (#586), not by how the engine seeds them.
  *
@@ -16,13 +18,10 @@
  * meet at a section boundary, and Title Case on one side would make the seam visible.
  */
 
-import type { ComponentType } from "react";
 import type { LucideIcon } from "lucide-react";
 import { Server, Code, Network, Activity, Database, Radio, Gauge } from "lucide-react";
 import { ICON_MOTION, type IconMotion } from "@/components/ui";
 import type { EngineSettingsCategory } from "@/types";
-import { ClientCertificatesCard } from "./main/panels/ClientCertificatesCard";
-import { ConnectionTestCard } from "./main/panels/ConnectionTestCard";
 
 export interface EngineSettingsCategoryMeta {
 	id: EngineSettingsCategory;
@@ -35,18 +34,6 @@ export interface EngineSettingsCategoryMeta {
 	 * `AppSettingsPanel` carries, so `categoryMeta` reads one shape from either registry.
 	 */
 	motion?: IconMotion;
-	/**
-	 * Cards rendered above this category's config entries, in order, for engine surfaces that are
-	 * not config entries: a registry with its own CRUD routes (#707), a diagnostic that sends
-	 * rather than stores (#708). `GET /config` describes neither, so the generic entry renderer
-	 * cannot draw them.
-	 *
-	 * Declared here, not branched on in `SettingsMain`, for the reason `app-panels.ts` exists: the
-	 * view looks components up rather than carry a list of categories it treats specially. They
-	 * save on their own (the Save bar belongs to the config entries), the split `CookiesCard` has
-	 * inside the General panel.
-	 */
-	Cards?: readonly ComponentType[];
 }
 
 export const ENGINE_SETTINGS_CATEGORIES: readonly EngineSettingsCategoryMeta[] = [
@@ -71,11 +58,6 @@ export const ENGINE_SETTINGS_CATEGORIES: readonly EngineSettingsCategoryMeta[] =
 			"The wire itself: what a new request starts with, how many transfers a worker keeps open, and how long a name resolution is reused",
 		icon: Network,
 		motion: ICON_MOTION.pulse,
-		// The client-certificate registry (#707) and the connection test (#708) live here, not in a
-		// category of their own: they are how a request leaves this machine, beside the proxy and
-		// trust settings. The test is the last of the two, and above the entries, as it is used
-		// *after* changing one of them.
-		Cards: [ClientCertificatesCard, ConnectionTestCard],
 	},
 	{
 		id: "services",

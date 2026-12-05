@@ -19,7 +19,8 @@
 
 import type { ReactNode } from "react";
 import { AlertCircle } from "lucide-react";
-import { Button, Heading } from "@/components/ui";
+import { Button } from "@/components/ui/button";
+import { Heading } from "@/components/ui/heading";
 import { cn } from "@/lib/utils";
 
 interface ErrorStateProps {

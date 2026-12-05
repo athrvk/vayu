@@ -42,7 +42,8 @@ import {
 	ToggleGroup,
 	ToggleGroupItem,
 } from "@/components/ui";
-import { Callout, EmptyState } from "@/components/shared";
+import { Callout } from "@/components/shared/Callout";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { TimeTooltip, TimeValue } from "@/components/shared/TimeValue";
 import { useGrowingWindow } from "@/hooks/useGrowingWindow";
 import { formatJson } from "@/lib/json-format";

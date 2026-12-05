@@ -90,7 +90,6 @@ vi.mock("./InfoTab", () => ({
 }));
 
 vi.mock("./AuthTab", () => ({ default: () => null }));
-vi.mock("./ScriptTab", () => ({ default: () => null }));
 vi.mock("./VariablesTab", () => ({ default: () => null }));
 // Reaches the engine and the toast store; its own suite covers it.
 vi.mock("./MockServerControl", () => ({ default: () => null }));

@@ -21,8 +21,8 @@
  *   that they really do - a heading typed back into a panel as a literal is the
  *   regression, and it is the one a reviewer reads straight past.
  *
- * Both hold for the Cards an engine category renders (`Cards` in
- * `engine-categories.ts`) as well: the catalogue files them under the engine
+ * Both hold for the Cards an engine category renders (`ENGINE_CATEGORY_CARDS`)
+ * as well: the catalogue files them under the engine
  * category, and the same two checks run over what that category renders.
  *
  * Rendered rather than source-scanned, because both the anchor and the label
@@ -39,6 +39,7 @@ import { APP_SETTINGS } from "./app-settings";
 import { APP_SETTINGS_PANELS } from "./app-panels";
 import { APP_PANEL_COMPONENTS } from "./app-panel-components";
 import { ENGINE_SETTINGS_CATEGORIES } from "../engine-categories";
+import { ENGINE_CATEGORY_CARDS } from "./engine-category-cards";
 
 /**
  * The app mounts one `TooltipProvider` at its root (`main.tsx`), so a panel
@@ -216,11 +217,11 @@ describe("the app settings catalogue", () => {
 	);
 
 	const ENGINE_CATEGORIES_WITH_CARDS = ENGINE_SETTINGS_CATEGORIES.filter(
-		(c) => c.Cards !== undefined
+		(c) => ENGINE_CATEGORY_CARDS[c.id] !== undefined
 	);
 
-	/** What the engine settings view renders for a category's `Cards`, in order. */
-	function renderCards(cards: NonNullable<(typeof ENGINE_SETTINGS_CATEGORIES)[number]["Cards"]>) {
+	/** What the engine settings view renders for a category's cards, in order. */
+	function renderCards(cards: readonly React.ComponentType[]) {
 		return renderPanel(() => (
 			<>
 				{cards.map((Card, index) => (
@@ -241,7 +242,7 @@ describe("the app settings catalogue", () => {
 				const declared = APP_SETTINGS.filter((s) => s.panel === id);
 				expect(declared.length).toBeGreaterThan(0);
 
-				const { container } = renderCards(category.Cards ?? []);
+				const { container } = renderCards(ENGINE_CATEGORY_CARDS[id] ?? []);
 				const rendered = renderedAnchors(container);
 
 				// The other direction: a Card with no catalogue entry is a block search
@@ -267,7 +268,7 @@ describe("the app settings catalogue", () => {
 			"prints the catalogue's label as the heading of every Card in %s",
 			(id, category) => {
 				const declared = APP_SETTINGS.filter((s) => s.panel === id);
-				const { container } = renderCards(category.Cards ?? []);
+				const { container } = renderCards(ENGINE_CATEGORY_CARDS[id] ?? []);
 
 				const checked = expectBlocksHeadedByCatalogue(container, declared, category.label);
 				expect(checked).toBe(declared.length);

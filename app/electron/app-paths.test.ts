@@ -52,9 +52,10 @@ async function loadForMode(mode: "development" | "production") {
 	// it in its constructor - unrelated to the paths under test, but it runs.
 	processWithResources.resourcesPath = join("/fake", "resources");
 	vi.resetModules();
-	const [{ resolveAppPaths }, { EngineSidecar, engineDataDirectory }] = await Promise.all([
+	const [{ resolveAppPaths }, { EngineSidecar }, { engineDataDirectory }] = await Promise.all([
 		import("./app-paths"),
 		import("./sidecar"),
+		import("./engine-data-dir"),
 	]);
 	return { resolveAppPaths, EngineSidecar, engineDataDirectory };
 }

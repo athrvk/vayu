@@ -53,7 +53,7 @@ import {
 	ScriptError,
 	ScriptLogs,
 } from "@/modules/request-builder/components/ResponseViewer/console/ScriptSection";
-import { StepScope } from "@/modules/request-builder/context";
+import { StepScope } from "@/modules/request-builder/context/StepScope";
 import { useSentRequestScope } from "@/modules/request-builder/context/sent-request-scope";
 import { responseFromRunResult } from "@/modules/request-builder/utils/restore-response";
 import type { ResponseState } from "@/modules/request-builder/types";

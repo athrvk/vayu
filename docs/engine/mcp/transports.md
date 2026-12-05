@@ -52,6 +52,7 @@ node dist-electron/mcp/cli.js
 ```
 
 Configuration comes from environment variables (see [Configuration](configuration.md#configuration)), since there is no Settings UI.
+It runs in plain Node, so nothing it loads may import `electron` ([Import layering](../../app/architecture.md#import-layering)).
 It still requires a running engine.
 
 **An open Vayu window sees a stdio session's writes.**

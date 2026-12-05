@@ -15,6 +15,9 @@
  * `VAYU_LOG_DIR`, unset by default, also gets a JSON-lines `mcp_<stamp>.log` there (its own prefix:
  * this process shares no file with the Electron-hosted transport, which has no directory to hand
  * it, and a standalone `node dist-electron/mcp/cli.js` has no `app` module to derive one from).
+ *
+ * Plain Node, so nothing this file loads, statically or through `import()`, may import `electron`
+ * (`docs/app/architecture.md#import-layering`, held by `src/import-graph.guard.test.ts`).
  */
 
 import { serveStdio } from "@modelcontextprotocol/server/stdio";

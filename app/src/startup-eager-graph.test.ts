@@ -129,6 +129,16 @@ describe("the always-mounted chrome does not defeat the split", () => {
 			/from "\.\/panels\//
 		);
 	});
+
+	it("the engine settings registry the tree reads holds data, not cards", () => {
+		// The engine-side twin of the case above, read by the same tree, the palette and the
+		// settings index. The cards live in `main/engine-category-cards.ts`, which only
+		// `SettingsMain` and its tests import.
+		expect(read("modules", "settings", "engine-categories.ts")).not.toMatch(/from "\.\/main\//);
+		expect(read("modules", "settings", "main", "engine-category-cards.ts")).toMatch(
+			/from "\.\/panels\//
+		);
+	});
 });
 
 describe("the markdown pipeline is lazy", () => {

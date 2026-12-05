@@ -59,7 +59,6 @@ vi.mock("@/queries/collections", () => ({
 
 vi.mock("./AuthTab", () => ({ default: () => null }));
 vi.mock("./InfoTab", () => ({ default: () => <div>info panel</div> }));
-vi.mock("./ScriptTab", () => ({ default: () => null }));
 vi.mock("./VariablesTab", () => ({ default: () => null }));
 vi.mock("./DataTab", () => ({ default: () => null }));
 vi.mock("./SpecTab", () => ({ default: () => <div>spec panel</div> }));

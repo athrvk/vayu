@@ -29,26 +29,9 @@ import {
 	ENGINE_STDERR_TAIL_LINES,
 } from "./constants.js";
 import { isDevelopmentBuild } from "./dev-mode.js";
+import { engineDataDirectory } from "./engine-data-dir.js";
 import { appLogger } from "./app-log.js";
 import { readMcpPort } from "./mcp/store.js";
-
-/**
- * The directory the engine keeps its state in: logs, database and lock file.
- *
- * Production:
- *   - macOS: ~/Library/Application Support/Vayu
- *   - Windows: %APPDATA%/Vayu
- *   - Linux: ~/.config/Vayu Development: <repo>/engine/data
- *
- * Module-level rather than a method because callers outside the sidecar need it when there is no
- * sidecar instance to ask: `app:getPaths` answers Settings whether or not the engine came up.
- */
-export function engineDataDirectory(): string {
-	if (isDevelopmentBuild()) {
-		return path.join(app.getAppPath(), "..", "engine", "data");
-	}
-	return app.getPath("userData");
-}
 
 function isPortAvailable(port: number): Promise<boolean> {
 	return new Promise((resolve) => {

@@ -16,7 +16,7 @@
 import { app } from "electron";
 import path from "path";
 import { ENGINE_DB_DIR, ENGINE_LOGS_DIR } from "./constants.js";
-import { engineDataDirectory } from "./sidecar.js";
+import { engineDataDirectory } from "./engine-data-dir.js";
 
 /** Wire shape of `app:getPaths`; mirrored in `src/types/electron.d.ts`. */
 export interface AppPaths {

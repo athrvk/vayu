@@ -13,12 +13,12 @@
  *
  * The engine half of Settings renders `/config` entries and nothing else, so
  * the client-certificate registry - data with its own CRUD routes, which
- * `/config` does not describe - needed a way in. `EngineSettingsCategoryMeta`
- * grew an optional `Card`, and this asserts the two halves of that: the
+ * `/config` does not describe - needed a way in. `ENGINE_CATEGORY_CARDS` maps
+ * a category to its cards, and this asserts the two halves of that: the
  * category declares one, and the view mounts it.
  *
  * Both halves matter separately. Drop the render from `SettingsMain` and the
- * registry is unreachable while `engine-categories.ts` still claims it;
+ * registry is unreachable while `engine-category-cards.ts` still claims it;
  * drop the declaration and the view goes on working for every other category.
  * The sibling `SettingsMain.*` files stub the card out because they are about
  * the shell - which is exactly why one file has to not stub it.
@@ -30,6 +30,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { asTab, expectOneTopHeading } from "@/test/heading-outline.testkit";
 import SettingsMain from "./SettingsMain";
 import { ENGINE_SETTINGS_CATEGORIES } from "@/modules/settings/engine-categories";
+import { ENGINE_CATEGORY_CARDS } from "./engine-category-cards";
 
 vi.mock("@/queries", () => ({
 	useConfigQuery: () => ({ data: { entries: [] }, isLoading: false, error: null }),
@@ -67,8 +68,7 @@ function renderSettings() {
 
 describe("an engine category's cards", () => {
 	it("are declared on Network & connectivity", () => {
-		const network = ENGINE_SETTINGS_CATEGORIES.find((c) => c.id === "network_performance");
-		expect(network?.Cards?.length).toBeGreaterThan(0);
+		expect(ENGINE_CATEGORY_CARDS.network_performance?.length).toBeGreaterThan(0);
 	});
 
 	it("are all rendered by the engine settings view, with no config entry present", () => {
@@ -87,7 +87,7 @@ describe("an engine category's cards", () => {
 		// one, or every other category throws on an undefined component.
 		const others = ENGINE_SETTINGS_CATEGORIES.filter((c) => c.id !== "network_performance");
 		expect(others.length).toBeGreaterThan(0);
-		expect(others.every((c) => c.Cards === undefined)).toBe(true);
+		expect(others.every((c) => ENGINE_CATEGORY_CARDS[c.id] === undefined)).toBe(true);
 	});
 });
 

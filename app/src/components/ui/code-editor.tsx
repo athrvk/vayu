@@ -22,7 +22,8 @@ import { registerEditorChords } from "@/lib/editor-chords";
 import { ensureMonaco, useLoadedMonaco } from "@/lib/monaco-loader";
 import { useMonacoTheme } from "@/hooks/useMonacoTheme";
 // The hook's module, not the barrel: the barrel exports the provider, which reaches into the
-// request builder, and a `components/ui` primitive must not drag a module tree in.
+// request builder, a feature tree no primitive may reach
+// (`docs/app/architecture.md#import-layering`).
 import { useEditorVariableTokens } from "@/components/shared/EditorVariableTokens/useEditorVariableTokens";
 import { TimeTokenCard } from "@/components/shared/EditorVariableTokens/TimeTokenCard";
 import { ErrorState } from "@/components/shared/ErrorState";
