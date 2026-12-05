@@ -57,10 +57,6 @@ namespace vayu::http::routes {
 
 namespace {
 
-std::pair<int, nlohmann::json> body_error (const std::string& message) {
-    return { 400, error_body (400, message) };
-}
-
 /** The identity a match stamps, as `requests.spec_operation` stores it. */
 nlohmann::json operation_json (const vayu::core::MatchableOperation& operation) {
     nlohmann::json out{ { "method", operation.method }, { "path", operation.path } };
@@ -92,13 +88,12 @@ std::vector<std::string>& base_paths) {
     spec.fetched_at = now;
     nlohmann::ordered_json document;
     if (auto reason = read_spec_indexes (spec_item, spec, cap, &document)) {
-        return body_error (*reason);
+        return error_response (400, *reason);
     }
     base_paths = vayu::core::base_paths_of (document);
     if (spec_item.contains ("sourceUrl") && !spec_item["sourceUrl"].is_null ()) {
         if (!spec_item["sourceUrl"].is_string ()) {
-            return body_error (
-            "Invalid 'spec.sourceUrl': must be a string or null");
+            return error_response (400, "Invalid 'spec.sourceUrl': must be a string or null");
         }
         const auto url = spec_item["sourceUrl"].get<std::string> ();
         if (!url.empty ()) {
@@ -208,7 +203,8 @@ const std::string& content) {
 
     const size_t cap = spec_size_cap (db);
     if (content.size () > cap) {
-        return body_error ("Spec document is " + std::to_string (content.size ()) +
+        return error_response (400,
+        "Spec document is " + std::to_string (content.size ()) +
         " bytes, over the limit of " + std::to_string (cap) +
         " (raise the 'maxSpecDocumentBytes' setting to allow more)");
     }
@@ -265,7 +261,7 @@ const std::string& content) {
 std::pair<int, nlohmann::json>
 bind_spec_response (vayu::db::Database& db, const nlohmann::json& body) {
     if (!body.is_object ()) {
-        return body_error ("Body must be a JSON object");
+        return error_response (400, "Body must be a JSON object");
     }
 
     std::string collection_id;
@@ -275,19 +271,17 @@ bind_spec_response (vayu::db::Database& db, const nlohmann::json& body) {
         return as_response (outcome.error ());
     }
     if (collection_id.empty ()) {
-        return body_error (
-        "Invalid 'collectionId': must be a non-empty string");
+        return error_response (400, "Invalid 'collectionId': must be a non-empty string");
     }
 
     if (!body.contains ("spec") || !body["spec"].is_object ()) {
-        return body_error (
-        "Invalid 'spec': must be an object with the document to bind");
+        return error_response (400, "Invalid 'spec': must be an object with the document to bind");
     }
     const auto& spec_item = body["spec"];
     for (const char* engine_owned : { "id", "hash", "fetchedAt" }) {
         if (spec_item.contains (engine_owned)) {
-            return body_error (std::string ("Invalid 'spec.") + engine_owned +
-            "': computed by the engine; omit it");
+            return error_response (400,
+            std::string ("Invalid 'spec.") + engine_owned + "': computed by the engine; omit it");
         }
     }
     std::string content;
@@ -297,8 +291,7 @@ bind_spec_response (vayu::db::Database& db, const nlohmann::json& body) {
         return as_response (outcome.error ());
     }
     if (content.empty ()) {
-        return body_error (
-        "Invalid 'spec.content': an empty document is not a spec");
+        return error_response (400, "Invalid 'spec.content': an empty document is not a spec");
     }
 
     std::pair<int, nlohmann::json> result;
