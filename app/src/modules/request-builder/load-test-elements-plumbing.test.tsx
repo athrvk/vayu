@@ -30,6 +30,7 @@ import type { ReactNode } from "react";
 import { useTabsStore, useSessionStore, useDashboardStore } from "@/stores";
 import type { Collection, ElementDef, LoadTestConfig } from "@/types";
 import type { RequestState } from "./types";
+import { hasReplayedPostScript } from "./utils/elements-parts";
 
 /** What the collection-ancestor query hands back; reset per test. */
 let ancestors: Collection[] = [];
@@ -219,11 +220,12 @@ describe("a load run sends the resolved chain as requestElements", () => {
 });
 
 /**
- * `hasPostRequestScript` on the dialog: computed from the same resolved chain
- * the run composes, so an inherited collection script counts and a script
- * marked inline does not (the run runs it on every response, not on a sample).
+ * `elementParts` on the dialog: the same resolved chain the run composes, which
+ * the dialog judges with `hasReplayedPostScript` against its own Scripts choice.
+ * An inherited collection script is in it, and so is one marked inline (All
+ * deferred replays it on a sample, As marked runs it on every response).
  */
-describe("the dialog's hasPostRequestScript", () => {
+describe("the dialog's elementParts", () => {
 	const postScript = (config: Record<string, unknown>, id = "el_post"): ElementDef => ({
 		id,
 		kind: "script.post",
@@ -231,7 +233,7 @@ describe("the dialog's hasPostRequestScript", () => {
 		config: { script: "pm.test('ok', () => {});", ...config },
 	});
 
-	async function dialogHasPostRequestScript(elements: ElementDef[]): Promise<unknown> {
+	async function dialogElementParts(elements: ElementDef[]): Promise<ElementDef[] | undefined> {
 		renderBuilder();
 		await act(async () => {
 			(providerProps.onStartLoadTest as (request: RequestState) => void)({
@@ -239,23 +241,29 @@ describe("the dialog's hasPostRequestScript", () => {
 				elements,
 			});
 		});
-		expect(dialogProps).toHaveProperty("hasPostRequestScript");
-		return dialogProps.hasPostRequestScript;
+		expect(dialogProps).toHaveProperty("elementParts");
+		return dialogProps.elementParts as ElementDef[] | undefined;
 	}
 
-	it("is true for a request whose only script is a post-request one", async () => {
-		expect(await dialogHasPostRequestScript([postScript({})])).toBe(true);
+	it("replays a request's post-request script at As marked and All deferred, not All inline", async () => {
+		const parts = await dialogElementParts([postScript({})]);
+		expect(hasReplayedPostScript(parts, "asMarked")).toBe(true);
+		expect(hasReplayedPostScript(parts, "allDeferred")).toBe(true);
+		expect(hasReplayedPostScript(parts, "allInline")).toBe(false);
 	});
 
-	it("is false when the post-request script is marked inline", async () => {
-		expect(await dialogHasPostRequestScript([postScript({ inline: true })])).toBe(false);
+	it("replays a post-request script marked inline only at All deferred", async () => {
+		const parts = await dialogElementParts([postScript({ inline: true })]);
+		expect(hasReplayedPostScript(parts, "asMarked")).toBe(false);
+		expect(hasReplayedPostScript(parts, "allDeferred")).toBe(true);
 	});
 
-	it("is false for a request with only a pre-request script", async () => {
-		expect(await dialogHasPostRequestScript([PRE_SCRIPT])).toBe(false);
+	it("replays nothing for a request with only a pre-request script", async () => {
+		const parts = await dialogElementParts([PRE_SCRIPT]);
+		expect(hasReplayedPostScript(parts, "allDeferred")).toBe(false);
 	});
 
-	it("is true for a post-request script inherited from a collection", async () => {
+	it("carries a post-request script inherited from a collection", async () => {
 		ancestors = [
 			{
 				id: "col_1",
@@ -269,7 +277,7 @@ describe("the dialog's hasPostRequestScript", () => {
 				updatedAt: "",
 			},
 		];
-		expect(await dialogHasPostRequestScript([])).toBe(true);
+		expect(hasReplayedPostScript(await dialogElementParts([]), "asMarked")).toBe(true);
 	});
 });
 

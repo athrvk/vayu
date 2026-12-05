@@ -56,7 +56,7 @@ function open(props: Partial<React.ComponentProps<typeof LoadTestConfigDialog>> 
 			isStarting={false}
 			hasPreRequestScript={false}
 			hasInlinePreScript={false}
-			hasPostRequestScript={false}
+			elementParts={undefined}
 			isStreamingRequest={false}
 			isMcpRequest={false}
 			streamFieldError={null}

@@ -309,7 +309,7 @@ describe("no retired word names the count on a surface that shows it (#2128)", (
 						isStarting={false}
 						hasPreRequestScript={false}
 						hasInlinePreScript={false}
-						hasPostRequestScript={false}
+						elementParts={undefined}
 						streamFieldError={null}
 						isStreamingRequest={false}
 						isMcpRequest={false}

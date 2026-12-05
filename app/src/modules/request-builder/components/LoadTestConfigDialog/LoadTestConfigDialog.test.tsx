@@ -28,7 +28,7 @@ import {
 import type { ReactElement } from "react";
 import { TooltipProvider } from "@/components/ui";
 import LoadTestConfigDialog from "./index";
-import type { LoadTestConfig, OAuth2Config, ResolvedElement } from "@/types";
+import type { ElementDef, LoadTestConfig, OAuth2Config, ResolvedElement } from "@/types";
 import { STORAGE_KEYS } from "@/constants/storage-keys";
 import { useClientSettingsStore, useDataFileStore } from "@/stores";
 import {
@@ -167,6 +167,13 @@ function declared(fileName: string, rows: Record<string, string>[]) {
 	};
 }
 
+const POST_SCRIPT: ElementDef = {
+	id: "post_1",
+	kind: "script.post",
+	enabled: true,
+	config: { script: "pm.test('ok', () => {});" },
+};
+
 function open(props: Partial<React.ComponentProps<typeof LoadTestConfigDialog>> = {}) {
 	const onStart = vi.fn();
 	render(
@@ -176,7 +183,7 @@ function open(props: Partial<React.ComponentProps<typeof LoadTestConfigDialog>> 
 			isStarting={false}
 			hasPreRequestScript={false}
 			hasInlinePreScript={false}
-			hasPostRequestScript={false}
+			elementParts={undefined}
 			isStreamingRequest={false}
 			isMcpRequest={false}
 			streamFieldError={null}
@@ -711,7 +718,7 @@ describe("notices", () => {
 	});
 
 	it("explains the post-request sample for a request with only a post-request script", () => {
-		open({ hasPreRequestScript: false, hasPostRequestScript: true });
+		open({ hasPreRequestScript: false, elementParts: [POST_SCRIPT] });
 		expect(screen.getByText("Tests run afterwards, on a sample")).toBeInTheDocument();
 		expect(
 			screen.getByText(/replayed after the run on about 1 in 100 responses/)
@@ -720,32 +727,19 @@ describe("notices", () => {
 	});
 
 	it("says nothing about sampling when no post-request script would be replayed", () => {
-		open({ hasPostRequestScript: false });
-		expect(screen.queryByText("Tests run afterwards, on a sample")).toBeNull();
-	});
-
-	it("hides the sampling notice once Scripts is set to All inline", () => {
-		open({ hasPostRequestScript: true });
-		expect(screen.getByText("Tests run afterwards, on a sample")).toBeInTheDocument();
-
-		fireEvent.click(
-			within(screen.getByRole("radiogroup", { name: /^scripts$/i })).getByRole("radio", {
-				name: "All inline",
-			})
-		);
-
+		open({ elementParts: [] });
 		expect(screen.queryByText("Tests run afterwards, on a sample")).toBeNull();
 	});
 
 	it("keeps the sampling notice from gating Start", () => {
-		open({ hasPostRequestScript: true });
+		open({ elementParts: [POST_SCRIPT] });
 		expect(screen.getByRole("button", { name: "Start" })).not.toBeDisabled();
 	});
 
 	it("describes the test sample in no hint or notice as a percentage of responses", () => {
 		// The success-sample slider legitimately reads "10%", so the guard reads
 		// the three texts about test sampling rather than the whole dialog.
-		open({ hasPostRequestScript: true });
+		open({ elementParts: [POST_SCRIPT] });
 		fireEvent.click(screen.getByRole("button", { name: /recording/i }));
 
 		const texts = [

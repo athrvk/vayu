@@ -16,7 +16,8 @@
  *
  * Mutation checks: restore the dialog's own Scripts block (the hint without the sentence) and the
  * first case fails; drop the `hasReplayedPostScript` gate in `anyReplayedPostScript` and the "marked
- * inline" case fails; drop the `scriptsOverride !== "allInline"` test and the "All inline" case fails.
+ * inline" case fails; make `hasReplayedPostScript` ignore its override and the "marked inline" case
+ * (All deferred) and the "All inline" case fail.
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -143,11 +144,17 @@ describe("the sampling notice of the Run collection dialog (#4184)", () => {
 		expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
 	});
 
-	it("is absent when the script is marked inline", () => {
+	it("is absent for a script marked inline, until Scripts is All deferred", () => {
 		seedRequest("col_1", postScript({ inline: true }));
 		open();
 		toggleLoadTest();
+		expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
 
+		chooseScripts(/all deferred/i);
+		expect(screen.getByText(NOTICE)).toBeInTheDocument();
+		chooseScripts(/as marked/i);
+		expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+		chooseScripts(/all inline/i);
 		expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
 	});
 

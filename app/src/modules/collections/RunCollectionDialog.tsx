@@ -371,10 +371,12 @@ export default function RunCollectionDialog({
 		requestsByCollection.get(id)?.some((request) => request.body?.mode === "mcp")
 	);
 	const budgetScope: BudgetScope = { streaming: anyStreams, mcp: anyMcp };
-	// All inline runs every post-request script per response, so there is no sample to warn about.
-	const showSampleNotice =
-		scriptsOverride !== "allInline" &&
-		anyReplayedPostScript(auditedCollectionIds, collections, requestsByCollection);
+	const showSampleNotice = anyReplayedPostScript(
+		auditedCollectionIds,
+		collections,
+		requestsByCollection,
+		scriptsOverride
+	);
 
 	/*
 	 * Only a duration-based load run can be cut short by a token's lifetime (issue #3199): the

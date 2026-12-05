@@ -56,7 +56,7 @@ function open(isStreamingRequest: boolean) {
 			isStarting={false}
 			hasPreRequestScript={false}
 			hasInlinePreScript={false}
-			hasPostRequestScript={false}
+			elementParts={undefined}
 			isStreamingRequest={isStreamingRequest}
 			isMcpRequest={false}
 			streamFieldError={null}
