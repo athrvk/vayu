@@ -170,8 +170,7 @@ vi.mock("@/queries", async (importOriginal) => ({
 // Monaco does not run under jsdom. The stand-in reads the real
 // `EditorVariableTokensContext` (not mocked) so the mount test below can prove
 // `ElementsTab` wraps its editors in the provider without needing Monaco at all.
-vi.mock("@/components/ui", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/ui")>()),
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: () => {
 		const tokens = useEditorVariableTokensContext();
 		return (

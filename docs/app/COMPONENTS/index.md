@@ -45,6 +45,7 @@ Each page below holds one module, or a few small ones, of the sections that foll
 | [Shared: Response Viewer and Auth](shared-response-viewer.md) | Shared Response Viewer, Shared Auth Fields, Shared OAuth 2.0 Form |
 | [Shared: Key/Value Editor](shared-key-value-editor.md) | `components/shared/KeyValueEditor/` |
 | [Shared: Variable Input](shared-variable-input.md) | `components/shared/VariableInput/` |
+| [Shared: Code Editor](shared-code-editor.md) | `components/shared/CodeEditor.tsx`, the one Monaco wrapper |
 | [UI Primitives](ui-primitives.md) | `components/ui/` |
 | [Patterns and State](patterns.md) | Component Patterns, State Management in Components, Component Communication |
 

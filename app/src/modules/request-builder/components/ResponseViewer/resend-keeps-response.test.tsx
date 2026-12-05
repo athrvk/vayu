@@ -40,8 +40,7 @@ import ResponseViewer from "./index";
 // Monaco does not run under jsdom. Render the body text plainly so "is the
 // previous body still on screen" is a real assertion rather than a check for an
 // empty editor shell. Same stub as tab-strand.test.tsx.
-vi.mock("@/components/ui", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/ui")>()),
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: ({ value }: { value?: string }) => <div data-testid="body-content">{value}</div>,
 }));
 

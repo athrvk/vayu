@@ -60,7 +60,7 @@ vi.mock("@/queries", async () => {
 });
 
 // Monaco does not run under jsdom.
-vi.mock("@/components/ui/code-editor", () => ({
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: ({ value }: { value: string }) => <pre data-testid="code">{value}</pre>,
 }));
 

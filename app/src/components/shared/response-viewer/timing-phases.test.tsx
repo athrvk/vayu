@@ -73,8 +73,7 @@ vi.mock("@/components/shared/response-viewer/timing-phases", async (importOrigin
 
 // ResponseBody mounts Monaco via CodeEditor; stub it so an expanded sample
 // renders in jsdom.
-vi.mock("@/components/ui", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/ui")>()),
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: () => <div data-testid="code-editor" />,
 }));
 

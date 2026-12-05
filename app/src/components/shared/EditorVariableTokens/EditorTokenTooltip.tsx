@@ -6,9 +6,6 @@
  */
 
 import type { ReactNode } from "react";
-// The primitive's own module, not the `components/ui` barrel: `CodeEditor` is in
-// that barrel and draws this tooltip, so the barrel here would be a cycle
-// (`docs/app/architecture.md#import-layering`).
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { TokenAnchorRect } from "./context";
 

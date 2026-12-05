@@ -41,8 +41,7 @@ vi.mock("@/queries", () => ({
 	useRequestQuery: (id: string | null) => requestQuery(id) as unknown,
 }));
 
-vi.mock("@/components/ui", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/ui")>()),
+vi.mock("@/components/shared/CodeEditor", () => ({
 	// Monaco needs a real layout; nothing here asks the editors anything.
 	CodeEditor: ({ language }: { language: string }) => <div data-testid={`editor-${language}`} />,
 }));

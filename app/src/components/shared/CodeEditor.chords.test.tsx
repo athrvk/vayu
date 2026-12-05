@@ -21,7 +21,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import type * as Monaco from "monaco-editor";
-import { CodeEditor } from "./code-editor";
+import { CodeEditor } from "./CodeEditor";
 import {
 	SEND_CHORD,
 	LOAD_TEST_CHORD,
@@ -38,7 +38,7 @@ const getContainerDomNode = vi.fn(() => document.createElement("div"));
 /**
  * Monaco's two enums, with the real values for the keys in play, plus the one
  * `editor` member the wrapper reaches for: it registers the app's theme on the
- * instance it is handed (#1321). `code-editor.theme.test.tsx` is what asserts
+ * instance it is handed (#1321). `CodeEditor.theme.test.tsx` is what asserts
  * on that call; here it only has to exist.
  */
 const monaco = {

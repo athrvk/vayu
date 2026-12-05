@@ -26,7 +26,7 @@ import { dirname, join, sep } from "node:path";
 import { render } from "@testing-library/react";
 import { buildPreviewDocument, PREVIEW_CSP } from "./preview-document";
 
-vi.mock("@/components/ui/code-editor", () => ({
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: () => <div data-testid="code-editor" />,
 }));
 

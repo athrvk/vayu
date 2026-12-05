@@ -257,10 +257,7 @@ function isPastPrimitiveReach(file: string): boolean {
  * the rule fails as stale. An entry leaves by its file leaving
  * `components/ui/`; none is added.
  */
-const PRIMITIVE_EXCEPTIONS: Record<string, string> = {
-	"src/components/ui/code-editor.tsx":
-		"CodeEditor reads the client settings store and the editor-token hooks: a composite, which the barrel re-exports to every importer of a Button",
-};
+const PRIMITIVE_EXCEPTIONS: Record<string, string> = {};
 
 const PRIMITIVE_WALLS: ReadonlySet<string> = new Set(Object.keys(PRIMITIVE_EXCEPTIONS));
 

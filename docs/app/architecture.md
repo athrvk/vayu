@@ -313,7 +313,7 @@ A value import is anything not erased: `import type`, `export type` and a brace 
 | Any module | Nothing that leads back to it over value imports. Take a binding from the module that defines it, not from a barrel that re-exports its importer | The guard |
 | Renderer (`src/`) and main process (`electron/`) | Never each other, by any kind of import. The preload bridge is the only way across; a constant both need is mirrored and pinned by a parity test | The guard; `rootDir` in `tsconfig.node.json` also refuses main to renderer |
 | `electron/mcp/cli.ts`, through every static and dynamic import | No `electron` and no `electron-*` package. `node dist-electron/mcp/cli.js` runs in plain Node, where loading either fails | The guard |
-| `src/components/ui/` | Other primitives, `lib/`, `hooks/`, `constants/`, `config/`, `types/`, `components/shared/`, a feature's `utils/` helper (`pluralize`). At no depth a store, query, service or feature's other files | The guard, with `code-editor.tsx` its one listed exception: a composite that reads the settings store |
+| `src/components/ui/` | Other primitives, `lib/`, `hooks/`, `constants/`, `config/`, `types/`, `components/shared/`, a feature's `utils/` helper (`pluralize`). At no depth a store, query, service or feature's other files | The guard |
 | `src/components/shared/`, `lib/`, `hooks/`, `stores/`, `queries/`, `services/` | Each other, and a helper in a feature's `utils/` where it was written | Nothing |
 | `src/modules/<feature>/` | Any shared layer, and another feature's exported pieces | Nothing |
 | `src/components/layout/`, `App.tsx` | The features they mount; a lazy surface only through a dynamic import | `startup-eager-graph.test.ts` for the lazy surfaces |

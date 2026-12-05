@@ -74,7 +74,7 @@ vi.mock("@/hooks/useVariableResolver", () => ({
 	},
 }));
 
-vi.mock("@/components/ui/code-editor", () => ({
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: ({ value }: { value: string }) => <div data-testid="code-editor">{value}</div>,
 }));
 vi.mock("@/components/shared/response-viewer/ResponseBody", () => ({

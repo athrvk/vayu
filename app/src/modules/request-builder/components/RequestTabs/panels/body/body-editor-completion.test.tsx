@@ -59,8 +59,7 @@ import { fieldResolverOf } from "@/test/variable-support";
 /** Every `language` a `CodeEditor` mounted with during a render. */
 const mounted: string[] = [];
 
-vi.mock("@/components/ui", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/ui")>()),
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: ({ language }: { language?: string }) => {
 		if (language) mounted.push(language);
 		return <div data-testid="code-editor" />;

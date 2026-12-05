@@ -17,7 +17,7 @@
  *
  * That is why these are scans. The boundaries themselves are covered by
  * behaviour - `monaco-loader.test.tsx` proves subscribing does not load,
- * `code-editor.loading.test.tsx` proves the editor waits - but nothing a test
+ * `CodeEditor.loading.test.tsx` proves the editor waits - but nothing a test
  * renders can see a *static import* re-appear, and the rendered result is
  * identical either way. The cost shows up only in a build.
  */

@@ -91,7 +91,7 @@ import { sendConsoleRows } from "./console-rows";
 import { bodyEditor, bodyJson, section } from "./exchange-bands.testkit";
 import { ConsoleTab } from "./ConsoleTab";
 
-vi.mock("@/components/ui/code-editor", () => ({
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: ({ value }: { value: string }) => <pre data-testid="code-editor">{value}</pre>,
 }));
 

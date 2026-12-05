@@ -25,8 +25,7 @@ import { useSchemaCache, type SchemaTarget } from "@/lib/graphql/schema-cache";
 import { useClientSettingsStore } from "@/stores/client-settings-store";
 import type { ComposedRequest } from "@/types";
 
-vi.mock("@/components/ui", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/ui")>()),
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: () => <div data-testid="code-editor" />,
 }));
 vi.mock("@/lib/graphql/introspect", async (importOriginal) => ({

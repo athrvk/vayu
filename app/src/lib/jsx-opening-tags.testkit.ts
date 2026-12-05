@@ -15,7 +15,7 @@
  * ends a tag only at a top-level `>`.
  *
  * It lives here, beside no single guard, because a second guard now needs it
- * (`code-editor.aria-label.test.tsx`) and a hand-rolled copy of this scanner
+ * (`CodeEditor.aria-label.test.tsx`) and a hand-rolled copy of this scanner
  * would not receive the fix above - the repeat defect `app/CLAUDE.md` names.
  */
 

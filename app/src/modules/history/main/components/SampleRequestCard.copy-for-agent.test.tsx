@@ -28,8 +28,7 @@ const SENTINEL = "s3cr3t-sentinel";
 
 // The captured response mounts Monaco through CodeEditor; stub it so the
 // expanded case stays in jsdom.
-vi.mock("@/components/ui", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/ui")>()),
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: () => <div data-testid="code-editor" />,
 }));
 

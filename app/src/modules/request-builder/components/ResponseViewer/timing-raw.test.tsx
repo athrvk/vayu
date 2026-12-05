@@ -43,7 +43,7 @@ import type { ResponseTiming } from "../../types";
 
 /** Captures what language the Raw tab actually asks its editor for. */
 const editorProps: { language?: string; value?: string; options?: Record<string, unknown> }[] = [];
-vi.mock("@/components/ui/code-editor", () => ({
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: (p: { language?: string; value?: string; options?: Record<string, unknown> }) => {
 		editorProps.push(p);
 		return <div data-testid="code-editor" />;

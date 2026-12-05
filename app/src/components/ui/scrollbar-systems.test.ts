@@ -33,7 +33,7 @@ import { dirname, join } from "node:path";
 const here = dirname(fileURLToPath(import.meta.url));
 const css = readFileSync(join(here, "..", "..", "index.css"), "utf8");
 const primitive = readFileSync(join(here, "scroll-area.tsx"), "utf8");
-const editor = readFileSync(join(here, "code-editor.tsx"), "utf8");
+const editor = readFileSync(join(here, "..", "shared", "CodeEditor.tsx"), "utf8");
 
 /**
  * Tailwind's spacing step, which turns `w-1.5` into the px Monaco needs. The

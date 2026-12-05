@@ -50,8 +50,7 @@ import {
 } from "./response-body-secrets.testkit";
 
 // Monaco does not run under jsdom; the editor's text is the assertion.
-vi.mock("@/components/ui", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/ui")>()),
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: ({ value }: { value?: string }) => <div data-testid="editor">{value}</div>,
 }));
 

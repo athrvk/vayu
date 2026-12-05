@@ -21,17 +21,14 @@ import { selectMonoStack } from "@/stores/client-settings-store";
 import { registerEditorChords } from "@/lib/editor-chords";
 import { ensureMonaco, useLoadedMonaco } from "@/lib/monaco-loader";
 import { useMonacoTheme } from "@/hooks/useMonacoTheme";
-// The hook's module, not the barrel: the barrel exports the provider, which reaches into the
-// request builder, a feature tree no primitive may reach
-// (`docs/app/architecture.md#import-layering`).
 import { useEditorVariableTokens } from "@/components/shared/EditorVariableTokens/useEditorVariableTokens";
 import { TimeTokenCard } from "@/components/shared/EditorVariableTokens/TimeTokenCard";
-import { ErrorState } from "@/components/shared/ErrorState";
+import { ErrorState } from "./ErrorState";
 import { LEAVE_EDITOR_CHORD } from "@/constants/shortcuts";
 import { chordKeys } from "@/lib/platform";
 import { contextProps } from "@/lib/context-menu";
-import { Kbd } from "./kbd";
-import { Skeleton } from "./skeleton";
+import { Kbd } from "@/components/ui/kbd";
+import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 type EditorOptions = NonNullable<EditorProps["options"]>;
@@ -109,7 +106,7 @@ export interface CodeEditorProps {
 	 * What this editor is, for a screen reader ("Request body", "Post-request script"). Required
 	 * and per call site, not derived from `language`: two editors share a language and never a job
 	 * (GraphQL variables and the body are both `json`), and a dozen "Editor content" announcements
-	 * are none. `code-editor.aria-label.test.tsx` holds the labels distinct; the type holds them
+	 * are none. `CodeEditor.aria-label.test.tsx` holds the labels distinct; the type holds them
 	 * present.
 	 */
 	ariaLabel: string;

@@ -39,8 +39,7 @@ import {
 } from "@/test/monaco-editor-stub";
 import { useLayoutStore } from "@/stores";
 
-vi.mock("@/components/ui", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/ui")>()),
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: ({
 		language,
 		value,

@@ -23,8 +23,7 @@ import type { McpTool } from "@/types";
 import McpToolFields, { MCP_TOOL_ROW_ID } from "./McpToolFields";
 import { SCHEMA_WITHOUT_NAME } from "./mcp-tool";
 
-vi.mock("@/components/ui", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/ui")>()),
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: ({
 		value,
 		onChange,

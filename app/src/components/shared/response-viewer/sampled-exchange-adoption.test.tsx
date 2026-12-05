@@ -44,8 +44,7 @@ vi.mock("@/components/shared/response-viewer/SampledExchange", () => ({
 }));
 
 // The history card's response path mounts Monaco via CodeEditor.
-vi.mock("@/components/ui", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/ui")>()),
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: () => <div data-testid="code-editor" />,
 }));
 

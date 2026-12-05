@@ -70,8 +70,7 @@ vi.mock("@/queries", async (importOriginal) => ({
 }));
 
 // Monaco does not run in jsdom, and the editor is not what is guarded here.
-vi.mock("@/components/ui", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/ui")>()),
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: () => <div data-testid="code-editor" />,
 }));
 

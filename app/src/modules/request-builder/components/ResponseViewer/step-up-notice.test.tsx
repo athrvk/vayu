@@ -37,7 +37,7 @@ import { useToastStore } from "@/stores";
 import type { Collection, OAuth2Config, RequestAuth } from "@/types";
 import type { ResponseState } from "../../types";
 
-vi.mock("@/components/ui/code-editor", () => ({
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: () => <div data-testid="code-editor" />,
 }));
 

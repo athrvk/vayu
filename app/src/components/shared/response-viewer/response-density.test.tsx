@@ -41,7 +41,7 @@ import { render, screen, within } from "@testing-library/react";
 import ResponseBody from "./ResponseBody";
 import HeadersViewer from "./HeadersViewer";
 
-vi.mock("@/components/ui/code-editor", () => ({
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: () => <div data-testid="code-editor" />,
 }));
 

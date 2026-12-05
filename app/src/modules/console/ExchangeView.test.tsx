@@ -36,7 +36,7 @@ import { ExchangeView } from "./ExchangeView";
 import { sendConsoleRows } from "./console-rows";
 import { bodyJson, section } from "./exchange-bands.testkit";
 
-vi.mock("@/components/ui/code-editor", () => ({
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: ({ value }: { value: string }) => <pre data-testid="code-editor">{value}</pre>,
 }));
 

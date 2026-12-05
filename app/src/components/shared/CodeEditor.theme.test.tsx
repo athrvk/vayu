@@ -24,7 +24,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, act } from "@testing-library/react";
 import type * as Monaco from "monaco-editor";
-import { CodeEditor } from "./code-editor";
+import { CodeEditor } from "./CodeEditor";
 
 const defineTheme = vi.fn();
 

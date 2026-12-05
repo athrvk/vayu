@@ -28,7 +28,6 @@ import type { HttpMethod } from "@/types";
 import type { PanelImperativeHandle } from "react-resizable-panels";
 import type { editor } from "monaco-editor";
 import {
-	CodeEditor,
 	EYEBROW_CLASS,
 	ResizablePanelGroup,
 	ResizablePanel,
@@ -41,6 +40,7 @@ import {
 	LiveRegion,
 	TooltipIconButton,
 } from "@/components/ui";
+import { CodeEditor } from "@/components/shared/CodeEditor";
 import { useAnnouncement } from "@/hooks/useAnnouncement";
 import {
 	schemaCacheKey,

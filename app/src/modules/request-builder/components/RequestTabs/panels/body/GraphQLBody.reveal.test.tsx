@@ -40,8 +40,7 @@ import {
 /** Whether the query editor has mounted yet - the async-Monaco case turns it off. */
 let queryEditorMounts = true;
 
-vi.mock("@/components/ui", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/ui")>()),
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: ({
 		language,
 		value,

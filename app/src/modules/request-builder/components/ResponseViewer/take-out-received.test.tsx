@@ -24,7 +24,7 @@ import { TooltipProvider } from "@/components/ui";
 import type { ResponseState } from "../../types";
 
 // Monaco does not run in jsdom, and the editor is not what this asserts.
-vi.mock("@/components/ui/code-editor", () => ({
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: () => <div data-testid="code-editor" />,
 }));
 

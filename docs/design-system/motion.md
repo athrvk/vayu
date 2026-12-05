@@ -56,7 +56,7 @@ Its swipe-cancel snap-back is a `transition-[translate,opacity]`, not `transitio
 
 **`.enter-fade`** is for a plain conditional mount with no Radix `data-state` to key off - `@starting-style` gives the "from" opacity for the element's first frame, so it fades in instead of popping on screen.
 Entry only: React removes a conditionally-rendered node synchronously, so there is no exit half without JS-driven motion, which is out of scope (see Motion, below).
-`EmptyState` is one call site among several - see `app/src/components/shared/EmptyState.tsx`, `app/src/components/ui/suggestion-list.tsx` and `code-editor.tsx`'s `LeaveEditorHint` for the plain-mount shape, and `LabelSwap` (`label-swap.tsx`) below for the label-swap shape built on the same class.
+`EmptyState` is one call site among several - see `app/src/components/shared/EmptyState.tsx`, `app/src/components/ui/suggestion-list.tsx` and `app/src/components/shared/CodeEditor.tsx`'s `LeaveEditorHint` for the plain-mount shape, and `LabelSwap` (`label-swap.tsx`) below for the label-swap shape built on the same class.
 Its duration defaults to the menu tier via `--enter-fade-duration, var(--dur-menu-in)` - right for the small surfaces above, but a mount that is panel-scale rather than a strip of chrome overrides it at the call site, `--tw-*`-style:
 `Drawer.tsx`'s sidebar-page swap (`key={drawerView}` plus `enter-fade [--enter-fade-duration:var(--dur-panel-in)]` on the wrapper, so switching Collections/History/Variables/etc. fades rather than pops) is the one call site so far.
 

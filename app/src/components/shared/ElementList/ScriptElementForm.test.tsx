@@ -48,8 +48,7 @@ const mounts = vi.hoisted(() => ({
 	onMount: undefined as undefined | ((...args: never[]) => void),
 }));
 
-vi.mock("@/components/ui", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/ui")>()),
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: ({
 		ariaLabel,
 		onMount,

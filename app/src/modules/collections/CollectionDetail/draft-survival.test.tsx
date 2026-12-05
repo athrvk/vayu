@@ -118,8 +118,7 @@ vi.mock("@/stores", async (importOriginal) => ({
 // Monaco and the variables editor are not what these tests are about, and both
 // drag in a great deal of setup.
 vi.mock("./VariablesTab", () => ({ default: () => null }));
-vi.mock("@/components/ui", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/ui")>()),
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: () => null,
 }));
 

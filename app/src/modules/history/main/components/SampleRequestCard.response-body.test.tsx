@@ -41,7 +41,7 @@ import type { RunSample } from "@/types/domain";
 import SampleRequestCard from "./SampleRequestCard";
 import { base64Of, drawnBody } from "./response-body-secrets.testkit";
 
-vi.mock("@/components/ui/code-editor", () => ({
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: ({ value }: { value: string }) => <div data-testid="code-editor">{value}</div>,
 }));
 

@@ -9,7 +9,7 @@
  * Reading one section of a Console row's expansion (#4115). The stack draws a body under its eyebrow
  * and a header list under its heading, each in a wrapper of its own, so a case that names the title
  * reads that section alone. A body's editor is the `code-editor` test id, which the file mocks
- * (`vi.mock("@/components/ui/code-editor")`) to a `<pre>` of its value.
+ * (`vi.mock("@/components/shared/CodeEditor")`) to a `<pre>` of its value.
  */
 
 import { screen, within } from "@testing-library/react";

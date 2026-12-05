@@ -2122,7 +2122,7 @@ for what the editor advertises, and it is fetched once on startup and cached
 (`app/src/queries/script-completions.ts`).
 
 The script editors are mounted via the shared `CodeEditor`
-(`app/src/components/ui/code-editor.tsx`) with `language="javascript"`.
+(`app/src/components/shared/CodeEditor.tsx`) with `language="javascript"`.
 `useScriptCompletionProvider` (`app/src/hooks/useScriptCompletionProvider.ts`, called once
 in `App`) registers the cached completions with Monaco's JavaScript language via
 `registerCompletionItemProvider` (trigger character `.`), so typing `pm.` surfaces the
@@ -2381,5 +2381,5 @@ reference had drifted into claiming "No crypto, base64 or `URL` in the sandbox" 
 | Monaco type registration        | `app/src/hooks/useScriptTypeDefinitions.ts`                                                                                                             |
 | Completion fetch + cache        | `app/src/queries/script-completions.ts`                                                                                                                 |
 | Monaco completion provider      | `app/src/hooks/useScriptCompletionProvider.ts`                                                                                                          |
-| Shared editor wrapper           | `app/src/components/ui/code-editor.tsx`                                                                                                                 |
+| Shared editor wrapper           | `app/src/components/shared/CodeEditor.tsx`                                                                                                              |
 | Script editor panels            | `app/src/modules/request-builder/components/RequestTabs/panels/script/ScriptPanel.tsx` + `script-variants.tsx`, `app/src/modules/collections/CollectionDetail/ScriptTab.tsx` |

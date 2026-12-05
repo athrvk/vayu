@@ -38,7 +38,8 @@
  */
 
 import { useState } from "react";
-import { CodeEditor, Input } from "@/components/ui";
+import { Input } from "@/components/ui";
+import { CodeEditor } from "@/components/shared/CodeEditor";
 import { Callout } from "@/components/shared/Callout";
 import { DisclosureCard } from "@/components/shared/DisclosureCard";
 import { FieldError } from "@/components/shared/FieldError";

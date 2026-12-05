@@ -55,7 +55,7 @@ interface TokenRef {
 /**
  * The app's scrollbar thumb, from `::-webkit-scrollbar-thumb` in `index.css`
  * (`bg-muted-foreground/30`, `/50` on hover). Monaco draws its bars as its own DOM that no
- * stylesheet rule reaches (the reason `SCROLLBAR_SIZE` in `code-editor.tsx` exists), so the two
+ * stylesheet rule reaches (the reason `SCROLLBAR_SIZE` in `CodeEditor.tsx` exists), so the two
  * alphas are restated here; the third is the pressed state Monaco has and the native bar does not.
  */
 const SLIDER_ALPHA = { rest: 0.3, hover: 0.5, active: 0.65 } as const;

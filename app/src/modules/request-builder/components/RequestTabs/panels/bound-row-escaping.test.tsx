@@ -47,8 +47,7 @@ const environments = [
 const session = { activeEnvironmentId: "env" };
 
 // Monaco does not run in jsdom and the GraphQL pane is not what this guards.
-vi.mock("@/components/ui", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/ui")>()),
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: () => <div data-testid="code-editor" />,
 }));
 vi.mock("./body/GraphQLBody", () => ({ default: () => <div data-testid="graphql-body" /> }));

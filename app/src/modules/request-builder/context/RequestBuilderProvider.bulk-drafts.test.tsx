@@ -77,8 +77,7 @@ vi.mock("@/queries", async (importOriginal) => ({
 	useScriptCompletionsQuery: () => ({ data: undefined, isPending: true, isError: false }),
 }));
 
-vi.mock("@/components/ui", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/ui")>()),
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: () => <div data-testid="code-editor" />,
 }));
 

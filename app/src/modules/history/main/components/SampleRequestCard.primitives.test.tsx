@@ -36,8 +36,7 @@ import type { RunSample } from "@/types/domain";
 // The response body path mounts Monaco via CodeEditor; stub it so these tests
 // stay in jsdom. None of the samples below carry a response, so it never
 // actually renders - the mock is belt-and-braces.
-vi.mock("@/components/ui", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/ui")>()),
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: () => <div data-testid="code-editor" />,
 }));
 

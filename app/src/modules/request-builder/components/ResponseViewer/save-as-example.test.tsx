@@ -47,8 +47,7 @@ import type { ExampleSentRequest } from "@/types";
 import type { ResponseState } from "../../types";
 
 // Monaco does not run under jsdom, and the body panel is not what this asserts.
-vi.mock("@/components/ui", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/ui")>()),
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: ({ value }: { value?: string }) => <div data-testid="body-content">{value}</div>,
 }));
 

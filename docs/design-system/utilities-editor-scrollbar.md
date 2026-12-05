@@ -114,7 +114,7 @@ Monaco ships unlayered CSS that declares both properties on the same two-class s
 Any future rule that has to win against a widget Monaco styles itself needs both halves.
 `monaco-theme.test.ts` reads them back out of the stylesheet and fails if either is dropped.
 
-Guarded by `lib/monaco-theme.test.ts` (the builder, plus a source scan that no file outside the theme module passes `"vs"` / `"vs-dark"`), `components/ui/code-editor.theme.test.tsx`, and the sixth concern in `lib/monaco-setup.contributions.test.ts`.
+Guarded by `lib/monaco-theme.test.ts` (the builder, plus a source scan that no file outside the theme module passes `"vs"` / `"vs-dark"`), `components/shared/CodeEditor.theme.test.tsx`, and the sixth concern in `lib/monaco-setup.contributions.test.ts`.
 
 ---
 
@@ -155,7 +155,7 @@ The app draws scrollbars three ways, and only the first is reached by a styleshe
 | ------ | --------------------- | --- |
 | Native `overflow` panes | `index.css`, the block above | 8px declared, 10px drawn |
 | Radix `ScrollArea` | `scroll-area.tsx` class list | 10px, `bg-border` thumb |
-| Monaco editors | `code-editor.tsx`, `SCROLLBAR_SIZE` in px | 14px vertical, 12px horizontal |
+| Monaco editors | `CodeEditor.tsx`, `SCROLLBAR_SIZE` in px | 14px vertical, 12px horizontal |
 
 They are read side by side - a body panel puts an editor, a `ScrollArea` and a plain scroll pane in one view - so all three carry one number.
 `ScrollArea` also repeats the baseline's `muted-foreground/30` thumb: `--border`, shadcn's default, is the same colour as `--card` in dark, which is an invisible thumb on the surface that component is usually laid over.

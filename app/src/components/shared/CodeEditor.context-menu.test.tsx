@@ -47,7 +47,7 @@ vi.mock("@/stores/client-settings-store", () => ({
 	selectMonoStack: () => "monospace",
 }));
 
-const { CodeEditor } = await import("./code-editor");
+const { CodeEditor } = await import("./CodeEditor");
 
 describe("the editor's context marker", () => {
 	it("marks the container that holds the editor", async () => {
