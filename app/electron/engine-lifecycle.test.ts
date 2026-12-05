@@ -194,7 +194,7 @@ describe("the preload's half", () => {
 	it("spells the channel the way main does", () => {
 		// The preload is CommonJS and cannot import the constant.
 		expect(preload.length).toBeGreaterThan(10_000);
-		expect(preload).toContain(`ipcRenderer.on("${ENGINE_LIFECYCLE_CHANNEL}", handler)`);
+		expect(preload).toContain(`subscribe("${ENGINE_LIFECYCLE_CHANNEL}", callback)`);
 		expect(preload).toContain(`ipcRenderer.invoke("${ENGINE_LIFECYCLE_CHANNEL}")`);
 	});
 
