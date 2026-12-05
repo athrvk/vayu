@@ -14,17 +14,12 @@
  *
  * Kept out of `log.ts` so that module stays Electron-free: `mcp/cli.ts`, a standalone process with
  * no `app` module, calls `createLogger` directly with its own options.
- *
- * Reads `engineDataDirectory()`, not `resolveAppPaths()`: `app-paths.ts` imports `sidecar.ts`, one
- * of this module's callers, so importing it here would add a second edge to that cycle, where
- * `engineDataDirectory` (a hoisted function declaration, resolved lazily, never called at module
- * evaluation) already breaks it.
  */
 
 import path from "path";
 import { app } from "electron";
 import { createLogger, applyFloorFromEngine, type Logger } from "./log.js";
-import { engineDataDirectory } from "./sidecar.js";
+import { engineDataDirectory } from "./engine-data-dir.js";
 import { ENGINE_LOGS_DIR } from "./constants.js";
 
 function consoleEnabled(): boolean {

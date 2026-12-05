@@ -67,12 +67,12 @@ vi.mock("child_process", async (importOriginal) => ({
 
 import { execSync, spawn } from "child_process";
 import { appLogger } from "./app-log";
+import { engineDataDirectory } from "./engine-data-dir";
 import {
 	EngineSidecar,
 	EngineNotReadyError,
 	EnginePortInUseError,
 	defaultSidecarSystem,
-	engineDataDirectory,
 	isSameDataDirectory,
 	type EngineHealthAnswer,
 	type EngineLifecycle,

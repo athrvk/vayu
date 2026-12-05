@@ -37,7 +37,7 @@ the PID of the running engine process and is located at:
 The directory is `app.getPath("userData")`, which `main.ts` sets to
 `USER_DATA_DIR_NAME` (`app/electron/constants.ts`) before anything opens a file
 there. `engineDataDirectory()`
-(`app/electron/sidecar.ts`) is the one place that resolves it; anything else
+(`app/electron/engine-data-dir.ts`) is the one place that resolves it; anything else
 naming a directory is a copy that can drift.
 
 ## Platform-Specific Handling
