@@ -235,10 +235,6 @@ describe("buildNotices", () => {
 			).toEqual(["budgets", "pre-script", "post-script"]);
 		});
 
-		it("is omitted once Scripts is All inline", () => {
-			expect(keys({ hasPostRequestScript: true, scriptsOverride: "allInline" })).toEqual([]);
-		});
-
 		it("is omitted when no post-request script would be replayed", () => {
 			expect(keys({ hasPostRequestScript: false, scriptsOverride: "asMarked" })).toEqual([]);
 		});

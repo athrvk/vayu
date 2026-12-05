@@ -176,7 +176,9 @@ describe("elementsParts", () => {
 				collection("folder", "Folder", [disable("d1", "post")]),
 			];
 
-			expect(hasReplayedPostScript(elementsParts(chain, "req_1", []))).toBe(false);
+			expect(hasReplayedPostScript(elementsParts(chain, "req_1", []), "asMarked")).toBe(
+				false
+			);
 		});
 	});
 
@@ -260,28 +262,43 @@ describe("hasReplayedPostScript", () => {
 			...overrides,
 		});
 
-	it("is true for an enabled, non-blank script.post that is not marked inline", () => {
-		expect(hasReplayedPostScript([post()])).toBe(true);
-		expect(hasReplayedPostScript([post({}, { inline: false })])).toBe(true);
+	it("is true at As marked and All deferred for an unmarked script.post", () => {
+		for (const override of ["asMarked", "allDeferred"] as const) {
+			expect(hasReplayedPostScript([post()], override)).toBe(true);
+			expect(hasReplayedPostScript([post({}, { inline: false })], override)).toBe(true);
+		}
 	});
 
-	it("is false when the script is marked inline", () => {
-		expect(hasReplayedPostScript([post({}, { inline: true })])).toBe(false);
+	it("is false at As marked, true at All deferred, for a script.post marked inline", () => {
+		const parts = [post({}, { inline: true })];
+		expect(hasReplayedPostScript(parts, "asMarked")).toBe(false);
+		expect(hasReplayedPostScript(parts, "allDeferred")).toBe(true);
 	});
 
-	it("is false for a disabled, blank or absent script, and for a pre-request one", () => {
-		expect(hasReplayedPostScript([post({ enabled: false })])).toBe(false);
-		expect(hasReplayedPostScript([post({}, { script: "  \n" })])).toBe(false);
-		expect(hasReplayedPostScript([post({}, { script: undefined })])).toBe(false);
-		expect(hasReplayedPostScript([element({ id: "x", kind: "script.pre" })])).toBe(false);
-		expect(hasReplayedPostScript([element({ id: "a", kind: "assert.status" })])).toBe(false);
-		expect(hasReplayedPostScript([])).toBe(false);
-		expect(hasReplayedPostScript(undefined)).toBe(false);
+	it("is false at All inline whatever the marking", () => {
+		expect(hasReplayedPostScript([post()], "allInline")).toBe(false);
+		expect(hasReplayedPostScript([post({}, { inline: true })], "allInline")).toBe(false);
+	});
+
+	it("is false for a disabled, blank or absent script, and for other kinds, at every override", () => {
+		for (const override of ["asMarked", "allDeferred", "allInline"] as const) {
+			expect(hasReplayedPostScript([post({ enabled: false })], override)).toBe(false);
+			expect(hasReplayedPostScript([post({}, { script: "  \n" })], override)).toBe(false);
+			expect(hasReplayedPostScript([post({}, { script: undefined })], override)).toBe(false);
+			expect(
+				hasReplayedPostScript([element({ id: "x", kind: "script.pre" })], override)
+			).toBe(false);
+			expect(
+				hasReplayedPostScript([element({ id: "a", kind: "assert.status" })], override)
+			).toBe(false);
+			expect(hasReplayedPostScript([], override)).toBe(false);
+			expect(hasReplayedPostScript(undefined, override)).toBe(false);
+		}
 	});
 
 	it("counts a collection's script.post that elementsParts resolves into the list", () => {
 		const chain = [collection("c", "C", [post({ id: "inherited" })])];
-		expect(hasReplayedPostScript(elementsParts(chain, "req", []))).toBe(true);
+		expect(hasReplayedPostScript(elementsParts(chain, "req", []), "asMarked")).toBe(true);
 	});
 
 	it("does not count an inherited script.post the request disables", () => {
@@ -291,7 +308,9 @@ describe("hasReplayedPostScript", () => {
 			kind: "inherit.disable",
 			config: { elementId: "inherited" },
 		});
-		expect(hasReplayedPostScript(elementsParts(chain, "req", [disable]))).toBe(false);
+		expect(hasReplayedPostScript(elementsParts(chain, "req", [disable]), "asMarked")).toBe(
+			false
+		);
 	});
 });
 

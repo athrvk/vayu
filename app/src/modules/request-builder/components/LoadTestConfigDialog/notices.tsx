@@ -41,7 +41,7 @@ export interface NoticeInputs extends DraftErrors {
 	hasPreRequestScript: boolean;
 	/** A pre-request script marked inline: skipped only when Scripts is All deferred. */
 	hasInlinePreScript: boolean;
-	/** A post-request script the run would replay on a sample, not inline. */
+	/** A post-request script the run would replay on a sample at `scriptsOverride`. */
 	hasPostRequestScript: boolean;
 	scriptsOverride: string;
 	/** What differs between the design and load default headers, or null. */
@@ -219,7 +219,7 @@ export function buildNotices({
 		});
 	}
 
-	if (hasPostRequestScript && scriptsOverride !== "allInline") {
+	if (hasPostRequestScript) {
 		list.push({
 			key: "post-script",
 			severity: "info",

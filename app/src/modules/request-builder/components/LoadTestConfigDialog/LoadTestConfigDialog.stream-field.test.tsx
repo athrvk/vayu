@@ -58,7 +58,7 @@ function open(streamFieldError: string | null) {
 			isStarting={false}
 			hasPreRequestScript={false}
 			hasInlinePreScript={false}
-			hasPostRequestScript={false}
+			elementParts={undefined}
 			isStreamingRequest
 			isMcpRequest={false}
 			streamFieldError={streamFieldError}

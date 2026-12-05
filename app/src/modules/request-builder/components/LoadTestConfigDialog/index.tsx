@@ -12,7 +12,8 @@
 
 import { useMemo, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
-import type { LoadTestConfig, OAuth2Config, ResolvedElement } from "@/types";
+import type { ElementDef, LoadTestConfig, OAuth2Config, ResolvedElement } from "@/types";
+import { hasReplayedPostScript } from "../../utils/elements-parts";
 import { requestReference, type ThresholdOwner } from "@/lib/agent-reference";
 import { appSetting } from "@/modules/settings/main/app-settings";
 import { getAppPanel } from "@/modules/settings/main/app-panels";
@@ -82,10 +83,10 @@ export interface LoadTestConfigDialogProps {
 	 */
 	hasInlinePreScript: boolean;
 	/**
-	 * A post-request script (own or inherited) not marked inline, so replayed after the run on a
-	 * sample of responses (`hasReplayedPostScript`).
+	 * The request's resolved elements (own and inherited), judged by `hasReplayedPostScript` against
+	 * the Scripts choice made inside the dialog.
 	 */
-	hasPostRequestScript: boolean;
+	elementParts: ElementDef[] | undefined;
 	/** Variable-resolved OAuth 2.0 config, when the effective auth is oauth2. */
 	oauth2Config?: OAuth2Config;
 	/**
@@ -199,7 +200,7 @@ export default function LoadTestConfigDialog({
 	isStarting,
 	hasPreRequestScript,
 	hasInlinePreScript,
-	hasPostRequestScript,
+	elementParts,
 	oauth2Config,
 	oauth2DeferredNames = NO_NAMES,
 	isStreamingRequest,
@@ -319,7 +320,7 @@ export default function LoadTestConfigDialog({
 		...errors,
 		hasPreRequestScript,
 		hasInlinePreScript,
-		hasPostRequestScript,
+		hasPostRequestScript: hasReplayedPostScript(elementParts, scriptsOverride),
 		scriptsOverride,
 		defaultHeaderDifference,
 		remoteTarget,

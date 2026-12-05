@@ -18,6 +18,7 @@
 
 import type { Collection, ElementDef, ElementKindSchema, ResolvedElement } from "@/types";
 import { elementNeeds, isBlankScriptElement, type LeftOutElement } from "@/lib/elements";
+import type { ScriptsOverride } from "../components/LoadTestConfigDialog/buildLoadTestConfig";
 
 // Re-exported so this file's importers resolve it; it lives in `lib/` since
 // `lib/request-references.ts`, which this module may not import nor be imported by, needs it too
@@ -25,17 +26,22 @@ import { elementNeeds, isBlankScriptElement, type LeftOutElement } from "@/lib/e
 export { scriptTextFor } from "@/lib/elements";
 
 /**
- * Whether a default load run would replay a post-request script after the run on sampled responses:
- * an enabled, non-blank `script.post` (inherited included) not marked `config.inline`. Takes
+ * Whether a load run at `scriptsOverride` would replay a post-request script after the run on
+ * sampled responses (`script_element_runs_inline`): any enabled, non-blank `script.post` (inherited
+ * included) at All deferred, one not marked `config.inline` at As marked, none at All inline. Takes
  * `elementsParts`' result, so the dialog warns about the list the run composes.
  */
-export function hasReplayedPostScript(parts: ElementDef[] | undefined): boolean {
+export function hasReplayedPostScript(
+	parts: ElementDef[] | undefined,
+	scriptsOverride: ScriptsOverride
+): boolean {
+	if (scriptsOverride === "allInline") return false;
 	return (parts ?? []).some(
 		(el) =>
 			el.kind === "script.post" &&
 			el.enabled &&
 			!isBlankScriptElement(el) &&
-			el.config.inline !== true
+			(scriptsOverride === "allDeferred" || el.config.inline !== true)
 	);
 }
 

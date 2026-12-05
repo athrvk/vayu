@@ -70,7 +70,6 @@ import { toHeaderRows } from "./utils/key-value";
 import {
 	elementsParts,
 	hasInlinePreScript,
-	hasReplayedPostScript,
 	hasUnmarkedPreScript,
 	withoutDisabled,
 	withoutInheritedCollectionOnly,
@@ -1052,7 +1051,7 @@ export default function RequestBuilder() {
 					isStarting={isStartingLoadTest}
 					hasPreRequestScript={hasUnmarkedPreScript(pendingLoadTestRequest?.elements)}
 					hasInlinePreScript={hasInlinePreScript(pendingLoadTestRequest?.elements)}
-					hasPostRequestScript={hasReplayedPostScript(pendingLoadTestParts)}
+					elementParts={pendingLoadTestParts}
 					scenarioOnlyElements={pendingScenarioOnlyElements}
 					streamFieldError={pendingStreamFieldError}
 					onRunCollection={requestCollection ? handleRunCollectionInstead : undefined}
