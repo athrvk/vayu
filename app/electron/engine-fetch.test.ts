@@ -7,7 +7,7 @@
 
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { ENGINE_CONFIG_REQUEST_TIMEOUT_MS } from "./constants";
-import { engineFetch } from "./engine-fetch";
+import { configEntryValue, engineFetch, fetchEngineConfig } from "./engine-fetch";
 
 /** A fetch that never answers on its own but rejects when its signal aborts. */
 function silentEngineFetch() {
@@ -77,5 +77,46 @@ describe("engineFetch", () => {
 			"http://127.0.0.1:9876/config",
 			expect.objectContaining({ method: "POST", body: '{"entries":{}}' })
 		);
+	});
+});
+
+describe("fetchEngineConfig", () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	it("reads the /config body of the base it is given", async () => {
+		const fetchImpl = vi.fn(
+			async () => new Response(JSON.stringify({ entries: [{ key: "a", value: "1" }] }))
+		);
+		vi.stubGlobal("fetch", fetchImpl);
+
+		await expect(fetchEngineConfig("http://127.0.0.1:9876")).resolves.toEqual({
+			entries: [{ key: "a", value: "1" }],
+		});
+		expect(fetchImpl).toHaveBeenCalledWith("http://127.0.0.1:9876/config", expect.anything());
+	});
+
+	it("rejects on a non-2xx status, so the caller's catch is its fallback", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => new Response("{}", { status: 503 }))
+		);
+
+		await expect(fetchEngineConfig("http://127.0.0.1:9876")).rejects.toThrow(
+			"config responded 503"
+		);
+	});
+});
+
+describe("configEntryValue", () => {
+	const config = { entries: [{ key: "a", value: "1" }, { key: "b" }] };
+
+	it("answers the raw value of the entry under the key", () => {
+		expect(configEntryValue(config, "a")).toBe("1");
+	});
+
+	it("answers undefined for an absent key, a valueless entry and a body with no entries", () => {
+		expect(configEntryValue(config, "missing")).toBeUndefined();
+		expect(configEntryValue(config, "b")).toBeUndefined();
+		expect(configEntryValue({}, "a")).toBeUndefined();
 	});
 });
