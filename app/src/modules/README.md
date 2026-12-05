@@ -11,8 +11,9 @@ it imported `SettingsMain` from `@/modules/settings`, the Drawer's
 `SettingsCategoryTree` - alive on every tab - came from that same file and put
 the settings surface back in the startup chunk. The barrels below are still the
 right import for anything already inside a surface; the deep path is what a lazy
-boundary needs. The same reasoning is why `settings/main/app-panels.ts` holds no
-components: whatever the always-mounted chrome reads, it loads.
+boundary needs. The same reasoning is why `settings/main/app-panels.ts` and
+`settings/engine-categories.ts` hold no components: whatever the always-mounted
+chrome reads, it loads.
 
 ### Modules with Both Sidebar and Main Components
 

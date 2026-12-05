@@ -58,6 +58,7 @@ import {
 } from "./panels/SettingControls";
 import { DEFAULT_SAVE_NOTE, getAppPanel, isClientCategory } from "./app-panels";
 import { APP_PANEL_COMPONENTS } from "./app-panel-components";
+import { ENGINE_CATEGORY_CARDS } from "./engine-category-cards";
 import { getEngineCategory } from "../engine-categories";
 import { appEditorFor } from "../engine-settings-edited-in-app";
 import { useRevealedSetting } from "../useRevealedSetting";
@@ -246,6 +247,7 @@ export default function SettingsMain() {
 	const categoryConfig = isClientCategory(selectedCategory)
 		? undefined
 		: getEngineCategory(selectedCategory);
+	const categoryCards = (categoryConfig && ENGINE_CATEGORY_CARDS[categoryConfig.id]) ?? [];
 
 	// Check if there are unsaved changes (calculate before early returns)
 	const hasChanges = Object.keys(editedValues).length > 0;
@@ -906,7 +908,7 @@ export default function SettingsMain() {
 						 * module constant that never reorders, grows or shrinks, so there is no
 						 * identity to keep.
 						 */}
-						{categoryConfig?.Cards?.map((CategoryCard, index) => (
+						{categoryCards.map((CategoryCard, index) => (
 							<CategoryCard key={index} />
 						))}
 						{primaryEntries.map(renderEntryCard)}

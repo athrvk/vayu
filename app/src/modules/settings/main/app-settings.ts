@@ -7,7 +7,7 @@
 
 /**
  * Every individual setting the client panels render, declared as data, plus the engine categories'
- * `Cards` (blocks `GET /config` does not describe). `GET /config` sends one record per engine
+ * cards (`ENGINE_CATEGORY_CARDS`, blocks `GET /config` does not describe). `GET /config` sends one record per engine
  * setting for search to index; the panels render their copy inline, so without this catalogue the
  * index holds only panel titles and "theme", "color" or "font" find nothing on a screen where all
  * three exist.
