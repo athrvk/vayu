@@ -14,33 +14,17 @@
  * `nlohmann::ordered_json::parse` scans every member already read to place the
  * next, so one object of 100,000 short keys (about a megabyte) costs tens of
  * seconds there and well under one second in `utils::parse_ordered_json`. A
- * test that sends this through an entry point and compares the time to
- * `LINEAR_PARSE_BUDGET` fails if that entry point parses with the quadratic one.
+ * test that sends this through an entry point under `within_linear_parse_budget`
+ * (`linear_parse_budget.hpp`) fails if that entry point parses with the
+ * quadratic one.
  */
 
-#include <chrono>
 #include <cstddef>
 #include <string>
 
+#include "linear_parse_budget.hpp"
+
 namespace vayu::tests {
-
-#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
-#define VAYU_WIDE_JSON_SANITIZED 1
-#elif defined(__has_feature)
-#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
-#define VAYU_WIDE_JSON_SANITIZED 1
-#endif
-#endif
-
-/// Generous for a linear parse in a Debug build; the quadratic one is far past
-/// it (minutes). A sanitizer slows the linear parse and the route around it by
-/// an order of magnitude (the macOS TSan leg went past 5 s), so the budget
-/// scales with it and the quadratic parse stays far past that too.
-#ifdef VAYU_WIDE_JSON_SANITIZED
-inline constexpr auto LINEAR_PARSE_BUDGET = std::chrono::seconds (60);
-#else
-inline constexpr auto LINEAR_PARSE_BUDGET = std::chrono::seconds (5);
-#endif
 
 /// How many members `wide_object_json` writes.
 inline constexpr size_t WIDE_OBJECT_KEYS = 100'000;
