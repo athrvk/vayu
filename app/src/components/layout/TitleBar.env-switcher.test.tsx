@@ -19,12 +19,19 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+const LONG_NAME = "production-eu-west-".padEnd(130, "x");
 
 vi.mock("@/queries", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/queries")>()),
-	useEnvironmentsQuery: () => ({ data: [{ id: "env-1", name: "Staging" }] }),
+	useEnvironmentsQuery: () => ({
+		data: [
+			{ id: "env-1", name: "Staging" },
+			{ id: "env-2", name: LONG_NAME },
+		],
+	}),
 }));
 
 async function renderBar() {
@@ -91,5 +98,20 @@ describe("the title bar's environment menu", () => {
 		fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
 		await waitFor(() => expect(menuItem()).not.toBeInTheDocument());
 		expect(useEnvSwitcherStore.getState().isOpen).toBe(false);
+	});
+
+	// Mutation check: drop `max-w-xs` from the content, `min-w-0` from the name
+	// cell, or `title` from the row and the matching assertion fails. jsdom has
+	// no layout, so the contract is the classes that give a browser its widths.
+	it("caps a long environment name at the menu's ceiling and keeps it readable on hover", async () => {
+		const { useEnvSwitcherStore } = await renderBar();
+
+		useEnvSwitcherStore.getState().setOpen(true);
+
+		const row = await screen.findByRole("menuitemradio", { name: LONG_NAME });
+		expect(screen.getByRole("menu")).toHaveClass("max-w-xs");
+		const nameCell = within(row).getByText(LONG_NAME);
+		expect(nameCell).toHaveClass("truncate", "min-w-0");
+		expect(row).toHaveAttribute("title", LONG_NAME);
 	});
 });

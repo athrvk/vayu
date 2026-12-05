@@ -434,8 +434,11 @@ function EnvSwitcher() {
 					<ChevronDown className="size-icon-sm shrink-0" />
 				</button>
 			</DropdownMenuTrigger>
-			{/* `min-w-3xs`, not `min-w-44`: the `--spacing` rule at the switcher pill above. */}
-			<DropdownMenuContent align="end" className="min-w-3xs">
+			{/* `min-w-3xs`, not `min-w-44`: the `--spacing` rule at the switcher pill above.
+			    `max-w-xs` is the ceiling `TooltipContent` uses: a content box has no width of its
+			    own, so without it a long environment name sets the menu's width and `truncate`
+			    below has nothing to cut (#4200). */}
+			<DropdownMenuContent align="end" className="min-w-3xs max-w-xs">
 				<DropdownMenuItem
 					onClick={() => void createNewEnvironment()}
 					// `group`: the menu item is the owner whose hover the glyph
@@ -464,8 +467,14 @@ function EnvSwitcher() {
 						No environment
 					</DropdownMenuRadioItem>
 					{environments.map((env) => (
-						<DropdownMenuRadioItem key={env.id} value={env.id} className="text-xs">
-							<span className="flex-1 truncate">{env.name}</span>
+						// `title`: the full name, since the row truncates it.
+						<DropdownMenuRadioItem
+							key={env.id}
+							value={env.id}
+							title={env.name}
+							className="text-xs"
+						>
+							<span className="min-w-0 flex-1 truncate">{env.name}</span>
 						</DropdownMenuRadioItem>
 					))}
 				</DropdownMenuRadioGroup>

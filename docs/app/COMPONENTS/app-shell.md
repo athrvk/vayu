@@ -68,6 +68,10 @@ The env switcher's menu is controlled by `env-switcher-store` (issue #2115) rath
 
 The menu's environment rows are one `DropdownMenuRadioGroup` ("No environment" plus one `DropdownMenuRadioItem` per environment), not plain items with a drawn check, so the choice in force is exposed as `aria-checked` (WCAG 4.1.2); the create and import rows above the separator stay `DropdownMenuItem` because they are actions. → `env-switch-toast.test.tsx`.
 
+The menu is capped at `max-w-xs` (20rem, the ceiling `TooltipContent` uses) over its `min-w-3xs` floor, and each environment row is a `min-w-0 flex-1 truncate` name with the full name in `title`: a menu content box has no width of its own, so without the cap a long name sets the menu's width and `truncate` has nothing to cut (issue #4200).
+
+The cap is the call site's, not the `DropdownMenu` primitive's: this is the only menu whose rows truncate. → `TitleBar.env-switcher.test.tsx`.
+
 `NavigationControls` puts Back and Forward at the leading edge, each a `TooltipIconButton` with its own `no-drag`, disabled when its half of `navHistory` is empty (`canGoBack` / `canGoForward`), and a tooltip naming its chord (`GO_BACK_CHORD` / `GO_FORWARD_CHORD`).
 
 The logo is imported as a module (`@shared/icon_png/...`), not referenced as `/icon.png`: the import is what puts the file through the build and into `dist/`. The packaged document is served from `vayu-app://app/` (#2380), so a root-absolute path now resolves against `dist/` rather than the filesystem root, but it still names a file the build never emits.
