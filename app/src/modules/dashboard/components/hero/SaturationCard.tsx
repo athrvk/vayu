@@ -12,7 +12,7 @@ import { TOOLTIPS } from "../tooltips";
 import { sloLineName, type Breakpoint, type SloSource } from "../../utils/computeBreakpoint";
 import { formatLatency, formatNumber, formatPercent, formatRate } from "@/lib/format-number";
 import { pluralize } from "../../utils/format";
-import { HeroCardShell } from "./HeroCardShell";
+import { Figure, HeroCardShell, Line } from "./HeroCardShell";
 
 /**
  * The `-text` variants, not the bare fill tokens: on `--card`, `--warning` measures 2.14 and
@@ -43,14 +43,6 @@ function SaturationShell({
 			{children}
 		</HeroCardShell>
 	);
-}
-
-function Line({ children }: { children: ReactNode }) {
-	return <p className="text-label text-muted-foreground font-mono mt-0.5">{children}</p>;
-}
-
-function Figure({ children }: { children: ReactNode }) {
-	return <span className="text-foreground font-semibold">{children}</span>;
 }
 
 /** " at 45 virtual users"; nothing where the level is unknown. */
