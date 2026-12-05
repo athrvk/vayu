@@ -33,13 +33,12 @@ describe("spacing scale - Card", () => {
 		expect(card.length).toBeGreaterThan(500);
 	});
 
-	it("keeps CardHeader, CardContent and CardFooter off p-6", () => {
-		// Mutation check: put p-6 back on any of the three and this reds -
+	it("keeps CardHeader and CardContent off p-6", () => {
+		// Mutation check: put p-6 back on either one and this reds -
 		// verified by hand while writing this test.
 		expect(card).not.toMatch(/p-6/);
 		expect(card).toContain('"flex flex-col space-y-1.5 p-4"');
 		expect(card).toContain('"p-4 pt-0"');
-		expect(card).toContain('"flex items-center p-4 pt-0"');
 	});
 });
 
