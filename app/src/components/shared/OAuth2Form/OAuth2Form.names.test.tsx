@@ -21,6 +21,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui";
 import type { OAuth2Config } from "@/types";
 import OAuth2Form from "./OAuth2Form";
+import { PlainTextInput } from "./OAuth2Form.testkit";
 
 vi.mock("./TokenStatusRow", () => ({ default: () => null }));
 
@@ -33,7 +34,7 @@ const CONFIG: OAuth2Config = {
 function open(value: OAuth2Config) {
 	render(
 		<TooltipProvider>
-			<OAuth2Form value={value} onChange={vi.fn()} />
+			<OAuth2Form value={value} onChange={vi.fn()} TextInput={PlainTextInput} />
 		</TooltipProvider>
 	);
 	fireEvent.click(screen.getByRole("button", { name: "Advanced" }));

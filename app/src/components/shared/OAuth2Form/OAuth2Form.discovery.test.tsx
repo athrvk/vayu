@@ -25,6 +25,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui";
 import type { OAuth2Config } from "@/types";
 import OAuth2Form from "./OAuth2Form";
+import { PlainTextInput } from "./OAuth2Form.testkit";
 
 const row = vi.hoisted(() => ({
 	props: null as null | {
@@ -58,7 +59,7 @@ const DISCOVERED: OAuth2Config = {
 function open(value: OAuth2Config, onChange = vi.fn()) {
 	render(
 		<TooltipProvider>
-			<OAuth2Form value={value} onChange={onChange} />
+			<OAuth2Form value={value} onChange={onChange} TextInput={PlainTextInput} />
 		</TooltipProvider>
 	);
 	return onChange;
@@ -116,6 +117,7 @@ describe("the discovery switch", () => {
 					value={{ ...AUTH_CODE, discoverUrl: "{{mcp}}/mcp" }}
 					onChange={vi.fn()}
 					resolveString={(s) => s.replace("{{mcp}}", "https://mcp.example.com")}
+					TextInput={PlainTextInput}
 				/>
 			</TooltipProvider>
 		);

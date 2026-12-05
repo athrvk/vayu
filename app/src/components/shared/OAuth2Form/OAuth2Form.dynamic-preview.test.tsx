@@ -33,6 +33,7 @@ import { render, screen } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui";
 import type { OAuth2Config } from "@/types";
 import OAuth2Form from "./OAuth2Form";
+import { PlainTextInput } from "./OAuth2Form.testkit";
 
 /** Stands in for the status row, showing what the form resolved the key to. */
 vi.mock("./TokenStatusRow", () => ({
@@ -80,6 +81,7 @@ function form(
 				onChange={() => {}}
 				resolveString={resolveString}
 				resolveKey={resolveKey}
+				TextInput={PlainTextInput}
 			/>
 		</TooltipProvider>
 	);

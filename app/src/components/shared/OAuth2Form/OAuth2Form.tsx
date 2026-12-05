@@ -23,7 +23,6 @@ import {
 	SelectValue,
 	Switch,
 	Input,
-	SecretInput,
 	Collapsible,
 	CollapsibleContent,
 	CollapsibleTrigger,
@@ -42,7 +41,7 @@ import ParamRowsEditor from "./ParamRowsEditor";
 import { resolveOAuth2Config } from "./resolve-config";
 import SecondsInput from "./SecondsInput";
 import TokenStatusRow from "./TokenStatusRow";
-import type { OAuth2FormProps, OAuth2TextInput } from "./types";
+import type { OAuth2FormProps } from "./types";
 
 /** What the engine holds `fallbackExpiresIn` to (`MAX_FALLBACK_EXPIRES_IN_SECONDS`): one year. */
 const MAX_FALLBACK_EXPIRES_IN_SECONDS = 365 * 24 * 3600;
@@ -63,36 +62,6 @@ const GRANT_TYPES: { value: OAuth2GrantType; label: string }[] = [
 	{ value: "jwt_bearer", label: JWT_BEARER_GRANT_LABEL },
 ];
 
-// A plain-input fallback when the host does not inject a variable-aware input.
-// Secret fields render a masked input with a reveal toggle.
-const PlainTextInput: OAuth2TextInput = ({
-	id,
-	describedBy,
-	value,
-	onChange,
-	placeholder,
-	type,
-}) =>
-	type === "password" ? (
-		<SecretInput
-			id={id}
-			aria-describedby={describedBy}
-			value={value}
-			onChange={onChange}
-			placeholder={placeholder}
-		/>
-	) : (
-		<Input
-			id={id}
-			aria-describedby={describedBy}
-			value={value}
-			onChange={(e) => onChange(e.target.value)}
-			placeholder={placeholder}
-			type="text"
-			className="font-mono text-sm"
-		/>
-	);
-
 export default function OAuth2Form({
 	value,
 	onChange,
@@ -100,7 +69,7 @@ export default function OAuth2Form({
 	resolveKey,
 	deferredNames,
 	collectionId,
-	TextInput = PlainTextInput,
+	TextInput,
 	variables,
 }: OAuth2FormProps) {
 	const [advancedOpen, setAdvancedOpen] = useState(false);

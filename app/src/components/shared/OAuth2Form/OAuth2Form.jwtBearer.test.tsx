@@ -24,6 +24,7 @@ import { variableSupportStub } from "@/test/variable-support";
 import type { OAuth2Config, ResolvedVariable, VariableSupport } from "@/types";
 import VariableInput from "@/components/shared/VariableInput";
 import OAuth2Form from "./OAuth2Form";
+import { PlainTextInput } from "./OAuth2Form.testkit";
 import type { OAuth2TextInput } from "./types";
 
 const statusRow = vi.fn();
@@ -65,6 +66,7 @@ function renderForm(
 					variables={variables}
 					resolveString={resolveString}
 					collectionId="col-1"
+					TextInput={PlainTextInput}
 				/>
 			</TooltipProvider>
 		);

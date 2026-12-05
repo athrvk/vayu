@@ -58,8 +58,8 @@ export interface OAuth2FormProps {
 	 * reference cannot be resolved for Get token, and the engine says so.
 	 */
 	collectionId?: string | null;
-	/** Variable-aware text input; falls back to a plain input when omitted. */
-	TextInput?: OAuth2TextInput;
+	/** The text input every string field renders; the host decides whether it is variable-aware. */
+	TextInput: OAuth2TextInput;
 	/**
 	 * The variable scope the extra-parameter tables edit inside (the key/value
 	 * table's own prop). Omitted, they resolve nothing and offer no `{{`
