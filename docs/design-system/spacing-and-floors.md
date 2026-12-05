@@ -16,7 +16,7 @@ Set by Settings → Appearance → Interface → Density, owned by `appearance-s
 | Control gap | `gap-2` | 6px | 8px |
 | Group gap | `gap-3` | 9px | 12px |
 | Section gap | `gap-4` / `space-y-4` | 12px | 16px |
-| Card padding | `p-4` (`CardHeader`/`CardContent`/`CardFooter`) | 12px | 16px |
+| Card padding | `p-4` (`CardHeader`/`CardContent`) | 12px | 16px |
 | Dialog padding | `p-5` (`DialogContent`) | 15px | 20px |
 | Drawer row height | `h-8` | 24px | 32px |
 | Icon (panel heading) | `w-5 h-5` | 15px | 20px |

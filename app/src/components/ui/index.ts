@@ -32,7 +32,7 @@ export { badgeVariants } from "./badge-variants";
 export { Kbd } from "./kbd";
 export type { KbdProps } from "./kbd";
 
-export { Card, CardHeader, CardFooter, CardTitle, CardDescription, CardContent } from "./card";
+export { Card, CardHeader, CardTitle, CardDescription, CardContent } from "./card";
 
 export { Heading, HeadingSection } from "./heading";
 export { useHeadingLevel } from "./heading-level";
@@ -73,13 +73,7 @@ export {
 	DropdownMenuItem,
 	DropdownMenuCheckboxItem,
 	DropdownMenuRadioItem,
-	DropdownMenuLabel,
 	DropdownMenuSeparator,
-	DropdownMenuGroup,
-	DropdownMenuPortal,
-	DropdownMenuSub,
-	DropdownMenuSubContent,
-	DropdownMenuSubTrigger,
 	DropdownMenuRadioGroup,
 } from "./dropdown-menu";
 
@@ -130,13 +124,10 @@ export type { InfoChipProps } from "./info-chip";
 
 export {
 	Select,
-	SelectGroup,
 	SelectValue,
 	SelectTrigger,
 	SelectContent,
-	SelectLabel,
 	SelectItem,
-	SelectSeparator,
 	SelectScrollUpButton,
 	SelectScrollDownButton,
 } from "./select";

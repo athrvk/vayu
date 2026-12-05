@@ -52,7 +52,7 @@ A card you need is `Card` / `CardHeader` / `CardContent`; a hand-rolled `bg-card
 
 **Elevation steps in use**, so a new surface picks one rather than inventing a shadow:
 `shadow-sm` on form controls (`Input`, `Select` trigger, `Switch` track, the non-default `Button` variants), plain `shadow` on `Card` and the solid primary `Button`, `shadow-md` on popovers and menus (`Popover`, `DropdownMenu`, `ContextMenu`, `Select` content, the suggestion lists), `shadow-lg` on `Dialog` and the toast.
-The stray is the dropdown submenu (`dropdown-menu.tsx` `DropdownMenuSubContent`), which sits at `shadow-lg` while its parent menu is `shadow-md`; the `Switch` thumb's `shadow-lg` is a knob on a track, not a surface.
+The `Switch` thumb's `shadow-lg` is a knob on a track, not a surface.
 
 **`rounded-full` is for circles, not for chips.**
 Status dots, spinners, circular icon wells, colour swatches, switch tracks - things whose shape *is* a circle or a capsule.
