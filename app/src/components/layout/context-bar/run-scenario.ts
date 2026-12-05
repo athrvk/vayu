@@ -22,6 +22,7 @@
 
 import type { Run, RunConfigSnapshot } from "@/types";
 import { dataFileFromBlock } from "@/lib/run-data-file";
+import { isPlainObject } from "@/lib/elements";
 
 /** One resolved step of the plan, as the snapshot's manifest records it. */
 export interface ScenarioSnapshotStep {
@@ -44,10 +45,6 @@ export interface ScenarioSnapshot {
 	/** Whether the run read its numbers as numbers (issue #2540); absent with no file. */
 	dataFileCastNumbers?: boolean;
 	steps?: ScenarioSnapshotStep[];
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function str(value: unknown): string | undefined {
@@ -78,10 +75,10 @@ export function scenarioOfSnapshot(
 	snapshot: RunConfigSnapshot | undefined
 ): ScenarioSnapshot | null {
 	const block = snapshot?.scenario;
-	if (!isRecord(block)) return null;
+	if (!isPlainObject(block)) return null;
 
 	const steps = Array.isArray(block.steps)
-		? block.steps.filter(isRecord).map((step) => ({
+		? block.steps.filter(isPlainObject).map((step) => ({
 				index: num(step.index),
 				requestId: str(step.requestId),
 				name: str(step.name),

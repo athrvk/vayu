@@ -19,6 +19,7 @@ import { render, screen } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui";
 import type { OAuth2Config } from "@/types";
 import OAuth2Form from "./OAuth2Form";
+import { PlainTextInput } from "./OAuth2Form.testkit";
 
 vi.mock("./TokenStatusRow", () => ({
 	default: ({ deferredNames }: { deferredNames?: readonly string[] }) => (
@@ -35,7 +36,12 @@ const CONFIG: OAuth2Config = {
 function renderForm(deferredNames?: readonly string[]) {
 	render(
 		<TooltipProvider>
-			<OAuth2Form value={CONFIG} onChange={() => {}} deferredNames={deferredNames} />
+			<OAuth2Form
+				value={CONFIG}
+				onChange={() => {}}
+				deferredNames={deferredNames}
+				TextInput={PlainTextInput}
+			/>
 		</TooltipProvider>
 	);
 }

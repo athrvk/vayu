@@ -34,6 +34,7 @@
  * node (#1835) or the live `/execute` answer's top level (#1845).
  */
 
+import { isRecord } from "../is-record.js";
 import type { McpSafetyConfig } from "./config.js";
 import type { EngineClient } from "./engine-client.js";
 import { ENGINE_DOWN_TOKEN, REVEAL_SETTING_TOKEN } from "./remedy.js";
@@ -100,10 +101,6 @@ export function withheldPointer(
 ): string {
 	if (config.revealSecretsToAgents) return "";
 	return ` ${WITHHELD_POINTER_SUBJECT[kind]} unless ${REVEAL_SETTING_NAME} is on; the server instructions give the rules.`;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return !!value && typeof value === "object" && !Array.isArray(value);
 }
 
 /** `withhold` as a `callEngine` shape; the identity when the user reveals secrets to agents. */

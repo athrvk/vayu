@@ -29,6 +29,16 @@ function unwrapIpcError(error: unknown): Error {
 }
 
 /**
+ * Hand each push on @p channel to @p callback as its payload, without the IPC event (whose `sender`
+ * the renderer must not hold). Returns the unsubscribe, which removes this listener alone.
+ */
+function subscribe<Payload>(channel: string, callback: (payload: Payload) => void): () => void {
+	const handler = (_event: unknown, payload: Payload) => callback(payload);
+	ipcRenderer.on(channel, handler);
+	return () => ipcRenderer.removeListener(channel, handler);
+}
+
+/**
  * What the renderer's before-quit flush reports. Mirrors `FlushResult` in electron/save-flush.ts,
  * inlined because this file is a CommonJS script and must not grow imports.
  */
@@ -223,11 +233,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	getEngineStartFailure: (): Promise<string | null> => ipcRenderer.invoke("engine:startFailure"),
 	getEngineLifecycle: (): Promise<EngineLifecyclePayload> =>
 		ipcRenderer.invoke("engine:lifecycle"),
-	onEngineLifecycle: (callback: (lifecycle: EngineLifecyclePayload) => void) => {
-		const handler = (_event: unknown, lifecycle: EngineLifecyclePayload) => callback(lifecycle);
-		ipcRenderer.on("engine:lifecycle", handler);
-		return () => ipcRenderer.removeListener("engine:lifecycle", handler);
-	},
+	onEngineLifecycle: (callback: (lifecycle: EngineLifecyclePayload) => void) =>
+		subscribe("engine:lifecycle", callback),
 
 	// MCP server (exposes Vayu to agents like Claude Code). See electron/mcp/.
 	getMcpStatus: (): Promise<{
@@ -271,12 +278,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
 			mockId?: string;
 			startedRun?: { runId: string; kind: "load" | "collection" };
 		}) => void
-	) => {
-		const handler = (_event: unknown, change: unknown) =>
-			callback(change as Parameters<typeof callback>[0]);
-		ipcRenderer.on("mcp:data-changed", handler);
-		return () => ipcRenderer.removeListener("mcp:data-changed", handler);
-	},
+	) => subscribe("mcp:data-changed", callback),
 
 	// Theme management
 	getTheme: (): Promise<{ shouldUseDarkColors: boolean; themeSource: string }> =>
@@ -287,14 +289,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
 		ipcRenderer.invoke("theme:set", source),
 	onThemeChanged: (
 		callback: (theme: { shouldUseDarkColors: boolean; themeSource: string }) => void
-	) => {
-		const handler = (
-			_event: unknown,
-			theme: { shouldUseDarkColors: boolean; themeSource: string }
-		) => callback(theme);
-		ipcRenderer.on("theme:changed", handler);
-		return () => ipcRenderer.removeListener("theme:changed", handler);
-	},
+	) => subscribe("theme:changed", callback),
 
 	// Start at login (#2098). The OS holds the answer; main/login-item.ts reads and
 	// writes it, so nothing here is cached.
@@ -316,11 +311,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	// Accent color scheme (Windows and macOS only)
 	getAccentScheme: (): Promise<{ accentScheme: string | null }> =>
 		ipcRenderer.invoke("accent:get"),
-	onAccentSchemeChanged: (callback: (data: { accentScheme: string | null }) => void) => {
-		const handler = (_event: unknown, data: { accentScheme: string | null }) => callback(data);
-		ipcRenderer.on("accent:changed", handler);
-		return () => ipcRenderer.removeListener("accent:changed", handler);
-	},
+	onAccentSchemeChanged: (callback: (data: { accentScheme: string | null }) => void) =>
+		subscribe("accent:changed", callback),
 
 	// Window controls for custom titlebar
 	windowMinimize: () => ipcRenderer.send("window:minimize"),
@@ -335,11 +327,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	// installed, which a frameless window draws no bar for (#1361).
 	windowAppMenu: (position?: { x: number; y: number }): void =>
 		ipcRenderer.send("window:appMenu", position),
-	onWindowMaximized: (callback: (isMaximized: boolean) => void) => {
-		const handler = (_event: unknown, isMaximized: boolean) => callback(isMaximized);
-		ipcRenderer.on("window:maximized", handler);
-		return () => ipcRenderer.removeListener("window:maximized", handler);
-	},
+	onWindowMaximized: (callback: (isMaximized: boolean) => void) =>
+		subscribe("window:maximized", callback),
 
 	// Context menu (#1359): the main process composes it from Chromium's own editing state, and
 	// these two carry the half only the renderer knows.
@@ -364,12 +353,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
 			command:
 				{ type: "import-command"; text: string } | { type: "edit-variable"; name: string }
 		) => void
-	) => {
-		const handler = (_event: unknown, command: unknown) =>
-			callback(command as Parameters<typeof callback>[0]);
-		ipcRenderer.on("context-menu:command", handler);
-		return () => ipcRenderer.removeListener("context-menu:command", handler);
-	},
+	) => subscribe("context-menu:command", callback),
 
 	// Auto-update
 	onUpdateAvailable: (
@@ -379,20 +363,11 @@ contextBridge.exposeInMainWorld("electronAPI", {
 			releaseUrl: string;
 			installCommand?: string;
 		}) => void
-	) => {
-		const handler = (_event: unknown, info: unknown) =>
-			callback(info as Parameters<typeof callback>[0]);
-		ipcRenderer.on("update:available", handler);
-		return () => ipcRenderer.removeListener("update:available", handler);
-	},
+	) => subscribe("update:available", callback),
 	// Pushed on every change to the download; `getUpdateState` answers the same
 	// value on demand, for a renderer that mounts after the push.
-	onUpdateState: (callback: (state: UpdateDownloadStateShape) => void) => {
-		const handler = (_event: unknown, state: unknown) =>
-			callback(state as UpdateDownloadStateShape);
-		ipcRenderer.on("update:state", handler);
-		return () => ipcRenderer.removeListener("update:state", handler);
-	},
+	onUpdateState: (callback: (state: UpdateDownloadStateShape) => void) =>
+		subscribe("update:state", callback),
 	getUpdateState: (): Promise<UpdateDownloadStateShape> => ipcRenderer.invoke("update:getState"),
 	restartToInstallUpdate: (): Promise<void> => ipcRenderer.invoke("update:restartToInstall"),
 	// Shape mirrors `UpdateCheckResult` in updater.ts, inlined because this file
@@ -416,11 +391,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	quitForUpdate: (): Promise<void> => ipcRenderer.invoke("update:quitForUpdate"),
 
 	// Menu-driven navigation
-	onOpenSettings: (callback: () => void) => {
-		const handler = () => callback();
-		ipcRenderer.on("menu:open-settings", handler);
-		return () => ipcRenderer.removeListener("menu:open-settings", handler);
-	},
+	onOpenSettings: (callback: () => void) => subscribe("menu:open-settings", () => callback()),
 
 	// Interface scale - real page zoom (reflows the viewport).
 	setZoomFactor: (factor: number) => webFrame.setZoomFactor(factor),
@@ -429,20 +400,14 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	// the renderer to move its persisted interface-scale setting, which then applies the zoom, so
 	// the accelerators neither compound Chromium zoom on top of the setting nor lose it on the next
 	// launch.
-	onZoomCommand: (callback: (command: "in" | "out" | "reset") => void) => {
-		const handler = (_event: unknown, command: "in" | "out" | "reset") => callback(command);
-		ipcRenderer.on("menu:zoom", handler);
-		return () => ipcRenderer.removeListener("menu:zoom", handler);
-	},
+	onZoomCommand: (callback: (command: "in" | "out" | "reset") => void) =>
+		subscribe("menu:zoom", callback),
 
 	// View → Back / Forward, the mouse's back/forward buttons as the OS reports
 	// them, and the macOS swipe. The renderer owns the history these step
 	// through - see nav-history.ts and stores/tabs-store.ts.
-	onNavigateHistory: (callback: (direction: "back" | "forward") => void) => {
-		const handler = (_event: unknown, direction: "back" | "forward") => callback(direction);
-		ipcRenderer.on("menu:navigate", handler);
-		return () => ipcRenderer.removeListener("menu:navigate", handler);
-	},
+	onNavigateHistory: (callback: (direction: "back" | "forward") => void) =>
+		subscribe("menu:navigate", callback),
 
 	// Platform info
 	platform: process.platform,
@@ -515,11 +480,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
 			ipcRenderer.invoke("logs:tail-stop").catch((e: unknown) => {
 				throw unwrapIpcError(e);
 			}),
-		onRecords: (callback: (batch: LogBatchShape) => void) => {
-			const handler = (_event: unknown, batch: LogBatchShape) => callback(batch);
-			ipcRenderer.on("logs:records", handler);
-			return () => ipcRenderer.removeListener("logs:records", handler);
-		},
+		onRecords: (callback: (batch: LogBatchShape) => void) =>
+			subscribe("logs:records", callback),
 	},
 
 	// The absolute path of a `File` the user picked or dropped, for a body file: the engine opens
@@ -650,17 +612,10 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	// The host slept anyway - lid closed, battery critical, a user who forced it.
 	// The lock is a request to the OS, not a guarantee, so the run's series can
 	// still have a gap; these two say where it is. Sent only while a run holds.
-	onHostSuspended: (callback: (event: { at: number }) => void) => {
-		const handler = (_event: unknown, payload: { at: number }) => callback(payload);
-		ipcRenderer.on("power:suspended", handler);
-		return () => ipcRenderer.removeListener("power:suspended", handler);
-	},
-	onHostResumed: (callback: (event: { at: number; durationMs: number }) => void) => {
-		const handler = (_event: unknown, payload: { at: number; durationMs: number }) =>
-			callback(payload);
-		ipcRenderer.on("power:resumed", handler);
-		return () => ipcRenderer.removeListener("power:resumed", handler);
-	},
+	onHostSuspended: (callback: (event: { at: number }) => void) =>
+		subscribe("power:suspended", callback),
+	onHostResumed: (callback: (event: { at: number; durationMs: number }) => void) =>
+		subscribe("power:resumed", callback),
 
 	// A run's progress on the taskbar button and the Dock icon (#1362). One-way and unacknowledged:
 	// it is painted at most twice a second off the metrics flush, an answer would tell the renderer
@@ -697,17 +652,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
 				| { kind: "collection"; collectionId: string }
 				| { kind: "newRequest" }
 		) => void
-	) => {
-		const handler = (
-			_event: unknown,
-			payload:
-				| { kind: "import"; path: string }
-				| { kind: "collection"; collectionId: string }
-				| { kind: "newRequest" }
-		) => callback(payload);
-		ipcRenderer.on("intent:open", handler);
-		return () => ipcRenderer.removeListener("intent:open", handler);
-	},
+	) => subscribe("intent:open", callback),
 
 	// What the engine is holding for this window (inboxes, mock servers, mock issuers, #1363), sent
 	// on every change so the close that would stop them can name them without asking anything while
@@ -760,21 +705,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
 				| { view: "settings" }
 				| { view: "app" };
 		}) => void
-	) => {
-		const handler = (
-			_event: unknown,
-			payload: {
-				kind: string;
-				target:
-					| { view: "run"; runId: string }
-					| { view: "inbox"; inboxId: string }
-					| { view: "settings" }
-					| { view: "app" };
-			}
-		) => callback(payload);
-		ipcRenderer.on("notify:activated", handler);
-		return () => ipcRenderer.removeListener("notify:activated", handler);
-	},
+	) => subscribe("notify:activated", callback),
 
 	// Before-quit flush handler. ACKs main once the callback settles, with the outcome the callback
 	// reports, so quit can resume at once instead of waiting out the fallback timeout, and a failed

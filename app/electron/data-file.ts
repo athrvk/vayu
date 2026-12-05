@@ -49,7 +49,7 @@ import path from "path";
 
 import { DATA_FILE_MAX_BYTES_SEED } from "./constants.js";
 import { engineOrigin } from "./engine-endpoint.js";
-import { engineFetch } from "./engine-fetch.js";
+import { configEntryValue, fetchEngineConfig, type EngineConfig } from "./engine-fetch.js";
 import { assertGranted, FileNotGrantedError, type IsGranted } from "./file-grants.js";
 
 /**
@@ -110,7 +110,7 @@ export interface DataFileSystem {
 	readFile: (filePath: string) => Promise<Buffer>;
 	/** SHA-256 hex of the file's bytes, streamed rather than read whole. */
 	hashFile: (filePath: string) => Promise<string>;
-	fetchConfig: () => Promise<unknown>;
+	fetchConfig: () => Promise<EngineConfig>;
 	/**
 	 * Whether the user picked, dropped or opened this path (`FileGrants.isGranted`). Required, so a
 	 * reader wired without the registry fails type-check rather than reading anything.
@@ -128,11 +128,7 @@ export function createDataFileSystem(isGranted: IsGranted): DataFileSystem {
 			for await (const chunk of createReadStream(filePath)) hash.update(chunk as Buffer);
 			return hash.digest("hex");
 		},
-		fetchConfig: async () => {
-			const response = await engineFetch(`${engineOrigin()}/config`);
-			if (!response.ok) throw new Error(`config responded ${response.status}`);
-			return await response.json();
-		},
+		fetchConfig: () => fetchEngineConfig(engineOrigin()),
 		isGranted,
 	};
 }
@@ -144,11 +140,7 @@ export function createDataFileSystem(isGranted: IsGranted): DataFileSystem {
  */
 async function maxDataFileBytes(system: DataFileSystem): Promise<number> {
 	try {
-		const config = (await system.fetchConfig()) as {
-			entries?: { key?: string; value?: string }[];
-		};
-		const entry = config?.entries?.find((e) => e.key === "maxScenarioDataBytes");
-		const value = Number(entry?.value);
+		const value = Number(configEntryValue(await system.fetchConfig(), "maxScenarioDataBytes"));
 		if (Number.isFinite(value) && value > 0) return value;
 	} catch {
 		// Fall through to the seed.

@@ -52,6 +52,7 @@ import {
 } from "@/services/openapi/bound-spec-match";
 import SpecReimportDialog from "./SpecReimportDialog";
 import { apiService } from "@/services/api";
+import { specFetchUrl } from "./spec-fetch-url";
 import { type CollectionDraft, type ImportResult } from "@/services/importers/types";
 import type { ImportMcpDiffMatch } from "@/types";
 import { draftSiblings } from "@/services/importers/draft-siblings";
@@ -329,16 +330,7 @@ export function ImportModal() {
 				// A `$ref` target is part of the document being bundled, so it has the bundle's
 				// bound; stating it refuses where the bytes arrive, not after buffering whole a
 				// file the engine would never store (issue #784).
-				fetchUrl: async (target, options) =>
-					(
-						await apiService.importFetch(
-							target,
-							specMaxBytes,
-							undefined,
-							undefined,
-							options
-						)
-					).content,
+				fetchUrl: specFetchUrl(specMaxBytes),
 				...(readSpecFile
 					? {
 							readSibling: async (specPath, refPath) => {

@@ -5,22 +5,13 @@
  * LICENSE file in the "app" directory of this source tree.
  */
 
-import type { ReactNode } from "react";
 import { concurrencyUnit } from "@/constants/load-test-modes";
 import type { LiveCapacityState } from "@/types/domain";
 import type { CapacityResult } from "@/components/shared/capacityStop";
 import { formatNumber } from "@/lib/format-number";
 import { formatDuration, pluralize } from "../../utils/format";
 import { TOOLTIPS } from "../tooltips";
-import { HeroCardShell, HeroValue } from "./HeroCardShell";
-
-function Line({ children }: { children: ReactNode }) {
-	return <p className="text-label text-muted-foreground font-mono mt-0.5">{children}</p>;
-}
-
-function Figure({ children }: { children: ReactNode }) {
-	return <span className="text-foreground font-semibold">{children}</span>;
-}
+import { Figure, HeroCardShell, HeroValue, Line } from "./HeroCardShell";
 
 /**
  * capacity hero card #1: where the search is, then what it found. A search climbs toward the

@@ -316,10 +316,8 @@ export class EngineClient {
 	 * auth and scripts included, which is what a merge-patch write has to read first). Returns
 	 * `null` when no collection matches.
 	 */
-	async getCollection(id: string, signal?: AbortSignal): Promise<unknown> {
-		const list = await this.request<unknown>("GET", "/collections", undefined, signal);
-		const arr = Array.isArray(list) ? (list as Array<Record<string, unknown>>) : [];
-		return arr.find((c) => c && typeof c === "object" && c.id === id) ?? null;
+	getCollection(id: string, signal?: AbortSignal): Promise<unknown> {
+		return this.findById("/collections", id, signal);
 	}
 
 	listRequests(collectionId: string, signal?: AbortSignal): Promise<unknown> {
@@ -363,10 +361,17 @@ export class EngineClient {
 	 * from the list - which already returns each environment in full, including its
 	 * `variables`. Returns `null` when no environment matches.
 	 */
-	async getEnvironment(id: string, signal?: AbortSignal): Promise<unknown> {
-		const list = await this.request<unknown>("GET", "/environments", undefined, signal);
-		const arr = Array.isArray(list) ? (list as Array<Record<string, unknown>>) : [];
-		return arr.find((e) => e && typeof e === "object" && e.id === id) ?? null;
+	getEnvironment(id: string, signal?: AbortSignal): Promise<unknown> {
+		return this.findById("/environments", id, signal);
+	}
+
+	/** The entry of a list read whose `id` matches, or `null`: there is no read-one route. */
+	private async findById(path: string, id: string, signal?: AbortSignal): Promise<unknown> {
+		const list = await this.request<unknown>("GET", path, undefined, signal);
+		const entries = Array.isArray(list) ? (list as Array<Record<string, unknown>>) : [];
+		return (
+			entries.find((entry) => entry && typeof entry === "object" && entry.id === id) ?? null
+		);
 	}
 
 	/**

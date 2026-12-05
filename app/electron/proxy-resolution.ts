@@ -28,7 +28,7 @@
 
 import { engineOrigin } from "./engine-endpoint.js";
 import { appLogger } from "./app-log.js";
-import { engineFetch } from "./engine-fetch.js";
+import { configEntryValue, engineFetch, fetchEngineConfig } from "./engine-fetch.js";
 
 /**
  * The URL Chromium is asked about: https and a public host, the shape of the traffic this matters
@@ -107,10 +107,7 @@ export const defaultProxyResolutionSystem: ProxyResolutionSystem = {
 	// process with no session: it leaves the setting alone.
 	resolveProxy: async () => "DIRECT",
 	readSetting: async (key) => {
-		const response = await engineFetch(`${engineOrigin()}/config`);
-		if (!response.ok) throw new Error(`config responded ${response.status}`);
-		const config = (await response.json()) as { entries?: { key?: string; value?: string }[] };
-		return config?.entries?.find((entry) => entry.key === key)?.value ?? "";
+		return configEntryValue(await fetchEngineConfig(engineOrigin()), key) ?? "";
 	},
 	writeSetting: async (key, value) => {
 		const response = await engineFetch(`${engineOrigin()}/config`, {

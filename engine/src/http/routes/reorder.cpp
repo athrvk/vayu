@@ -41,11 +41,6 @@ namespace {
  */
 constexpr size_t MAX_REORDER_ENTRIES = 10000;
 
-/** A 400 about the payload as a whole. */
-RouteError body_error (const std::string& message) {
-    return { 400, error_body (400, message) };
-}
-
 /** The two entity kinds this endpoint moves. */
 enum class Kind : std::uint8_t { Collection, Request };
 
@@ -74,11 +69,11 @@ struct Move {
 /** Reads and validates a move's `type`. */
 RouteResult read_kind (const nlohmann::json& entry, const std::string& at, Kind& out) {
     if (!entry.is_object ()) {
-        return std::unexpected (body_error ("Invalid " + at + ": must be an object"));
+        return route_error (400, "Invalid " + at + ": must be an object");
     }
     if (!entry.contains ("type") || !entry["type"].is_string ()) {
-        return std::unexpected (body_error (
-        "Invalid " + at + R"(: 'type' must be "collection" or "request")"));
+        return route_error (
+        400, "Invalid " + at + R"(: 'type' must be "collection" or "request")");
     }
     const std::string type = entry["type"].get<std::string> ();
     if (type == "collection") {
@@ -89,7 +84,7 @@ RouteResult read_kind (const nlohmann::json& entry, const std::string& at, Kind&
         out = Kind::Request;
         return {};
     }
-    return std::unexpected (body_error ("Invalid " + at + ": unknown type '" + type + "'"));
+    return route_error (400, "Invalid " + at + ": unknown type '" + type + "'");
 }
 
 /// What a `normalize` entry looks like, quoted by every refusal of one.
@@ -112,22 +107,22 @@ RouteResult
 read_scope (vayu::db::Database& db, const nlohmann::json& entry, size_t index, Scope& out) {
     const std::string at = "normalize entry at index " + std::to_string (index);
     if (!entry.is_object ()) {
-        return std::unexpected (body_error ("Invalid " + at + ": must be an object"));
+        return route_error (400, "Invalid " + at + ": must be an object");
     }
     if (entry.contains ("type") || entry.contains ("collectionId")) {
-        return std::unexpected (body_error ("Invalid " + at +
-        ": 'type' and 'collectionId' are no longer accepted; " + std::string (SCOPE_SHAPE)));
+        return route_error (400,
+        "Invalid " + at + ": 'type' and 'collectionId' are no longer accepted; " +
+        std::string (SCOPE_SHAPE));
     }
     if (!entry.contains ("parentId")) {
-        return std::unexpected (body_error ("Invalid " + at +
-        ": 'parentId' must be stated; " + std::string (SCOPE_SHAPE)));
+        return route_error (400,
+        "Invalid " + at + ": 'parentId' must be stated; " + std::string (SCOPE_SHAPE));
     }
     if (auto outcome = read_parent_id_field (entry["parentId"], out.parent, at); !outcome) {
         return outcome;
     }
     if (out.parent && !db.get_collection (*out.parent).has_value ()) {
-        return std::unexpected (
-        body_error ("Collection '" + *out.parent + "' does not exist"));
+        return route_error (400, "Collection '" + *out.parent + "' does not exist");
     }
     return {};
 }
@@ -148,8 +143,7 @@ read_move (vayu::db::Database& db, const nlohmann::json& entry, size_t index, Mo
     }
     if (!entry.contains ("id") || !entry["id"].is_string () ||
     entry["id"].get<std::string> ().empty ()) {
-        return std::unexpected (
-        body_error ("Invalid " + at + ": 'id' must be a non-empty string"));
+        return route_error (400, "Invalid " + at + ": 'id' must be a non-empty string");
     }
     out.id = entry["id"].get<std::string> ();
 
@@ -161,7 +155,7 @@ read_move (vayu::db::Database& db, const nlohmann::json& entry, size_t index, Mo
 
     if (out.kind == Kind::Collection) {
         if (!db.get_collection (out.id).has_value ()) {
-            return std::unexpected (body_error ("Collection '" + out.id + "' does not exist"));
+            return route_error (400, "Collection '" + out.id + "' does not exist");
         }
         if (entry.contains ("parentId")) {
             out.states_owner = true;
@@ -170,26 +164,23 @@ read_move (vayu::db::Database& db, const nlohmann::json& entry, size_t index, Mo
                 return outcome;
             }
             if (out.parent && !db.get_collection (*out.parent).has_value ()) {
-                return std::unexpected (
-                body_error ("Collection '" + *out.parent + "' does not exist"));
+                return route_error (400, "Collection '" + *out.parent + "' does not exist");
             }
         }
         return {};
     }
 
     if (!db.get_request (out.id).has_value ()) {
-        return std::unexpected (body_error ("Request '" + out.id + "' does not exist"));
+        return route_error (400, "Request '" + out.id + "' does not exist");
     }
     if (entry.contains ("collectionId")) {
         if (!entry["collectionId"].is_string ()) {
-            return std::unexpected (
-            body_error ("Invalid " + at + ": 'collectionId' must be a string"));
+            return route_error (400, "Invalid " + at + ": 'collectionId' must be a string");
         }
         out.states_owner = true;
         out.collection   = entry["collectionId"].get<std::string> ();
         if (!db.get_collection (out.collection).has_value ()) {
-            return std::unexpected (
-            body_error ("Collection '" + out.collection + "' does not exist"));
+            return route_error (400, "Collection '" + out.collection + "' does not exist");
         }
     }
     return {};
@@ -225,15 +216,14 @@ RouteResult reject_post_move_cycles (vayu::db::Database& db, const std::vector<M
             continue;
         }
         if (move.parent.has_value () && *move.parent == move.id) {
-            return std::unexpected (
-            body_error ("Collection '" + move.id + "' cannot be its own parent"));
+            return route_error (400, "Collection '" + move.id + "' cannot be its own parent");
         }
         std::unordered_set<std::string> seen;
         std::optional<std::string> cursor = move.parent;
         while (cursor.has_value ()) {
             if (*cursor == move.id) {
-                return std::unexpected (body_error ("Cannot move collection '" +
-                move.id + "' into its own descendant"));
+                return route_error (400,
+                "Cannot move collection '" + move.id + "' into its own descendant");
             }
             if (!seen.insert (*cursor).second) {
                 break; // Pre-existing corrupt cycle; bounded, and not this batch's.
@@ -419,24 +409,22 @@ std::vector<Move>& moves) {
     const nlohmann::json* norm_in  = &empty;
     if (body.contains ("moves") && !body["moves"].is_null ()) {
         if (!body["moves"].is_array ()) {
-            return std::unexpected (
-            body_error ("Invalid 'moves': must be an array"));
+            return route_error (400, "Invalid 'moves': must be an array");
         }
         moves_in = &body["moves"];
     }
     if (body.contains ("normalize") && !body["normalize"].is_null ()) {
         if (!body["normalize"].is_array ()) {
-            return std::unexpected (
-            body_error ("Invalid 'normalize': must be an array"));
+            return route_error (400, "Invalid 'normalize': must be an array");
         }
         norm_in = &body["normalize"];
     }
 
     const size_t total = moves_in->size () + norm_in->size ();
     if (total > MAX_REORDER_ENTRIES) {
-        return std::unexpected (body_error (
+        return route_error (400,
         "Reorder too large: " + std::to_string (total) + " entries exceeds the limit of " +
-        std::to_string (MAX_REORDER_ENTRIES) + " per call"));
+        std::to_string (MAX_REORDER_ENTRIES) + " per call");
     }
 
     scopes.reserve (norm_in->size ());
@@ -459,7 +447,7 @@ std::vector<Move>& moves) {
         // be an accident of iteration order, and the client has a bug the 400
         // names.
         if (!claimed.insert (move.id).second) {
-            return std::unexpected (body_error ("Duplicate move for '" + move.id + "'"));
+            return route_error (400, "Duplicate move for '" + move.id + "'");
         }
         moves.push_back (std::move (move));
     }
@@ -492,7 +480,7 @@ std::pair<int, nlohmann::json> reorder_locked (vayu::db::Database& db,
 const nlohmann::json& body,
 const std::function<void ()>& before_write) {
     if (!body.is_object ()) {
-        return as_response (body_error ("Body must be a JSON object"));
+        return error_response (400, "Body must be a JSON object");
     }
 
     std::vector<Scope> scopes;

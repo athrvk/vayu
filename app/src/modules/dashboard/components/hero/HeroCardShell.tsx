@@ -67,6 +67,16 @@ export function HeroValue({
 	);
 }
 
+/** A card's one line of mono detail under its headline. */
+export function Line({ children }: { children: ReactNode }) {
+	return <p className="text-label text-muted-foreground font-mono mt-0.5">{children}</p>;
+}
+
+/** A number or name picked out of a {@link Line}. */
+export function Figure({ children }: { children: ReactNode }) {
+	return <span className="text-foreground font-semibold">{children}</span>;
+}
+
 /**
  * A fidelity gauge: the fill against a 100% target marker (Rate Fidelity /
  * Virtual user utilisation). Not a progress bar, and `aria-hidden`: the line

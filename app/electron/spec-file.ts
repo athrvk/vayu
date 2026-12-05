@@ -51,7 +51,7 @@ import path from "path";
 
 import { SPEC_DOCUMENT_MAX_BYTES_SEED } from "./constants.js";
 import { engineOrigin } from "./engine-endpoint.js";
-import { engineFetch } from "./engine-fetch.js";
+import { configEntryValue, fetchEngineConfig, type EngineConfig } from "./engine-fetch.js";
 import { assertGranted, type IsGranted } from "./file-grants.js";
 import { isWithin } from "./path-within.js";
 
@@ -69,7 +69,7 @@ export interface SpecFileSystem {
 	stat: (filePath: string) => Promise<{ size: number; isFile: () => boolean }>;
 	readFile: (filePath: string) => Promise<Buffer>;
 	realpath: (filePath: string) => Promise<string>;
-	fetchConfig: () => Promise<unknown>;
+	fetchConfig: () => Promise<EngineConfig>;
 	/**
 	 * Whether the user picked, dropped or opened this path (`FileGrants.isGranted`). Required, so a
 	 * reader wired without the registry fails type-check rather than reading anything.
@@ -83,11 +83,7 @@ export function createSpecFileSystem(isGranted: IsGranted): SpecFileSystem {
 		stat: (filePath) => fs.stat(filePath),
 		readFile: (filePath) => fs.readFile(filePath),
 		realpath: (filePath) => fs.realpath(filePath),
-		fetchConfig: async () => {
-			const response = await engineFetch(`${engineOrigin()}/config`);
-			if (!response.ok) throw new Error(`config responded ${response.status}`);
-			return await response.json();
-		},
+		fetchConfig: () => fetchEngineConfig(engineOrigin()),
 		isGranted,
 	};
 }
@@ -101,11 +97,7 @@ export function createSpecFileSystem(isGranted: IsGranted): SpecFileSystem {
  */
 async function maxSpecFileBytes(system: SpecFileSystem): Promise<number> {
 	try {
-		const config = (await system.fetchConfig()) as {
-			entries?: { key?: string; value?: string }[];
-		};
-		const entry = config?.entries?.find((e) => e.key === "maxSpecDocumentBytes");
-		const value = Number(entry?.value);
+		const value = Number(configEntryValue(await system.fetchConfig(), "maxSpecDocumentBytes"));
 		if (Number.isFinite(value) && value > 0) return value;
 	} catch {
 		// Fall through to the seed.

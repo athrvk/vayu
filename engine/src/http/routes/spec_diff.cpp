@@ -52,10 +52,6 @@ namespace {
 constexpr std::string_view REMOVED_HAS_IDENTITY_INVARIANT =
 "a removed request carries the identity the comparison removed it by";
 
-std::pair<int, nlohmann::json> body_error (const std::string& message) {
-    return { 400, error_body (400, message) };
-}
-
 /// JavaScript truthiness, as the renderer's comparison read a row's `enabled`:
 /// an absent or `false` flag is off, every other stored value on.
 bool truthy (const nlohmann::json* node) {
@@ -303,30 +299,28 @@ SpecComparison& out) {
 std::pair<int, nlohmann::json>
 diff_spec_response (vayu::db::Database& db, const nlohmann::json& json) {
     if (!json.is_object ()) {
-        return body_error ("Invalid body: must be an object");
+        return error_response (400, "Invalid body: must be an object");
     }
 
     const auto collection_id_field = json.find ("collectionId");
     if (collection_id_field == json.end () || !collection_id_field->is_string () ||
     collection_id_field->get<std::string> ().empty ()) {
-        return body_error (
-        "Invalid 'collectionId': must be a non-empty string");
+        return error_response (400, "Invalid 'collectionId': must be a non-empty string");
     }
     const auto collection_id = collection_id_field->get<std::string> ();
 
     const auto spec_field = json.find ("spec");
     if (spec_field == json.end () || !spec_field->is_object ()) {
-        return body_error (
-        "Invalid 'spec': must be an object with the document to compare");
+        return error_response (
+        400, "Invalid 'spec': must be an object with the document to compare");
     }
     const auto content_field = spec_field->find ("content");
     if (content_field == spec_field->end () || !content_field->is_string ()) {
-        return body_error ("Invalid 'spec.content': must be a string");
+        return error_response (400, "Invalid 'spec.content': must be a string");
     }
     const auto content = content_field->get<std::string> ();
     if (content.empty ()) {
-        return body_error (
-        "Invalid 'spec.content': an empty document is not a spec");
+        return error_response (400, "Invalid 'spec.content': an empty document is not a spec");
     }
 
     const auto root = db.get_collection (collection_id);
@@ -335,22 +329,23 @@ diff_spec_response (vayu::db::Database& db, const nlohmann::json& json) {
     }
     const std::string spec_id = bound_spec_id (root->openapi);
     if (spec_id.empty ()) {
-        return body_error ("Collection '" +
-        collection_id + "' is not bound to a spec; bind it before asking what a document would change");
+        return error_response (400,
+        "Collection '" + collection_id + "' is not bound to a spec; bind it before asking what a document would change");
     }
 
     // A store's cap, read the same way: a document too large to keep is none to
     // compare against, and answering would offer an apply then refused.
     const size_t cap = spec_size_cap (db);
     if (content.size () > cap) {
-        return body_error ("Spec document is " + std::to_string (content.size ()) +
+        return error_response (400,
+        "Spec document is " + std::to_string (content.size ()) +
         " bytes, over the limit of " + std::to_string (cap) +
         " (raise the 'maxSpecDocumentBytes' setting to allow more)");
     }
 
     const vayu::core::DocumentRead fetched_read = vayu::core::read_document (content);
     if (!fetched_read.ok ()) {
-        return body_error ("Invalid 'spec.content': " + fetched_read.error);
+        return error_response (400, "Invalid 'spec.content': " + fetched_read.error);
     }
 
     const auto collections = db.get_collections ();

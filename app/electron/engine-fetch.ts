@@ -31,3 +31,23 @@ export function engineFetch(
 ): Promise<Response> {
 	return fetch(url, { ...init, signal: AbortSignal.timeout(ENGINE_CONFIG_REQUEST_TIMEOUT_MS) });
 }
+
+/** The `GET /config` body, as far as the main process reads it. */
+export interface EngineConfig {
+	entries?: { key?: string; value?: string }[];
+}
+
+/**
+ * `GET <baseUrl>/config`. Rejects on a non-2xx status as on a timeout, so a caller's one `catch` is
+ * its whole "engine cannot answer" branch.
+ */
+export async function fetchEngineConfig(baseUrl: string): Promise<EngineConfig> {
+	const response = await engineFetch(`${baseUrl}/config`);
+	if (!response.ok) throw new Error(`config responded ${response.status}`);
+	return (await response.json()) as EngineConfig;
+}
+
+/** One entry's raw value from a `/config` body, `undefined` when the engine lists none under @p key. */
+export function configEntryValue(config: EngineConfig, key: string): string | undefined {
+	return config?.entries?.find((entry) => entry.key === key)?.value;
+}

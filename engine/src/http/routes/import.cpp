@@ -473,11 +473,6 @@ namespace {
  */
 constexpr size_t MAX_IMPORT_ITEMS = 10000;
 
-/** A 400 about the payload as a whole. */
-RouteError body_error (const std::string& message) {
-    return { 400, error_body (400, message) };
-}
-
 /**
  * A 400 naming the offending item by its temp id, so a client importing
  * hundreds can point at the one that failed. `item` is part of the documented
@@ -506,8 +501,7 @@ read_items (const nlohmann::json& body, const char* key, const nlohmann::json*& 
         return {};
     }
     if (!body[key].is_array ()) {
-        return std::unexpected (
-        body_error (std::string ("Invalid '") + key + "': must be an array"));
+        return route_error (400, std::string ("Invalid '") + key + "': must be an array");
     }
     out = &body[key];
     return {};
@@ -529,16 +523,15 @@ std::unordered_map<std::string, std::string>& id_map,
 std::string& temp_id_out) {
     const std::string at = std::string (kind) + " at index " + std::to_string (index);
     if (!item.is_object ()) {
-        return std::unexpected (body_error ("Invalid " + at + ": must be an object"));
+        return route_error (400, "Invalid " + at + ": must be an object");
     }
     if (item.contains ("id")) {
-        return std::unexpected (body_error ("Invalid " +
-        at + ": 'id' is not accepted - the engine assigns ids; reference items by 'tempId'"));
+        return route_error (400,
+        "Invalid " + at + ": 'id' is not accepted - the engine assigns ids; reference items by 'tempId'");
     }
     if (!item.contains ("tempId") || !item["tempId"].is_string () ||
     item["tempId"].get<std::string> ().empty ()) {
-        return std::unexpected (
-        body_error ("Invalid " + at + ": 'tempId' must be a non-empty string"));
+        return route_error (400, "Invalid " + at + ": 'tempId' must be a non-empty string");
     }
     temp_id_out = item["tempId"].get<std::string> ();
     if (id_map.contains (temp_id_out)) {
@@ -1133,7 +1126,7 @@ const nlohmann::json& candidates) {
 std::pair<int, nlohmann::json>
 import_apply_response (vayu::db::Database& db, const nlohmann::json& body) {
     if (!body.is_object ()) {
-        return as_response (body_error ("Body must be a JSON object"));
+        return error_response (400, "Body must be a JSON object");
     }
 
     const nlohmann::json* collections  = nullptr;
@@ -1173,8 +1166,9 @@ import_apply_response (vayu::db::Database& db, const nlohmann::json& body) {
     environments->size () + nested_examples + specs->size () +
     client_certificates->size ();
     if (total > MAX_IMPORT_ITEMS) {
-        return as_response (body_error ("Import too large: " + std::to_string (total) +
-        " items exceeds the limit of " + std::to_string (MAX_IMPORT_ITEMS) + " per call"));
+        return error_response (400,
+        "Import too large: " + std::to_string (total) + " items exceeds the limit of " +
+        std::to_string (MAX_IMPORT_ITEMS) + " per call");
     }
 
     TempIds temps;
@@ -1251,8 +1245,7 @@ RouteResult read_bool_option (const nlohmann::json& body, const char* key, bool&
         return {};
     }
     if (!found->is_boolean ()) {
-        return std::unexpected (
-        body_error (std::string ("Invalid '") + key + "': must be a boolean"));
+        return route_error (400, std::string ("Invalid '") + key + "': must be a boolean");
     }
     out = found->get<bool> ();
     return {};
@@ -1265,8 +1258,7 @@ RouteResult read_string_option (const nlohmann::json& body, const char* key, std
         return {};
     }
     if (!found->is_string ()) {
-        return std::unexpected (
-        body_error (std::string ("Invalid '") + key + "': must be a string"));
+        return route_error (400, std::string ("Invalid '") + key + "': must be a string");
     }
     out = found->get<std::string> ();
     return {};
@@ -1295,8 +1287,7 @@ RouteResult read_import_source (const nlohmann::json& body, vayu::core::ImportSo
         return {};
     }
     if (!found->is_number_integer () || found->get<long long> () < 0) {
-        return std::unexpected (body_error (
-        "Invalid 'unresolvedRefs': must be a non-negative integer"));
+        return route_error (400, "Invalid 'unresolvedRefs': must be a non-negative integer");
     }
     source.unresolved_refs = found->get<int> ();
     return {};
@@ -1310,17 +1301,15 @@ RouteResult read_import_source (const nlohmann::json& body, vayu::core::ImportSo
 std::pair<int, nlohmann::json>
 import_parse_response (vayu::db::Database& db, const nlohmann::json& body) {
     if (!body.is_object ()) {
-        return as_response (body_error ("Body must be a JSON object"));
+        return error_response (400, "Body must be a JSON object");
     }
     const auto content_field = body.find ("content");
     if (content_field == body.end () || !content_field->is_string ()) {
-        return as_response (
-        body_error ("Invalid 'content': must be the document's text"));
+        return error_response (400, "Invalid 'content': must be the document's text");
     }
     const auto content = content_field->get<std::string> ();
     if (content.empty ()) {
-        return as_response (
-        body_error ("Invalid 'content': an empty document is not an import"));
+        return error_response (400, "Invalid 'content': an empty document is not an import");
     }
 
     // A stored spec document's cap: an OpenAPI import stores these bytes and
@@ -1350,7 +1339,7 @@ import_parse_response (vayu::db::Database& db, const nlohmann::json& body) {
         // Not folded into a parse failure: "Vayu does not read this kind of
         // file" and "this file is broken" are different answers, and the import
         // dialog says different things about them.
-        return as_response (body_error (parsed.error));
+        return error_response (400, parsed.error);
     }
     // A copy: `ordered_json` to `json` is a conversion, never a move.
     nlohmann::json result = parsed.result;
@@ -1373,12 +1362,11 @@ import_parse_response (vayu::db::Database& db, const nlohmann::json& body) {
 std::pair<int, nlohmann::json>
 import_document_response (vayu::db::Database& db, const nlohmann::json& body) {
     if (!body.is_object ()) {
-        return as_response (body_error ("Body must be a JSON object"));
+        return error_response (400, "Body must be a JSON object");
     }
     const auto content_field = body.find ("content");
     if (content_field == body.end () || !content_field->is_string ()) {
-        return as_response (
-        body_error ("Invalid 'content': must be the document's text"));
+        return error_response (400, "Invalid 'content': must be the document's text");
     }
     const auto content = content_field->get<std::string> ();
     const size_t cap   = spec_size_cap (db);
@@ -1392,7 +1380,7 @@ import_document_response (vayu::db::Database& db, const nlohmann::json& body) {
 
     const vayu::core::DocumentRead read = vayu::core::read_document (content);
     if (!read.ok ()) {
-        return as_response (body_error ("Invalid 'content': " + read.error));
+        return error_response (400, "Invalid 'content': " + read.error);
     }
     return { 200, nlohmann::json{ { "document", read.root } } };
 }

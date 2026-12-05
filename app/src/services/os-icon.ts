@@ -19,18 +19,9 @@
 
 import { useClientSettingsStore } from "@/stores";
 import type { OsIconCollection, OsIconSignal } from "@/types/electron";
+import { bridgeWith } from "./electron-bridge";
 
-type Bridge = NonNullable<Window["electronAPI"]>;
-
-/**
- * The preload bridge, or nothing outside Electron - the same guard
- * `run-progress.ts` uses for an Electron-only method.
- */
-function bridge(): Bridge | undefined {
-	if (typeof window === "undefined") return undefined;
-	const api = window.electronAPI;
-	return api?.setOsIconSignal ? api : undefined;
-}
+const bridge = () => bridgeWith("setOsIconSignal");
 
 function send(signal: OsIconSignal): void {
 	const api = bridge();

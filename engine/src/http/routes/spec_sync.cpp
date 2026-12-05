@@ -238,10 +238,6 @@ namespace {
  */
 constexpr size_t MAX_SYNC_ITEMS = 10000;
 
-RouteError body_error (const std::string& message) {
-    return { 400, error_body (400, message) };
-}
-
 /**
  * An error naming the offending item where `/import/apply` puts it (inside the
  * error object, beside the code and message), one shape for both bulk
@@ -266,8 +262,7 @@ read_items (const nlohmann::json& body, const char* key, const nlohmann::json*& 
         return {};
     }
     if (!body[key].is_array ()) {
-        return std::unexpected (
-        body_error (std::string ("Invalid '") + key + "': must be an array"));
+        return route_error (400, std::string ("Invalid '") + key + "': must be an array");
     }
     out = &body[key];
     return {};
@@ -300,16 +295,15 @@ std::unordered_map<std::string, std::string>& id_map,
 std::string& temp_id_out) {
     const std::string at = std::string (kind) + " at index " + std::to_string (index);
     if (!item.is_object ()) {
-        return std::unexpected (body_error ("Invalid " + at + ": must be an object"));
+        return route_error (400, "Invalid " + at + ": must be an object");
     }
     if (item.contains ("id")) {
-        return std::unexpected (body_error ("Invalid " +
-        at + ": 'id' is not accepted - the engine assigns ids; reference items by 'tempId'"));
+        return route_error (400,
+        "Invalid " + at + ": 'id' is not accepted - the engine assigns ids; reference items by 'tempId'");
     }
     if (!item.contains ("tempId") || !item["tempId"].is_string () ||
     item["tempId"].get<std::string> ().empty ()) {
-        return std::unexpected (
-        body_error ("Invalid " + at + ": 'tempId' must be a non-empty string"));
+        return route_error (400, "Invalid " + at + ": 'tempId' must be a non-empty string");
     }
     temp_id_out = item["tempId"].get<std::string> ();
     if (id_map.contains (temp_id_out)) {
@@ -717,21 +711,22 @@ RouteResult read_sync_policy (const nlohmann::json& body, std::string& policy) {
         return {};
     }
     if (!stated_policy->is_string ()) {
-        return std::unexpected (
-        body_error ("Invalid 'policy': must be a string"));
+        return route_error (400, "Invalid 'policy': must be a string");
     }
     policy = stated_policy->get<std::string> ();
     if (policy != "safe") {
-        return std::unexpected (body_error ("Invalid 'policy': '" + policy +
+        return route_error (400,
+        "Invalid 'policy': '" + policy +
         "' is not a policy this engine has; the only one is \"safe\" - "
         "everything the "
         "document adds, every field it moved that nobody here had edited, "
-        "and no deletions"));
+        "and no deletions");
     }
     for (const char* section : { "collections", "create", "update", "delete" }) {
         if (body.contains (section) && !body[section].is_null ()) {
-            return std::unexpected (body_error (std::string ("Invalid '") +
-            section + "': a policy sync decides its own rows; send 'policy' or the rows, not both"));
+            return route_error (400,
+            std::string ("Invalid '") +
+            section + "': a policy sync decides its own rows; send 'policy' or the rows, not both");
         }
     }
     return {};
@@ -740,7 +735,7 @@ RouteResult read_sync_policy (const nlohmann::json& body, std::string& policy) {
 /** Everything a sync can refuse before it takes the lock. */
 RouteResult read_sync_request (const nlohmann::json& body, SyncRequest& out) {
     if (!body.is_object ()) {
-        return std::unexpected (body_error ("Body must be a JSON object"));
+        return route_error (400, "Body must be a JSON object");
     }
 
     if (auto outcome = apply_required_string_field (
@@ -749,19 +744,17 @@ RouteResult read_sync_request (const nlohmann::json& body, SyncRequest& out) {
         return outcome;
     }
     if (out.collection_id.empty ()) {
-        return std::unexpected (
-        body_error ("Invalid 'collectionId': must be a non-empty string"));
+        return route_error (400, "Invalid 'collectionId': must be a non-empty string");
     }
 
     if (!body.contains ("spec") || !body["spec"].is_object ()) {
-        return std::unexpected (body_error (
-        "Invalid 'spec': must be an object with the re-fetched document"));
+        return route_error (400, "Invalid 'spec': must be an object with the re-fetched document");
     }
     out.spec_item = &body["spec"];
     for (const char* engine_owned : { "id", "hash", "fetchedAt" }) {
         if (out.spec_item->contains (engine_owned)) {
-            return std::unexpected (body_error (std::string ("Invalid 'spec.") +
-            engine_owned + "': computed by the engine; omit it"));
+            return route_error (400,
+            std::string ("Invalid 'spec.") + engine_owned + "': computed by the engine; omit it");
         }
     }
     if (auto outcome = apply_required_string_field (
@@ -770,8 +763,7 @@ RouteResult read_sync_request (const nlohmann::json& body, SyncRequest& out) {
         return outcome;
     }
     if (out.content.empty ()) {
-        return std::unexpected (
-        body_error ("Invalid 'spec.content': an empty document is not a spec"));
+        return route_error (400, "Invalid 'spec.content': an empty document is not a spec");
     }
 
     if (auto outcome = read_sync_policy (body, out.policy); !outcome) {
@@ -799,9 +791,9 @@ RouteResult read_sync_request (const nlohmann::json& body, SyncRequest& out) {
     out.stated = out.new_collections->size () + out.creates->size () +
     out.updates->size () + out.deletes->size ();
     if (out.stated > MAX_SYNC_ITEMS) {
-        return std::unexpected (
-        body_error ("Sync too large: " + std::to_string (out.stated) +
-        " items exceeds the limit of " + std::to_string (MAX_SYNC_ITEMS) + " per call"));
+        return route_error (400,
+        "Sync too large: " + std::to_string (out.stated) + " items exceeds the limit of " +
+        std::to_string (MAX_SYNC_ITEMS) + " per call");
     }
     return {};
 }
@@ -822,17 +814,17 @@ resolve_sync_scope (vayu::db::Database& db, const SyncRequest& request, SyncScop
     out.root     = *root;
     out.bound_id = bound_spec_id (out.root.openapi);
     if (out.bound_id.empty ()) {
-        return std::unexpected (body_error ("Collection '" + request.collection_id +
-        "' is not bound to a spec; bind it before syncing"));
+        return route_error (400,
+        "Collection '" + request.collection_id + "' is not bound to a spec; bind it before syncing");
     }
     out.subtree = spec_contract_subtree_ids (out.stored_collections, request.collection_id);
 
     out.cap = spec_size_cap (db);
     if (request.content.size () > out.cap) {
-        return std::unexpected (
-        body_error ("Spec document is " + std::to_string (request.content.size ()) +
+        return route_error (400,
+        "Spec document is " + std::to_string (request.content.size ()) +
         " bytes, over the limit of " + std::to_string (out.cap) +
-        " (raise the 'maxSpecDocumentBytes' setting to allow more)"));
+        " (raise the 'maxSpecDocumentBytes' setting to allow more)");
     }
     out.now = now_ms ();
     return {};
@@ -852,13 +844,12 @@ nlohmann::ordered_json& document) {
     spec.hash       = spec_content_hash (request.content);
     spec.fetched_at = scope.now;
     if (auto reason = read_spec_indexes (*request.spec_item, spec, scope.cap, &document)) {
-        return std::unexpected (body_error (*reason));
+        return route_error (400, *reason);
     }
     const auto& spec_item = *request.spec_item;
     if (spec_item.contains ("sourceUrl") && !spec_item["sourceUrl"].is_null ()) {
         if (!spec_item["sourceUrl"].is_string ()) {
-            return std::unexpected (
-            body_error ("Invalid 'spec.sourceUrl': must be a string or null"));
+            return route_error (400, "Invalid 'spec.sourceUrl': must be a string or null");
         }
         const auto url = spec_item["sourceUrl"].get<std::string> ();
         if (!url.empty ()) {
@@ -898,9 +889,9 @@ nlohmann::json& policy_rows) {
     request.stated = request.new_collections->size () + request.creates->size () +
     request.updates->size () + request.deletes->size ();
     if (request.stated > MAX_SYNC_ITEMS) {
-        return std::unexpected (
-        body_error ("Sync too large: " + std::to_string (request.stated) +
-        " items exceeds the limit of " + std::to_string (MAX_SYNC_ITEMS) + " per call"));
+        return route_error (400,
+        "Sync too large: " + std::to_string (request.stated) +
+        " items exceeds the limit of " + std::to_string (MAX_SYNC_ITEMS) + " per call");
     }
     return {};
 }
@@ -1159,13 +1150,14 @@ const SyncScope& scope,
 DocumentedExamples& documented,
 SyncPlan& plan) {
     if (!item.is_object ()) {
-        return std::unexpected (body_error ("Invalid update at index " +
-        std::to_string (index) + ": must be an object"));
+        return route_error (400,
+        "Invalid update at index " + std::to_string (index) + ": must be an object");
     }
     if (!item.contains ("id") || !item["id"].is_string () ||
     item["id"].get<std::string> ().empty ()) {
-        return std::unexpected (body_error ("Invalid update at index " +
-        std::to_string (index) + ": 'id' must be the id of a stored request"));
+        return route_error (400,
+        "Invalid update at index " + std::to_string (index) +
+        ": 'id' must be the id of a stored request");
     }
     const std::string id = item["id"].get<std::string> ();
     if (!plan.touched.insert (id).second) {
@@ -1221,8 +1213,8 @@ size_t index,
 const SyncScope& scope,
 SyncPlan& plan) {
     if (!item.is_string () || item.get<std::string> ().empty ()) {
-        return std::unexpected (body_error ("Invalid delete at index " +
-        std::to_string (index) + ": must be the id of a stored request"));
+        return route_error (400,
+        "Invalid delete at index " + std::to_string (index) + ": must be the id of a stored request");
     }
     const std::string id = item.get<std::string> ();
     if (!plan.touched.insert (id).second) {
@@ -1345,8 +1337,9 @@ apply_sync_locked (vayu::db::Database& db, SyncRequest& request) {
     // bound a smaller transaction than the real one.
     if (const size_t writing = request.stated + plan.batch.examples.size ();
     writing > MAX_SYNC_ITEMS) {
-        return as_response (body_error ("Sync too large: " + std::to_string (writing) +
-        " items exceeds the limit of " + std::to_string (MAX_SYNC_ITEMS) + " per call"));
+        return error_response (400,
+        "Sync too large: " + std::to_string (writing) + " items exceeds the limit of " +
+        std::to_string (MAX_SYNC_ITEMS) + " per call");
     }
 
     // The binding moves with the rows.

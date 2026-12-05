@@ -33,6 +33,7 @@ import type {
 	SystemNotificationOutcome,
 	SystemNotificationTarget,
 } from "@/types/electron";
+import { bridgeWith } from "./electron-bridge";
 
 /**
  * The events relevant enough to interrupt another application. Main refuses any
@@ -69,17 +70,7 @@ export interface NotifyRequest {
 	target?: SystemNotificationTarget;
 }
 
-type Bridge = NonNullable<Window["electronAPI"]>;
-
-/**
- * The preload bridge, or nothing outside Electron - the same guard the rest of
- * the renderer uses for an Electron-only method.
- */
-function bridge(): Bridge | undefined {
-	if (typeof window === "undefined") return undefined;
-	const api = window.electronAPI;
-	return api?.showNotification ? api : undefined;
-}
+const bridge = () => bridgeWith("showNotification");
 
 export const systemNotify = {
 	/**

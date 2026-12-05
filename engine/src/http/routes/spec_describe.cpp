@@ -35,13 +35,6 @@ namespace vayu::http::routes {
 
 namespace {
 
-/// The one failure this route has: bytes it cannot describe. Written as
-/// `spec_diff.cpp` writes it, since both are read routes whose every refusal is
-/// about the document in the body.
-std::pair<int, nlohmann::json> body_error (const std::string& message) {
-    return { 400, error_body (400, message) };
-}
-
 /** One declared operation, in the shape `requests.spec_operation` is stamped with. */
 nlohmann::json identity_json (const vayu::core::DeclaredOperation& operation) {
     nlohmann::json out{ { "method", operation.method }, { "path", operation.path } };
@@ -66,16 +59,15 @@ nlohmann::json identity_json (const vayu::core::DeclaredOperation& operation) {
 std::pair<int, nlohmann::json>
 describe_spec_response (vayu::db::Database& db, const nlohmann::json& json) {
     if (!json.is_object ()) {
-        return body_error ("Body must be a JSON object");
+        return error_response (400, "Body must be a JSON object");
     }
     const auto content_field = json.find ("content");
     if (content_field == json.end () || !content_field->is_string ()) {
-        return body_error ("Invalid 'content': must be the document's text");
+        return error_response (400, "Invalid 'content': must be the document's text");
     }
     const auto content = content_field->get<std::string> ();
     if (content.empty ()) {
-        return body_error (
-        "Invalid 'content': an empty document is not a spec");
+        return error_response (400, "Invalid 'content': an empty document is not a spec");
     }
 
     // The cap a store of these bytes would apply, read the same way
@@ -83,14 +75,15 @@ describe_spec_response (vayu::db::Database& db, const nlohmann::json& json) {
     // offer a bind that is then refused.
     const size_t cap = spec_size_cap (db);
     if (content.size () > cap) {
-        return body_error ("Spec document is " + std::to_string (content.size ()) +
+        return error_response (400,
+        "Spec document is " + std::to_string (content.size ()) +
         " bytes, over the limit of " + std::to_string (cap) +
         " (raise the 'maxSpecDocumentBytes' setting to allow more)");
     }
 
     const vayu::core::DocumentRead read = vayu::core::read_document (content);
     if (!read.ok ()) {
-        return body_error ("Invalid 'content': " + read.error);
+        return error_response (400, "Invalid 'content': " + read.error);
     }
 
     const vayu::core::DocumentDescription described =
@@ -100,13 +93,14 @@ describe_spec_response (vayu::db::Database& db, const nlohmann::json& json) {
         // a document whose `openapi` is a version this does not read. Named as
         // what is missing rather than as "unrecognised", because the caller can
         // act on that: it is the key a spec declares itself with.
-        return body_error (
+        return error_response (400,
         "This document declares neither 'openapi': '3.x' nor "
         "'swagger': '2.0', so it is not an OpenAPI document.");
     }
     if (described.operations.size () > vayu::core::constants::spec_document::MAX_OPERATIONS) {
-        return body_error ("Spec declares " +
-        std::to_string (described.operations.size ()) + " operations, over the limit of " +
+        return error_response (400,
+        "Spec declares " + std::to_string (described.operations.size ()) +
+        " operations, over the limit of " +
         std::to_string (vayu::core::constants::spec_document::MAX_OPERATIONS));
     }
 
