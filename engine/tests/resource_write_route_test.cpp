@@ -65,6 +65,7 @@
 #include <nlohmann/json.hpp>
 
 #include "competing_writer.hpp"
+#include "linear_parse_budget.hpp"
 #include "nested_json.hpp"
 #include "optional_assert.hpp"
 #include "resource_write_route_fixture.hpp"
@@ -2301,12 +2302,10 @@ APostmanProtocolBehaviorStringOfAHundredThousandMembersIsParsedInLinearTime) {
     json body                       = protocol_request (make_collection ());
     body["postmanProtocolBehavior"] = vayu::tests::wide_object_json ();
 
-    const auto started     = std::chrono::steady_clock::now ();
-    auto [status, created] = create_request_response (*db_, body);
-    const auto elapsed     = std::chrono::steady_clock::now () - started;
+    auto [status, created] = vayu::tests::within_linear_parse_budget (
+    [&] { return create_request_response (*db_, body); });
 
     ASSERT_EQ (status, 200) << created.dump ().substr (0, 200);
-    EXPECT_LT (elapsed, vayu::tests::LINEAR_PARSE_BUDGET);
     EXPECT_EQ (created["postmanProtocolBehavior"], vayu::tests::wide_object_json ());
 }
 

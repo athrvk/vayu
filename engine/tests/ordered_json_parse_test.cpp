@@ -19,7 +19,6 @@
 
 #include <gtest/gtest.h>
 
-#include <chrono>
 #include <cstddef>
 #include <string>
 #include <string_view>
@@ -27,6 +26,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "linear_parse_budget.hpp"
 #include "optional_assert.hpp"
 #include "vayu/core/json_depth.hpp"
 #include "vayu/utils/ordered_json.hpp"
@@ -198,15 +198,13 @@ TEST (OrderedJsonParse, AHundredThousandDistinctKeysParseInLinearTime) {
     constexpr size_t keys  = vayu::tests::WIDE_OBJECT_KEYS;
     const std::string body = vayu::tests::wide_object_json ();
 
-    const auto started = std::chrono::steady_clock::now ();
-    const auto parsed  = parse_ordered_json (body, NO_DEPTH_LIMIT);
-    const auto elapsed = std::chrono::steady_clock::now () - started;
+    const auto parsed = vayu::tests::within_linear_parse_budget (
+    [&] { return parse_ordered_json (body, NO_DEPTH_LIMIT); });
 
     ASSERT_HAS_VALUE (parsed);
     ASSERT_EQ (parsed->size (), keys);
     EXPECT_EQ (parsed->begin ().key (), "k0");
     EXPECT_EQ ((--parsed->end ()).key (), key_number (keys - 1));
-    EXPECT_LT (elapsed, vayu::tests::LINEAR_PARSE_BUDGET);
 }
 
 TEST (OrderedJsonParse, EveryKeyRepeatedStillParsesInLinearTime) {
@@ -220,9 +218,8 @@ TEST (OrderedJsonParse, EveryKeyRepeatedStillParsesInLinearTime) {
     }
     body += "}";
 
-    const auto started = std::chrono::steady_clock::now ();
-    const auto parsed  = parse_ordered_json (body, NO_DEPTH_LIMIT);
-    const auto elapsed = std::chrono::steady_clock::now () - started;
+    const auto parsed = vayu::tests::within_linear_parse_budget (
+    [&] { return parse_ordered_json (body, NO_DEPTH_LIMIT); });
 
     ASSERT_HAS_VALUE (parsed);
     ASSERT_EQ (parsed->size (), keys);
@@ -230,7 +227,6 @@ TEST (OrderedJsonParse, EveryKeyRepeatedStillParsesInLinearTime) {
     EXPECT_EQ (parsed->begin ().value (), 1);
     EXPECT_EQ ((--parsed->end ()).key (), key_number (keys - 1));
     EXPECT_EQ ((--parsed->end ()).value (), 1);
-    EXPECT_LT (elapsed, vayu::tests::LINEAR_PARSE_BUDGET);
 }
 
 // `append_unique_member` places a member after the ones already there, in

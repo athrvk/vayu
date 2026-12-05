@@ -30,13 +30,12 @@
 
 #include <gtest/gtest.h>
 
-#include <chrono>
 #include <cstddef>
 #include <string>
 
+#include "linear_parse_budget.hpp"
 #include "vayu/runtime/script_engine.hpp"
 #include "vayu/types.hpp"
-#include "wide_json.hpp"
 
 using namespace vayu;
 using namespace vayu::runtime;
@@ -125,15 +124,11 @@ TEST_F (ScriptParsePositionTest, ALongOneLineScriptParsesInLinearTime) {
     ASSERT_GT (script.size (), std::size_t{ 400'000 });
     ASSERT_EQ (script.find ('\n'), std::string::npos);
 
-    const auto start   = std::chrono::steady_clock::now ();
-    const auto result  = run (script);
-    const auto elapsed = std::chrono::steady_clock::now () - start;
+    const auto result =
+    vayu::tests::within_linear_parse_budget ([&] { return run (script); });
 
     ASSERT_TRUE (result.success) << result.error_message;
     EXPECT_EQ (env["a"].value, "5");
-    EXPECT_LT (elapsed, vayu::tests::LINEAR_PARSE_BUDGET)
-    << "a 400 KB one-line script took "
-    << std::chrono::duration_cast<std::chrono::milliseconds> (elapsed).count () << " ms";
 }
 
 } // namespace

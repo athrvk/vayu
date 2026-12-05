@@ -18,7 +18,6 @@
 
 #include <gtest/gtest.h>
 
-#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -30,6 +29,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "linear_parse_budget.hpp"
 #include "optional_assert.hpp"
 #include "temp_database.hpp"
 #include "vayu/core/import_document.hpp"
@@ -915,11 +915,9 @@ TEST_F (PostmanExportRouteTest, AStoredHeaderRowOfAHundredThousandMembersIsReadI
     row->headers = json::array ({ header }).dump ();
     db_->save_request (*row);
 
-    const auto started     = std::chrono::steady_clock::now ();
-    const std::string text = export_text (id);
-    const auto elapsed     = std::chrono::steady_clock::now () - started;
+    const std::string text =
+    vayu::tests::within_linear_parse_budget ([&] { return export_text (id); });
 
-    EXPECT_LT (elapsed, vayu::tests::LINEAR_PARSE_BUDGET);
     EXPECT_NE (text.find ("X-Wide"), std::string::npos);
 }
 

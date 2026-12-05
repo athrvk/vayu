@@ -22,11 +22,11 @@
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 
-#include <chrono>
 #include <cstddef>
 #include <string>
 
 #include "echo_server.hpp"
+#include "linear_parse_budget.hpp"
 #include "nested_json.hpp"
 #include "vayu/core/constants.hpp"
 #include "vayu/http/client.hpp"
@@ -346,11 +346,9 @@ TEST (JsonRpcEnvelope, OtherModesAreUntouched) {
 TEST (JsonRpcBody, ACallWithAHundredThousandMembersIsCompletedInLinearTime) {
     const std::string call = vayu::tests::wide_object_json ();
 
-    const auto started     = std::chrono::steady_clock::now ();
-    const std::string wire = jsonrpc_wire_body (call);
-    const auto elapsed     = std::chrono::steady_clock::now () - started;
+    const std::string wire = vayu::tests::within_linear_parse_budget (
+    [&] { return jsonrpc_wire_body (call); });
 
-    EXPECT_LT (elapsed, vayu::tests::LINEAR_PARSE_BUDGET);
     // Completed, every caller member first and in its order.
     EXPECT_EQ (wire, call.substr (0, call.size () - 1) + R"(,"jsonrpc":"2.0","id":1})");
 }

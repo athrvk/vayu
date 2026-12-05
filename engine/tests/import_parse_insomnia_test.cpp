@@ -8,7 +8,6 @@
 
 #include <gtest/gtest.h>
 
-#include <chrono>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -17,6 +16,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "linear_parse_budget.hpp"
 #include "optional_assert.hpp"
 #include "vayu/core/import_document.hpp"
 #include "vayu/http/request_composer.hpp"
@@ -640,12 +640,10 @@ TEST (InsomniaImport, AGraphqlBodyOfAHundredThousandMembersIsSniffedInLinearTime
     };
     const std::string source = document.dump ();
 
-    const auto started       = std::chrono::steady_clock::now ();
-    const ImportParse parsed = parse_import (source, {}, {});
-    const auto elapsed       = std::chrono::steady_clock::now () - started;
+    const ImportParse parsed = vayu::tests::within_linear_parse_budget (
+    [&] { return parse_import (source, {}, {}); });
 
     ASSERT_TRUE (parsed.ok ()) << parsed.error;
-    EXPECT_LT (elapsed, vayu::tests::LINEAR_PARSE_BUDGET);
     const json& body = parsed.result.at ("collections")[0].at ("requests")[0].at ("body");
     EXPECT_EQ (body.at ("mode"), "graphql");
     EXPECT_EQ (body.at ("content"), text)

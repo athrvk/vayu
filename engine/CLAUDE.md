@@ -101,8 +101,8 @@ a change touches (#946), so nothing else holds an untouched file at zero.
   field is outside the request-body bound, so whoever parses it bounds it at
   `MAX_JSON_DEPTH` first (#2672). On the Windows ASan leg growing an object
   deep-copies every member: `reserve_members` first, move a value you own, copy
-  members out through `append_unique_member` (#2552). Guard: `tests/wide_json.hpp`;
-  each entry point that reads client JSON has a 100,000-key test.
+  members out through `append_unique_member` (#2552). Guard: each entry point that reads
+  client JSON parses `tests/wide_json.hpp` under `within_linear_parse_budget`, in CPU time.
 - **libcurl's variadic calls go through `set_opt` / `get_info`**
   (`http/curl_options.hpp`, #1023): the constant is a template argument,
   `static_assert`ed against its category. Only the Windows leg reports a raw
