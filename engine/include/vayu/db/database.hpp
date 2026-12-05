@@ -22,7 +22,7 @@
 #include <unordered_set>
 #include <vector>
 
-#include <sqlite_orm/sqlite_orm.h>
+#include <sqlite3.h>
 
 #include "vayu/db/change_feed.hpp"
 #include "vayu/db/recovery.hpp"

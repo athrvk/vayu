@@ -88,6 +88,62 @@ TEST (DbLayout, OnlyDbIncludesDatabaseImplHeader) {
     << joined;
 }
 
+/// sqlite_orm costs about half a second of front-end time in each unit that
+/// parses it, and a public header reaches hundreds of units (#4187). Only
+/// `src/db/` runs ORM queries, so no installed header may name the library;
+/// `database.hpp` includes `<sqlite3.h>` for `column_text` and nothing more.
+TEST (DbLayout, NoPublicHeaderNamesSqliteOrm) {
+    const std::filesystem::path root{ VAYU_ENGINE_SOURCE_DIR };
+    const auto tree = root / "include";
+    ASSERT_TRUE (std::filesystem::is_directory (tree))
+    << tree.string () << " is not where the guard looks";
+
+    size_t scanned_files = 0;
+    size_t scanned_bytes = 0;
+    std::vector<std::string> offenders;
+
+    for (const auto& entry : std::filesystem::recursive_directory_iterator (tree)) {
+        if (!entry.is_regular_file () || entry.path ().extension () != ".hpp") {
+            continue;
+        }
+        const std::string relative =
+        std::filesystem::relative (entry.path (), root).generic_string ();
+        const std::string code =
+        tests::strip_comments (tests::read_source (entry.path ()));
+        ASSERT_FALSE (code.empty ()) << relative << " read as empty";
+        ++scanned_files;
+        scanned_bytes += code.size ();
+        if (tests::names_identifier (code, "sqlite_orm")) {
+            offenders.push_back (relative);
+        }
+    }
+
+    // A scan that read nothing passes forever, so it says what it read.
+    ASSERT_GT (scanned_files, 50u) << "the guard found almost no headers";
+    ASSERT_GT (scanned_bytes, 100'000u) << "the guard read empty headers";
+
+    std::string joined;
+    for (const auto& offender : offenders) {
+        joined += "\n  " + offender;
+    }
+    EXPECT_TRUE (offenders.empty ())
+    << "a public header includes sqlite_orm, which every unit that reaches it "
+       "then parses; include it from the .cpp under src/db/ that runs the "
+       "query. Offenders:"
+    << joined;
+}
+
+/// The planted positive for the case above: the include in code is seen, the
+/// same words in a comment are not.
+TEST (DbLayout, TheSqliteOrmGuardSeesTheInclude) {
+    EXPECT_TRUE (tests::names_identifier (
+    tests::strip_comments ("#include <sqlite_orm/sqlite_orm.h>\n"), "sqlite_orm"));
+    EXPECT_FALSE (tests::names_identifier (
+    tests::strip_comments (
+    "// in sqlite_orm's category\n#include <sqlite3.h>\n"),
+    "sqlite_orm"));
+}
+
 /// The planted positive: a file outside src/db/ that names the header is
 /// exactly what the guard above must catch, so this pins the matcher rather
 /// than trusting an always-empty offenders list.

@@ -90,6 +90,28 @@ TEST (VersionIsolationTest, TheHubHeadersDoNotNameTheVersion) {
 }
 
 /**
+ * `constants.hpp` needs two platform macros and not `platform.hpp`, whose
+ * standard includes would reach every unit that reaches the hub (#4187). It
+ * takes `platform_macros.hpp`, which carries no include of its own.
+ */
+TEST (VersionIsolationTest, ConstantsTakesThePlatformMacrosNotPlatformHpp) {
+    const std::filesystem::path root{ VAYU_ENGINE_SOURCE_DIR };
+    const auto constants = root / "include/vayu/core/constants.hpp";
+    const auto macros    = root / "include/vayu/platform/platform_macros.hpp";
+    const std::string constants_code = strip_comments (read_source (constants));
+    const std::string macros_code    = strip_comments (read_source (macros));
+    ASSERT_GT (constants_code.size (), 1000u) << "the scan read an empty file";
+    ASSERT_GT (macros_code.size (), 100u) << "the scan read an empty file";
+
+    EXPECT_EQ (constants_code.find ("vayu/platform/platform.hpp"), std::string::npos)
+    << "constants.hpp includes platform.hpp for two macros; include "
+       "vayu/platform/platform_macros.hpp";
+    EXPECT_NE (constants_code.find ("vayu/platform/platform_macros.hpp"), std::string::npos);
+    EXPECT_EQ (macros_code.find ("#include"), std::string::npos)
+    << "platform_macros.hpp must stay free of includes";
+}
+
+/**
  * The comment-stripper must not have blinded the scan (the mutation check, as a
  * test): a header that really names the version is still caught, and one that
  * only discusses it is not.
