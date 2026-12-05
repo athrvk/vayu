@@ -31,6 +31,7 @@
  */
 
 import type { DataFileLocation } from "../data-file-locations.js";
+import { isRecord } from "../is-record.js";
 import { DATA_FILE_LOCATION_TOKEN } from "./remedy.js";
 
 /** The pieces of the tool context this module reads. */
@@ -43,10 +44,6 @@ export interface DataContract {
 	columns: string[];
 	fileName?: string;
 	declaredAt?: number;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return !!value && typeof value === "object" && !Array.isArray(value);
 }
 
 /** The declared contract a stored `dataSchema` holds, or `null` for none. */

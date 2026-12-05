@@ -24,6 +24,7 @@
  * `src/types/electron.d.ts`, neither of which can import.
  */
 
+import { isRecord } from "./is-record.js";
 import { LEVEL_ORDER } from "./log.js";
 import type { IpcSenderLike } from "./ipc-sender.js";
 import {
@@ -85,10 +86,6 @@ export interface LogReaderIpc {
 
 function refuse(what: string): never {
 	throw new Error(`Refused: a log request ${what}.`);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 function asRecord(value: unknown, what: string): Record<string, unknown> {

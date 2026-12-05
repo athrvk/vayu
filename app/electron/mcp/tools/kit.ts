@@ -25,6 +25,7 @@ import {
 } from "@modelcontextprotocol/server";
 import { EngineRequestError, EngineTimeoutError, entityTagOf } from "../engine-client.js";
 import { presentCollection } from "../collection-shape.js";
+import { isRecord } from "../../is-record.js";
 import { engineDownRemedy, settingRemedy } from "../remedy.js";
 import { targetPolicyRefusalOfErrorBody, type GuardResult } from "../safety.js";
 import {
@@ -479,9 +480,7 @@ async function withheldRunAnswer(
 
 // --- Argument coercion helpers ----------------------------------------------
 
-export function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+export { isRecord };
 
 export function str(args: Record<string, unknown>, key: string): string | undefined {
 	const v = args[key];
