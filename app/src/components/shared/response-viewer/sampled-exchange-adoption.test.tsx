@@ -43,11 +43,6 @@ vi.mock("@/components/shared/response-viewer/SampledExchange", () => ({
 	),
 }));
 
-// The history card's response path mounts Monaco via CodeEditor.
-vi.mock("@/components/shared/CodeEditor", () => ({
-	CodeEditor: () => <div data-testid="code-editor" />,
-}));
-
 const trace = { dnsMs: 1, connectMs: 2, tlsMs: 3, firstByteMs: 4, downloadMs: 5 };
 
 describe("the sampled view renders through SampledExchange (#76)", () => {

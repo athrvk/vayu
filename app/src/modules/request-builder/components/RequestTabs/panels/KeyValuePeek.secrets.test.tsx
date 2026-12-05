@@ -36,10 +36,7 @@ import { emptyDrafts } from "../../../utils/body-drafts";
 import { fieldResolverOf } from "@/test/variable-support";
 import { withQueryClient } from "@/test/query-wrapper";
 
-// Monaco does not run in jsdom and the GraphQL pane is not what this guards.
-vi.mock("@/components/shared/CodeEditor", () => ({
-	CodeEditor: () => <div data-testid="code-editor" />,
-}));
+// The GraphQL pane is not what this guards.
 vi.mock("./body/GraphQLBody", () => ({ default: () => <div data-testid="graphql-body" /> }));
 vi.mock("@/queries", () => ({ useRequestDefaultsQuery: () => ({ data: undefined }) }));
 // The Params panel asks `POST /compose` which names a script defers (#2741),

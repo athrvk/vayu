@@ -77,10 +77,6 @@ vi.mock("@/queries", async (importOriginal) => ({
 	useScriptCompletionsQuery: () => ({ data: undefined, isPending: true, isError: false }),
 }));
 
-vi.mock("@/components/shared/CodeEditor", () => ({
-	CodeEditor: () => <div data-testid="code-editor" />,
-}));
-
 type OnSave = (
 	request: RequestState,
 	changedFields: ReadonlySet<MergeableRequestField>

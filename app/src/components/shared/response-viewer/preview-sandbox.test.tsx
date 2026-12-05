@@ -19,16 +19,12 @@
  * next one somebody adds.
  */
 
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import { readFileSync, globSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join, sep } from "node:path";
 import { render } from "@testing-library/react";
 import { buildPreviewDocument, PREVIEW_CSP } from "./preview-document";
-
-vi.mock("@/components/shared/CodeEditor", () => ({
-	CodeEditor: () => <div data-testid="code-editor" />,
-}));
 
 import ResponseBody from "./ResponseBody";
 

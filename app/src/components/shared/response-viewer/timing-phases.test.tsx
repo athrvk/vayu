@@ -71,12 +71,6 @@ vi.mock("@/components/shared/response-viewer/timing-phases", async (importOrigin
 	};
 });
 
-// ResponseBody mounts Monaco via CodeEditor; stub it so an expanded sample
-// renders in jsdom.
-vi.mock("@/components/shared/CodeEditor", () => ({
-	CodeEditor: () => <div data-testid="code-editor" />,
-}));
-
 const withTooltips = (ui: React.ReactNode) => render(<TooltipProvider>{ui}</TooltipProvider>);
 
 /** A trace reporting all five real phases plus the probe. */
