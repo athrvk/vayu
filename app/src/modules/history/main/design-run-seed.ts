@@ -44,7 +44,7 @@ import { pathRowsFromUrl, pathRowsOf } from "@/modules/request-builder/utils/pat
 import { generateId } from "@/lib/id";
 import { headerLinesOf } from "@/lib/header-lines";
 import { holdsWithheld, isWithheld } from "@/lib/withheld-value";
-import { isBlankScriptElement } from "@/lib/elements";
+import { isBlankScriptElement, isPlainObject } from "@/lib/elements";
 import { noFile } from "@/lib/file-trust";
 import { sentBodyFileOf, type SentBodyFile } from "@/lib/sent-body-file";
 import { hasOwnName, requestTabTitle } from "@/lib/request-title";
@@ -336,13 +336,9 @@ interface RecordedElements {
 
 const ELEMENT_SCOPES: readonly ElementScope[] = ["collection", "folder", "request"];
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /** A stored origin as an `ElementOrigin`, or null when it is not one. */
 function storedOriginOf(raw: unknown): ElementOrigin | null {
-	if (!isRecord(raw) || (raw.kind !== "collection" && raw.kind !== "request")) return null;
+	if (!isPlainObject(raw) || (raw.kind !== "collection" && raw.kind !== "request")) return null;
 	const scope = ELEMENT_SCOPES.find((s) => s === raw.scope);
 	return {
 		kind: raw.kind,
@@ -358,8 +354,9 @@ function storedOriginOf(raw: unknown): ElementOrigin | null {
  * #3052: the engine refuses one, so replaying it would 400 the resend).
  */
 function storedElementOf(raw: unknown): ResolvedElement | null {
-	if (!isRecord(raw) || typeof raw.id !== "string" || typeof raw.kind !== "string") return null;
-	if (!isRecord(raw.config)) return null;
+	if (!isPlainObject(raw) || typeof raw.id !== "string" || typeof raw.kind !== "string")
+		return null;
+	if (!isPlainObject(raw.config)) return null;
 	const origin = raw.origin === undefined ? undefined : storedOriginOf(raw.origin);
 	if (origin === null) return null;
 	const element: ResolvedElement = {

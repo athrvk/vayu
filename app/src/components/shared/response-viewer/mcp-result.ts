@@ -16,6 +16,7 @@
  */
 
 import { LARGE_BODY_BYTES } from "./utils";
+import { isPlainObject } from "@/lib/elements";
 
 export type McpContentBlock =
 	| { kind: "text"; text: string }
@@ -44,10 +45,6 @@ export type McpResult =
 	| { kind: "error"; code?: number; message: string };
 
 type JsonObject = Record<string, unknown>;
-
-function isObject(value: unknown): value is JsonObject {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function stringField(object: JsonObject, key: string): string | undefined {
 	const value = object[key];
@@ -83,8 +80,8 @@ function readResourceLink(raw: JsonObject): McpContentBlock {
 
 function readEmbeddedResource(raw: JsonObject): McpContentBlock {
 	const resource = raw.resource;
-	const uri = isObject(resource) ? stringField(resource, "uri") : undefined;
-	if (!isObject(resource) || uri === undefined) return { kind: "unknown", type: "resource" };
+	const uri = isPlainObject(resource) ? stringField(resource, "uri") : undefined;
+	if (!isPlainObject(resource) || uri === undefined) return { kind: "unknown", type: "resource" };
 	return {
 		kind: "resource",
 		uri,
@@ -95,7 +92,7 @@ function readEmbeddedResource(raw: JsonObject): McpContentBlock {
 }
 
 function readBlock(raw: unknown): McpContentBlock {
-	if (!isObject(raw)) return { kind: "unknown", type: "" };
+	if (!isPlainObject(raw)) return { kind: "unknown", type: "" };
 	const type = stringField(raw, "type") ?? "";
 	switch (type) {
 		case "text": {
@@ -139,7 +136,7 @@ function* sseEvents(text: string): Generator<{ type: string; data: string }> {
 function parseJsonObject(text: string): JsonObject | null {
 	try {
 		const value: unknown = JSON.parse(text);
-		return isObject(value) ? value : null;
+		return isPlainObject(value) ? value : null;
 	} catch {
 		return null;
 	}
@@ -160,14 +157,14 @@ function finalStreamResponse(text: string): JsonObject | null {
 
 function readEnvelope(reply: JsonObject): McpResult | null {
 	const { error, result } = reply;
-	if (isObject(error)) {
+	if (isPlainObject(error)) {
 		const message = stringField(error, "message");
 		const code = error.code;
 		if (message === undefined) return null;
 		return { kind: "error", message, ...(typeof code === "number" && { code }) };
 	}
 	// Any other result (`tools/list`, `initialize`) has no content to draw.
-	if (!isObject(result)) return null;
+	if (!isPlainObject(result)) return null;
 	const hasContent = Array.isArray(result.content);
 	const hasStructured = "structuredContent" in result;
 	if (!hasContent && !hasStructured) return null;
