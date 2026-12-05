@@ -13,7 +13,8 @@
  *        `LogChannel` (see `log.ts`), so they share one buffer and one `logLevel` floor.
  *
  * Kept out of `log.ts` so that module stays Electron-free: `mcp/cli.ts`, a standalone process with
- * no `app` module, calls `createLogger` directly with its own options.
+ * no `app` module, calls `createLogger` directly with its own options, and nothing it loads may
+ * import `electron` (`docs/app/architecture.md#import-layering`).
  */
 
 import path from "path";

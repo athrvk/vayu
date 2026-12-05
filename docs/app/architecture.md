@@ -300,6 +300,26 @@ sections themselves.
 - **`useEntityDraft()`**: The manual counterpart - draft, `isDirty`, reset, for editors that save on a button; the draft is kept in `entity-draft-store` by entity, so it outlives the editor (#3459)
 - **`useChangeFeed()`**: Mounted once in `App.tsx`; holds the change feed open while the engine is connected
 
+## Import layering
+
+What each part of `app/` may import. A row with a guard is a rule CI holds; a row without one describes the code as it is, and an import against it is a design question rather than a failure.
+
+`app/src/import-graph.guard.test.ts` holds the first four rows.
+It reads the production sources of both trees, resolves every specifier with the TypeScript resolver under that tree's tsconfig (so `@/` lands where Vite puts it), and fails with the import chain that breaks a rule.
+A value import is anything not erased: `import type`, `export type` and a brace list whose every name is `type` do not count, so a plain `import { Foo }` that names only a type counts until it is written as `type`.
+
+| Importer | May import | Held by |
+|----------|------------|---------|
+| Any module | Nothing that leads back to it over value imports. Take a binding from the module that defines it, not from a barrel that re-exports its importer | The guard |
+| Renderer (`src/`) and main process (`electron/`) | Never each other, by any kind of import. The preload bridge is the only way across; a constant both need is mirrored and pinned by a parity test | The guard; `rootDir` in `tsconfig.node.json` also refuses main to renderer |
+| `electron/mcp/cli.ts`, through every static and dynamic import | No `electron` and no `electron-*` package. `node dist-electron/mcp/cli.js` runs in plain Node, where loading either fails | The guard |
+| `src/components/ui/` | Other primitives, `lib/`, `hooks/`, `constants/`, `config/`, `types/`, `components/shared/`, a feature's `utils/` helper (`pluralize`). At no depth a store, query, service or feature's other files | The guard, with `code-editor.tsx` its one listed exception: a composite that reads the settings store |
+| `src/components/shared/`, `lib/`, `hooks/`, `stores/`, `queries/`, `services/` | Each other, and a helper in a feature's `utils/` where it was written | Nothing |
+| `src/modules/<feature>/` | Any shared layer, and another feature's exported pieces | Nothing |
+| `src/components/layout/`, `App.tsx` | The features they mount; a lazy surface only through a dynamic import | `startup-eager-graph.test.ts` for the lazy surfaces |
+
+The startup paths have guards of their own: `src/startup-eager-graph.test.ts` for what the renderer's entry may reach (see [Performance Optimizations](#performance-optimizations)) and `electron/startup-import-graph.test.ts` for what the main process evaluates before its window.
+
 ## Data Flow
 
 ### Request Execution Flow

@@ -18,7 +18,10 @@ everything.
 - Feature-organized: `app/src/modules/<feature>/` (collections, console,
   dashboard, history, inbox, logs, mock-server, palette, request-builder,
   services, settings, trash, variables, welcome); shared shell and primitives in `app/src/components/`
-  (layout, shared, ui). See `docs/app/COMPONENTS/index.md`.
+  (layout, shared, ui). See `docs/app/COMPONENTS/index.md`. State: Zustand for UI
+  state, TanStack Query for server state.
+- **Imports follow `docs/app/architecture.md#import-layering`**: no value cycle,
+  renderer and main apart, no `electron` under the MCP CLI. → `import-graph.guard.test.ts`
 - **Import holds no parser** (#877). `app/src/services/importers/` is the batch
   ledger, the temp ids and the apply; `parseImport` is one `POST /import/parse`
   call, and every format is read by `engine/src/core/import_document.cpp`. A
@@ -82,7 +85,6 @@ everything.
   through `electron/engine-endpoint.ts`, never a literal. That module is
   also the one place a `webRequest` listener may be registered, because Electron
   keeps one per event per session (`engine-origin.test.ts`).
-- State: Zustand for UI state, TanStack Query for server state.
 - **A save that fails is retried, and the failure stays on screen until it
   lands** (#1479): `useSaveManager` and the variables editor
   (`VariableTableEditor`, #3353) back off up to `SAVE_RETRY_MAX_DELAY_MS`
@@ -95,8 +97,7 @@ everything.
   every 5xx alone, so it retries on the same backoff, and the save reports
   `disk-full` (`isDiskFullError`, `lib/disk-full.ts`) - the toast stays the
   generic `Couldn't save - <engine message>`, since the engine's sentence
-  already names the cause and the action. **A
-  quit or close never discards a save silently** (#1489): `save-flush.ts`
+  already names the cause and the action. **A quit or close never discards a save silently** (#1489): `save-flush.ts`
   answers `{ saved, failed, pending, reason? }` and `flushNeedsConfirmation`
   decides whether the main process asks before the window goes; `reason` is
   `"disk-full"` only when every failure was one, and the prompt then says the
@@ -116,8 +117,7 @@ everything.
   report it made during the save and so must pass the error as the cause,
   `reportFailed(id, message, error)` - the report keeps whether it was a 507,
   and a call that omits the cause reads `failed` (#2685); a save an editor
-  declines to send
-  (`SaveBlockedError`) is `pending`, not a failure, and the prompt does not
+  declines to send (`SaveBlockedError`) is `pending`, not a failure, and the prompt does not
   blame the engine for it. The request builder declines only the part it
   knows the engine refuses: an invalid elements list is held back while every
   other touched field is still sent (#3048). Send does the same: it leaves out

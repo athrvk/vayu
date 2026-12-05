@@ -10,7 +10,9 @@ The React component structure of the Vayu app (`app/src`).
 The UI is organized into two top-level trees:
 
 - **`components/`** - app-shell layout, status, shared response rendering, and the `ui/` primitive library. Cross-cutting pieces not owned by a single feature.
-- **`modules/`** - feature modules, each self-contained (its own components, and where needed `context/`, `hooks/`, `utils/`, `shared/`): `request-builder`, `collections`, `dashboard`, `history`, `variables`, `settings`, `welcome`.
+- **`modules/`** - feature modules, each with its own components (and where needed `context/`, `hooks/`, `utils/`, `shared/`): `request-builder`, `collections`, `dashboard`, `history`, `variables`, `settings`, `welcome`.
+
+What each tree may import is [Import layering](../architecture.md#import-layering).
 
 State lives outside components: **Zustand** stores (`stores/`) for UI/navigation state, **TanStack Query** (`queries/`) for server state from the engine.
 

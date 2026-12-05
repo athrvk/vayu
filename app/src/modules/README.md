@@ -1,6 +1,6 @@
 # Modules Directory
 
-This directory contains feature-based modules organized by domain. Each module is self-contained with its own components, types, and logic.
+This directory contains feature-based modules organized by domain, each with its own components, types, and logic. What a module may import from another and from the shared layers is [Import layering](../../../docs/app/architecture.md#import-layering).
 
 ## Module Organization
 
