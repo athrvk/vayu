@@ -19,7 +19,6 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
-#include <chrono>
 #include <memory>
 #include <optional>
 #include <string>
@@ -29,6 +28,7 @@
 
 #include <curl/curl.h>
 
+#include "linear_parse_budget.hpp"
 #include "mcp_fixture_server.hpp"
 #include "nested_json.hpp"
 #include "optional_assert.hpp"
@@ -171,12 +171,12 @@ TEST (McpWireBody, CompletesACallNestedExactlyToTheBound) {
 TEST (McpWireBody, ACallWithAHundredThousandMembersIsCompletedInLinearTime) {
     const std::string call = vayu::tests::wide_object_json ();
 
-    const auto started     = std::chrono::steady_clock::now ();
-    const std::string wire = mcp_wire_body (call);
-    const auto headers     = mcp_derived_headers (wire, std::nullopt);
-    const auto elapsed     = std::chrono::steady_clock::now () - started;
+    const auto [wire, headers] = vayu::tests::within_linear_parse_budget ([&] {
+        std::string completed = mcp_wire_body (call);
+        auto derived          = mcp_derived_headers (completed, std::nullopt);
+        return std::pair{ std::move (completed), std::move (derived) };
+    });
 
-    EXPECT_LT (elapsed, vayu::tests::LINEAR_PARSE_BUDGET);
     EXPECT_EQ (wire,
     call.substr (0, call.size () - 1) + R"(,"params":{)" + stamped_meta () +
     R"(},"jsonrpc":"2.0","id":1})");

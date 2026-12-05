@@ -17,7 +17,6 @@
 
 #include <gtest/gtest.h>
 
-#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -29,6 +28,7 @@
 #include <nlohmann/json.hpp>
 
 #include "competing_writer.hpp"
+#include "linear_parse_budget.hpp"
 #include "optional_assert.hpp"
 #include "string_field_refusal.hpp"
 #include "temp_database.hpp"
@@ -622,13 +622,12 @@ TEST_F (ExamplesRouteTest, ASavedBodyOfAHundredThousandMembersIsReadInLinearTime
     json{ { "mode", "json" }, { "content", "{}" },
     { "extra", json::parse (vayu::tests::wide_object_json ()) } } } });
 
-    const auto started      = std::chrono::steady_clock::now ();
-    auto [status, response] = routes::create_request_example_response (
-    *db_, "req_1", json{ { "name", "Wide" }, { "savedFrom", saved } });
-    const auto elapsed = std::chrono::steady_clock::now () - started;
+    auto [status, response] = vayu::tests::within_linear_parse_budget ([&] {
+        return routes::create_request_example_response (
+        *db_, "req_1", json{ { "name", "Wide" }, { "savedFrom", saved } });
+    });
 
     EXPECT_EQ (status, 200) << response.dump ().substr (0, 200);
-    EXPECT_LT (elapsed, vayu::tests::LINEAR_PARSE_BUDGET);
 }
 
 /// The stored headers are read back to build the saved response, and a row may
@@ -639,14 +638,13 @@ TEST_F (ExamplesRouteTest, StoredHeadersWithAHundredThousandMembersAreReadInLine
     json row = json::parse (vayu::tests::wide_object_json ());
     row.update (json{ { "key", "X-Wide" }, { "value", "1" }, { "enabled", true } });
 
-    const auto started = std::chrono::steady_clock::now ();
-    auto [status, response] = routes::create_request_example_response (*db_, "req_1",
-    json{ { "name", "Wide" }, { "headers", json::array ({ row }) },
-    { "savedFrom", saved_from () } });
-    const auto elapsed = std::chrono::steady_clock::now () - started;
+    auto [status, response] = vayu::tests::within_linear_parse_budget ([&] {
+        return routes::create_request_example_response (*db_, "req_1",
+        json{ { "name", "Wide" }, { "headers", json::array ({ row }) },
+        { "savedFrom", saved_from () } });
+    });
 
     EXPECT_EQ (status, 200) << response.dump ().substr (0, 200);
-    EXPECT_LT (elapsed, vayu::tests::LINEAR_PARSE_BUDGET);
 }
 
 // An empty statusText (HTTP/2 carries no reason phrase) falls back to the

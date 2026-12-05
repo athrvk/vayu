@@ -41,6 +41,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "linear_parse_budget.hpp"
 #include "optional_assert.hpp"
 #include "vayu/core/constants.hpp"
 #include "vayu/core/openapi_document.hpp"
@@ -263,12 +264,10 @@ TEST (OpenApiDocumentRead, RefusesADocumentNestedPastTheDepthBound) {
 TEST (OpenApiDocumentRead, AJsonObjectOfAHundredThousandMembersIsReadInLinearTime) {
     const std::string text = vayu::tests::wide_object_json ();
 
-    const auto started = std::chrono::steady_clock::now ();
-    const auto result  = read_document (text);
-    const auto elapsed = std::chrono::steady_clock::now () - started;
+    const auto result =
+    vayu::tests::within_linear_parse_budget ([&] { return read_document (text); });
 
     ASSERT_TRUE (result.ok ()) << result.error;
-    EXPECT_LT (elapsed, vayu::tests::LINEAR_PARSE_BUDGET);
     EXPECT_EQ (result.root.size (), vayu::tests::WIDE_OBJECT_KEYS);
     EXPECT_EQ (result.root.begin ().key (), "k0");
 }

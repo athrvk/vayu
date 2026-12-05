@@ -22,8 +22,6 @@
 #include <cstddef>
 #include <string>
 
-#include "linear_parse_budget.hpp"
-
 namespace vayu::tests {
 
 /// How many members `wide_object_json` writes.

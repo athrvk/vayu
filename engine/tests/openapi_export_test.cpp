@@ -19,7 +19,6 @@
 
 #include <gtest/gtest.h>
 
-#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <optional>
@@ -29,6 +28,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "linear_parse_budget.hpp"
 #include "optional_assert.hpp"
 #include "vayu/core/openapi_document.hpp"
 #include "vayu/core/openapi_export.hpp"
@@ -908,13 +908,11 @@ TEST (SkeletonExport, ABodyOfAHundredThousandMembersHasItsShapeDerivedInLinearTi
     ExportRequest posted = request ("POST", "{{baseUrl}}/pets");
     posted.body          = { "json", vayu::tests::wide_object_json (), {} };
 
-    const auto started = std::chrono::steady_clock::now ();
-    const ExportOutcome outcome =
-    export_openapi (petstore (), { posted }, std::nullopt, ExportFormat::Json);
-    const auto elapsed = std::chrono::steady_clock::now () - started;
+    const ExportOutcome outcome = vayu::tests::within_linear_parse_budget ([&] {
+        return export_openapi (petstore (), { posted }, std::nullopt, ExportFormat::Json);
+    });
 
     ASSERT_TRUE (outcome.ok ()) << outcome.error;
-    EXPECT_LT (elapsed, vayu::tests::LINEAR_PARSE_BUDGET);
     const auto document = vayu::utils::parse_ordered_json (
     outcome.text, vayu::utils::ORDERED_JSON_UNBOUNDED);
     ASSERT_HAS_VALUE (document);

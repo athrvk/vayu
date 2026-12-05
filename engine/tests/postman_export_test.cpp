@@ -13,7 +13,6 @@
 
 #include <gtest/gtest.h>
 
-#include <chrono>
 #include <cstddef>
 #include <ctime>
 #include <optional>
@@ -23,6 +22,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "linear_parse_budget.hpp"
 #include "optional_assert.hpp"
 #include "vayu/core/import_document.hpp"
 #include "vayu/core/postman_export.hpp"
@@ -647,11 +647,9 @@ TEST (PostmanExport, AGraphqlVariablesObjectOfAHundredThousandMembersIsReadInLin
     const std::string content =
     R"({"query":"{ me }","variables":)" + vayu::tests::wide_object_json () + "}";
 
-    const auto started = std::chrono::steady_clock::now ();
-    ordered body = body_of ({ { "mode", "graphql" }, { "content", content } });
-    const auto elapsed = std::chrono::steady_clock::now () - started;
+    ordered body = vayu::tests::within_linear_parse_budget (
+    [&] { return body_of ({ { "mode", "graphql" }, { "content", content } }); });
 
-    EXPECT_LT (elapsed, vayu::tests::LINEAR_PARSE_BUDGET);
     EXPECT_EQ (body["graphql"]["query"], "{ me }");
     EXPECT_EQ (
     body["graphql"]["variables"].get<std::string> ().rfind ("{\n    \"k0\": 0,", 0), 0u);
@@ -669,11 +667,9 @@ TEST (PostmanExport, AGraphqlEnvelopeOfAHundredThousandMembersIsCopiedInLinearTi
     PostmanExportFolder root = collection ();
     root.requests.push_back (entry);
 
-    const auto started = std::chrono::steady_clock::now ();
-    const auto outcome = run (root);
-    const auto elapsed = std::chrono::steady_clock::now () - started;
+    const auto outcome =
+    vayu::tests::within_linear_parse_budget ([&] { return run (root); });
 
-    EXPECT_LT (elapsed, vayu::tests::LINEAR_PARSE_BUDGET);
     // Read back linearly: `ordered::parse`, which `document ()` uses, is the
     // quadratic parse this test is not about.
     const auto exported = vayu::utils::parse_ordered_json (

@@ -19,15 +19,14 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
-#include <chrono>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
 #include "chai_conformance_table.hpp"
+#include "linear_parse_budget.hpp"
 #include "vayu/core/script_api_scan.hpp"
-#include "wide_json.hpp"
 
 namespace {
 
@@ -851,14 +850,12 @@ TEST (ScriptApiScan, AnUnparsableScriptContributesWhatItsTokensShow) {
     EXPECT_EQ (names_in (""), Names{});
 }
 
-/// The names @p script uses, failing the test when reading it takes longer than
-/// the linear-parse budget.
+/// The names @p script uses, failing the test when reading it spends the
+/// linear-parse budget.
 Names names_within_budget (const std::string& script) {
-    const auto start  = std::chrono::steady_clock::now ();
-    const Names found = names_in (script);
-    EXPECT_LT (std::chrono::steady_clock::now () - start, vayu::tests::LINEAR_PARSE_BUDGET)
-    << script.size () << " bytes";
-    return found;
+    SCOPED_TRACE (std::to_string (script.size ()) + " bytes");
+    return vayu::tests::within_linear_parse_budget (
+    [&] { return names_in (script); });
 }
 
 std::string repeated (const std::string& unit, int times) {

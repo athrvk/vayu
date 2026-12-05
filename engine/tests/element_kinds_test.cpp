@@ -29,7 +29,6 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
-#include <chrono>
 #include <cstddef>
 #include <format>
 #include <functional>
@@ -41,6 +40,7 @@
 #include <utility>
 #include <vector>
 
+#include "linear_parse_budget.hpp"
 #include "optional_assert.hpp"
 #include "vayu/core/constants.hpp"
 #include "vayu/core/custom_metric_type.hpp"
@@ -596,13 +596,11 @@ TEST_F (ElementKindsTest, AssertContainsMatchesInTimeLinearInTheBody) {
     one_element (nlohmann::json{ { "id", "e1" }, { "kind", "assert.contains" },
     { "config", { { "text", "(a|aa)*b" }, { "mode", "matches" } } } });
 
-    const auto started  = std::chrono::steady_clock::now ();
-    const auto outcomes = run_after (elements);
-    const auto elapsed  = std::chrono::steady_clock::now () - started;
+    const auto outcomes =
+    vayu::tests::within_linear_parse_budget ([&] { return run_after (elements); });
 
     ASSERT_EQ (outcomes.size (), 1u);
     EXPECT_EQ (outcomes[0].status, "failed");
-    EXPECT_LT (elapsed, std::chrono::seconds (5));
 }
 
 TEST_F (ElementKindsTest, AssertContainsMatchesTakesInlineFlags) {
@@ -1977,15 +1975,14 @@ TEST_F (ElementKindsTest, ExtractJsonReadsTheLastOfAHundredThousandMembersInLine
     ctx.max_body_bytes = body.size ();
 
     std::vector<ElementOutcome> sink;
-    const auto started = std::chrono::steady_clock::now ();
-    ElementPipeline::run (
-    Phase::StepAfter, ctx, one_element (extract_json_at ("$.k99999")), sink);
-    const auto elapsed = std::chrono::steady_clock::now () - started;
+    vayu::tests::within_linear_parse_budget ([&] {
+        ElementPipeline::run (
+        Phase::StepAfter, ctx, one_element (extract_json_at ("$.k99999")), sink);
+    });
 
     ASSERT_EQ (sink.size (), 1u);
     EXPECT_EQ (sink[0].status, "ok") << message_of (sink[0]);
     EXPECT_EQ (variables["collection:v"], "99999");
-    EXPECT_LT (elapsed, vayu::tests::LINEAR_PARSE_BUDGET);
 }
 
 TEST_F (ElementKindsTest, MetricJsonPathWildcardRecordsTheBodysFirstMember) {

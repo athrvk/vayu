@@ -32,6 +32,7 @@
 
 #include <httplib.h>
 
+#include "linear_parse_budget.hpp"
 #include "mcp_fixture_server.hpp"
 #include "optional_assert.hpp"
 #include "step_elements_test_helper.hpp"
@@ -497,14 +498,14 @@ TEST (McpReplyReader, AReplyNestedPastTheElementBoundIsNotRead) {
 TEST (McpReplyReader, AResultWithAHundredThousandMembersIsReadInLinearTime) {
     const std::string frame =
     R"({"jsonrpc":"2.0","id":1,"result":)" + vayu::tests::wide_object_json () + "}";
-    const auto started = std::chrono::steady_clock::now ();
-    const auto json_read =
-    read_mcp_reply (mcp_request (), reply (200, "application/json", frame));
-    const auto stream_read = read_mcp_reply (mcp_request (),
-    reply (200, "text/event-stream", progress () + event (frame)));
-    const auto elapsed     = std::chrono::steady_clock::now () - started;
+    const auto json_read   = vayu::tests::within_linear_parse_budget ([&] {
+        return read_mcp_reply (mcp_request (), reply (200, "application/json", frame));
+    });
+    const auto stream_read = vayu::tests::within_linear_parse_budget ([&] {
+        return read_mcp_reply (mcp_request (),
+        reply (200, "text/event-stream", progress () + event (frame)));
+    });
 
-    EXPECT_LT (elapsed, vayu::tests::LINEAR_PARSE_BUDGET);
     EXPECT_EQ (json_read.response, frame);
     EXPECT_EQ (stream_read.response, frame);
 }

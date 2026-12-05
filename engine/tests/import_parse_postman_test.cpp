@@ -8,7 +8,6 @@
 
 #include <gtest/gtest.h>
 
-#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -17,6 +16,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "linear_parse_budget.hpp"
 #include "optional_assert.hpp"
 #include "vayu/core/constants.hpp"
 #include "vayu/core/import_document.hpp"
@@ -140,12 +140,10 @@ TEST (PostmanImport, ARawBodyOfAHundredThousandMembersIsSniffedInLinearTime) {
     };
     const std::string text = document.dump ();
 
-    const auto started       = std::chrono::steady_clock::now ();
-    const ImportParse parsed = parse_import (text, {}, {});
-    const auto elapsed       = std::chrono::steady_clock::now () - started;
+    const ImportParse parsed = vayu::tests::within_linear_parse_budget (
+    [&] { return parse_import (text, {}, {}); });
 
     ASSERT_TRUE (parsed.ok ()) << parsed.error;
-    EXPECT_LT (elapsed, vayu::tests::LINEAR_PARSE_BUDGET);
     const json& body = parsed.result.at ("collections")[0].at ("requests")[0].at ("body");
     EXPECT_EQ (body.at ("mode"), "json");
     EXPECT_EQ (body.at ("content"), raw);
@@ -168,12 +166,10 @@ TEST (PostmanImport, AGraphqlVariablesPaneOfAHundredThousandMembersIsReadInLinea
     };
     const std::string text = document.dump ();
 
-    const auto started       = std::chrono::steady_clock::now ();
-    const ImportParse parsed = parse_import (text, {}, {});
-    const auto elapsed       = std::chrono::steady_clock::now () - started;
+    const ImportParse parsed = vayu::tests::within_linear_parse_budget (
+    [&] { return parse_import (text, {}, {}); });
 
     ASSERT_TRUE (parsed.ok ()) << parsed.error;
-    EXPECT_LT (elapsed, vayu::tests::LINEAR_PARSE_BUDGET);
     const json& body = parsed.result.at ("collections")[0].at ("requests")[0].at ("body");
     EXPECT_EQ (body.at ("mode"), "graphql");
     EXPECT_EQ (
@@ -190,12 +186,9 @@ TEST (PostmanImport, AStaleSourceBlockOfAHundredThousandMembersIsJudgedInLinearT
     source["type"]  = "bearer";
     const json auth = { { "type", "bearer" }, { "postman", source } };
 
-    const auto started = std::chrono::steady_clock::now ();
-    const json stripped =
-    json::parse (vayu::core::without_stale_postman_source (auth.dump ()));
-    const auto elapsed = std::chrono::steady_clock::now () - started;
+    const json stripped = json::parse (vayu::tests::within_linear_parse_budget (
+    [&] { return vayu::core::without_stale_postman_source (auth.dump ()); }));
 
-    EXPECT_LT (elapsed, vayu::tests::LINEAR_PARSE_BUDGET);
     EXPECT_FALSE (stripped.contains ("postman"))
     << "the block no longer maps to the stored auth, so it is dropped";
     EXPECT_EQ (stripped.at ("type"), "bearer");
