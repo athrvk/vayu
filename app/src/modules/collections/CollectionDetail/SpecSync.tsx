@@ -43,7 +43,6 @@ import { AlertTriangle, Check, Loader2, RefreshCw, Upload } from "lucide-react";
 import { Button, Card, Checkbox, DeleteConfirmDialog, ICON_MOTION } from "@/components/ui";
 import { Callout, CopyForAgentButton } from "@/components/shared";
 import { specOperationReference } from "@/lib/agent-reference";
-import { apiService } from "@/services/api";
 import { useSpecDocumentLimit } from "@/hooks/useSpecDocumentLimit";
 import { useDiffSpecMutation, useSpecMetaReader, useSyncSpecMutation } from "@/queries/specs";
 import {
@@ -64,6 +63,7 @@ import type {
 	SpecOperation,
 } from "@/types";
 import RefDisclosure from "./RefDisclosure";
+import { specFetchUrl } from "../spec-fetch-url";
 import { SaveFailed, SectionLabel } from "./shared";
 import { TickAllCheckbox } from "../TickAllCheckbox";
 import { pickByCount, pluralize } from "@/modules/dashboard/utils/format";
@@ -150,9 +150,7 @@ export default function SpecSync({
 					maxBytes,
 					// Spec-only path, so the fetch carries the document's own
 					// live cap (issue #784).
-					fetchUrl: async (url, options) =>
-						(await apiService.importFetch(url, maxBytes, undefined, undefined, options))
-							.content,
+					fetchUrl: specFetchUrl(maxBytes),
 					...(window.electronAPI?.readSpecFile
 						? { readSpecFile: window.electronAPI.readSpecFile }
 						: {}),

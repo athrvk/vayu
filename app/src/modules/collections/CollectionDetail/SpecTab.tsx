@@ -70,6 +70,7 @@ import {
 } from "@/components/ui";
 import { Callout, FieldError } from "@/components/shared";
 import { apiService } from "@/services/api";
+import { specFetchUrl } from "../spec-fetch-url";
 import {
 	useCollectionsQuery,
 	useMultipleCollectionRequests,
@@ -253,16 +254,7 @@ export default function SpecTab({ collection }: SpecTabProps) {
 		try {
 			return await bundleSpecText(text, origin, {
 				maxBytes: specMaxBytes,
-				fetchUrl: async (refUrl, options) =>
-					(
-						await apiService.importFetch(
-							refUrl,
-							specMaxBytes,
-							undefined,
-							undefined,
-							options
-						)
-					).content,
+				fetchUrl: specFetchUrl(specMaxBytes),
 				...(window.electronAPI?.readSpecFile
 					? { readSpecFile: window.electronAPI.readSpecFile }
 					: {}),
