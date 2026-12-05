@@ -41,6 +41,7 @@
  */
 
 import type { RunProgressUpdate } from "@/types/electron";
+import { bridgeWith } from "./electron-bridge";
 
 /** The two kinds of run that report progress, matching `WAKE_LOCK_KEYS`. */
 export const RUN_PROGRESS_KEYS = {
@@ -71,17 +72,7 @@ function isShown(key: RunProgressKey, runId: string | null): boolean {
  */
 let lastRunningSent: string | null = null;
 
-type Bridge = NonNullable<Window["electronAPI"]>;
-
-/**
- * The preload bridge, or nothing outside Electron - the same guard the rest of
- * the renderer uses for an Electron-only method.
- */
-function bridge(): Bridge | undefined {
-	if (typeof window === "undefined") return undefined;
-	const api = window.electronAPI;
-	return api?.setRunProgress ? api : undefined;
-}
+const bridge = () => bridgeWith("setRunProgress");
 
 function send(update: RunProgressUpdate): void {
 	const api = bridge();

@@ -19,6 +19,8 @@
  * matching `hold` has even heard back.
  */
 
+import { bridgeWith, type ElectronBridge } from "./electron-bridge";
+
 /** The two runs that ever hold a lock at once. */
 export const WAKE_LOCK_KEYS = {
 	loadRun: "load-run",
@@ -43,26 +45,14 @@ interface HoldState {
 
 const holds = new Map<WakeLockKey, HoldState>();
 
-type Bridge = NonNullable<Window["electronAPI"]>;
-
-/**
- * The preload bridge, or nothing outside Electron - the same guard the rest of
- * the renderer uses for an Electron-only method. Resolved once per call and
- * used from there on, so a key can never be recorded as held against a bridge
- * that turned out not to exist.
- */
-function bridge(): Bridge | undefined {
-	if (typeof window === "undefined") return undefined;
-	const api = window.electronAPI;
-	return api?.holdWakeLock ? api : undefined;
-}
+const bridge = () => bridgeWith("holdWakeLock");
 
 function warnFailure(key: WakeLockKey, what: string, error: unknown): void {
 	console.warn(`[wake-lock] ${what} for "${key}" failed`, error);
 }
 
 /** Hand one token back. A failure here is logged, never thrown at a run. */
-function releaseToken(api: Bridge, key: WakeLockKey, token: string): void {
+function releaseToken(api: ElectronBridge, key: WakeLockKey, token: string): void {
 	void api.releaseWakeLock(token).catch((error: unknown) => warnFailure(key, "release", error));
 }
 
