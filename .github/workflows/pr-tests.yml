@@ -1080,9 +1080,12 @@ jobs:
       # `if: runner.os != 'Windows'` back on both steps; the build is slower
       # without sccache but reliable.
       #
-      # The launcher is safe on MSVC here because windows-prod is a Release
-      # build - CMake passes no /Zi, so there is no separate PDB for sccache to
-      # choke on. Check that again before enabling it for windows-dev (Debug).
+      # sccache will not cache an MSVC compile that writes a shared PDB (/Zi).
+      # windows-prod is Release and carries no debug information, but every
+      # configure-time try_compile probe builds Debug, so engine/CMakeLists.txt
+      # sets CMAKE_MSVC_DEBUG_INFORMATION_FORMAT to Embedded (/Z7) before
+      # project(). A "shared pdb" count in the stats this action prints at the
+      # end of the job means that setting has been lost.
       - name: Setup sccache
         uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
 
