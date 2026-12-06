@@ -18,7 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const editorProps = vi.hoisted(() => ({ current: null as Record<string, unknown> | null }));
-vi.mock("@/components/ui/code-editor", () => ({
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: (props: Record<string, unknown>) => {
 		editorProps.current = props;
 		return <div data-testid="code-editor" />;

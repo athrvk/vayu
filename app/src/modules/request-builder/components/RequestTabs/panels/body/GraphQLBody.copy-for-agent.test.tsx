@@ -32,8 +32,7 @@ import { graphqlOperationReference } from "@/lib/agent-reference";
 import type { SchemaTarget } from "@/lib/graphql/schema-cache";
 import { useToastStore } from "@/stores";
 
-vi.mock("@/components/ui", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/ui")>()),
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: () => <div data-testid="code-editor" />,
 }));
 

@@ -41,7 +41,7 @@ import {
 } from "./script-request-secrets.testkit";
 
 // Monaco does not run under jsdom; the body's text is the assertion.
-vi.mock("@/components/ui/code-editor", () => ({
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: ({ value }: { value: string }) => <div data-testid="code-editor">{value}</div>,
 }));
 

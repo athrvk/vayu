@@ -26,8 +26,7 @@ import { TooltipProvider } from "@/components/ui";
 import type { SchemaTarget } from "@/lib/graphql/schema-cache";
 import type { HttpMethod } from "@/types";
 
-vi.mock("@/components/ui", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/ui")>()),
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: ({ language, value }: { language: string; value: string }) => (
 		<div data-testid={`editor-${language}`}>{value}</div>
 	),

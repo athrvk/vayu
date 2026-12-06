@@ -40,7 +40,7 @@
  */
 
 import { useMemo } from "react";
-import { CodeEditor } from "@/components/ui";
+import { CodeEditor } from "@/components/shared/CodeEditor";
 import { EmptyState } from "@/components/shared";
 import {
 	buildRawResponse,

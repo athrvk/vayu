@@ -23,7 +23,7 @@ import { TooltipProvider } from "@/components/ui";
 import type { InboxCapture } from "@/types";
 
 // Monaco does not run in jsdom; the stand-in prints what the editor was given.
-vi.mock("@/components/ui/code-editor", () => ({
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: ({ value }: { value: string }) => <div data-testid="code-editor">{value}</div>,
 }));
 

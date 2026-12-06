@@ -40,7 +40,7 @@ import ScenarioStepCard from "./ScenarioStepCard";
 import type { ScenarioStepRow } from "../scenario-steps";
 import { base64Of, drawnBody } from "./response-body-secrets.testkit";
 
-vi.mock("@/components/ui/code-editor", () => ({
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: ({ value }: { value: string }) => <div data-testid="code-editor">{value}</div>,
 }));
 

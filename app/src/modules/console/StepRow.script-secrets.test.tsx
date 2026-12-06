@@ -34,7 +34,7 @@ import { StepRow } from "./StepRow";
 import { SECRET_UI_MASK } from "@/services/codegen";
 import type { ConsoleRow, ConsoleStepRow } from "@/stores/console-store";
 
-vi.mock("@/components/ui/code-editor", () => ({
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: ({ value }: { value: string }) => <pre data-testid="code-editor">{value}</pre>,
 }));
 

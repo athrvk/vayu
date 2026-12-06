@@ -58,10 +58,6 @@ vi.mock("@/queries", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/queries")>()),
 	useScriptCompletionsQuery: () => ({ data: undefined, isPending: true, isError: false }),
 }));
-vi.mock("@/components/ui", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/ui")>()),
-	CodeEditor: () => <div data-testid="code-editor" />,
-}));
 
 /** Held in the testkit, so CI routes an edit to the fixture back to this suite. */
 const [FIXTURE_PATH] = ENGINE_READING_GUARDS.elementKinds.paths.map(fromRepoRoot);

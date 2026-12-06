@@ -39,8 +39,7 @@ import { emptyDrafts } from "../../../utils/body-drafts";
 import type { RequestState } from "../../../types";
 import { fieldResolverOf } from "@/test/variable-support";
 
-vi.mock("@/components/ui", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/ui")>()),
+vi.mock("@/components/shared/CodeEditor", () => ({
 	// The language comes through on the stub because it is the whole of what a
 	// mode with no editor of its own gets: JSON-RPC is the plain pane plus
 	// `language="json"`, and a stub that dropped it could not tell that apart

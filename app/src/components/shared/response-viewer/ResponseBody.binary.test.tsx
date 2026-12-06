@@ -25,7 +25,7 @@ import {
 } from "@/modules/request-builder/utils/response-bytes";
 
 const editorProps = vi.hoisted(() => ({ current: null as Record<string, unknown> | null }));
-vi.mock("@/components/ui/code-editor", () => ({
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: (props: Record<string, unknown>) => {
 		editorProps.current = props;
 		return <div data-testid="code-editor" />;

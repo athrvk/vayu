@@ -115,13 +115,9 @@ vi.mock("@/stores", async (importOriginal) => ({
 		selector({ setLastCollectionId: vi.fn() }),
 }));
 
-// Monaco and the variables editor are not what these tests are about, and both
-// drag in a great deal of setup.
+// The variables editor is not what these tests are about, and it drags in a
+// great deal of setup.
 vi.mock("./VariablesTab", () => ({ default: () => null }));
-vi.mock("@/components/ui", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/ui")>()),
-	CodeEditor: () => null,
-}));
 
 // The Elements tab's kind list and its "Names mentioned" row; the wiring under
 // test is the draft's, not theirs.

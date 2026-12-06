@@ -56,7 +56,7 @@ vi.mock("@/stores/client-settings-store", () => ({
 	selectMonoStack: () => "monospace",
 }));
 
-type CodeEditorModule = typeof import("./code-editor");
+type CodeEditorModule = typeof import("./CodeEditor");
 
 /**
  * A `CodeEditor` whose Monaco load resolves or rejects on demand, with no
@@ -67,7 +67,7 @@ type CodeEditorModule = typeof import("./code-editor");
 async function freshEditor(setup: () => { monaco: typeof fakeMonaco }): Promise<CodeEditorModule> {
 	vi.resetModules();
 	vi.doMock("@/lib/monaco-setup", setup);
-	return import("./code-editor");
+	return import("./CodeEditor");
 }
 
 beforeEach(() => {

@@ -34,8 +34,7 @@ import type { SchemaTarget } from "@/lib/graphql/schema-cache";
 /** The `onChange` of each mocked editor, by the language it mounted with. */
 const editors = new Map<string, (value: string) => void>();
 
-vi.mock("@/components/ui", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/ui")>()),
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: ({
 		language,
 		value,

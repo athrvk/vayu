@@ -250,20 +250,6 @@ function isPastPrimitiveReach(file: string): boolean {
 	return file.startsWith("src/modules/") && !/^src\/modules\/[^/]+\/utils\//.test(file);
 }
 
-/**
- * Files under `components/ui/` that reach past the primitives' rule today. Each
- * is a wall for the walk from every other primitive, so the rule still holds
- * for the rest of the directory, and an entry whose file no longer breaches
- * the rule fails as stale. An entry leaves by its file leaving
- * `components/ui/`; none is added.
- */
-const PRIMITIVE_EXCEPTIONS: Record<string, string> = {
-	"src/components/ui/code-editor.tsx":
-		"CodeEditor reads the client settings store and the editor-token hooks: a composite, which the barrel re-exports to every importer of a Button",
-};
-
-const PRIMITIVE_WALLS: ReadonlySet<string> = new Set(Object.keys(PRIMITIVE_EXCEPTIONS));
-
 let graph: ImportGraph;
 
 beforeAll(() => {
@@ -321,26 +307,15 @@ describe("the stdio MCP server", () => {
 
 describe("the components/ui primitives", () => {
 	it("reach no store, query, service or feature tree", () => {
-		const primitives = filesUnder("src/components/ui/").filter((f) => !PRIMITIVE_WALLS.has(f));
+		const primitives = filesUnder("src/components/ui/");
 		expect(primitives.length).toBeGreaterThan(50);
 		expect(primitives).toContain("src/components/ui/index.ts");
 
 		const breaches = primitives.flatMap((file) => {
-			const parents = walk(graph, file, ["static"], PRIMITIVE_WALLS);
+			const parents = walk(graph, file, ["static"]);
 			const past = [...parents.keys()].find(isPastPrimitiveReach);
 			return past ? [chainTo(parents, past)] : [];
 		});
 		expect(breaches, "a primitive imports lib, hooks, constants, config and types").toEqual([]);
 	});
-
-	it.each(Object.keys(PRIMITIVE_EXCEPTIONS))(
-		"lists %s only while it breaches the rule",
-		(file) => {
-			const reached = [...walk(graph, file, ["static"]).keys()];
-			expect(
-				reached.some(isPastPrimitiveReach),
-				`${file} is within the rule now: remove it from PRIMITIVE_EXCEPTIONS`
-			).toBe(true);
-		}
-	);
 });

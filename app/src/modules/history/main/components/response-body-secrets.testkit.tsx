@@ -7,7 +7,7 @@
 
 /**
  * What the History cards' response-body suites share (#4147): the body editor's text and a base64
- * spelling. A suite mocks `@/components/ui/code-editor` with a `data-testid="code-editor"` element,
+ * spelling. A suite mocks `@/components/shared/CodeEditor` with a `data-testid="code-editor"` element,
  * since Monaco does not run under jsdom and the body's text is the assertion, and spies on
  * `maskResponseBodyFields` in a `vi.mock` of its own (a mock factory is hoisted above this file's
  * imports, so it cannot call a helper from here).

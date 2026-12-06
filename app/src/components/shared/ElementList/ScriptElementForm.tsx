@@ -76,7 +76,7 @@
 
 import { useRef, useState } from "react";
 import type * as Monaco from "monaco-editor";
-import { CodeEditor } from "@/components/ui";
+import { CodeEditor } from "@/components/shared/CodeEditor";
 import { ScriptSnippets } from "@/components/shared";
 import { insertSnippetAtCursor } from "@/lib/editor-snippet";
 import { attachIntlDiagnostics } from "@/lib/script-intl-diagnostics";

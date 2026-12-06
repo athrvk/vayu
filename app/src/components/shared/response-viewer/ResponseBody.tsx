@@ -23,7 +23,8 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { FileCode, Image as ImageIcon, File, Eye, Code, FileText } from "lucide-react";
-import { CodeEditor, ToggleGroup, ToggleGroupItem } from "@/components/ui";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui";
+import { CodeEditor } from "@/components/shared/CodeEditor";
 import { formatBytes } from "@/lib/format-number";
 import { cn } from "@/lib/utils";
 import { Callout } from "../Callout";

@@ -30,7 +30,7 @@ import type { KeyValueItem } from "@/types";
 import type { ResponseState } from "../../types";
 
 // Monaco does not run in jsdom - the body editor is not what this test is about.
-vi.mock("@/components/ui/code-editor", () => ({
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: () => <div data-testid="code-editor" />,
 }));
 

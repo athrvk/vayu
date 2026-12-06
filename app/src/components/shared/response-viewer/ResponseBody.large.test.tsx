@@ -31,7 +31,7 @@ import { LARGE_BODY_BYTES } from "./utils";
 // Monaco does not run in jsdom. The stub records what it was handed, which is
 // half of what this test is about.
 const editorProps = vi.hoisted(() => ({ current: null as Record<string, unknown> | null }));
-vi.mock("@/components/ui/code-editor", () => ({
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: (props: Record<string, unknown>) => {
 		editorProps.current = props;
 		return <div data-testid="code-editor" />;

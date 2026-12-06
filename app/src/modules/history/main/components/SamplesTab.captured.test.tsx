@@ -30,8 +30,7 @@ import type { RunReport, RunSamplesResponse } from "@/types";
 
 // The response body mounts Monaco via CodeEditor; stub it so an expanded
 // sample renders in jsdom.
-vi.mock("@/components/ui", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/ui")>()),
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: () => <div data-testid="code-editor" />,
 }));
 

@@ -88,7 +88,7 @@ A control inside the row that is its own target - the chevron toggles expansion 
 **Focus must be able to leave, and a Monaco editor is where it could not.**
 A ring that says where focus is means nothing if Tab cannot move it on.
 Monaco indents with Tab - right for a code editor, and a keyboard trap for anyone who reached one by tabbing (WCAG 2.1.2).
-Two rules, both held in `ui/code-editor.tsx` rather than at the dozen mount sites:
+Two rules, both held in `shared/CodeEditor.tsx` rather than at the dozen mount sites:
 
 - **A read-only editor runs with `tabFocusMode` on.**
   There is no indentation to insert in text nobody can type into, so Tab simply moves focus and no trap exists to escape.
@@ -96,7 +96,7 @@ Two rules, both held in `ui/code-editor.tsx` rather than at the dozen mount site
   The caps come from `chordKeys`, like every other chord this app puts on screen; a hand-rolled badge would be a second place a modifier is spelled.
 
 The general rule behind both: **any component that takes over a key the browser uses for navigation owes the user a documented way back**, and that way back is a `Chord` in `constants/shortcuts.ts` so the Keyboard Shortcuts panel lists it without being told.
-Guarded by `code-editor.chords.test.tsx` (the chord is registered, the hint appears on focus and never on a read-only editor) and `shortcuts.listed.test.ts` (it reaches the panel).
+Guarded by `CodeEditor.chords.test.tsx` (the chord is registered, the hint appears on focus and never on a read-only editor) and `shortcuts.listed.test.ts` (it reaches the panel).
 
 **Moving focus *between* regions is F6's job, not Tab's** (#1219).
 The window is eight bands - the title bar, the activity rail, the drawer, the main pane, the context bar, the context rail, the bottom panel (#3635, while it is open) and the Dock - and reaching one from another by Tab alone meant walking every request in an expanded collection tree on the way.

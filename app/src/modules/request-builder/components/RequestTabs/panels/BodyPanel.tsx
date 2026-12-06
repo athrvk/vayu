@@ -41,9 +41,9 @@ import {
 	SelectTrigger,
 	SelectValue,
 	Button,
-	CodeEditor,
 	Skeleton,
 } from "@/components/ui";
+import { CodeEditor } from "@/components/shared/CodeEditor";
 import { useRequestBuilderContext } from "../../../context";
 import KeyValueEditor from "@/components/shared/KeyValueEditor";
 import { Callout } from "@/components/shared/Callout";

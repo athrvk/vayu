@@ -237,6 +237,7 @@ nav:
           - "Shared: Response Viewer and Auth": app/COMPONENTS/shared-response-viewer.md
           - "Shared: Key/Value Editor": app/COMPONENTS/shared-key-value-editor.md
           - "Shared: Variable Input": app/COMPONENTS/shared-variable-input.md
+          - "Shared: Code Editor": app/COMPONENTS/shared-code-editor.md
           - UI Primitives: app/COMPONENTS/ui-primitives.md
           - Patterns and State: app/COMPONENTS/patterns.md
       - Design System:

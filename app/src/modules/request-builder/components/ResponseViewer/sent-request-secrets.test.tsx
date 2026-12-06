@@ -54,8 +54,7 @@ import { RequestBuilderContext } from "../../context/RequestBuilderContext";
 import ResponseViewer from "./index";
 
 // Monaco does not run under jsdom; the Raw tab's text is the assertion.
-vi.mock("@/components/ui", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/ui")>()),
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: ({ value }: { value?: string }) => <div data-testid="editor">{value}</div>,
 }));
 

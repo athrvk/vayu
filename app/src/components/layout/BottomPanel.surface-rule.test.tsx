@@ -38,7 +38,7 @@ vi.mock("@/queries/collections", () => ({ useCollectionsQuery: () => ({ data: []
 vi.mock("@/hooks/useVariableResolver", () => ({
 	useVariableResolver: () => ({ getScopeVariables: () => ({}) }),
 }));
-vi.mock("@/components/ui/code-editor", () => ({ CodeEditor: () => <div /> }));
+vi.mock("@/components/shared/CodeEditor", () => ({ CodeEditor: () => <div /> }));
 
 beforeEach(() => {
 	useLayoutStore.setState({ bottomPanelOpen: true, bottomPanelTab: "logs" });

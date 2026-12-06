@@ -42,8 +42,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import ResponseViewer from "@/modules/request-builder/components/ResponseViewer";
 import { CompactHeadersViewer } from "./HeadersViewer";
 
-vi.mock("@/components/ui", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/ui")>()),
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: () => <div data-testid="code-editor" />,
 }));
 

@@ -31,10 +31,6 @@ vi.mock("@/queries", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/queries")>()),
 	useScriptCompletionsQuery: () => ({ data: undefined, isPending: true, isError: false }),
 }));
-vi.mock("@/components/ui", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/ui")>()),
-	CodeEditor: () => <div data-testid="code-editor" />,
-}));
 
 function kind(name: string, configSchema: ElementConfigSchema): ElementKindSchema {
 	return {

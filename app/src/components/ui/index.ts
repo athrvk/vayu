@@ -16,9 +16,6 @@ export type { IconMotion } from "./icon-motion";
 
 export { IconSwap } from "./icon-swap";
 
-export { CodeEditor } from "./code-editor";
-export type { CodeEditorProps } from "./code-editor";
-
 export { Input } from "./input";
 export { SecretInput } from "./secret-input";
 export { Checkbox } from "./checkbox";

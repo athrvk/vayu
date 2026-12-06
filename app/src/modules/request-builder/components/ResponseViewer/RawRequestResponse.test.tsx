@@ -25,8 +25,7 @@ import RawRequestResponse from "./RawRequestResponse";
 
 // Monaco does not run under jsdom - render the raw text plainly so the
 // assertions below check real content, not an empty editor shell.
-vi.mock("@/components/ui", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/ui")>()),
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: ({ value }: { value?: string }) => <div data-testid="raw-content">{value}</div>,
 }));
 

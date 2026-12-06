@@ -30,8 +30,7 @@ import { useTabSelectionStore } from "@/stores/tab-selection-store";
 import { responseFromRunResult, type RunResultSample } from "../../utils/restore-response";
 import type { ResponseState } from "../../types";
 
-vi.mock("@/components/ui", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/ui")>()),
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: ({ value, language }: { value?: string; language?: string }) => (
 		<pre data-testid="body-content" data-language={language}>
 			{value}

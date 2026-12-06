@@ -270,7 +270,7 @@ export const FOCUS_NOTIFICATIONS_CHORD: Chord = { key: "F8", label: "Focus notif
  * `lib/editor-chords.ts` binds it. ⇧ sits beside Monaco's Ctrl+M rather than taking it over, and
  * CtrlCmd+Shift+M is claimed by neither the standalone editor nor the native menu.
  *
- * Read-only editors have no trap: `tabFocusMode` is on for them (`ui/code-editor.tsx`), Tab having
+ * Read-only editors have no trap: `tabFocusMode` is on for them (`shared/CodeEditor.tsx`), Tab having
  * no editing meaning there, so they show no hint. The binding is still registered on them: one
  * `addCommand` on every instance is cheaper to keep true than a `readOnly` branch through the
  * bridge, and it is only redundant with the Tab that already works.

@@ -13,7 +13,7 @@ Which tool holds a rule decides what breaking it looks like: a lint error on the
 | An icon-only button carries an `aria-label`, no native `title`, and shows its label on focus (`TooltipIconButton`, or a `Tooltip` written by hand and listed in the guard) | `icon-button-labels.test.tsx`, the `*.tooltips.test.tsx` beside each row button |
 | `outline-none` is paired with a replacement indicator | `focus-indicator.test.ts` |
 | A control revealed on hover is revealed on focus too | `row-action-reveal.test.ts` |
-| An editor that takes Tab advertises the way out | `code-editor.chords.test.tsx` |
+| An editor that takes Tab advertises the way out | `CodeEditor.chords.test.tsx` |
 | Every chord the app listens for is listed for the user | `shortcuts.listed.test.ts` |
 | A hand-rolled `role="button"` is focusable and answers Enter/Space | `jsx-a11y/interactive-supports-focus`, `jsx-a11y/click-events-have-key-events` |
 | A `role="treeitem"` carries `aria-selected` | `jsx-a11y/role-has-required-aria-props` |

@@ -23,7 +23,7 @@ import {
 import { useClientSettingsStore } from "@/stores";
 import { EDITOR_FONT_SIZES, EDITOR_TAB_SIZES } from "@/constants/client-settings";
 import { MONO_FONTS, customMonoStack, type MonoFontChoice } from "@/constants/appearance";
-import { CodeEditor } from "@/components/ui/code-editor";
+import { CodeEditor } from "@/components/shared/CodeEditor";
 import { appSetting } from "../app-settings";
 import { OptionButtons, ToggleRow } from "./SettingControls";
 import { FontPicker } from "./FontPicker";

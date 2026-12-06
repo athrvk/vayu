@@ -43,8 +43,7 @@ vi.mock("@/components/shared/response-viewer", async (importOriginal) => ({
 	ResponseEvents: Probe,
 }));
 
-vi.mock("@/components/ui", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/ui")>()),
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: ({ value }: { value?: string }) => <div data-testid="body-content">{value}</div>,
 }));
 

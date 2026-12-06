@@ -29,8 +29,7 @@ import type { ResponseState } from "../../types";
 import ResponseViewer from "./index";
 
 // Monaco does not run under jsdom; the Raw tab's text is read off this stub.
-vi.mock("@/components/ui", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/ui")>()),
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: ({ value }: { value?: string }) => <div data-testid="code-editor">{value}</div>,
 }));
 

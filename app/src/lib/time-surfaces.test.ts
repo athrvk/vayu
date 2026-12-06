@@ -106,7 +106,7 @@ describe("time-surfaces: a surface that shows API times marks them", () => {
 });
 
 describe("time-surfaces: no editor opts out of the time card", () => {
-	const codeEditor = join(srcRoot, "components/ui/code-editor.tsx");
+	const codeEditor = join(srcRoot, "components/shared/CodeEditor.tsx");
 
 	it("gives CodeEditor no prop that mentions a time", () => {
 		const source = stripComments(readFileSync(codeEditor, "utf8"));

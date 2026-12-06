@@ -76,7 +76,7 @@ vi.mock("@/queries", async () => {
 });
 
 // Monaco does not run under jsdom; the Raw tab's text is the assertion.
-vi.mock("@/components/ui/code-editor", () => ({
+vi.mock("@/components/shared/CodeEditor", () => ({
 	CodeEditor: ({ value }: { value: string }) => <pre data-testid="code">{value}</pre>,
 }));
 
