@@ -265,6 +265,13 @@ violation, an unformatted file or a type error fails CI. Where a rule genuinely
 cannot be satisfied, suppress it on the single line with a comment saying why -
 an unexplained `eslint-disable` is treated as a defect.
 
+Production source (`app/src`, `app/electron` and the JavaScript outside `app/`,
+tests and testkits excepted) may not turn a string into code or markup:
+`eval`, `new Function`, a string handed to `setTimeout`, `innerHTML` and
+`outerHTML` assignment, `insertAdjacentHTML`, `document.write` and
+`dangerouslySetInnerHTML` are lint errors. Build the content from text instead;
+the selectors and the reasoning are in `app/eslint.sinks.config.mjs`.
+
 That job also lints the JavaScript that lives **outside** `app/` - the perf
 harnesses under `scripts/perf/` today, anything under `scripts/` or `.github/`
 tomorrow. It is a fourth step rather than part of `pnpm lint`, because ESLint
@@ -276,8 +283,8 @@ app/node_modules/.bin/eslint --config app/eslint.repo-js.config.mjs \
   $(git ls-files -- '*.mjs' '*.cjs' '*.js' | grep -v '^app/' | grep -v '^engine/vendor/')
 ```
 
-The config is plain ESLint recommended with Node globals - no TypeScript, React
-or Prettier plugin, since these are Node scripts with no tsc behind them and
+The config is plain ESLint recommended with Node globals plus the string-to-code
+rules above - no TypeScript, React or Prettier plugin, since these are Node scripts with no tsc behind them and
 prettier's domain is `app/` alone. Its header says why it sits under `app/`
 while describing the tree above it. The file list comes from `git ls-files` for
 the reason the shell and Python scans do, and the `repo_js` filter that routes a

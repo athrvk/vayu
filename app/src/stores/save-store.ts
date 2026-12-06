@@ -13,8 +13,6 @@
  * and the quit and reconnect flushes (`flushAll`) walk.
  */
 
-/* global setTimeout */
-
 import { create } from "zustand";
 
 import { TIMING } from "@/config/timing";

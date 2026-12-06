@@ -14,43 +14,13 @@
  * preload is CommonJS and cannot import them, so they are pinned here.
  */
 
-import { readFileSync } from "node:fs";
 import { describe, it, expect, vi } from "vitest";
-import { transformWithOxc } from "vite";
-
-const preloadSource = readFileSync(new URL("./preload.ts", import.meta.url), "utf8");
+import { runPreload } from "./preload.testkit";
 
 type Listener = (callback: (...args: unknown[]) => void) => () => void;
 type PreloadApi = Record<string, unknown> & { logs: Record<string, unknown> };
 
-async function loadPreload() {
-	const { code } = await transformWithOxc(preloadSource, "preload.ts", { lang: "ts" });
-	let api: PreloadApi | undefined;
-	const ipcRenderer = {
-		send: vi.fn(),
-		sendSync: vi.fn(),
-		invoke: vi.fn(),
-		on: vi.fn(),
-		removeListener: vi.fn(),
-	};
-	const electron = {
-		contextBridge: {
-			exposeInMainWorld: (_name: string, value: PreloadApi) => {
-				api = value;
-			},
-		},
-		ipcRenderer,
-		webFrame: {},
-		webUtils: {},
-	};
-	new Function("require", "process", "window", code)(
-		() => electron,
-		{ argv: [], platform: "linux" },
-		{ addEventListener: () => {} }
-	);
-	if (!api) throw new Error("the preload exposed nothing");
-	return { api, ipcRenderer };
-}
+const loadPreload = () => runPreload<PreloadApi>();
 
 /** `[method on the API, the channel main sends on]`. `onBeforeQuit` has its own suite (`quit-flow`). */
 const LISTENERS: [string, string][] = [

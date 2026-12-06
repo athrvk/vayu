@@ -6,6 +6,7 @@ import reactRefresh from "eslint-plugin-react-refresh";
 import jsxA11y from "eslint-plugin-jsx-a11y";
 import prettier from "eslint-plugin-prettier";
 import prettierConfig from "eslint-config-prettier";
+import { noHtmlStringSinks, noStringEval } from "./eslint.sinks.config.mjs";
 
 export default [
 	// Base JavaScript config
@@ -152,6 +153,23 @@ export default [
 		files: ["electron/**/*.{ts,tsx}"],
 		rules: {
 			"no-console": "error",
+		},
+	},
+
+	// Production source never turns a string into code or markup (rules and
+	// rationale in eslint.sinks.config.mjs). Tests and testkits are exempt: the
+	// preload harness runs the transpiled preload through `new Function`.
+	{
+		files: ["src/**/*.{ts,tsx}", "electron/**/*.{ts,tsx}"],
+		ignores: ["**/*.test.{ts,tsx}", "**/*.testkit.{ts,tsx}", "src/test/**"],
+		// `no-implied-eval` only recognises a timer it can resolve to a global
+		// variable, and `no-undef` is off for TypeScript, so none is declared.
+		languageOptions: {
+			globals: { setTimeout: "readonly", setInterval: "readonly" },
+		},
+		rules: {
+			...noStringEval,
+			"no-restricted-syntax": ["error", ...noHtmlStringSinks],
 		},
 	},
 

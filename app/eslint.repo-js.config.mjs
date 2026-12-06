@@ -25,6 +25,7 @@
 
 import js from "@eslint/js";
 import globals from "globals";
+import { noHtmlStringSinks, noStringEval } from "./eslint.sinks.config.mjs";
 
 export default [
 	// Everything ESLint is handed comes from the caller's file list, but a stray
@@ -37,6 +38,14 @@ export default [
 	},
 
 	js.configs.recommended,
+
+	// No code or markup from a string (eslint.sinks.config.mjs).
+	{
+		rules: {
+			...noStringEval,
+			"no-restricted-syntax": ["error", ...noHtmlStringSinks],
+		},
+	},
 
 	// `.mjs` is ESM by extension, whatever a package.json says. There is no
 	// package.json outside `app/`, so `.js` is CommonJS by Node's own rule -

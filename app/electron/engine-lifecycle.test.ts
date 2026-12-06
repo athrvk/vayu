@@ -14,7 +14,7 @@
 
 import { readFileSync } from "node:fs";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
-import { transformWithOxc } from "vite";
+import { runPreload } from "./preload.testkit";
 import type { EngineLifecyclePayload as DeclaredPayload } from "../src/types/electron";
 import {
 	ENGINE_LIFECYCLE_CHANNEL,
@@ -161,35 +161,8 @@ describe("the preload's half", () => {
 		getEngineLifecycle: () => Promise<unknown>;
 	}
 
-	/** Run the real preload against a fake `electron`, as `preload-grant-channel.test.ts` does. */
-	async function runPreload() {
-		const { code } = await transformWithOxc(preload, "preload.ts", { lang: "ts" });
-		let api: LifecycleApi | undefined;
-		const ipcRenderer = {
-			send: vi.fn(),
-			sendSync: vi.fn(),
-			invoke: vi.fn(async () => ({ kind: "ready" })),
-			on: vi.fn(),
-			removeListener: vi.fn(),
-		};
-		const electron = {
-			contextBridge: {
-				exposeInMainWorld: (_name: string, value: LifecycleApi) => {
-					api = value;
-				},
-			},
-			ipcRenderer,
-			webFrame: {},
-			webUtils: {},
-		};
-		new Function("require", "process", "window", code)(
-			() => electron,
-			{ argv: [], platform: "linux" },
-			{ addEventListener: () => {} }
-		);
-		if (!api) throw new Error("the preload exposed nothing");
-		return { api, ipcRenderer };
-	}
+	const runLifecyclePreload = () =>
+		runPreload<LifecycleApi>({ ipc: { invoke: async () => ({ kind: "ready" }) } });
 
 	it("spells the channel the way main does", () => {
 		// The preload is CommonJS and cannot import the constant.
@@ -201,7 +174,7 @@ describe("the preload's half", () => {
 	// Mutation check: forward the event object instead of the payload, or
 	// remove a different function than the one added, and this reddens.
 	it("hands each push to the callback, and the unsubscribe removes that listener", async () => {
-		const { api, ipcRenderer } = await runPreload();
+		const { api, ipcRenderer } = await runLifecyclePreload();
 		const callback = vi.fn();
 
 		const unsubscribe = api.onEngineLifecycle(callback);
@@ -218,7 +191,7 @@ describe("the preload's half", () => {
 	});
 
 	it("asks main for the current lifecycle", async () => {
-		const { api, ipcRenderer } = await runPreload();
+		const { api, ipcRenderer } = await runLifecyclePreload();
 
 		await expect(api.getEngineLifecycle()).resolves.toEqual({ kind: "ready" });
 		expect(ipcRenderer.invoke).toHaveBeenCalledWith(ENGINE_LIFECYCLE_CHANNEL);
