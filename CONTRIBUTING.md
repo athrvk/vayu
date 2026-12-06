@@ -291,6 +291,40 @@ the reason the shell and Python scans do, and the `repo_js` filter that routes a
 change here is derived from that same list by
 `app/src/lib/repo-js-lint-routing.test.ts`, so neither half can move alone.
 
+#### Function size
+
+A function in `app/src` or `app/electron` is capped at **200 lines**, blank and
+comment-only lines skipped, which is what ESLint's `max-lines-per-function`
+counts with `skipBlankLines` and `skipComments`. Tests are out of scope; they
+have the file cap under "Test file size". A nested function counts toward its
+parent as well as itself, so a component is held to the cap whole. A function
+that grows past it is split along a seam it already has (a hook, a subcomponent,
+a pure helper), not listed. From the repository root, after `pnpm install` in
+`app/`:
+
+```bash
+python3 scripts/function-size-lint.py            # functions over the cap
+python3 scripts/function-size-lint.py --measure  # the exceptions file this tree needs
+```
+
+The functions over the cap when it was set are listed in
+`scripts/function-size-exceptions.json` with the size each had, and that list
+only shrinks, as the test-file list does: a function over its recorded size
+fails, one now within the cap fails as stale (delete the entry), and CI
+compares the list with the base branch's copy, so an entry cannot be added or
+raised. Splitting a function and lowering its entry is `--measure`.
+
+An entry's key is the file and the function's chain of named scopes,
+`app/src/modules/collections/ImportModal.tsx::ImportModal`, so moving lines
+leaves it alone. A callback is named after the function it is passed to
+(`Chart.useEffect()`) and a repeat in one scope takes `#2`, `#3`; the full
+rules are at the top of `scripts/function-size-measure.mjs`. Renaming a listed
+function or moving it to another file changes its key, and the new key is an
+entry the base-branch comparison refuses, so such a move is made together with
+the split that takes the function under the cap. The lint runs on a pull request
+in `App quality checks`, beside its own suite
+(`scripts/test/function_size_lint_test.py`), and prints nothing when it passes.
+
 ### Shell and Python (tooling)
 
 The installer, the git hooks, the test harnesses and `build.py` are the

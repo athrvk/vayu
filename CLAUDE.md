@@ -14,8 +14,8 @@ React UI, communicating over HTTP on port 9876.
   weekly measurement harness), `cxx-feature-probe`, `vendor-js/` (rebuilds a
   vendored script library from its npm tarballs), `docs-split/` (the committed
   script of a doc split, with its no-loss proof), `docs-lint.py`,
-  `comment-lint.py` and `test-size-lint.py` (the budget lints, each with a
-  ceilings or exceptions file that only goes down)
+  `comment-lint.py`, `test-size-lint.py` and `function-size-lint.py` (the
+  budget lints, each with a ceilings or exceptions file that only goes down)
 
 This file holds only what applies to *every* session. Deeper material loads on
 demand - see [Where the rest lives](#where-the-rest-lives) at the bottom. Every
