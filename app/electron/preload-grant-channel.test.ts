@@ -18,8 +18,8 @@
  */
 
 import { readFileSync } from "node:fs";
-import { describe, it, expect, vi } from "vitest";
-import { transformWithOxc } from "vite";
+import { describe, it, expect } from "vitest";
+import { runPreload } from "./preload.testkit";
 import { FILE_PICKED_CHANNEL } from "./file-grants";
 
 const preloadSource = readFileSync(new URL("./preload.ts", import.meta.url), "utf8");
@@ -28,40 +28,8 @@ interface PreloadApi {
 	getFilePath: (file: unknown) => string;
 }
 
-/** Run the preload with a fake `electron`, answering what it exposed and what it sent. */
-async function loadPreload(getPathForFile: (file: unknown) => string) {
-	const { code } = await transformWithOxc(preloadSource, "preload.ts", { lang: "ts" });
-	let api: PreloadApi | undefined;
-	const ipcRenderer = {
-		send: vi.fn(),
-		sendSync: vi.fn(),
-		invoke: vi.fn(),
-		on: vi.fn(),
-		removeListener: vi.fn(),
-	};
-	const electron = {
-		contextBridge: {
-			exposeInMainWorld: (_name: string, value: PreloadApi) => {
-				api = value;
-			},
-		},
-		ipcRenderer,
-		webFrame: {},
-		webUtils: { getPathForFile },
-	};
-	const requireElectron = (name: string) => {
-		if (name !== "electron") throw new Error(`preload required ${name}`);
-		return electron;
-	};
-	// The preload is a CommonJS script evaluated with these three in scope.
-	new Function("require", "process", "window", code)(
-		requireElectron,
-		{ argv: [], platform: "linux" },
-		{ addEventListener: () => {} }
-	);
-	if (!api) throw new Error("the preload exposed nothing");
-	return { api, ipcRenderer };
-}
+const loadPreload = (getPathForFile: (file: unknown) => string) =>
+	runPreload<PreloadApi>({ getPathForFile });
 
 /** Every `ipcRenderer.<send|sendSync|invoke>(` call's first argument, as written. */
 function ipcChannelArguments(source: string): string[] {

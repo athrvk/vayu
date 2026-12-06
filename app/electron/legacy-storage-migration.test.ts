@@ -25,7 +25,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { transformWithOxc } from "vite";
+import { runPreload } from "./preload.testkit";
 import { LEGACY_FILE_BINDING_KEYS, STORAGE_KEYS } from "../src/constants/storage-keys";
 import type { IpcSenderLike } from "./ipc-sender.js";
 import {
@@ -438,42 +438,29 @@ function fakeStorage(initial: Record<string, string> = {}, refuse = new Set<stri
 	};
 }
 
-/** Run the real preload with a fake `electron`, this argv and this storage. */
-async function runPreload(options: {
+/** Run the real preload with this argv and this storage, and return the fake `ipcRenderer`. */
+async function runLegacyPreload(options: {
 	argv: string[];
 	storage: ReturnType<typeof fakeStorage>["storage"];
 	sendSync: (channel: string) => unknown;
 	send?: (channel: string, ...args: unknown[]) => void;
 }) {
-	const { code } = await transformWithOxc(preloadSource, "preload.ts", { lang: "ts" });
-	const ipcRenderer = {
-		send: vi.fn(options.send ?? (() => {})),
-		sendSync: vi.fn(options.sendSync),
-		invoke: vi.fn(),
-		on: vi.fn(),
-		removeListener: vi.fn(),
-	};
-	const electron = {
-		contextBridge: { exposeInMainWorld: () => {} },
-		ipcRenderer,
-		webFrame: {},
-		webUtils: {},
-	};
-	new Function("require", "process", "window", code)(
-		(name: string) => {
-			if (name !== "electron") throw new Error(`preload required ${name}`);
-			return electron;
-		},
-		{ argv: options.argv, platform: "linux" },
-		{ addEventListener: () => {}, localStorage: options.storage }
-	);
+	const { ipcRenderer } = await runPreload({
+		argv: options.argv,
+		ipc: { send: options.send, sendSync: options.sendSync },
+		window: { localStorage: options.storage },
+	});
 	return ipcRenderer;
 }
 
 describe("the preload's half", () => {
 	it("asks for nothing unless main flagged a pending hand-off", async () => {
 		const { storage, setItem } = fakeStorage();
-		const ipc = await runPreload({ argv: [], storage, sendSync: () => ({ ...OLD_ORIGIN }) });
+		const ipc = await runLegacyPreload({
+			argv: [],
+			storage,
+			sendSync: () => ({ ...OLD_ORIGIN }),
+		});
 
 		expect(ipc.sendSync).not.toHaveBeenCalled();
 		expect(setItem).not.toHaveBeenCalled();
@@ -481,7 +468,7 @@ describe("the preload's half", () => {
 
 	it("writes every key, overwriting one the origin already has (#3021)", async () => {
 		const { storage, setItem, items } = fakeStorage({ "vayu-theme-source": "light" });
-		const ipc = await runPreload({
+		const ipc = await runLegacyPreload({
 			argv: [LEGACY_STORAGE_ARG],
 			storage,
 			sendSync: () => ({
@@ -503,7 +490,7 @@ describe("the preload's half", () => {
 
 	it("counts a refused write and carries on", async () => {
 		const { storage, items } = fakeStorage({}, new Set(["vayu.spec-files"]));
-		const ipc = await runPreload({
+		const ipc = await runLegacyPreload({
 			argv: [LEGACY_STORAGE_ARG],
 			storage,
 			sendSync: () => ({ "vayu.spec-files": "{}", "vayu-theme-source": "dark" }),
@@ -517,7 +504,11 @@ describe("the preload's half", () => {
 
 	it("reports nothing when main holds nothing", async () => {
 		const { storage } = fakeStorage();
-		const ipc = await runPreload({ argv: [LEGACY_STORAGE_ARG], storage, sendSync: () => null });
+		const ipc = await runLegacyPreload({
+			argv: [LEGACY_STORAGE_ARG],
+			storage,
+			sendSync: () => null,
+		});
 
 		expect(ipc.send).not.toHaveBeenCalled();
 	});
@@ -540,7 +531,7 @@ describe("main and the preload together", () => {
 		const { storage, items } = fakeStorage({ "vayu-theme-source": "light" });
 		let doneWhenAsked: boolean | undefined;
 
-		await runPreload({
+		await runLegacyPreload({
 			argv: migration.hasPending() ? [LEGACY_STORAGE_ARG] : [],
 			storage,
 			sendSync: (channel) => {

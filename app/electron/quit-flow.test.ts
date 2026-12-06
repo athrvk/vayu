@@ -19,7 +19,7 @@
 
 import { readFileSync } from "node:fs";
 import { describe, it, expect, vi } from "vitest";
-import { transformWithOxc } from "vite";
+import { runPreload } from "./preload.testkit";
 import {
 	createFlushRequest,
 	createQuitFlow,
@@ -857,38 +857,13 @@ describe("main.ts wiring", () => {
 describe("the preload's half of the ACK", () => {
 	const preload = readFileSync(new URL("./preload.ts", import.meta.url), "utf8");
 
-	/** Run the real preload against a fake `electron`, as `preload-grant-channel.test.ts` does. */
-	async function runPreload() {
-		const { code } = await transformWithOxc(preload, "preload.ts", { lang: "ts" });
-		let api: { onBeforeQuit: (cb: () => Promise<FlushResult>) => () => void } | undefined;
-		const ipcRenderer = {
-			send: vi.fn(),
-			sendSync: vi.fn(),
-			invoke: vi.fn(),
-			on: vi.fn(),
-			removeListener: vi.fn(),
-		};
-		const electron = {
-			contextBridge: {
-				exposeInMainWorld: (_name: string, value: typeof api) => {
-					api = value;
-				},
-			},
-			ipcRenderer,
-			webFrame: {},
-			webUtils: {},
-		};
-		new Function("require", "process", "window", code)(
-			() => electron,
-			{ argv: [], platform: "linux" },
-			{ addEventListener: () => {} }
-		);
-		if (!api) throw new Error("the preload exposed nothing");
-		return { api, ipcRenderer };
-	}
+	type QuitApi = { onBeforeQuit: (cb: () => Promise<FlushResult>) => () => void };
+	const runQuitPreload = () => runPreload<QuitApi>();
 
 	/** The listener the preload put on the request channel. */
-	function requestListener(ipcRenderer: Awaited<ReturnType<typeof runPreload>>["ipcRenderer"]) {
+	function requestListener(
+		ipcRenderer: Awaited<ReturnType<typeof runQuitPreload>>["ipcRenderer"]
+	) {
 		const call = ipcRenderer.on.mock.calls.find(
 			([channel]) => channel === FLUSH_REQUEST_CHANNEL
 		);
@@ -904,7 +879,7 @@ describe("the preload's half of the ACK", () => {
 	});
 
 	it("echoes the flush id main sent beside the result", async () => {
-		const { api, ipcRenderer } = await runPreload();
+		const { api, ipcRenderer } = await runQuitPreload();
 		api.onBeforeQuit(() => Promise.resolve(CLEAN));
 
 		await requestListener(ipcRenderer)({}, 42);
@@ -913,7 +888,7 @@ describe("the preload's half of the ACK", () => {
 	});
 
 	it("reports a flush that threw as a failure, still under its id", async () => {
-		const { api, ipcRenderer } = await runPreload();
+		const { api, ipcRenderer } = await runQuitPreload();
 		api.onBeforeQuit(() => Promise.reject(new Error("store gone")));
 
 		await requestListener(ipcRenderer)({}, 43);
