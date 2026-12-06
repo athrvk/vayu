@@ -120,6 +120,7 @@ jobs:
       repo_js: ${{ steps.area.outputs.repo_js }}
       comment_lint: ${{ steps.area.outputs.comment_lint }}
       test_size_lint: ${{ steps.area.outputs.test_size_lint }}
+      function_size_lint: ${{ steps.area.outputs.function_size_lint }}
     steps:
       # Two invocations, because `predicate-quantifier` applies to the whole
       # action and the two kinds of filter need opposite ones. This one answers
@@ -554,6 +555,16 @@ jobs:
               - '.github/workflows/pr-tests.yml'
               - '!*.md'
               - '!**/*.md'
+            # The app function cap's own inputs. The functions it measures are
+            # under `app/`, which `app` above already routes to `App quality
+            # checks`, where the lint runs; this filter adds the lint, its
+            # measurer, its exceptions and its suite.
+            function_size_lint:
+              - 'scripts/function-size-lint.py'
+              - 'scripts/function-size-measure.mjs'
+              - 'scripts/function-size-exceptions.json'
+              - 'scripts/test/function_size_lint_test.py'
+              - '.github/workflows/pr-tests.yml'
 
       # A suite that already passed on identical inputs in an earlier run of
       # this pull request is not run again: an engine-only push does not re-run
@@ -657,7 +668,9 @@ jobs:
     # here, so an edit to one of those files has to be able to reach this job.
     # Bare rather than ANDed with `code`, to read as the app clause's sibling -
     # `code` is true for any of those paths anyway, none of them being Markdown.
-    if: (needs.changes.outputs.code == 'true' && needs.changes.outputs.app == 'true') || needs.changes.outputs.repo_js == 'true'
+    # The third is the app function cap's own files, for the same reason: its
+    # lint runs here.
+    if: (needs.changes.outputs.code == 'true' && needs.changes.outputs.app == 'true') || needs.changes.outputs.repo_js == 'true' || needs.changes.outputs.function_size_lint == 'true'
     permissions:
       contents: read
     timeout-minutes: 15
@@ -722,6 +735,30 @@ jobs:
       - name: Check frontend formatting
         working-directory: app
         run: pnpm format:check
+
+      # App production functions past the line cap, against exceptions that
+      # only shrink. Here rather than beside `Test file size` because the
+      # measurer parses TypeScript with the app's install, which this job
+      # already has; a job of its own would buy a second install.
+      #
+      # A pull request is compared with the base branch's copy of the
+      # exceptions, so it cannot raise one to make room. A base without the
+      # file (the pull request that introduced it) has nothing to hold the
+      # exceptions to, and runs without a baseline.
+      - name: Test the function-size lint
+        run: python3 scripts/test/function_size_lint_test.py
+
+      - name: Hold app functions to the line cap
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          args=()
+          git fetch --no-tags --depth=1 origin "$BASE_REF"
+          if git cat-file -e FETCH_HEAD:scripts/function-size-exceptions.json 2>/dev/null; then
+            git show FETCH_HEAD:scripts/function-size-exceptions.json > "$RUNNER_TEMP/base-function-exceptions.json"
+            args+=(--baseline "$RUNNER_TEMP/base-function-exceptions.json")
+          fi
+          python3 scripts/function-size-lint.py "${args[@]}"
 
       # Three tsc projects, run concurrently by the script itself. A failing
       # project still fails the script - `concurrently` defaults to
