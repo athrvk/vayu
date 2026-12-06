@@ -5,8 +5,6 @@
  * LICENSE file in the "app" directory of this source tree.
  */
 
-/* global setTimeout */
-
 /**
  * The queue behind the toast UI. It holds what to show; the Radix Toast primitive in
  * `components/ui/toast.tsx` owns when: the dismiss timer, pausing on hover, focus and window blur,

@@ -23,7 +23,7 @@
  *   with `preMatched`, and `ranking.ts` takes it at its word.
  */
 
-/* global setTimeout, clearTimeout */
+/* global clearTimeout */
 
 import { useEffect, useMemo, useState } from "react";
 import { Clock, FolderTree, Search, Zap } from "lucide-react";

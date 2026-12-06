@@ -15,7 +15,7 @@
  * one implementation.
  */
 
-/* global setTimeout, clearTimeout, MutationObserver */
+/* global clearTimeout, MutationObserver */
 
 import { useEffect } from "react";
 import { useSettingsStore } from "@/modules/settings/settings-store";
