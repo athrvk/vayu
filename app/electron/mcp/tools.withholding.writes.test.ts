@@ -138,6 +138,49 @@ describe("secret withholding", () => {
 			}
 		});
 
+		/*
+		 * A saved stream example keeps its frames and no events, so its stored `contentType` is
+		 * what says its body is a stream's (#4174). Mutation check: drop `namesEventStream` from
+		 * `recordMasking` and the split case reads each piece back.
+		 */
+		describe("a text/event-stream example's frames", () => {
+			const PIECES = ["glob-", "secre", "t-1"];
+			const streamExample = (body: string, contentType: string) => ({
+				...EXAMPLES[0],
+				headers: [{ key: "Content-Type", value: contentType, enabled: true }],
+				body,
+				contentType,
+			});
+			const bothReads = async (row: Record<string, unknown>) => {
+				const client = runClient({ listRequestExamples: vi.fn().mockResolvedValue([row]) });
+				const listed = await read("list_request_examples", client, undefined, {
+					requestId: "req_1",
+				});
+				const paged = await read("read_body", client, undefined, {
+					requestId: "req_1",
+					exampleId: "exa_1",
+				});
+				return [listed.body.examples[0].body, paged.body.text] as string[];
+			};
+
+			test("mask a secret they split, by every run of four of its characters", async () => {
+				const frames = PIECES.map((t) => `data: ${JSON.stringify({ t })}\n\n`).join("");
+				const row = streamExample(frames, "text/event-stream; charset=utf-8");
+				for (const body of await bothReads(row)) {
+					expect(body).toContain(REDACTED_MARKER);
+					for (const run of ["glob", "lob-", "secr", "ecre"]) {
+						expect(body, run).not.toContain(run);
+					}
+				}
+			});
+
+			test("leave such a run as stored in a body that is not a stream", async () => {
+				const stored = JSON.stringify({ t: PIECES[1] });
+				const row = streamExample(stored, "application/json");
+				for (const body of await bothReads(row)) expect(body).toBe(stored);
+			});
+		});
+
 		test("an unknown request is still the engine's not_found, naming the id", async () => {
 			const client = runClient({
 				listRequestExamples: vi
