@@ -38,6 +38,7 @@ import {
 	trimCredential,
 } from "@/modules/request-builder/utils/query-encoding";
 import { headerLinesOf } from "@/lib/header-lines";
+import type { SplitSecretRule } from "@/lib/split-secret-mask";
 import { isSensitiveHeaderName } from "@/lib/sensitive-headers";
 import { AUTH_MODE_LABELS, isUneditableAuthMode } from "@/constants/auth-modes";
 import { pluralize } from "@/modules/dashboard/utils/format";
@@ -268,6 +269,10 @@ function secretForms(secret: string): string[] {
  * `applyBytes` is `apply` (or `applyCut`, when `cut`) over a body's bytes ({@link byteSpellings}),
  * the placeholder written as its UTF-8 bytes. Bytes that match nothing come back as the same
  * instance, so a caller memoising on the array (an image preview's object URL) keeps its result.
+ *
+ * `splitRule` is what the split-secret pass over a stream's events reads (`maskSplitSecrets`,
+ * #4166): these spellings and this placeholder, so it masks what `apply` would, and the values as
+ * written, which its runs come from.
  */
 export function createSecretMasker(
 	secrets: string[] | undefined,
@@ -275,11 +280,8 @@ export function createSecretMasker(
 	apiKeyHeaderName?: string,
 	placeholder: string = SECRET_PLACEHOLDER
 ) {
-	const values = active
-		? [
-				...new Set((secrets ?? []).filter((s) => s.trim().length > 0).flatMap(secretForms)),
-			].sort((a, b) => b.length - a.length)
-		: [];
+	const written = active ? (secrets ?? []).filter((s) => s.trim().length > 0) : [];
+	const values = [...new Set(written.flatMap(secretForms))].sort((a, b) => b.length - a.length);
 	let used = false;
 	const markUsed = () => {
 		used = true;
@@ -304,7 +306,8 @@ export function createSecretMasker(
 		used = true;
 		return placeholder;
 	};
-	return { apply, applyCut, applyBytes, applyHeader, wasUsed: () => used };
+	const splitRule: SplitSecretRule = { forms: values, values: written, marker: placeholder };
+	return { apply, applyCut, applyBytes, applyHeader, splitRule, wasUsed: () => used };
 }
 
 /**

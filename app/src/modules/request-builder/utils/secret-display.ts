@@ -16,7 +16,9 @@
  * final response's own header values go through it too ({@link maskReceivedHeaders}), by value and
  * never by name: a header that merely holds the value verbatim is the same disclosure. The response
  * body goes through it as well (#4147), each text field and a base64 body's bytes
- * ({@link maskResponseBodyFields}): a server that echoes a token in its reply has disclosed it.
+ * ({@link maskResponseBodyFields}): a server that echoes a token in its reply has disclosed it. So
+ * do a stream's event rows and joined reply (#4166, {@link maskStreamEvents}), by the MCP server's
+ * rule for a secret split across events.
  *
  * Display only. Callers mask what they draw and keep the true text in state, so a replay, a save
  * as example and a baseline still hold the value that was sent. A value rotated since a stored
@@ -25,7 +27,8 @@
 
 import type { ResponseHeadersPanelProps } from "@/components/shared/response-viewer";
 import { SECRET_UI_MASK, collectSecrets, createSecretMasker } from "@/services/codegen";
-import type { HeaderLine, RedirectHop } from "@/types/domain";
+import { maskSplitSecrets, type StreamEnds } from "@/lib/split-secret-mask";
+import type { HeaderLine, RedirectHop, StreamEndReason, StreamEvent } from "@/types/domain";
 import { base64FromBytes, bytesFromBase64, type ResponseBytes } from "./response-bytes";
 
 type Variables = Parameters<typeof collectSecrets>[0];
@@ -203,4 +206,160 @@ export function maskRedirectHops(
 		...(hop.url !== undefined && { url: masker.apply(hop.url) }),
 		headerLines: hop.headerLines.map((line) => ({ ...line, value: masker.apply(line.value) })),
 	}));
+}
+
+/** A stream's events as the Events tab draws them: the rows, and the reply a stream text path read. */
+export interface StreamEventsShown {
+	events: StreamEvent[];
+	streamText: string | undefined;
+}
+
+/**
+ * Where a stored `events` list stops (#4166), the MCP server's rule for a stored node: it did not
+ * end whole when the list is a prefix (`eventsTruncated`), a cap cut the body it is parsed from
+ * (@p bodyCut), or the stream ended for a reason other than `completed`. A load sample and a step
+ * store no reason, so an absent one cuts nothing by itself. A cut list's last item is the frame the
+ * cut ended.
+ */
+export function storedStreamEnds(stored: {
+	eventsTruncated?: boolean;
+	bodyCut?: boolean;
+	endReason?: StreamEndReason;
+}): StreamEnds {
+	const { eventsTruncated, bodyCut, endReason } = stored;
+	const cut =
+		!!eventsTruncated || !!bodyCut || (endReason !== undefined && endReason !== "completed");
+	return { lastCut: cut, endedWhole: !cut };
+}
+
+/**
+ * Where a live list stops, the MCP server's rule for a streamed read: whole only once the server
+ * closed it (`completed`), so while it is open a secret's prefix at the end of the reply is masked.
+ * Its last event carries no cut marker of its own.
+ */
+export function liveStreamEnds(endReason: StreamEndReason | null | undefined): StreamEnds {
+	return { lastCut: false, endedWhole: endReason === "completed" };
+}
+
+/** @p text masked as cut text when @p cut, an absent one left absent. */
+function maskOptional(masker: SecretMasker, text: string | undefined, cut: boolean | undefined) {
+	return text === undefined ? undefined : maskStoredText(masker, text, cut);
+}
+
+/**
+ * One event with each secret value masked in its `data`, `event`, `sourceId` and `text`, each as
+ * cut text when @p cut (the frame a cut stream body ended) and `data` also under `dataTruncated`.
+ * The event itself when nothing matched, so a row memoized on it does not draw again.
+ */
+function maskEventMembers(masker: SecretMasker, event: StreamEvent, cut: boolean): StreamEvent {
+	const data = maskStoredText(masker, event.data, cut || event.dataTruncated);
+	const name = maskStoredText(masker, event.event, cut);
+	const text = maskOptional(masker, event.text, cut);
+	const sourceId = maskOptional(masker, event.sourceId, cut);
+	const unchanged =
+		data === event.data &&
+		name === event.event &&
+		text === event.text &&
+		sourceId === event.sourceId;
+	if (unchanged) return event;
+	return {
+		...event,
+		data,
+		event: name,
+		...(text !== undefined && { text }),
+		...(sourceId !== undefined && { sourceId }),
+	};
+}
+
+/**
+ * @p shown with each secret value masked (#4166): every event by whole values, then by the split
+ * rule the MCP server reads with (`maskSplitSecrets`), and the joined `streamText` as cut text
+ * unless the stream ended whole. A row nothing reached keeps its object. Under no masker, or one
+ * with no secret, @p shown comes back as given. Display only: the caller keeps the true events.
+ */
+export function maskStreamEvents(
+	masker: SecretMasker | undefined,
+	shown: StreamEventsShown,
+	ends: StreamEnds
+): StreamEventsShown {
+	if (!masker || masker.splitRule.forms.length === 0) return shown;
+	const { events, streamText } = shown;
+	const last = events.length - 1;
+	const oneByOne = events.map((event, at) =>
+		maskEventMembers(masker, event, ends.lastCut && at === last)
+	);
+	return {
+		events: maskSplitSecrets(events, oneByOne, masker.splitRule, ends),
+		streamText: maskOptional(masker, streamText, !ends.endedWhole),
+	};
+}
+
+/**
+ * A list's masking ({@link maskStreamEvents}), kept so the next list, the same one grown at its end,
+ * masks only what its new events can reach ({@link extendStreamEventsMask}).
+ */
+export interface StreamEventsMasking {
+	from: StreamEventsShown;
+	ends: StreamEnds;
+	shown: StreamEventsShown;
+}
+
+/** Whether @p next is @p previous with events appended, as a live list grows. */
+function growsAtEnd(previous: readonly StreamEvent[], next: readonly StreamEvent[]): boolean {
+	const last = previous.length - 1;
+	return (
+		next.length >= previous.length && next[0] === previous[0] && next[last] === previous[last]
+	);
+}
+
+/**
+ * Walking back from @p end, the first index whose events hold the last @p reach code units of both
+ * the joined `text` and the joined `data` before @p end; 0 when the list holds fewer.
+ */
+function reachStart(events: readonly StreamEvent[], end: number, reach: number): number {
+	let at = end;
+	let text = 0;
+	let data = 0;
+	while (at > 0 && (text < reach || data < reach)) {
+		at--;
+		text += events[at].text?.length ?? 0;
+		data += events[at].data.length;
+	}
+	return at;
+}
+
+/**
+ * @p from masked as {@link maskStreamEvents} masks it, reusing @p previous when @p from is its list
+ * grown at the end: a live stream lands a batch every few hundred milliseconds, and masking its
+ * whole list per batch costs time in its length. No match is longer than the longest spelling, so
+ * an appended event, and a tail that moved, reach back at most that many code units of the joined
+ * `text` and `data`. The events before that keep their previous masking; the rest are masked again
+ * with that many units before them for context, which every span reaching them starts within. The
+ * result equals masking the whole list. A list whose last event is cut is masked whole.
+ */
+export function extendStreamEventsMask(
+	previous: StreamEventsMasking | undefined,
+	masker: SecretMasker,
+	from: StreamEventsShown,
+	ends: StreamEnds
+): StreamEventsMasking {
+	const reusable =
+		previous !== undefined &&
+		!ends.lastCut &&
+		!previous.ends.lastCut &&
+		growsAtEnd(previous.from.events, from.events);
+	if (!reusable) return { from, ends, shown: maskStreamEvents(masker, from, ends) };
+	const reach = masker.splitRule.forms[0]?.length ?? 0;
+	const stable = reachStart(previous.from.events, previous.from.events.length, reach);
+	const context = reachStart(from.events, stable, reach);
+	const redone = maskStreamEvents(
+		masker,
+		{ events: from.events.slice(context), streamText: from.streamText },
+		ends
+	);
+	const events = [
+		...previous.shown.events.slice(0, stable),
+		...redone.events.slice(stable - context),
+	];
+	return { from, ends, shown: { events, streamText: redone.streamText } };
 }

@@ -35,7 +35,7 @@
     "app/src/modules/request-builder/components/RequestTabs/panels/SettingsPanel.tsx::SettingsPanel": 308,
     "app/src/modules/request-builder/components/RequestTabs/panels/body/GraphQLBody.tsx::GraphQLBody": 369,
     "app/src/modules/request-builder/components/RequestTabs/panels/body/graphql-explorer/SchemaExplorer.tsx::SchemaExplorer": 217,
-    "app/src/modules/request-builder/components/ResponseViewer/index.tsx::ResponseViewer": 529,
+    "app/src/modules/request-builder/components/ResponseViewer/index.tsx::ResponseViewer": 526,
     "app/src/modules/request-builder/components/UrlBar/SendWithRowDialog.tsx::SendWithRowDialog": 300,
     "app/src/modules/request-builder/context/RequestBuilderProvider.tsx::RequestBuilderProvider": 687,
     "app/src/modules/request-builder/index.tsx::RequestBuilder": 577,

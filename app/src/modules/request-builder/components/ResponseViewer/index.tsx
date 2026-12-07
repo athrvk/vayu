@@ -31,6 +31,7 @@ import {
 } from "@/components/ui";
 import { useRequestBuilderContext } from "../../context";
 import { useMaskedResponseBody } from "../../hooks/useMaskedResponseBody";
+import { useShownStreamEvents } from "../../hooks/useShownStreamEvents";
 import { streamTextPathOf } from "../../utils/execute-mapping";
 import { useExecutionEventsStore } from "@/stores";
 import { useTabSelectionStore } from "@/stores/tab-selection-store";
@@ -229,8 +230,6 @@ export default function ResponseViewer() {
 	const pressedAtByRequest = useExecutionEventsStore((s) =>
 		requestId ? (s.presses[requestId] ?? null) : null
 	);
-	const liveEvents = useExecutionEventsStore((s) => s.events);
-	const liveStreamText = useExecutionEventsStore((s) => s.streamText);
 	const liveErrorCount = useExecutionEventsStore((s) => s.errorCount);
 	// The stream's identity, for the Events window: the list grows in place, so the window resets
 	// when the stream changes, not when a batch lands (#1158).
@@ -317,6 +316,8 @@ export default function ResponseViewer() {
 		shown?.bodyCapped || shown?.bodyTruncated,
 		shown !== null
 	);
+	// The Events tab's list and reply, stored or live, each secret value masked the same way (#4166).
+	const { events, streamText } = useShownStreamEvents(shown, streamIsMine);
 
 	/*
 	 * Another request's stream took this one's live feed (#3352). Its run was not stopped, so the
@@ -426,18 +427,15 @@ export default function ResponseViewer() {
 	const notRunElements = shown.leftOutElements ?? [];
 
 	/*
-	 * Two sources, one list (#574), the handoff `ScenarioRunView` makes. The stored list wins once
-	 * there is one: a finished trace is the record and the only copy with truthful `totalEvents` /
-	 * `eventsTruncated`. `??`, not a length check: a stream that received nothing stores `[]`, an
-	 * answer, not an absence. `isStream` separates "not a stream" from "no events yet".
+	 * Two sources, one list (#574), the handoff `ScenarioRunView` makes, chosen with the reply by
+	 * `useShownStreamEvents` above. The stored list wins once there is one: a finished trace is the
+	 * record and the only copy with truthful `totalEvents` / `eventsTruncated`. `??`, not a length
+	 * check: a stream that received nothing stores `[]`, an answer, not an absence. `isStream`
+	 * separates "not a stream" from "no events yet".
 	 */
 	const storedEvents = shown.events;
-	const events = storedEvents ?? (streamIsMine ? liveEvents : []);
 	const totalEvents = storedEvents ? shown.totalEvents : (liveTotalEvents ?? undefined);
 	const eventsTruncated = storedEvents ? shown.eventsTruncated : false;
-	// The stored string wins as the stored list does, and outlives the stored-items cap. `""` is no
-	// text in both sources, so a path that matched nothing reads the same live and once stored.
-	const streamText = storedEvents ? shown.streamText : liveStreamText;
 	// The path the run was sent with: the stored node's once stored, this request's own while its
 	// feed is live.
 	const streamTextPath = storedEvents
