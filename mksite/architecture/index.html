@@ -1,0 +1,8049 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="How Vayu works: an Electron UI and a C++23 engine as a local sidecar over HTTP, the process lifecycle, and why the split exists.">
+      
+      
+        <meta name="author" content="athrvk">
+      
+      
+        <link rel="canonical" href="https://athrvk.github.io/vayu/architecture/">
+      
+      
+        <link rel="prev" href="..">
+      
+      
+        <link rel="next" href="../compare/vayu-vs-postman/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../images/vayu-icon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+  <title>How It Works - Vayu</title>
+
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,700,700i%7CJetBrains+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  
+  <meta name="google-site-verification" content="9oxsHaOL-f7J6VoYf2jD82plcMxsDyjxsq6Sjfy-LK8">
+
+  
+  
+  
+  
+  
+
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Vayu">
+  <meta property="og:title" content="How It Works - Vayu">
+  <meta property="og:description" content="How Vayu works: an Electron UI and a C++23 engine as a local sidecar over HTTP, the process lifecycle, and why the split exists.">
+  <meta property="og:image" content="https://athrvk.github.io/vayu/images/social-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Vayu - an API client with a native C++ load engine built in. 52,738 req/s sustained from the app's own UI.">
+  <meta property="og:url" content="https://athrvk.github.io/vayu/architecture/">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="How It Works - Vayu">
+  <meta name="twitter:description" content="How Vayu works: an Electron UI and a C++23 engine as a local sidecar over HTTP, the process lifecycle, and why the split exists.">
+  <meta name="twitter:image" content="https://athrvk.github.io/vayu/images/social-card.png">
+  <meta name="twitter:image:alt" content="Vayu - an API client with a native C++ load engine built in. 52,738 req/s sustained from the app's own UI.">
+
+  
+  
+
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#vayu-system-architecture" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="Vayu" class="md-header__button md-logo" aria-label="Vayu" data-md-component="logo">
+      
+  <img src="../images/vayu-icon.png" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Vayu
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              How It Works
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m14.3 16-.7-2h-3.2l-.7 2H7.8L11 7h2l3.2 9zM20 8.69V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12zm-9.15 3.96h2.3L12 9z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_2" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to system preference"  type="radio" name="__palette" id="__palette_2">
+    
+      <label class="md-header__button md-icon" title="Switch to system preference" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/athrvk/vayu" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    athrvk/vayu
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href=".." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    <li class="md-tabs__item md-tabs__item--active">
+      <a href="./" class="md-tabs__link">
+        
+  
+  
+    
+  
+  How It Works
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../compare/vayu-vs-postman/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Compare
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../engine/architecture/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Engine
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../app/architecture/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Desktop App
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../building/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Build from Source
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../request-storage-design/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Design Notes
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../app/api-integration/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Contributing
+
+        </a>
+      </li>
+    
+  
+
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="Vayu" class="md-nav__button md-logo" aria-label="Vayu" data-md-component="logo">
+      
+  <img src="../images/vayu-icon.png" alt="logo">
+
+    </a>
+    Vayu
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/athrvk/vayu" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    athrvk/vayu
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How It Works
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How It Works
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#high-level-architecture" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        High-Level Architecture
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-manager-electron--react" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Manager (Electron + React)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-engine-c" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Engine (C++)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#communication-protocol" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Communication Protocol
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Communication Protocol">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#requestresponse-flow" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Request/Response Flow
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#change-feed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Change Feed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Compare
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Compare
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../compare/vayu-vs-postman/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    vs Postman
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../compare/vayu-vs-bruno/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    vs Bruno
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../compare/vayu-vs-k6/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    vs k6
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../compare/vayu-vs-jmeter/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    vs JMeter
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../compare/vayu-vs-mcp-inspector/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    vs MCP Inspector
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Engine
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Engine
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_2" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../engine/api-reference/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_2" id="__nav_4_2_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    HTTP API
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/api-reference/resource-writes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Resource Writes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/api-reference/request-body/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Request Body
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/api-reference/health-config/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Health, Config and Workspace
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/api-reference/collections/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Collections and Reorder
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/api-reference/requests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Requests and Elements
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/api-reference/trash/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Trash
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/api-reference/examples/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Request Examples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/api-reference/specs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/api-reference/import/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Import
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/api-reference/export/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Export
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/api-reference/environments/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Environments and Globals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/api-reference/changes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Change Feed
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/api-reference/cookies-and-certificates/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cookies and Certificates
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/api-reference/file-access/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    File Access
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/api-reference/inbox/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Webhook Inbox
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/api-reference/mock-server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Mock Server
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/api-reference/authentication/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Authentication
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/api-reference/compose/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    POST /compose
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/api-reference/execute/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    POST /execute
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/api-reference/load-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    POST /runs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/api-reference/scenario-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Scenario Runs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/api-reference/scenario-load/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Scenario Load Runs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/api-reference/metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Metrics and Statistics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/api-reference/live-metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Live Metrics and Events
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/api-reference/runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Runs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/api-reference/collection-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Collection Run Verdicts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/api-reference/scripting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Scripting Completions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../engine/scripting/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Test Scripting
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_3" id="__nav_4_3_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Test Scripting
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/scripting/test-and-expect/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    pm.test() and pm.expect()
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/scripting/response/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Response
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/scripting/response-headers-and-assertions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Response Headers, Cookies and Assertions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/scripting/request/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Request
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/scripting/request-mutation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Mutating the Request
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/scripting/info-and-setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Script Identity, Setup and Teardown
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/scripting/variables/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Variables and Environments
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/scripting/send-request/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    pm.sendRequest
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/scripting/cookies/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cookies
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/scripting/execution-metrics-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Flow Control, Metrics and Data Rows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/scripting/console-and-examples/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Console Output and Examples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/scripting/sandbox/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The Sandbox
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/scripting/require-shelf/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The require Shelf
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/scripting/legacy-and-visualizer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Legacy Objects and the Visualizer
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/scripting/limitations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Editor Support and Limitations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/scripting/execution-context/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Where Each Kind of Script Runs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/scripting/errors-and-practices/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Errors, Best Practices and API Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/elements/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Elements
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Command Line
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_6" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../engine/mcp/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP Server
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_6" id="__nav_4_6_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    MCP Server
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/mcp/transports/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Transports
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/mcp/tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tools
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/mcp/conventions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tool Conventions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/mcp/load-and-specs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Load Runs and Specs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/mcp/runs-and-reports/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Runs and Reports
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/mcp/saved-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Writes to Saved Data
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/mcp/collection-runs-and-mocks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Collection Runs and Local Services
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/mcp/request-composition/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Request Composition
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/mcp/resources-and-prompts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Resources and Prompts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/mcp/safety/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Safety Model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/mcp/secrets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Secret Values
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/mcp/configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/logging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Logging
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/benchmarks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Benchmarks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Desktop App
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Desktop App
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ux-writing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    UX Writing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/variable-resolution/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Variables
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/data-driven-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data-Driven Runs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/openapi/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OpenAPI Collections
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/graphql/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    GraphQL
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/testing-an-llm-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing an LLM API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/pm-api-compatibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Postman Script Support
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/file-name-conventions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    File Naming
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5_10" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../app/import-collections/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Importing Collections
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_5_10" id="__nav_5_10_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_10">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Importing Collections
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/import-collections/postman/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Postman
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/import-collections/postman-environment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Postman Environment and Globals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/import-collections/insomnia-v4/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Insomnia v4
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/import-collections/insomnia-v5/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Insomnia v5
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/import-collections/openapi-v3/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OpenAPI 3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/import-collections/openapi-v2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Swagger 2.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/import-collections/jmeter/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    JMeter .jmx
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/import-collections/mcp-server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP server
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Build from Source
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Build from Source
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../building/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/building/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Engine
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/building/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Desktop App
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design Notes
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Design Notes
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../request-storage-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Request Storage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../lock-file-handling/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Lock Files
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Contributing
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8_1" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../app/api-integration/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Talking to the Engine
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_8_1" id="__nav_8_1_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_8_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Talking to the Engine
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/api-integration/http-client-and-service/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP Client and API Service
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/api-integration/methods-local/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Methods: Configuration and Local Services
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/api-integration/methods-saved/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Methods: Collections, Requests and Examples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/api-integration/methods-specs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Methods: Specs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/api-integration/methods-environments-import/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Methods: Environments, Globals and Import
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/api-integration/methods-execution/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Methods: Execution and Runs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/api-integration/methods-oauth-scripting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Methods: OAuth 2.0 and Scripting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/api-integration/sse-client/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SSE Client
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/api-integration/endpoints/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Endpoints
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/api-integration/execution-flow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Request Execution Flow
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/api-integration/streaming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Streaming Request Execution
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/api-integration/errors-and-connection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Errors and Connection Management
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/api-integration/testing-and-troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing and Troubleshooting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8_2" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../app/COMPONENTS/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    UI Components
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_8_2" id="__nav_8_2_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_8_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    UI Components
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/COMPONENTS/app-shell/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    App Shell
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/COMPONENTS/request-builder/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Request Builder
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/COMPONENTS/graphql-library/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    GraphQL Library
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/COMPONENTS/drag-and-agent-references/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Drag Primitives and Agent References
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/COMPONENTS/collections/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Collections
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/COMPONENTS/dashboard/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Load Test Dashboard
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/COMPONENTS/history/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    History
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/COMPONENTS/variables-and-settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Variables and Settings
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/COMPONENTS/inbox/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Webhook Inbox
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/COMPONENTS/services/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Services
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/COMPONENTS/mock-server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Mock Server
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/COMPONENTS/logs-and-console/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Logs and Console
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/COMPONENTS/welcome/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Welcome
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/COMPONENTS/palette/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Command Palette
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/COMPONENTS/command-registry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Command Registry
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/COMPONENTS/shared-run-status/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared: Breadcrumb, Toasts and Run Status
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/COMPONENTS/shared-run-results/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared: Run Results
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/COMPONENTS/shared-warnings-and-banners/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared: Warnings and Banners
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/COMPONENTS/shared-fields/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared: Fields and Snippets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/COMPONENTS/shared-element-list/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared: ElementList
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/COMPONENTS/shared-response-viewer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared: Response Viewer and Auth
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/COMPONENTS/shared-key-value-editor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared: Key/Value Editor
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/COMPONENTS/shared-variable-input/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared: Variable Input
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/COMPONENTS/shared-code-editor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared: Code Editor
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/COMPONENTS/ui-primitives/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    UI Primitives
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/COMPONENTS/patterns/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Patterns and State
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../design-system/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design System
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_8_3" id="__nav_8_3_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_8_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Design System
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-system/surfaces/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Surface, Foreground and Border Tokens
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-system/accent-and-status/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Accent and Status Colors
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-system/color-schemes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Color Schemes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-system/chart-colors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Chart Series and Text Colors
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-system/categorical-colors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Scope, Decorative and Method Colors
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-system/typography/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Typography
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-system/spacing-and-floors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Spacing and Chrome Floors
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-system/geometry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Geometry
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-system/motion/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Animations and Motion
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-system/focus-states/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Focus and Interaction States
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-system/accessibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Accessibility
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-system/rows-and-drawers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Row Actions and Drawer Panels
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-system/overflow-and-shrink/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overflowing Text and Flex Shrink
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-system/tree-navigation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tree Navigation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-system/dialogs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Dialog Sizes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-system/layout/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Layout Structure
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-system/component-patterns/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Component Patterns
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-system/feedback-and-dashboard/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Feedback and Dashboard Components
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-system/utilities-editor-scrollbar/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Utilities, Editor Widgets and Scrollbars
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../app/state-management/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    State Management
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_8_4" id="__nav_8_4_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_8_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    State Management
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/state-management/tabs-layout-session/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tabs, Layout and Session Stores
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/state-management/data-and-spec-files/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data File, Spec File and Recovery Stores
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/state-management/engine-and-response/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Engine, Response and Console Stores
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/state-management/save-and-drafts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Save and Entity Draft Stores
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/state-management/preferences/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Preference Stores
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/state-management/run-live-state/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Dashboard and Live Run Stores
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/state-management/notices-and-menus/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Notice, Menu and Modal Stores
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/state-management/module-local-stores/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Module-Local Stores
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/state-management/query-hooks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    TanStack Query Hooks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/state-management/query-keys/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Query Keys and Cache Policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/state-management/engine-and-variable-hooks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Engine and Variable Hooks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/state-management/request-builder-context/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    RequestBuilderContext
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/state-management/draft-hooks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Save and Draft Hooks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../app/state-management/flows-and-practices/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Flows and Best Practices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/mcp/internals/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP Internals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8_6" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../engine/db-schema/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Local Database
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_8_6" id="__nav_8_6_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_8_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Local Database
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/db-schema/startup-and-recovery/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Startup and Recovery
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/db-schema/schema-versions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Schema Versions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/db-schema/collections-and-requests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Collections and Requests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/db-schema/specs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Spec Documents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/db-schema/environments-and-globals/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Environments and Globals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/db-schema/credentials-and-files/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Certificates, Files and OAuth Tokens
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/db-schema/runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Runs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/db-schema/run-artifacts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Run Samples, Results and Inbox
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/db-schema/config/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Config Entries
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine/db-schema/indexes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Indexes and VariableValue
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#high-level-architecture" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        High-Level Architecture
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-manager-electron--react" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Manager (Electron + React)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-engine-c" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Engine (C++)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#communication-protocol" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Communication Protocol
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Communication Protocol">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#requestresponse-flow" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Request/Response Flow
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#change-feed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Change Feed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+                
+
+
+
+  
+
+
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+    <a href="https://github.com/athrvk/vayu/edit/master/docs/architecture.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="vayu-system-architecture">Vayu System Architecture<a class="headerlink" href="#vayu-system-architecture" title="Permanent link">&para;</a></h1>
+<p>Vayu uses a <strong>Sidecar Architecture</strong> that decouples the user interface from the execution engine. This separation allows each component to be optimized for its specific purpose:</p>
+<ul>
+<li><strong>The Manager</strong> (Electron/React): Optimized for user experience</li>
+<li><strong>The Engine</strong> (C++): Optimized for raw performance</li>
+</ul>
+<h2 id="high-level-architecture">High-Level Architecture<a class="headerlink" href="#high-level-architecture" title="Permanent link">&para;</a></h2>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>┌─────────────────────────────────────────────────────────────────────┐
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>│                         Vayu Application                            │
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>├─────────────────────────────────────────────────────────────────────┤
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>│                                                                     │
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>│  ┌─────────────────────────┐      ┌─────────────────────────────┐  │
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>│  │     THE MANAGER         │      │        THE ENGINE           │  │
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>│  │   (Electron + React)    │      │          (C++)              │  │
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>│  │                         │      │                             │  │
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>│  │  ┌───────────────────┐  │      │  ┌───────────────────────┐  │
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>│  │  │   Request Builder │  │      │  │    HTTP Server         │  │
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>│  │  │   Response Viewer │  │ HTTP │  │    (cpp-httplib)        │  │
+</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>│  │  │   Dashboard       │◄─┼──────┼─►│    Port: 9876           │  │
+</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>│  │  │   Collections     │  │      │  └───────────────────────┘  │  │
+</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>│  │  └───────────────────┘  │      │             │               │  │
+</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>│  │           │             │      │             ▼               │  │
+</span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>│  │           │             │      │  ┌───────────────────────┐  │
+</span><span id="__span-0-17"><a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>│  │           ▼             │      │  │    Worker Threads     │  │
+</span><span id="__span-0-18"><a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>│  │  ┌───────────────────┐  │      │  │  ┌─────┐ ┌─────┐     │  │
+</span><span id="__span-0-19"><a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>│  │  │   Sidecar Manager │  │      │  │  │ W1  │ │ W2  │ ... │  │
+</span><span id="__span-0-20"><a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>│  │  │   (spawn/kill)    │  │      │  │  └──┬──┘ └──┬──┘     │  │
+</span><span id="__span-0-21"><a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>│  │  └───────────────────┘  │      │  └─────┼──────┼─────────┘  │
+</span><span id="__span-0-22"><a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>│  │                         │      │        │      │            │
+</span><span id="__span-0-23"><a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>│  └─────────────────────────┘      │        ▼      ▼            │
+</span><span id="__span-0-24"><a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>│                                   │  ┌───────────────────────┐  │
+</span><span id="__span-0-25"><a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>│                                   │  │  Event Loop          │  │
+</span><span id="__span-0-26"><a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>│                                   │  │  (curl_multi)        │  │
+</span><span id="__span-0-27"><a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>│                                   │  └───────────────────────┘  │
+</span><span id="__span-0-28"><a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>│                                   │             │               │
+</span><span id="__span-0-29"><a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>│                                   │             ▼               │
+</span><span id="__span-0-30"><a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>│                                   │  ┌───────────────────────┐  │
+</span><span id="__span-0-31"><a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>│                                   │  │  Script Engine        │  │
+</span><span id="__span-0-32"><a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>│                                   │  │  (QuickJS)            │  │
+</span><span id="__span-0-33"><a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>│                                   │  └───────────────────────┘  │
+</span><span id="__span-0-34"><a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>│                                   │             │               │
+</span><span id="__span-0-35"><a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>│                                   │             ▼               │
+</span><span id="__span-0-36"><a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a>│                                   │  ┌───────────────────────┐  │
+</span><span id="__span-0-37"><a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a>│                                   │  │  SQLite Database      │  │
+</span><span id="__span-0-38"><a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a>│                                   │  │  (Collections, Runs)  │  │
+</span><span id="__span-0-39"><a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a>│                                   │  └───────────────────────┘  │
+</span><span id="__span-0-40"><a id="__codelineno-0-40" name="__codelineno-0-40" href="#__codelineno-0-40"></a>│                                   │                             │
+</span><span id="__span-0-41"><a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a>│                                   └─────────────────────────────┘  │
+</span><span id="__span-0-42"><a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a>│                                                                     │
+</span><span id="__span-0-43"><a id="__codelineno-0-43" name="__codelineno-0-43" href="#__codelineno-0-43"></a>└─────────────────────────────────────────────────────────────────────┘
+</span></code></pre></div>
+<h2 id="the-manager-electron--react">The Manager (Electron + React)<a class="headerlink" href="#the-manager-electron--react" title="Permanent link">&para;</a></h2>
+<p>The Manager is the "face" of Vayu-a standard Electron application that provides the graphical interface.</p>
+<p><strong>Key Responsibilities:</strong>
+- Request building and editing
+- Collection management
+- Environment variable management
+- Real-time load test dashboard
+- Run history viewing</p>
+<p><strong>Technology Stack:</strong>
+- <strong>Electron 44</strong>: Desktop app framework
+- <strong>React 19</strong>: UI framework
+- <strong>TypeScript</strong>: Type safety - 7 compiles and checks, 5.9 stays installed for the <code>typescript-eslint</code> parser (see <a href="../app/building/#one-compiler-runs-two-are-installed">app building</a>)
+- <strong>Zustand</strong>: UI state management
+- <strong>TanStack Query</strong>: Server state and caching
+- <strong>Radix UI</strong>: Accessible component primitives
+- <strong>Tailwind CSS</strong>: Styling</p>
+<p>See <a href="../app/architecture/">App Architecture</a> for detailed information.</p>
+<h2 id="the-engine-c">The Engine (C++)<a class="headerlink" href="#the-engine-c" title="Permanent link">&para;</a></h2>
+<p>The Engine is the "muscle"-a headless daemon optimized for maximum I/O throughput.</p>
+<p><strong>Key Responsibilities:</strong>
+- HTTP request execution (libcurl)
+- Load test orchestration
+- Script execution (QuickJS)
+- Metrics collection
+- Data persistence (SQLite)</p>
+<p><strong>Technology Stack:</strong>
+- <strong>C++23</strong>: Core language
+- <strong>cpp-httplib</strong>: HTTP server
+- <strong>libcurl</strong>: HTTP client (HTTP/1.1, HTTP/2 via nghttp2 - HTTP/3 is not supported)
+- <strong>QuickJS</strong>: JavaScript engine for scripts
+- <strong>SQLite</strong>: Embedded database
+- <strong>sqlite_orm</strong>: C++ ORM</p>
+<p>See <a href="../engine/architecture/">Engine Architecture</a> for detailed information.</p>
+<h2 id="communication-protocol">Communication Protocol<a class="headerlink" href="#communication-protocol" title="Permanent link">&para;</a></h2>
+<p>The Manager communicates with the Engine via a localhost HTTP API on port 9876.
+If another program already holds that port, the Manager runs the engine on a
+fallback port instead and tells the renderer which (see
+<a href="#ownership-model">Ownership model</a>); the Dock's engine status shows the address.</p>
+<h3 id="requestresponse-flow">Request/Response Flow<a class="headerlink" href="#requestresponse-flow" title="Permanent link">&para;</a></h3>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>Manager                              Engine
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>   │                                    │
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>   │  POST /execute                     │
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>   │  {method, url, headers, body}      │
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>   ├───────────────────────────────────►│
+</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>   │                                    │
+</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>   │  200 OK                            │
+</span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>   │  {status, headers, body, timing}   │
+</span><span id="__span-1-9"><a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>   │◄───────────────────────────────────┤
+</span></code></pre></div>
+<h3 id="change-feed">Change Feed<a class="headerlink" href="#change-feed" title="Permanent link">&para;</a></h3>
+<p>The engine's stored rows have more writers than the Manager: the stdio MCP CLI,
+<code>vayu-cli</code>, a script against the API, a second window. So the Manager holds one
+Server-Sent Events stream for its whole life, <code>GET /changes</code>, on which the
+engine publishes one event per committed write of a collection, a request, an
+example, an environment, the globals or a trash entry, whoever made it (issue</p>
+<h1 id="3420-the-event-names-the-row-and-the-operation-and-carries-no-row-data">3420). The event names the row and the operation and carries no row data:<a class="headerlink" href="#3420-the-event-names-the-row-and-the-operation-and-carries-no-row-data" title="Permanent link">&para;</a></h1>
+<p>the Manager refetches what it names through its query layer, so a row still
+reaches the UI by exactly one path.</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>Manager                              Engine
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>   │                                    │
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>   │  POST /changes/subscriptions       │
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>   ├───────────────────────────────────►│
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>   │  {subscription}                    │
+</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>   │◄───────────────────────────────────┤
+</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>   │  GET /changes?subscription=ID      │
+</span><span id="__span-2-8"><a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>   │      [&amp;lastEventId=N]              │
+</span><span id="__span-2-9"><a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>   ├───────────────────────────────────►│
+</span><span id="__span-2-10"><a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>   │                                    │
+</span><span id="__span-2-11"><a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a>   │  event: ready (or reset)           │
+</span><span id="__span-2-12"><a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a>   │◄───────────────────────────────────┤
+</span><span id="__span-2-13"><a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a>   │                                    │
+</span><span id="__span-2-14"><a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a>   │  event: change                     │
+</span><span id="__span-2-15"><a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a>   │  data: {kind, id, op, ...}         │
+</span><span id="__span-2-16"><a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a>   │◄───────────────────────────────────┤
+</span><span id="__span-2-17"><a id="__codelineno-2-17" name="__codelineno-2-17" href="#__codelineno-2-17"></a>   │                          (repeated) │
+</span></code></pre></div>
+<p>A stream opens on a single-use subscription id, which the Manager asks for with a
+<code>POST</code> before every connection, a reconnect included. A dropped stream reconnects
+from the last id it saw and the engine replays what was missed; a resume the engine can no longer cover (too far behind, or an id
+from before an engine restart) opens with <code>reset</code> instead, and the Manager
+refetches everything the feed describes. The stream is open only while the
+health poll says the engine is connected. The renderer side is described in
+<a href="../app/state-management/">State management</a>, and the route in the
+<a href="../engine/api-reference/changes/#change-feed">API reference</a>.</p>
+<h3 id="load-test-flow">Load Test Flow<a class="headerlink" href="#load-test-flow" title="Permanent link">&para;</a></h3>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>Manager                              Engine
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>   │                                    │
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>   │  POST /runs                        │
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>   │  {request, mode, duration, ...}   │
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>   ├───────────────────────────────────►│
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>   │                                    │
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>   │  200 OK {runId}                    │
+</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>   │◄───────────────────────────────────┤
+</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>   │                                    │
+</span><span id="__span-3-10"><a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>   │  GET /runs/{runId}/live (SSE)      │
+</span><span id="__span-3-11"><a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>   ├───────────────────────────────────►│
+</span><span id="__span-3-12"><a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a>   │                                    │
+</span><span id="__span-3-13"><a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a>   │  event: metrics                    │
+</span><span id="__span-3-14"><a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a>   │  data: {rps, latency, ...}         │
+</span><span id="__span-3-15"><a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a>   │◄───────────────────────────────────┤
+</span><span id="__span-3-16"><a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a>   │                          (repeated) │
+</span><span id="__span-3-17"><a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a>   │  event: complete                   │
+</span><span id="__span-3-18"><a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a>   │◄───────────────────────────────────┤
+</span><span id="__span-3-19"><a id="__codelineno-3-19" name="__codelineno-3-19" href="#__codelineno-3-19"></a>   │                                    │
+</span><span id="__span-3-20"><a id="__codelineno-3-20" name="__codelineno-3-20" href="#__codelineno-3-20"></a>   │  GET /runs/{runId}/report          │
+</span><span id="__span-3-21"><a id="__codelineno-3-21" name="__codelineno-3-21" href="#__codelineno-3-21"></a>   ├───────────────────────────────────►│
+</span><span id="__span-3-22"><a id="__codelineno-3-22" name="__codelineno-3-22" href="#__codelineno-3-22"></a>   │                                    │
+</span><span id="__span-3-23"><a id="__codelineno-3-23" name="__codelineno-3-23" href="#__codelineno-3-23"></a>   │  200 OK {summary, latency, ...}    │
+</span><span id="__span-3-24"><a id="__codelineno-3-24" name="__codelineno-3-24" href="#__codelineno-3-24"></a>   │◄───────────────────────────────────┤
+</span></code></pre></div>
+<p>For the length of that stream - a load run or a collection run - the Manager can
+hold a system wake lock (<code>electron/power-save.ts</code>, <code>prevent-app-suspension</code>), so
+an OS sleep timer cannot suspend the machine under a test the user walked away
+from and leave the report with a gap it cannot explain. The lock is ref-counted
+and token-based: the renderer's run services take one each over <code>power:hold</code> and
+hand it back on every terminal path, the main process drops a renderer's holds
+when it goes away or reloads, and the blocker stops with the last holder. A run
+that stops being watched without ending hands its lock back too: the two
+services share one SSE client, so starting a collection run takes the socket
+from a streaming load run, and the client tells the displaced service rather
+than closing on it in silence, which would leave that key held for the rest of
+the session (issue #1417). A run replaced by another of its own kind hands the
+key back on the same path: each service ends the run it is replacing before it
+registers the new one, so the key is released and taken again in that order,
+rather than the arriving run being handed its own hand-off and freeing the lock
+it had just taken. A run an MCP agent started holds the lock on the same terms:
+main does not watch runs, it names the run its <code>mcp:data-changed</code> event just
+started and the renderer enters the same watch path a dashboard would (issue</p>
+<h1 id="1419-the-screen-may-still-dim-and-lock-only-suspension-is-refused">1419). The screen may still dim and lock; only suspension is refused.<a class="headerlink" href="#1419-the-screen-may-still-dim-and-lock-only-suspension-is-refused" title="Permanent link">&para;</a></h1>
+<p><strong>It is off by default, because the machine's power settings are the user's.</strong>
+Two things turn it on. The standing preference (Settings &gt; Load testing &gt; Keep
+the machine awake during runs, <code>keepAwakeDuringRuns</code> in <code>client-settings-store</code>)
+is read when a run starts, and with it on every run holds. With it off, a load
+run that declares ten minutes or more asks once when it starts
+(<code>KeepAwakePrompt</code>), and an answer of "keep awake" takes the lock for that run
+only. A collection run is never asked about: it declares no duration, so nothing
+in the app can tell a two-second sequence from a two-hour one.</p>
+<p>The lock is a request to the OS, not a guarantee. When the host suspends anyway
+(a closed lid, a critical battery), main reports the interval to the renderer as
+<code>power:suspended</code> / <code>power:resumed</code>, and the app records it against the run and
+marks it on the charts and in the run's Events tab. The engine cannot carry that
+record: it was suspended too.</p>
+<p><strong>System notifications for a run's end are opt-in and off by default.</strong> The
+renderer decides <em>what</em> is worth saying - it is the only side that knows a run
+reached a terminal state, and the only side that can read the opt-in, which
+lives in a localStorage-backed store main cannot see - over <code>notify:show</code>
+(<code>services/notify.ts</code>); <code>electron/notify.ts</code> decides <em>whether and how</em>, from the
+window's focus and the platform's support, and answers <code>notify:availability</code>
+for the settings row. Nothing is posted while the window is focused - the toast
+already said it. Main treats the request as untrusted: it accepts only the ten
+kinds it lists itself, caps the title at 80 and the body at 240 characters, and
+drops control characters (issue #2378). A run an agent started over MCP notifies like any other: the
+renderer is told the run began and watches it from that moment, so its end
+reaches the user who handed it over and walked away - which is the case the
+setting exists for (issue #1419). Windows shows nothing at all unless
+<code>app.setAppUserModelId</code> matches the shortcut's id; macOS authorizes per bundle
+and refuses one whose code signature does not bind its own <code>Info.plist</code>. Ad-hoc
+signing satisfies it, and <code>install.sh</code> re-signs what it installs, so an
+installed build notifies - but
+the dev <code>Electron.app</code> and a bundle dragged straight out of the DMG do not, so
+system notifications cannot be exercised by <code>pnpm electron:dev</code> on macOS. That
+refusal is caught, latched, and reported in Settings, with the toast standing in
+as the fallback.</p>
+<p>One event carries a second opt-in of its own: an inbox capturing a request
+(issue #1388). Every other kind is terminal and rare - a run ends once, an
+update lands once - and a webhook source can deliver hundreds a minute, so a
+capture notifies only when the global opt-in is on <strong>and</strong> that inbox's own
+toggle is, which sits in the inbox's header rather than in Settings and is off
+by default. The captures of one window are coalesced into a single notification
+naming how many arrived, rather than posted one by one, and the window is a
+property of what a notification is for rather than a setting the user tunes.
+The stream that hears those captures is held app-wide, for every running inbox
+whose toggle is on, rather than by the inbox tab: one tab's surface is mounted
+at a time, so a view-owned stream was silenced by the click onto another tab
+that ordinarily precedes leaving the window (issue #1400).</p>
+<p>Because that answer only exists once something has been posted, Settings can ask
+for one: the Preview beside the toggle posts a real notification over
+<code>notify:test</code>, which ignores the focus check - the user is looking at the panel
+when they press it - but respects the opt-in like everything else: Preview is
+disabled while the setting is off, so seeing what the OS does costs turning the
+setting on, pressing Preview, and turning it off again if it does not fit,
+rather than a button that contradicts the switch beside it. It waits for the OS
+rather than reporting what was attempted, so a refusal turns the row unavailable
+there and then instead of on the first run that ends.</p>
+<p><strong>A run's progress is also mirrored onto the OS chrome</strong>, over <code>runs:progress</code>
+(<code>services/run-progress.ts</code> to <code>electron/run-progress.ts</code>), so a user in another
+application can see how far along a test is without switching back. The renderer
+says what the fraction is - it is the only side that holds a run's denominator -
+and main says what each platform makes of it: a fill on the Windows taskbar
+button, a bar on the macOS Dock icon, and nothing on Linux, where Electron 44
+removed Unity launcher support. A run with no denominator (an open-ended load
+test, or a collection run whose plan frame - the size the engine publishes on
+its stream as the run opens, issue #1398 - never reached the client) shows
+indeterminate on Windows and nothing on macOS; a failed run flashes the Windows
+error state, and keeps it - the terminal clear that follows skips the run that
+just reported a failure, or the flash would be wiped in the tick that painted
+it. A failure gets there two ways, and the second is the ordinary one: the SSE
+client failing to open the stream at all, and the engine's own <code>complete</code> frame
+arriving with <code>status: "failed"</code>, which is what a run that fails while being
+watched sends (issue #1415). Every other terminal path clears the bar, and main
+clears it itself when the renderer that asked for it is destroyed or reloads.
+The bar is not the app's own runs only: a run started by an MCP agent is watched
+from the moment the main process reports it (<code>startedRun</code> on
+<code>mcp:data-changed</code>, issue #1419), so it paints the same fill, and opening its
+dashboard tab later attaches nothing new - <code>startMonitoring</code> is idempotent for a
+run already being watched. One indicator is all the OS gives an application, and
+one run is all the renderer watches: the SSE client is a singleton. A load run
+is refused before it starts while another run holds the stream, and so is a
+collection run; the refusal names the live run and offers to stop it. An agent's
+run, of either kind, is not adopted while another run is live (the single-run
+gate, <code>canStartLoadRun</code> in <code>app/src/stores/run-gate.ts</code>, #3351, #3381). The
+renderer's own starts are all gated, so a stream is taken from a live run only
+as a backstop: the new run closes the old one's stream - and tells its service
+so, which hands the displaced run's wake lock back and gives up its bar rather
+than leaving both standing (issue #1417). The lock is the half with a visible
+outcome: the incoming run claims the indicator before it connects, so the bar is
+transferred rather than cleared, and the displaced run's release - named by the
+run it speaks for - finds nothing of its own left to wipe. The
+superseded run is not stopped and posts no notification: it is still running in
+the engine, so the dashboard keeps it live under its lost-stream callout, and
+its row reaches a terminal status on the next list read rather than through a
+notification for a run nobody is watching. The indicator
+follows the run being watched: a run claims it by id when
+the renderer starts watching it, and a run that no longer holds that claim is
+ignored whether it reports, fails or stops - including a run of the same kind as
+the one that took over, and one whose last batched flush lands after it was
+superseded, neither of which a claim by kind could tell apart from the live run.</p>
+<p><strong>The icon itself carries what the window is not showing</strong>, over <code>icon:signal</code>
+(<code>services/os-icon.ts</code> to <code>electron/os-icon.ts</code>), on the same split as the bar
+above: the renderer reports that a capture landed, that the Inbox is on screen,
+that a run failed, and which collections the user has been in, and main decides
+whether any of it is worth painting and what this platform can paint. Whether
+turns on the window's focus, which is main's question for the reason <code>notify.ts</code>
+gives - a capture the user watched arrive is not unread, and a run that failed
+in front of them needs no mark. What each platform can show is the other half:
+macOS takes a count on the Dock icon (<code>app.setBadgeCount</code>) and a single critical
+bounce for a failure, Windows draws both onto the one taskbar overlay it gives
+an application, and Linux gets neither, since Electron 44 removed Unity launcher
+support. Windows having one overlay and two things to say through it is settled
+in favour of the failure while it stands, with the count coming back underneath
+it when focus takes the failure off. That focus does not clear the count: those
+captures are still unread, and opening the Inbox is what says otherwise. The
+overlay images are drawn rather than shipped (<code>electron/os-icon-overlay.ts</code>),
+which is what lets a test read a count back instead of a person looking at a
+taskbar.</p>
+<p><strong>One of those cues does reach Linux, and it is the one that is conditional.</strong>
+A run reaching a terminal state the user did not ask for flashes the taskbar
+button on Windows and Linux (<code>flashFrame</code>) and bounces the macOS Dock once
+(<code>bounce("informational")</code>), and it does so <strong>only when the system
+notifications are off</strong> - it is the quieter substitute for the toast the user
+declined, not a second cue beside it. The condition is the renderer's, because
+the opt-in lives in a store main cannot see, so nothing is sent at all when the
+setting is on. macOS takes a bounce rather than a flash on purpose: there
+<code>flashFrame</code> bounces until something turns it off, which is the weight a
+<em>failed</em> run already gets from <code>bounce("critical")</code>, while the informational
+bounce ends by itself and so is the one cue here that needs no clearing. The
+flash is cleared by the window's focus, alongside the failed mark.</p>
+<p><strong>The icon offers a way in as well as a state</strong>, and everything arriving that
+way is one kind of thing: an intent, over <code>intent:open</code>
+(<code>electron/open-intent.ts</code>). Three doors lead to it. The macOS Dock menu and the
+Windows Jump List both list New Request and the three most recently opened
+collections, and a click on either is the same request - the Dock menu calls
+into main directly, while a Jump List task is a shortcut to the executable and
+arrives as a command line, on a cold start as <code>process.argv</code> and on a warm one
+as <code>second-instance</code>. A document dropped on the icon is the third: macOS raises
+<code>open-file</code>, the other two put the path on that same command line. Both doors
+pass the path through <code>isImportableFile</code> first. The packaged app declares <code>.json</code>,
+<code>.yaml</code> and <code>.yml</code> as documents it opens (<code>mac.fileAssociations</code> in
+<code>electron-builder.json</code>) with role <code>Viewer</code> and rank
+<code>Alternate</code>, so it appears under Open With and never takes over as the default for
+JSON. Linux lists <code>application/json</code>, <code>application/yaml</code>, <code>application/x-yaml</code> and
+<code>text/yaml</code> as the desktop entry's <code>MimeType</code> (<code>linux.mimeTypes</code>; the <code>x-yaml</code> name is what
+older shared-mime-info releases give <code>.yml</code>). The entry's <code>Exec</code> ends in <code>%U</code>, so a file manager
+may pass a <code>file://</code> URL rather than a path, and <code>parseOpenIntents</code> decodes it to the path before
+the allowlist; a URL that does not name a local file is dropped. Windows registers nothing: NSIS
+rewrites the extension's default handler on install and does not restore it, so there the routes
+in are Shift-dragging the file onto the taskbar button or Open with &gt; Choose another app &gt; Vayu
+(both launch the executable with the path). Intents are
+buffered until the renderer reports <code>did-finish-load</code>, because the earliest of
+them arrives before there is a window at all, and a dropped document that
+vanished into a cold start would look like the app ignoring the double-click.
+They are held again whenever a window is created (the macOS Dock rebuilding a
+closed one) or the main frame starts loading a new document (a reload after a crash or an
+unresponsive renderer; a subframe or same-document navigation does not count), so an intent offered before the new page mounts waits for its
+<code>did-finish-load</code> instead of going to a page with no subscriber (#3339).
+Main carries the path and never reads the file, but it does record the path as
+one the user opened (<code>electron/file-grants.ts</code>, #2357); the renderer reads it
+back through the gated <code>specFile:read</code> channel the import batch already uses,
+which reads only a document holding such a grant, so nothing here becomes a
+second door onto the file system, and the document lands in the Import dialog's
+ledger exactly as a picked file does.</p>
+<p>See <a href="../engine/api-reference/">Engine API Reference</a> for complete endpoint documentation.</p>
+<h2 id="sidecar-pattern">Sidecar Pattern<a class="headerlink" href="#sidecar-pattern" title="Permanent link">&para;</a></h2>
+<p>The Engine runs as a separate process managed by the Electron main process:</p>
+<ol>
+<li><strong>Engine Startup</strong>: Electron spawns the <code>vayu-engine</code> binary on app launch,
+   alongside creating the window rather than before it - first paint does not
+   wait on the engine</li>
+<li><strong>Health Monitoring</strong>: The renderer polls <code>/health</code> to verify connectivity,
+   and the sidecar watches the child process it spawned</li>
+<li><strong>Graceful Shutdown</strong>: Engine is stopped when Electron app quits</li>
+</ol>
+<h3 id="lifecycle-and-operations">Lifecycle and operations<a class="headerlink" href="#lifecycle-and-operations" title="Permanent link">&para;</a></h3>
+<p>The sidecar (<code>electron/sidecar.ts</code>) keeps the engine's life as one value, an
+<code>EngineLifecycle</code> (issue #3336), changed in one place and published to
+listeners on every change:</p>
+<table>
+<thead>
+<tr>
+<th>State</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>idle</code></td>
+<td>Nothing started yet, or a start failed before it had a child</td>
+</tr>
+<tr>
+<td><code>choosingPort</code></td>
+<td>A start is picking its port</td>
+</tr>
+<tr>
+<td><code>replacing</code></td>
+<td>Stopping an engine so this session's can take its place: one found running at start, or this session's own during a restart</td>
+</tr>
+<tr>
+<td><code>spawning</code></td>
+<td>The child is spawned and the readiness poll is running</td>
+</tr>
+<tr>
+<td><code>ready</code></td>
+<td><code>/health</code> answered</td>
+</tr>
+<tr>
+<td><code>slow</code></td>
+<td>The 45-second readiness budget is spent but the child is alive; it is still watched</td>
+</tr>
+<tr>
+<td><code>crashed</code></td>
+<td>The current child left without being asked to: its exit code, signal, last stderr lines, or the message of a child <code>error</code></td>
+</tr>
+<tr>
+<td><code>stopping</code>, <code>stopped</code></td>
+<td>An intentional stop; once the app is quitting nothing but <code>stopped</code> follows <code>stopping</code></td>
+</tr>
+</tbody>
+</table>
+<p>A child leaving while the state is <code>replacing</code> or <code>stopping</code> left because it
+was asked to, and a previous child's late exit during a restart is not the
+current child's: neither is <code>crashed</code>.</p>
+<p>A start or restart that throws is read once, by <code>classifyEngineStartFailure</code>
+(<code>electron/engine-start-failure.ts</code>), for both callers: slow (the budget is
+spent, the child lives on), port in use, overtaken (by a quit or a queued
+restart), or failed. None of them closes the window or quits (issue #3610).
+A failed start whose child exited is explained by the lifecycle's <code>crashed</code>
+facts; one that failed before it had a child, which leaves the lifecycle
+<code>idle</code>, records one sentence for <code>engine:startFailure</code> instead.</p>
+<p><code>start</code>, <code>stop</code>, <code>restart</code> and <code>shutdown</code> run through one queue, so no two of
+them drive the child at once. A restart requested while one is queued or
+running joins it and gets the same result, so two clicks never spawn two
+engines (each spawn mints a grant secret, and a second spawn would leave the
+secret with one child while the other survived). A restart requested during the
+first start's health poll waits for that start rather than killing the child
+the poll is waiting on.</p>
+<h3 id="ownership-model">Ownership model<a class="headerlink" href="#ownership-model" title="Permanent link">&para;</a></h3>
+<p>The engine binds one port and owns one SQLite database, so exactly one app
+instance may drive it. The port is 9876 unless another program holds it, in
+which case the app picks a fallback (below).</p>
+<ul>
+<li><strong>One instance.</strong> The app takes <code>app.requestSingleInstanceLock()</code> before it
+  starts anything. A second launch focuses the running window and exits - it
+  never gets its own engine, and never attaches to the first instance's. A
+  launch from the OS's login item (Settings &gt; General &gt; Start at login) is an
+  ordinary launch: it takes this lock like any other, so a Vayu already running
+  at sign-in is focused, not duplicated. So is the relaunch Windows makes after
+  a restart (<code>--restarted-after-reboot</code>, registered by <code>restart-registration.ts</code>):
+  an ordinary launch that takes the lock, with nothing special-cased.</li>
+<li><strong>The app talks only to the engine it spawned this launch, and hands it a
+  secret</strong> (issue #2356). Each spawn mints a grant secret (32 random bytes, as
+  hex) and passes it in the child's environment as <code>VAYU_GRANT_SECRET</code>, never
+  on the command line, which process listings show; it is not logged. The
+  engine takes it out of its environment at start and requires it, as the
+  <code>X-Vayu-Grant-Secret</code> header, on every write to file trust (allowed folders
+  and picked files, see the <a href="../engine/api-reference/#who-may-call-the-api">API reference</a>).
+  The main process holds it in <code>file-trust-client.ts</code>, the only module that
+  sends it; the renderer and the MCP server never see it. A restart spawns a
+  new engine and a new secret.</li>
+<li><strong>An engine of this app's already running at startup is replaced, never
+  adopted.</strong> If an engine serving the app's data directory answers on one of
+  its ports at startup - an orphan left by a crashed session, or one started by
+  hand on that directory - it was given another launch's secret or none, and
+  nothing can hand it this one, so adopting it would leave every allowed-folder
+  and picked-file write refused for the session. The app asks it to
+  <code>POST /shutdown</code>, waits for it by the PID in the lock file (<code>vayu.lock</code> in the
+  data directory), kills it by that PID if it outstays the grace period, and
+  spawns its own on the same port. The same stop covers an engine built for
+  another Vayu version (issue #1492), which no longer needs a check of its own.
+  What identifies an engine is its <code>/health</code> body (issue #2153): <code>status: "ok"</code>
+  plus a string <code>version</code> and a numeric <code>workers</code>. Another program answering
+  only <code>{"status":"ok"}</code> is a held port - never sent <code>/shutdown</code>. A lock PID
+  that is a live Vayu engine but never answers <code>/health</code> is waited for on the
+  same budget a spawned engine gets, asked to shut down if it answers, and
+  otherwise killed by PID and replaced (issue #1905); a port the lock does not
+  explain is held by another program, and the app moves on to its next port
+  (next bullet). See <code>docs/lock-file-handling.md</code>.</li>
+<li><strong>Opening the app never stops an engine it does not own</strong> (issue #3328).
+  What makes an engine the app's is the <code>dataDir</code> its <code>/health</code> reports
+  (<a href="../engine/api-reference/health-config/#get-health">API reference</a>): the app compares it
+  with its own data directory, both resolved and without a trailing separator,
+  ignoring case on Windows only. A Vayu engine serving another directory - a
+  <code>vayu-engine</code> run from a terminal for <code>vayu-cli</code>, or a second app instance on
+  another profile, which the single-instance lock does not cover - holds its
+  port like any other program: it is never sent <code>/shutdown</code> or killed, and the
+  app takes its next port, so two instances with separate data directories run
+  side by side. An engine too old to report <code>dataDir</code> is never the app's, with
+  or without a live lock: the lock proves the app's engine exists, not that this
+  answering one is it, and stopping a stranger costs more than a fallback port.
+  After upgrading across this change, an orphan of the old release holds its
+  port until it is quit by hand (the port-in-use error names it). The same
+  applies to a standalone daemon: it is left alone only when its <code>--data-dir</code>
+  differs from the app's, and the app's is <code>&lt;repo&gt;/engine/data</code> in a development
+  build, so a daemon run from <code>engine/</code> with its defaults serves the same
+  directory and is replaced. Give a standalone daemon its own <code>--data-dir</code>.</li>
+<li><strong>Another program on 9876 moves the engine, it does not stop the app</strong> (issue
+  #2118). The sidecar walks an ordered list: 9876, then 9880-9889 (a fixed list
+  rather than an OS-assigned port, because the renderer's CSP names its
+  <code>connect-src</code> origins at build time, and clear of the MCP port's default, 9877; an
+  MCP port set inside 9876 or 9880-9889 is refused, so the two cannot collide). A port
+  where the app's own engine answers <code>/health</code> has it replaced there (above), a
+  free one is taken, a held one is skipped. The first start fixes the choice for
+  the life of the app: the main process passes it to the renderer once, as
+  <code>electronAPI.enginePort</code>, and the renderer's <code>ENGINE_BASE_URL</code>, the <code>Origin</code>
+  bridge and the MCP server's engine URL all follow it. The Dock's engine status
+  shows the address while connected. With every port held the app stays up on
+  the disconnected state, the Dock says what holds 9876 ("Another program" or
+  "Another Vayu engine") and to free it, and offers Retry (the renderer was told
+  one port, so Retry looks at 9876 alone), and nothing quits. Tools outside the app assume 9876: <code>vayu-cli --daemon</code>
+  and the stdio MCP launcher's <code>VAYU_ENGINE_URL</code> need the address the Dock shows
+  when the app fell back.</li>
+<li><strong>Quit leaves nothing behind.</strong> Shutdown is <code>POST /shutdown</code> first, then a
+  wait for the process to go, then a name-verified kill by PID if it outstays
+  the grace period. The name check is what keeps a recycled PID from being
+  killed in the engine's place.</li>
+<li><strong>A quit during a restart wins.</strong> Once the app is quitting, the sidecar
+  refuses to start an engine, and a restart already in flight is waited out
+  rather than raced - otherwise a freshly spawned engine outlives the process
+  that was supposed to kill it. A first start that fails because of the quit,
+  or with a restart queued behind it, is overtaken rather than failed: the
+  launch path logs it and records no start failure, since the quit is already
+  happening and the restart answers <code>engine:restart</code> itself.</li>
+<li><strong>An engine that dies, at startup or after it, is shown, with a way back</strong>
+  (issues #3336, #3610). A first start that fails keeps the window: there is
+  no native error box and no quit. A child that exited before it was ready
+  (a locked or damaged data directory, a missing library) is the same <code>crashed</code>
+  state a later crash is, so the Dock reads "Engine disconnected" with the exit
+  code and the last output, beside Restart. A start that failed before it had a
+  child (the binary is missing) gives the Dock one sentence over
+  <code>engine:startFailure</code>, "Couldn't start Vayu's engine: " and the first line of
+  the innermost error, beside Retry; a Retry that fails the same way keeps it,
+  because <code>restartEngine</code> classifies through the same function. The full error
+  is in the main log either way. The main process pushes every lifecycle
+  change to the window on <code>engine:lifecycle</code> (and answers an invoke on the same channel with the
+  current state, for a window that loaded or reloaded after the last push). The renderer
+  keeps the <code>crashed</code> facts in <code>engineCrash</code>; the Dock's connection tooltip says
+  how the engine left (signal, exit code or error, with the last lines it
+  printed) and offers <strong>Restart</strong>, which a crash never did. The lifecycle is
+  facts only: the <code>/health</code> poll is still the one writer of the renderer's
+  <code>engineStatus</code>, and a <code>crashed</code> push asks it to look again (it invalidates
+  the health query alone) rather than waiting out its 30 s healthy interval
+  (issue #3493). The Dock, the Services drawer, the inbox and
+  mock-server tabs, the dirty-tab close guards and the change feed read
+  <code>selectKnownEngineStatus</code>, which lets a crash outrank a <code>connected</code> verdict
+  the poll gave before the push, so the light reads "Engine disconnected"
+  beside Restart and the drawer shows its services stopped, never "Engine
+  connected" and green dots on listeners the crash took with it. The poll's
+  next verdict ends the override, whatever it says: the crash itself stays
+  recorded until <code>ready</code>, which can trail the poll that sees a restarted engine
+  answer, and that engine is connected. A crash pushed inside a
+  restart's start window refetches like any poll there and reads "Starting…"
+  while that restart is in flight. With no restart in flight a recorded crash
+  reads "Engine disconnected" even inside the startup grace, where a failed
+  poll is otherwise "Starting…": an engine that exited at spawn is not coming.
+  A crash stays recorded through a restart's transient states (<code>replacing</code>,
+  <code>choosingPort</code>, <code>spawning</code>, and the <code>idle</code> a failed restart ends on) and is
+  cleared only by <code>ready</code>, <code>slow</code>, <code>stopping</code> or <code>stopped</code>, so a restart that
+  fails leaves Restart on the Dock.
+  A start that cannot succeed keeps its own sentence (<code>engine:startFailure</code>, a
+  held port or a failure before the spawn, with Retry), which takes
+  precedence over a crash. One restart runs at a time across the Dock
+  button, the Settings banner and the dashboard's engine-stopped notice.
+  The engine that
+  comes back is running none of the services the old one held, so the
+  reconnect names them (local services, below).</li>
+<li><strong>A crash ends the runs its engine was executing</strong> (issue #3605). The
+  <code>crashed</code> push, not the health poll, is the signal: the load-test and
+  collection-run services close their streams (the <code>EventSource</code> would retry
+  the dead port for the rest of the session), release the wake lock and flash
+  the OS progress bar failed, and the dashboard's run moves to a non-live
+  <code>engineStopped</code> phase - no Running pill, no Stop, a notice with Restart. The
+  engine-lost notification is the one the user gets, with a sentence added when
+  a run ended; the services post none of their own. The run's ending is the
+  stored report: the restarted engine's startup settles the orphaned run as
+  failed, and once the app sees that engine serving, the dashboard fetches the
+  report and shows it with the partial-run banner. A run view of it in History
+  or the collection tab reads not-live from the crash on, whatever status it
+  cached.</li>
+<li><strong>A dirty editor flushes itself the moment the engine comes back</strong>, on an
+  automatic reconnect (<code>useHealthQuery</code>) or a manual restart
+  (<code>useEngineRestart</code>) alike - both invalidate every query and then flush
+  every registered save context. A failed auto-save's own retry can be backed
+  off up to a minute behind either, and nothing else pokes it sooner; see
+  <code>docs/app/state-management/save-and-drafts.md</code>'s <code>save-store.ts</code> section for the retry and
+  the Dock's persistent "Not saved" state a failure short of that leaves on
+  screen.</li>
+<li><strong>A quit or window-close asks before discarding a flush that did not land</strong>
+  (issue #1489). Both gestures go through one state machine in the main
+  process, <code>quit-flow.ts</code>: <code>idle</code>, then the question below about running
+  services and a live run, then the flush, then the loss question, then
+  <code>proceeding</code>, after which a quit hands over to <code>quit-shutdown.ts</code> to stop
+  the engine and the MCP server. The
+  flush waits out its round trip (the renderer's ACK, or a 2 s ceiling if it
+  never comes) whenever there is a page to ask. With no window, a renderer
+  that is gone, or a page that has not finished loading, nothing is sent and
+  the flush settles at once with nothing to save (<code>createFlushRequest</code>, issue
+  #3610): "has loaded" is the same <code>did-finish-load</code> signal the open intents
+  wait on, so the app keeps one account of whether the page can hear main.
+  What matters is what happens once it settles. The renderer's <code>flushAll</code>
+  resolves to how many contexts saved, failed or stayed pending (a save the
+  editor declined to send); a ceiling with no ACK at all is read the same as
+  a failure, since nothing is known to have landed. Either case holds the
+  quit or close behind one native dialog - "Couldn't save N edits - the
+  engine isn't responding", "Couldn't save N edits - the disk is full" when
+  every failure was the engine's 507 <code>insufficient_storage</code> (the result then
+  carries <code>reason: "disk-full"</code>, issue #2423), or "N edits couldn't be saved as they are" when
+  the engine is fine and every loss is a pending edit, Quit/Close anyway or
+  Keep working - built by <code>buildFlushFailurePrompt</code> in <code>save-flush.ts</code>
+  and shown through the same <code>dialog.showMessageBox</code> primitive the crash and
+  unresponsive-window prompts already use. A clean flush proceeds exactly as
+  before, with no dialog, and so does a quit from a signal whatever the flush
+  reported: it logs the result at warn and goes on (issue #1908). Keep working,
+  like Cancel on the services question, returns the flow to <code>idle</code> and forgets
+  both the flush and the services answer, so the next quit or close flushes
+  again and asks again (issue #3335). Each flush carries an id on
+  <code>before-quit</code> that the renderer echoes on its ACK, and an ACK whose id is not
+  the flush in flight is dropped. A renderer that is replaced (a crash
+  recovered, a hung one reloaded, a new window) also resets the flow. Closing one
+  dirty tab (not the whole window) is the
+  same question asked earlier: <code>useTabsStore.closeTab</code> keeps the tab and
+  toasts instead of unmounting it when the tab is dirty and the engine is not
+  <code>connected</code>, rather than letting <code>useSaveManager</code>'s unmount flush fail into
+  a pane that is already gone.</li>
+<li><strong>Local services are window-scoped, and the close says so.</strong> Everything the
+  Services drawer starts - webhook inboxes, mock servers, mock issuers - runs
+  inside the engine, so quitting stops all of it. On Windows and Linux closing
+  the last window quits; on macOS it hides the window and the app keeps serving
+  until Quit. Neither one takes a listening service silently: a close or quit
+  that would stop something names it - "Close Vayu and stop the 2 services it is
+  running?", with the inbox's port and the mock server's collection - and Cancel
+  leaves everything up. A live run dies the same way, and the same dialog names
+  it first: the load test or collection run the app is showing, which the
+  renderer publishes from <code>stores/run-gate.ts</code> only while the engine is serving
+  ("Quit Vayu and stop the load test and the 2 services it is running?", the
+  load test by its method and URL, and that it ends as stopped with what it has
+  measured so far; issue #3604). macOS's window-close asks nothing, having
+  stopped nothing. The one quit that never asks is a signal: <code>install.sh</code>
+  replaces a running AppImage that way, and a dialog would hold the upgrade
+  open waiting for an answer nobody is there to give (issue #1363). The
+  flush-failure dialog above is no exception: a signal quit that cannot save
+  its edits would stall on it until <code>install.sh</code> killed the app and orphaned
+  the engine (issue #1908).
+  An engine restart stops them too, whether a crash ended the old engine or
+  the user pressed Restart, and neither asks first about services. A Restart
+  pressed with a run live is the exception: it asks before it does anything,
+  in the same dialog ("Restart Vayu's engine and stop the load test it is
+  running?", the services beside the run), and Cancel leaves the run, the
+  services and the engine as they were (issue #3604). For services, what a
+  restart does instead is say so afterwards: the renderer keeps what the
+  cached Services lists said was running when the outage began, and once the
+  health poll or the Restart sees the engine back it compares that by id with the engine's fresh lists
+  and raises one toast naming what is no longer running (three by name, then a
+  count), with a View services action (<code>app/src/lib/services-stopped-by-restart.ts</code>, issue #3493). Both
+  reconnect paths report, and one snapshot is pending per outage, so the user
+  hears it once.</li>
+<li><strong>A taken port is a loud failure, not a silent one.</strong> The engine binds its
+  port (<code>--port</code>, default 9876) before it serves, so anything already holding
+  it makes it print <code>Could not bind 127.0.0.1:&lt;port&gt; - ...</code> to stderr and exit
+  <strong>1</strong> rather than report itself listening. The engine never falls back to
+  another port by itself, because a process that silently moves is a quieter
+  failure than none. The <em>app</em> is what chooses a different port, before it
+  spawns the engine, and then tells every consumer (issue #2118, above); it
+  checks the port is free first, so the engine's exit 1 is the race where
+  something takes the port in between.</li>
+<li><strong>A database written by a newer engine refuses to open, the same way.</strong>
+  <code>Database::migrate_before_sync</code> reads <code>PRAGMA user_version</code> before touching
+  anything else and, on a version newer than this build's <code>SCHEMA_VERSION</code>,
+  throws naming both versions instead of migrating (issue #1492) - the file is
+  never written to. The constructor throw crashes the daemon the same way a
+  bind failure does, so it takes the same path out: exit 1, and the spawn
+  failure's stderr tail (<code>describeSpawnFailure</code> in <code>sidecar.ts</code>) carries the
+  refusal message into the dialog the app already shows for a startup that
+  cannot succeed.</li>
+<li><strong>A startup that cannot succeed fails immediately; one that is merely slow
+  does not.</strong> The readiness poll spends a 45-second budget watching the spawned
+  child as well as the port: an engine that exits first - a missing shared
+  library, a lock it could not acquire - fails the launch at once, naming the
+  exit code or signal and the engine's last stderr lines. An engine still alive
+  when that budget runs out is not killed for it: the sidecar moves it to <code>slow</code>
+  and keeps probing, the launch path logs <code>EngineNotReadyError</code>, and the
+  renderer's health poll adopts it the moment it answers. When the sidecar's own
+  probe sees the answer first it moves to <code>ready</code> and the main process runs the
+  file-grant sync the slow path skipped (not the log floor, which is applied
+  once per launch and already was, at <code>debug</code>). Quitting there would end
+  launches that were seconds from succeeding.</li>
+<li><strong>The window is created alongside the engine, not after it.</strong> First paint must
+  not wait on a process whose own startup housekeeping is allowed to run for 45
+  seconds - <code>db.init()</code> does orphan reconciliation, inbox cleanup and a
+  page-reclaim rewrite before the engine listens at all, and that whole window
+  would be blank screen. Nothing is lost by overlapping them: the renderer
+  tolerates an absent engine by design, polling <code>/health</code> itself and rendering
+  the starting state until one answers - in the Dock and in every query mounted
+  at first paint, which retry a refused connection through the start window
+  instead of failing (<code>lib/query-client.ts</code>). MCP still starts after the window,
+  for its own reason - it reads a config file, and a corrupt one must not cost
+  the user a window.</li>
+<li><strong>MCP is <em>loaded</em> after the window too, not merely started there.</strong> Placing the
+  start call late does nothing about the import: the main process is unbundled,
+  so Node's ESM loader walks <code>main.ts</code>'s static import graph and evaluates every
+  module in it before <code>app.whenReady</code> fires at all. Reaching through the
+  <code>mcp/index.js</code> barrel for anything therefore evaluated the MCP SDK, zod and a
+  7,300-line tool registry - ~250-300 ms ahead of the window on every launch,
+  including the ones where MCP is switched off, since the barrel also carried the
+  preference that decides. <code>main.ts</code> now imports the three self-contained modules
+  it needs at startup (<code>mcp/config</code>, <code>mcp/store</code>, <code>mcp/connect</code>) and pulls the
+  barrel through a cached dynamic <code>import()</code> inside the MCP lifecycle's service
+  factory, behind the enabled check. <code>startup-import-graph.test.ts</code> holds the graph to that.</li>
+</ul>
+<p><strong>Development vs Production:</strong>
+- <strong>Development</strong>: Engine binary at <code>engine/build/vayu-engine</code>
+- <strong>Production</strong>: Engine binary packaged in <code>Vayu.app/Contents/Resources/bin/vayu-engine</code></p>
+<p>See <a href="../app/architecture/#engine-sidecar-electronsidecarts">App Architecture - Sidecar</a> for implementation details.</p>
+<h2 id="data-flow">Data Flow<a class="headerlink" href="#data-flow" title="Permanent link">&para;</a></h2>
+<h3 id="single-request-execution">Single Request Execution<a class="headerlink" href="#single-request-execution" title="Permanent link">&para;</a></h3>
+<ol>
+<li>User builds request in RequestBuilder</li>
+<li>Manager sends <code>POST /compose</code>; the engine interpolates <code>{{variables}}</code> and resolves <code>inherit</code> auth</li>
+<li>Manager sends <code>POST /execute</code> to Engine with the composed payload</li>
+<li>Engine runs pre-request script (if provided)</li>
+<li>Engine executes HTTP request via libcurl</li>
+<li>Engine runs test script (if provided)</li>
+<li>Engine returns response with timing and test results</li>
+<li>Manager displays response in ResponseViewer</li>
+</ol>
+<h3 id="load-test-execution">Load Test Execution<a class="headerlink" href="#load-test-execution" title="Permanent link">&para;</a></h3>
+<ol>
+<li>User configures load test (mode, duration, concurrency)</li>
+<li>Manager sends <code>POST /runs</code> to Engine</li>
+<li>Engine starts load test and returns <code>runId</code></li>
+<li>Manager connects to SSE stream (<code>/runs/{runId}/live</code>)</li>
+<li>Engine streams real-time metrics (RPS, latency, errors)</li>
+<li>Manager updates dashboard in real-time</li>
+<li>When test completes, Manager fetches final report (<code>/runs/{runId}/report</code>)</li>
+</ol>
+<h3 id="outbound-transport">Outbound Transport<a class="headerlink" href="#outbound-transport" title="Permanent link">&para;</a></h3>
+<p>Every request the engine puts on the wire - a design send, a load run, an SSE
+stream, an OAuth token fetch, a spec import by URL, a monitor scrape, a script's
+own <code>pm.sendRequest</code> - leaves through one transport policy, resolved from
+Settings &gt; Network &amp; connectivity at the point of use and applied by a single
+function (<code>detail::apply_transport_policy</code>). There is one hop between the engine and the
+target and it is either absent or a proxy:</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>Engine (libcurl) ──▶ [proxy, when configured] ──▶ Target API
+</span></code></pre></div>
+<p><code>proxyMode</code> decides which:</p>
+<ul>
+<li><code>environment</code> (default) - libcurl's own <code>http_proxy</code> / <code>https_proxy</code> /
+  <code>no_proxy</code> pickup. This is the behaviour a terminal-launched engine already
+  had; a desktop launch usually inherits none of those variables.</li>
+<li><code>system</code> - the proxy this computer is configured with. <strong>The engine cannot
+  resolve that itself</strong>, which is the whole reason this mode has a mechanism
+  rather than a rule: the two networking stacks are disjoint. Chromium resolves
+  the operating system's proxy (and its PAC script) for the Electron shell and
+  reads it on its own; libcurl, which carries every request the user sends, sees
+  none of it. So the main process - the only place both are visible - resolves
+  and writes the answer into the <code>proxySystemUrl</code> setting, where this mode reads
+  it, at startup, when the machine wakes, and when the renderer sees the network
+  change. Two limitations follow and are stated where the mode is chosen: a <strong>PAC
+  script is resolved once</strong>, against a probe URL, and the one answer applies
+  engine-wide (per-URL PAC needs <code>manual</code>); and a <strong>headless engine</strong> has no app
+  to push it a value, so an empty <code>proxySystemUrl</code> falls back to <code>environment</code>
+  rather than to <code>off</code>.</li>
+<li><code>manual</code> - the configured <code>proxyUrl</code>, written the way curl takes it
+  (<code>scheme://user:password@host:port</code>, which covers SOCKS and basic proxy
+  auth).</li>
+<li><code>off</code> - no proxy at all, environment variables included.</li>
+</ul>
+<p><code>proxyBypass</code> (curl's <code>NOPROXY</code> semantics) exempts hosts from the proxy in
+any proxying mode. A failure of the hop itself - an unresolvable proxy host,
+a proxy that is down, a refused CONNECT, a forwarding proxy's 407 on an
+<code>http://</code> request - is reported as its own <code>PROXY_ERROR</code>, never as the target's
+<code>CONNECTION_FAILED</code> or as the server's own answer (a load run still counts that
+407 as a status). Cookies are unaffected: libcurl matches them on the origin
+host, never on the proxy.</p>
+<p>The same policy carries <strong>who the engine trusts</strong>. <code>customCaCertificates</code> holds
+pasted PEM anchors, materialized as a bundle beside the database and added to
+the platform's own trust rather than replacing it, so a TLS-inspecting proxy or
+an internal authority is verifiable on every one of those paths at once. All
+three platforms verify with <strong>one TLS backend</strong> - OpenSSL, pinned in
+<code>engine/vcpkg.json</code> and asserted per CI leg - so <em>additive</em> means one of two
+things depending on where the platform keeps its anchors: Linux and macOS read
+their bundle from disk and the materialized file is that plus the paste, while
+Windows keeps its in the certificate store and the engine loads it with
+<code>CURLSSLOPT_NATIVE_CA</code> beside the bundle. macOS sets that flag too, so the
+Keychain is asked whenever a certificate does not verify against the file. Per request, the Settings tab's
+<em>Verify TLS certificate</em> row turns verification off for one endpoint - stored,
+sent on every send and load test, and painted as a warning while it is off. See
+<a href="../engine/api-reference/health-config/#tls-trust-settings">TLS trust settings</a> for the
+per-platform detail, including what the Windows store does not supply.</p>
+<p>The same trust and the same switch apply to the proxy's own handshake when
+<code>proxyUrl</code> is an <code>https://</code> URL: libcurl keeps those options separate from the
+target's, so the engine writes the proxy twins (<code>CURLOPT_PROXY_CAINFO</code>,
+<code>PROXY_SSL_OPTIONS</code>, <code>PROXY_SSL_VERIFYPEER</code> / <code>_VERIFYHOST</code>) from the same
+values, and a refused proxy certificate is reported as the proxy's.</p>
+<p>It also carries <strong>what the engine proves it is</strong>. An mTLS endpoint asks the
+client for a certificate, and a certificate belongs to the host being called
+rather than to one request - the transfer that needs it is as often a token
+fetch, a redirect or a script's <code>pm.sendRequest</code>. So the engine keeps a
+registry of host to certificate (Settings &gt; Network &amp; connectivity), matches an
+entry per transfer by host and optional port - an exact name, or <code>*.example.com</code>
+for every subdomain of it but never the domain itself - and presents it on every
+one of the paths above without any request naming it. A design send and a
+stream follow a redirect one transfer per hop, so each hop is matched against
+its own host; a load run follows one transfer per hop the same way, so the
+certificate reaches the origin each hop names. Only the file <em>paths</em> are
+stored, so the private key stays where the user's own tooling put it; a
+cert-authenticated exchange reports which entry it used, live and from History
+alike. See <a href="../engine/api-reference/cookies-and-certificates/#client-certificates">Client
+certificates</a>.</p>
+<p>Because all three of those - the hop, the trust and the certificate - fail at
+the <em>first real request</em> and libcurl names the endpoint when they do, the same
+Settings screen carries a <strong>connection test</strong>: one policy-honouring send
+(<code>POST /diagnostics/connection</code>) whose answer says which hop refused, so a
+wrong proxy URL or a missing corporate CA is caught where it was configured.
+It returns an outcome and never the response body. The other half of the same
+honesty rule is on the way in: pasting a curl command imports what it can and
+<strong>names what it could not</strong> - <code>-x</code>, <code>--cert</code>, <code>--cacert</code> and the rest - with a
+pointer to the setting that owns each intent, rather than silently dropping
+them.</p>
+<h3 id="variable-resolution">Variable Resolution<a class="headerlink" href="#variable-resolution" title="Permanent link">&para;</a></h3>
+<p>The <strong>engine</strong> owns execution-time resolution (<code>POST /compose</code>); the renderer
+keeps a preview-only copy. Later sources win:
+<strong>Globals &lt; Collection chain (root to leaf) &lt; Active environment &lt; Bound data row</strong>.
+See <a href="../app/variable-resolution/">Variable resolution</a> for the rules.</p>
+<h2 id="security">Security<a class="headerlink" href="#security" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Script Sandboxing</strong>: QuickJS contexts are isolated with no filesystem
+  access. Scripts can make HTTP requests through <code>pm.sendRequest</code>, subject to
+  the same scheme allowlist as the request itself: only <code>http</code> and <code>https</code> URLs
+  are sent, checked after variables resolve, and every transfer handle is
+  restricted to those two protocols for redirects too
+  (<a href="../engine/api-reference/compose/#url-schemes">URL schemes</a>).</li>
+<li><strong>Local-Only Communication</strong>: Control API only binds to <code>127.0.0.1</code> (port 9876
+  by default; the app may choose a fallback, see <a href="#ownership-model">Ownership model</a>)</li>
+<li><strong>The engine serves no browser</strong>: it sends no CORS header, and before any
+  route runs it refuses a <code>Host</code> that is not <code>127.0.0.1:&lt;port&gt;</code>,
+  <code>localhost:&lt;port&gt;</code> or <code>[::1]:&lt;port&gt;</code> (DNS rebinding) and any request carrying
+  an <code>Origin</code> header; an <code>OPTIONS</code> passing the Host check is answered <code>204</code>
+  with nothing else. A web page in the user's browser can neither read the
+  engine nor change it: a scriptless <code>GET</code> (an <code>&lt;img&gt;</code>, a navigation) still
+  reaches a <code>GET</code> route, gets an opaque answer, and no <code>GET</code> route has a side
+  effect, bar one resource it could hold: a change-feed stream takes a pool
+  thread, so <code>GET /changes</code> opens only on a single-use id from
+  <code>POST /changes/subscriptions</code>, which a page cannot send, and a page cannot
+  fill the stream slots to lock the app out. Local tools (the MCP server,
+  <code>curl</code>, a script) send no <code>Origin</code> and are unaffected
+  (<a href="../engine/api-reference/#who-may-call-the-api">Who may call the API</a>).</li>
+<li><strong>The shell carries the renderer past that gate</strong>: the renderer is a browser
+  context too. The Electron shell (<code>app/electron/engine-origin.ts</code>), on the
+  main window's session, strips the renderer's <code>Origin</code> and <code>Referer</code> from
+  requests to the engine's own address, <code>http://127.0.0.1:&lt;port&gt;/*</code> for the one
+  port the app chose (the filter registers every candidate port, since it is
+  fixed at startup, but only the chosen one is bridged), and supplies the CORS
+  response headers the renderer needs, so the renderer reaches the engine like
+  any local tool. That URL filter is the whole boundary, which is why nothing but
+  the app's own document may load in that session.</li>
+<li><strong>HTML Preview runs nothing and fetches nothing</strong>: the response pane renders
+  the server's markup in an iframe with <code>sandbox=""</code> (no <code>allow-scripts</code>, no
+  <code>allow-same-origin</code>), so it runs no script and never shares the renderer's
+  origin or reaches <code>window.electronAPI</code>. A Content-Security-Policy injected
+  ahead of the markup blocks every network subresource (only <code>data:</code> images,
+  fonts and media and inline styles load), and <code>&lt;base target="_top"&gt;</code> keeps
+  ordinary links inert because the sandbox refuses top navigation
+  (<code>app/src/components/shared/response-viewer/preview-document.ts</code>).</li>
+<li><strong>No response caching</strong>: every engine response carries <code>Cache-Control: no-store</code>
+  and the renderer's fetch client asks for <code>cache: "no-store"</code> as well (#1507).
+  Nothing the engine answers is valid to replay from a browser's disk cache - it
+  is a live read of state (a run, a request, a collection) that changes under
+  the client, and TanStack Query, not the HTTP cache, already holds whatever the
+  renderer keeps between polls.</li>
+<li><strong>Context Isolation</strong>: Electron renderer runs in isolated context (no Node.js access)</li>
+<li><strong>Second layer behind it (#1780)</strong>: the built <code>index.html</code> carries a
+  Content-Security-Policy <code>&lt;meta&gt;</code> (stamped by <code>vite-plugins/csp-meta.ts</code> from
+  <code>electron/renderer-csp.ts</code>, hashing the one inline pre-paint script, no
+  <code>unsafe-eval</code>, <code>connect-src</code> limited to the app and the engine origin,
+  <code>form-action 'none'</code>), a <code>&lt;meta&gt;</code> so it ships inside the document whose
+  script it hashes; the dev server is exempt because its React-refresh
+  preamble is inline. The packaged document is served from the privileged
+  <code>vayu-app://app/</code> scheme (<code>electron/app-protocol.ts</code>, #2380), not <code>file:</code>,
+  so <code>'self'</code> names that one origin rather than every local file. What the
+  <code>file:</code> builds kept in localStorage is carried over once, on the first
+  packaged launch, from a script-less stub page on the <code>file://</code> origin in a
+  hidden, preload-less view (<code>electron/legacy-storage-migration.ts</code>); it is the
+  one <code>file:</code> load left, and it is retired with that module. Device
+  permissions (camera, microphone, geolocation, notifications) are denied on
+  the default session and on every OAuth partition (<code>electron/permissions.ts</code>).
+  <code>update:openReleasePage</code> takes no argument and opens only the release page
+  the updater offered. Electron fuses turn off <code>ELECTRON_RUN_AS_NODE</code>,
+  <code>NODE_OPTIONS</code>, <code>--inspect</code>, non-ASAR loads and the extra privileges
+  Electron grants a <code>file:</code> page in a packaged build, and
+  <code>isDevelopmentBuild()</code> (<code>electron/dev-mode.ts</code>) requires <code>!app.isPackaged</code>.</li>
+<li><strong>The updater installs only a verified installer (#2372)</strong>: on the silent
+  platforms (Windows, Linux AppImage) <code>electron/updater.ts</code> holds the
+  downloaded file back until <code>electron/update-attestation.ts</code> has looked up its
+  SHA-256 in GitHub's attestations API, verified each Sigstore bundle against
+  the public-good trusted root (refreshed over TUF by
+  <code>electron/sigstore-trusted-root.ts</code>), and found
+  the signer to be <code>release.yml</code> in <code>athrvk/vayu</code> at the tag <code>v&lt;version&gt;</code> with a
+  SLSA v1 subject naming that digest. The <code>verified</code> download state, restart-to-install
+  and the quit-time install all wait for it; a failure moves the state to
+  <code>refused</code> and the file is never installed. Any
+  failure, including a network one, refuses: there is no path that accepts after
+  an error. Both requests, the attestation lookup and the TUF refresh, go
+  through the one injected <code>fetch</code> (Electron's <code>net.fetch</code>), so both follow the
+  system proxy (#2738). The check proves the file came out of that workflow run,
+  not that the run was honest; that limit is stated in
+  <a href="https://github.com/athrvk/vayu/blob/master/SECURITY.md#releases">SECURITY.md</a>.</li>
+<li><strong>No Cloud Sync</strong>: All data stored locally in SQLite database</li>
+<li><strong>No spellchecker</strong>: every window the app opens - the shell and the OAuth
+  sign-in window - is created with <code>spellcheck: false</code>, so Chromium checks
+  nothing the user types. That option alone does not stop the Hunspell
+  dictionary download (Google's CDN, on Windows and Linux), which belongs to
+  each session rather than each window; <code>electron/spellcheck.ts</code> therefore
+  empties the spellchecker language list of every session as it is created
+  (<code>app.on("session-created")</code>, registered before <code>app.whenReady</code> so the
+  default session and the OAuth partition are both covered), and nothing is
+  fetched.
+  Monaco's editors are unaffected either way; they own their own text area.</li>
+<li><strong>Proxy credentials</strong>: stored in the <code>proxyUrl</code> setting as plaintext in
+  SQLite, the same way every other stored credential is. Settings draws that
+  one field as a <code>SecretInput</code> (masked until revealed, #1806), keyed on the
+  setting's name; the stored value and the engine's API are unchanged. libcurl derives the
+  <code>Proxy-Authorization</code> header from the URL, and that header is on the
+  redaction list, so credentials do not reach a stored trace. The engine's
+  startup log redacts them too, with or without a scheme (#1781).</li>
+<li><strong>Client-certificate keys</strong>: never stored. The <code>client_certificates</code> table
+  holds the <em>paths</em> of the certificate and key files - one path where the
+  certificate is a PKCS#12 bundle carrying both - and the engine opens them
+  at send time. The key's passphrase is the one part that is stored, plaintext,
+  on the same precedent as every other credential above - and the API never
+  echoes it back, answering <code>hasPassphrase</code> instead.</li>
+</ul>
+<h2 id="performance-characteristics">Performance Characteristics<a class="headerlink" href="#performance-characteristics" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Engine</strong>: Tens of thousands of requests per second (target/hardware dependent; ~45k req/s
+  tuned on loopback in internal testing)</li>
+<li><strong>Lock-Free Design</strong>: High-performance metrics collection with minimal contention</li>
+<li><strong>Async I/O</strong>: Uses <code>curl_multi</code> for concurrent request handling</li>
+<li><strong>Load models</strong>: <code>constant_rps</code> is open-loop (dispatch at a fixed rate); <code>constant_concurrency</code>,
+  <code>ramp_up</code>, <code>iterations</code> and <code>capacity</code> are closed-loop (hold a target in-flight count).
+  <code>capacity</code> is the one whose target adapts to what the run measured, stepping up until latency
+  or the error share breaks its budget. See <a href="../engine/architecture/#load-test-strategies">Engine Architecture</a>.</li>
+<li><strong>Efficient Caching</strong>: TanStack Query caches server responses in Manager</li>
+</ul>
+<h2 id="file-locations">File Locations<a class="headerlink" href="#file-locations" title="Permanent link">&para;</a></h2>
+<h3 id="development">Development<a class="headerlink" href="#development" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Engine Binary</strong>: <code>engine/build/vayu-engine</code></li>
+<li><strong>Engine Data</strong>: <code>engine/data/</code> (database, logs)</li>
+<li><strong>App Source</strong>: <code>app/src/</code></li>
+<li><strong>App Build</strong>: <code>app/dist/</code></li>
+</ul>
+<h3 id="production">Production<a class="headerlink" href="#production" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>macOS</strong>: <code>Vayu.app/Contents/Resources/bin/vayu-engine</code></li>
+<li><strong>Windows</strong>: <code>resources/bin/vayu-engine.exe</code></li>
+<li><strong>Linux</strong>: <code>resources/bin/vayu-engine</code></li>
+<li><strong>Beside the engine, loose in <code>resources/</code></strong> (<code>extraResources</code>, outside the
+  asar so the OS can open them): <code>icon.png</code> and <code>THIRD_PARTY_NOTICES.txt</code>
+  (<code>#2693</code>; reached from Help › Third-party notices and Settings › General)</li>
+<li><strong>Data Directory</strong> (<code>app.getPath("userData")</code>, named by <code>main.ts</code> from
+  <code>USER_DATA_DIR_NAME</code> in <code>app/electron/constants.ts</code>):</li>
+<li>macOS: <code>~/Library/Application Support/Vayu/</code></li>
+<li>Windows: <code>%APPDATA%/Vayu/</code></li>
+<li>Linux: <code>~/.config/Vayu/</code></li>
+</ul>
+<hr />
+<p><em>See: <a href="../engine/architecture/">Engine Architecture</a> | <a href="../app/architecture/">App Architecture</a> | <a href="../engine/api-reference/">Engine API Reference</a></em></p>
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href=".." class="md-footer__link md-footer__link--prev" aria-label="Previous: Home">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Home
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../compare/vayu-vs-postman/" class="md-footer__link md-footer__link--next" aria-label="Next: vs Postman">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                vs Postman
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Engine AGPL-3.0 &middot; App Apache-2.0
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+    <a href="https://github.com/athrvk/vayu" target="_blank" rel="noopener" title="Vayu on GitHub" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["content.action.edit", "content.code.annotate", "content.code.copy", "navigation.footer", "navigation.indexes", "navigation.instant", "navigation.instant.prefetch", "navigation.path", "navigation.sections", "navigation.tabs", "navigation.top", "navigation.tracking", "search.highlight", "search.suggest", "toc.follow"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

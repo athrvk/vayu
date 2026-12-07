@@ -1,0 +1,7974 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="The tables a run writes as it goes: metric ticks, monitor samples, results, stored bodies and the webhook inbox.">
+      
+      
+        <meta name="author" content="athrvk">
+      
+      
+        <link rel="canonical" href="https://athrvk.github.io/vayu/engine/db-schema/run-artifacts/">
+      
+      
+        <link rel="prev" href="../runs/">
+      
+      
+        <link rel="next" href="../config/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../images/vayu-icon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+  <title>Run Samples, Results and Inbox - Vayu</title>
+
+    
+      <link rel="stylesheet" href="../../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,700,700i%7CJetBrains+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  
+  <meta name="google-site-verification" content="9oxsHaOL-f7J6VoYf2jD82plcMxsDyjxsq6Sjfy-LK8">
+
+  
+  
+  
+  
+  
+
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Vayu">
+  <meta property="og:title" content="Run Samples, Results and Inbox - Vayu">
+  <meta property="og:description" content="The tables a run writes as it goes: metric ticks, monitor samples, results, stored bodies and the webhook inbox.">
+  <meta property="og:image" content="https://athrvk.github.io/vayu/images/social-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Vayu - an API client with a native C++ load engine built in. 52,738 req/s sustained from the app's own UI.">
+  <meta property="og:url" content="https://athrvk.github.io/vayu/engine/db-schema/run-artifacts/">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Run Samples, Results and Inbox - Vayu">
+  <meta name="twitter:description" content="The tables a run writes as it goes: metric ticks, monitor samples, results, stored bodies and the webhook inbox.">
+  <meta name="twitter:image" content="https://athrvk.github.io/vayu/images/social-card.png">
+  <meta name="twitter:image:alt" content="Vayu - an API client with a native C++ load engine built in. 52,738 req/s sustained from the app's own UI.">
+
+  
+  
+
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#run-samples-results-and-the-inbox" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../../.." title="Vayu" class="md-header__button md-logo" aria-label="Vayu" data-md-component="logo">
+      
+  <img src="../../../images/vayu-icon.png" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Vayu
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Run Samples, Results and Inbox
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m14.3 16-.7-2h-3.2l-.7 2H7.8L11 7h2l3.2 9zM20 8.69V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12zm-9.15 3.96h2.3L12 9z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_2" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to system preference"  type="radio" name="__palette" id="__palette_2">
+    
+      <label class="md-header__button md-icon" title="Switch to system preference" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/athrvk/vayu" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    athrvk/vayu
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../.." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../../architecture/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  How It Works
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../compare/vayu-vs-postman/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Compare
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../architecture/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Engine
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../app/architecture/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Desktop App
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../building/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Build from Source
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../request-storage-design/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Design Notes
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../../../app/api-integration/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Contributing
+
+        </a>
+      </li>
+    
+  
+
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../.." title="Vayu" class="md-nav__button md-logo" aria-label="Vayu" data-md-component="logo">
+      
+  <img src="../../../images/vayu-icon.png" alt="logo">
+
+    </a>
+    Vayu
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/athrvk/vayu" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    athrvk/vayu
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How It Works
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Compare
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Compare
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../compare/vayu-vs-postman/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    vs Postman
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../compare/vayu-vs-bruno/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    vs Bruno
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../compare/vayu-vs-k6/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    vs k6
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../compare/vayu-vs-jmeter/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    vs JMeter
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../compare/vayu-vs-mcp-inspector/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    vs MCP Inspector
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Engine
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Engine
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_2" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../api-reference/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_2" id="__nav_4_2_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    HTTP API
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api-reference/resource-writes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Resource Writes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api-reference/request-body/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Request Body
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api-reference/health-config/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Health, Config and Workspace
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api-reference/collections/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Collections and Reorder
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api-reference/requests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Requests and Elements
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api-reference/trash/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Trash
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api-reference/examples/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Request Examples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api-reference/specs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api-reference/import/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Import
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api-reference/export/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Export
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api-reference/environments/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Environments and Globals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api-reference/changes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Change Feed
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api-reference/cookies-and-certificates/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cookies and Certificates
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api-reference/file-access/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    File Access
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api-reference/inbox/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Webhook Inbox
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api-reference/mock-server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Mock Server
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api-reference/authentication/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Authentication
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api-reference/compose/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    POST /compose
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api-reference/execute/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    POST /execute
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api-reference/load-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    POST /runs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api-reference/scenario-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Scenario Runs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api-reference/scenario-load/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Scenario Load Runs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api-reference/metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Metrics and Statistics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api-reference/live-metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Live Metrics and Events
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api-reference/runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Runs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api-reference/collection-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Collection Run Verdicts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api-reference/scripting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Scripting Completions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../scripting/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Test Scripting
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_3" id="__nav_4_3_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Test Scripting
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../scripting/test-and-expect/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    pm.test() and pm.expect()
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../scripting/response/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Response
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../scripting/response-headers-and-assertions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Response Headers, Cookies and Assertions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../scripting/request/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Request
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../scripting/request-mutation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Mutating the Request
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../scripting/info-and-setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Script Identity, Setup and Teardown
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../scripting/variables/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Variables and Environments
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../scripting/send-request/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    pm.sendRequest
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../scripting/cookies/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cookies
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../scripting/execution-metrics-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Flow Control, Metrics and Data Rows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../scripting/console-and-examples/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Console Output and Examples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../scripting/sandbox/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The Sandbox
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../scripting/require-shelf/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The require Shelf
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../scripting/legacy-and-visualizer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Legacy Objects and the Visualizer
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../scripting/limitations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Editor Support and Limitations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../scripting/execution-context/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Where Each Kind of Script Runs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../scripting/errors-and-practices/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Errors, Best Practices and API Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../elements/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Elements
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Command Line
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_6" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../mcp/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP Server
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_6" id="__nav_4_6_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    MCP Server
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../mcp/transports/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Transports
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../mcp/tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tools
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../mcp/conventions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tool Conventions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../mcp/load-and-specs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Load Runs and Specs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../mcp/runs-and-reports/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Runs and Reports
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../mcp/saved-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Writes to Saved Data
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../mcp/collection-runs-and-mocks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Collection Runs and Local Services
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../mcp/request-composition/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Request Composition
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../mcp/resources-and-prompts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Resources and Prompts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../mcp/safety/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Safety Model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../mcp/secrets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Secret Values
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../mcp/configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../logging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Logging
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../benchmarks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Benchmarks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Desktop App
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Desktop App
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../ux-writing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    UX Writing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/variable-resolution/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Variables
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/data-driven-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data-Driven Runs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/openapi/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OpenAPI Collections
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/graphql/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    GraphQL
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/testing-an-llm-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing an LLM API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/pm-api-compatibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Postman Script Support
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/file-name-conventions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    File Naming
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5_10" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../app/import-collections/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Importing Collections
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_5_10" id="__nav_5_10_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_10">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Importing Collections
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/import-collections/postman/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Postman
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/import-collections/postman-environment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Postman Environment and Globals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/import-collections/insomnia-v4/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Insomnia v4
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/import-collections/insomnia-v5/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Insomnia v5
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/import-collections/openapi-v3/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OpenAPI 3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/import-collections/openapi-v2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Swagger 2.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/import-collections/jmeter/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    JMeter .jmx
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/import-collections/mcp-server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP server
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Build from Source
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Build from Source
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../building/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../building/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Engine
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/building/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Desktop App
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design Notes
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Design Notes
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../request-storage-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Request Storage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../lock-file-handling/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Lock Files
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Contributing
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8_1" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../app/api-integration/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Talking to the Engine
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_8_1" id="__nav_8_1_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_8_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Talking to the Engine
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/api-integration/http-client-and-service/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP Client and API Service
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/api-integration/methods-local/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Methods: Configuration and Local Services
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/api-integration/methods-saved/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Methods: Collections, Requests and Examples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/api-integration/methods-specs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Methods: Specs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/api-integration/methods-environments-import/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Methods: Environments, Globals and Import
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/api-integration/methods-execution/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Methods: Execution and Runs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/api-integration/methods-oauth-scripting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Methods: OAuth 2.0 and Scripting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/api-integration/sse-client/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SSE Client
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/api-integration/endpoints/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Endpoints
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/api-integration/execution-flow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Request Execution Flow
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/api-integration/streaming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Streaming Request Execution
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/api-integration/errors-and-connection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Errors and Connection Management
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/api-integration/testing-and-troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing and Troubleshooting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8_2" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../app/COMPONENTS/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    UI Components
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_8_2" id="__nav_8_2_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_8_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    UI Components
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/COMPONENTS/app-shell/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    App Shell
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/COMPONENTS/request-builder/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Request Builder
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/COMPONENTS/graphql-library/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    GraphQL Library
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/COMPONENTS/drag-and-agent-references/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Drag Primitives and Agent References
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/COMPONENTS/collections/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Collections
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/COMPONENTS/dashboard/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Load Test Dashboard
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/COMPONENTS/history/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    History
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/COMPONENTS/variables-and-settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Variables and Settings
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/COMPONENTS/inbox/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Webhook Inbox
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/COMPONENTS/services/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Services
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/COMPONENTS/mock-server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Mock Server
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/COMPONENTS/logs-and-console/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Logs and Console
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/COMPONENTS/welcome/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Welcome
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/COMPONENTS/palette/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Command Palette
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/COMPONENTS/command-registry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Command Registry
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/COMPONENTS/shared-run-status/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared: Breadcrumb, Toasts and Run Status
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/COMPONENTS/shared-run-results/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared: Run Results
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/COMPONENTS/shared-warnings-and-banners/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared: Warnings and Banners
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/COMPONENTS/shared-fields/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared: Fields and Snippets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/COMPONENTS/shared-element-list/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared: ElementList
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/COMPONENTS/shared-response-viewer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared: Response Viewer and Auth
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/COMPONENTS/shared-key-value-editor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared: Key/Value Editor
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/COMPONENTS/shared-variable-input/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared: Variable Input
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/COMPONENTS/shared-code-editor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared: Code Editor
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/COMPONENTS/ui-primitives/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    UI Primitives
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/COMPONENTS/patterns/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Patterns and State
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../design-system/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design System
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_8_3" id="__nav_8_3_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_8_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Design System
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../design-system/surfaces/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Surface, Foreground and Border Tokens
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../design-system/accent-and-status/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Accent and Status Colors
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../design-system/color-schemes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Color Schemes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../design-system/chart-colors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Chart Series and Text Colors
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../design-system/categorical-colors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Scope, Decorative and Method Colors
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../design-system/typography/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Typography
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../design-system/spacing-and-floors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Spacing and Chrome Floors
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../design-system/geometry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Geometry
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../design-system/motion/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Animations and Motion
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../design-system/focus-states/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Focus and Interaction States
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../design-system/accessibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Accessibility
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../design-system/rows-and-drawers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Row Actions and Drawer Panels
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../design-system/overflow-and-shrink/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overflowing Text and Flex Shrink
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../design-system/tree-navigation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tree Navigation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../design-system/dialogs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Dialog Sizes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../design-system/layout/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Layout Structure
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../design-system/component-patterns/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Component Patterns
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../design-system/feedback-and-dashboard/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Feedback and Dashboard Components
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../design-system/utilities-editor-scrollbar/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Utilities, Editor Widgets and Scrollbars
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../app/state-management/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    State Management
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_8_4" id="__nav_8_4_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_8_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    State Management
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/state-management/tabs-layout-session/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tabs, Layout and Session Stores
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/state-management/data-and-spec-files/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data File, Spec File and Recovery Stores
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/state-management/engine-and-response/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Engine, Response and Console Stores
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/state-management/save-and-drafts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Save and Entity Draft Stores
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/state-management/preferences/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Preference Stores
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/state-management/run-live-state/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Dashboard and Live Run Stores
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/state-management/notices-and-menus/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Notice, Menu and Modal Stores
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/state-management/module-local-stores/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Module-Local Stores
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/state-management/query-hooks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    TanStack Query Hooks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/state-management/query-keys/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Query Keys and Cache Policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/state-management/engine-and-variable-hooks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Engine and Variable Hooks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/state-management/request-builder-context/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    RequestBuilderContext
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/state-management/draft-hooks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Save and Draft Hooks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../app/state-management/flows-and-practices/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Flows and Best Practices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../mcp/internals/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP Internals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8_6" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Local Database
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_8_6" id="__nav_8_6_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_8_6_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_8_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Local Database
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../startup-and-recovery/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Startup and Recovery
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../schema-versions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Schema Versions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../collections-and-requests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Collections and Requests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../specs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Spec Documents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../environments-and-globals/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Environments and Globals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../credentials-and-files/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Certificates, Files and OAuth Tokens
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Runs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Run Samples, Results and Inbox
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Run Samples, Results and Inbox
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#metric_ticks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        metric_ticks
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#monitor_samples" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        monitor_samples
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        results
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="results">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#latency_ms-in-full" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        latency_ms in full
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#load-run-success-sample-in-full" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Load run, success sample in full
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#load-run-error-in-full" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Load run, error in full
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#design-mode-trace-in-full" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Design mode trace in full
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#load-run-script-validation-in-full" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Load run, script validation in full
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-run-one-row-per-step-execution-in-full" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario run, one row per step execution in full
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#result_bodies" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        result_bodies
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="result_bodies">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#stream_text_path-in-full" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        stream_text_path in full
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#body_blobs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        body_blobs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#inbox_requests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        inbox_requests
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../config/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Config Entries
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../indexes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Indexes and VariableValue
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#metric_ticks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        metric_ticks
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#monitor_samples" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        monitor_samples
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        results
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="results">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#latency_ms-in-full" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        latency_ms in full
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#load-run-success-sample-in-full" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Load run, success sample in full
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#load-run-error-in-full" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Load run, error in full
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#design-mode-trace-in-full" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Design mode trace in full
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#load-run-script-validation-in-full" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Load run, script validation in full
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-run-one-row-per-step-execution-in-full" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario run, one row per step execution in full
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#result_bodies" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        result_bodies
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="result_bodies">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#stream_text_path-in-full" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        stream_text_path in full
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#body_blobs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        body_blobs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#inbox_requests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        inbox_requests
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+                
+
+
+
+  
+
+
+  <nav class="md-path" aria-label="Navigation" >
+    <ol class="md-path__list">
+      
+        
+  
+  
+    <li class="md-path__item">
+      <a href="../../.." class="md-path__link">
+        
+  <span class="md-ellipsis">
+    Home
+  </span>
+
+      </a>
+    </li>
+  
+
+      
+      
+        
+  
+  
+    
+    
+      
+  
+  
+    
+    
+      <li class="md-path__item">
+        <a href="../../../app/api-integration/" class="md-path__link">
+          
+  <span class="md-ellipsis">
+    Contributing
+  </span>
+
+        </a>
+      </li>
+    
+  
+
+    
+  
+
+      
+        
+  
+  
+    
+    
+      <li class="md-path__item">
+        <a href="../" class="md-path__link">
+          
+  <span class="md-ellipsis">
+    Local Database
+  </span>
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ol>
+  </nav>
+
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+    <a href="https://github.com/athrvk/vayu/edit/master/docs/engine/db-schema/run-artifacts.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="run-samples-results-and-the-inbox">Run samples, results and the inbox<a class="headerlink" href="#run-samples-results-and-the-inbox" title="Permanent link">&para;</a></h1>
+<h2 id="metric_ticks"><code>metric_ticks</code><a class="headerlink" href="#metric_ticks" title="Permanent link">&para;</a></h2>
+<p>The time series for a load test: <strong>one wide row per persisted tick</strong> (~1/s), written by the metrics producer thread.
+Struct is <code>db::MetricTick</code>.
+Auto-created by <code>sync_schema()</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Column</th>
+<th>Type</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>INTEGER PK</td>
+<td>Autoincrement</td>
+</tr>
+<tr>
+<td><code>run_id</code></td>
+<td>TEXT</td>
+<td>FK → <code>runs.id</code></td>
+</tr>
+<tr>
+<td><code>timestamp</code></td>
+<td>INTEGER</td>
+<td>Unix ms - the tick's single wall-clock sample</td>
+</tr>
+<tr>
+<td><code>payload</code></td>
+<td>TEXT</td>
+<td>JSON: the complete tick object (below)</td>
+</tr>
+</tbody>
+</table>
+<p><code>payload</code> <strong>is</strong> one <code>data[]</code> entry of <code>GET /runs/:runId/metrics</code> - the app's snake_case <code>LoadTestMetrics</code> shape, built once at write time by <code>vayu::core::build_metric_tick_payload</code> instead of being reassembled per request:</p>
+<div class="language-json highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="p">{</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="nt">"timestamp"</span><span class="p">:</span><span class="w"> </span><span class="mi">1730000001000</span><span class="p">,</span><span class="w"> </span><span class="nt">"elapsed_seconds"</span><span class="p">:</span><span class="w"> </span><span class="mf">1.0</span><span class="p">,</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">  </span><span class="nt">"requests_completed"</span><span class="p">:</span><span class="w"> </span><span class="mi">120</span><span class="p">,</span><span class="w"> </span><span class="nt">"requests_failed"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">  </span><span class="nt">"http_errors"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">"no_response"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="nt">"cancelled"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">  </span><span class="nt">"current_rps"</span><span class="p">:</span><span class="w"> </span><span class="mf">118.4</span><span class="p">,</span><span class="w"> </span><span class="nt">"current_send_rate"</span><span class="p">:</span><span class="w"> </span><span class="mf">120.2</span><span class="p">,</span><span class="w"> </span><span class="nt">"window_avg_in_flight"</span><span class="p">:</span><span class="w"> </span><span class="mf">1.1</span><span class="p">,</span>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="w">  </span><span class="nt">"window_avg_latency_ms"</span><span class="p">:</span><span class="w"> </span><span class="mf">8.9</span><span class="p">,</span><span class="w"> </span><span class="nt">"window_avg_queue_wait_ms"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.2</span><span class="p">,</span>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="w">  </span><span class="nt">"current_concurrency"</span><span class="p">:</span><span class="w"> </span><span class="mi">10</span><span class="p">,</span><span class="w"> </span><span class="nt">"send_rate"</span><span class="p">:</span><span class="w"> </span><span class="mf">120.0</span><span class="p">,</span>
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="w">  </span><span class="nt">"throughput"</span><span class="p">:</span><span class="w"> </span><span class="mf">118.4</span><span class="p">,</span><span class="w"> </span><span class="nt">"backpressure"</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="nt">"error_rate"</span><span class="p">:</span><span class="w"> </span><span class="mf">1.66</span><span class="p">,</span>
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="w">  </span><span class="nt">"dropped_requests"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">"skipped_requests"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">"stalled_ms"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.0</span><span class="p">,</span>
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="w">  </span><span class="nt">"bytes_sent"</span><span class="p">:</span><span class="w"> </span><span class="mi">4096</span><span class="p">,</span><span class="w"> </span><span class="nt">"bytes_received"</span><span class="p">:</span><span class="w"> </span><span class="mi">65536</span><span class="p">,</span>
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="w">  </span><span class="nt">"status_codes"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"200"</span><span class="p">:</span><span class="w"> </span><span class="mi">118</span><span class="p">,</span><span class="w"> </span><span class="nt">"0"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="w"> </span><span class="p">},</span>
+</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="w">  </span><span class="nt">"status_seconds"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"second"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">"span"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="nt">"counts"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mi">118</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">2</span><span class="p">]</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">],</span>
+</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="w">  </span><span class="nt">"latency_p50_ms"</span><span class="p">:</span><span class="w"> </span><span class="mf">8.1</span><span class="p">,</span><span class="w"> </span><span class="nt">"latency_p95_ms"</span><span class="p">:</span><span class="w"> </span><span class="mf">20.4</span><span class="p">,</span><span class="w"> </span><span class="nt">"latency_p99_ms"</span><span class="p">:</span><span class="w"> </span><span class="mf">31.9</span>
+</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="p">}</span>
+</span></code></pre></div>
+<p><code>requests_failed</code>, <code>http_errors</code> and <code>no_response</code> count errors by the one definition (<a href="../../api-reference/metrics/#what-counts-as-an-error">What counts as an error</a>); the breakdown pair is absent from a tick an engine older than issue #2124 stored, whose <code>requests_failed</code> counted no-response failures only.
+<code>cancelled</code> is the requests a user stop has cancelled so far, which none of the three counts (issue #2136); absent from a tick stored before that issue.</p>
+<p><code>current_rps</code>, <code>current_send_rate</code>, <code>window_avg_latency_ms</code> and <code>window_avg_queue_wait_ms</code> read the <strong>trailing window</strong> of the row's tick (<code>vayu::core::TrailingWindow</code>, issue #2393): at least the last second, divided by its actual span, from the differences of the run's cumulative counters across it.
+They are the same values the live frame of that tick carries, so a chart drawn live and one drawn from these rows agree.
+The two means are <code>null</code> for a window in which nothing completed.
+The three keys besides <code>current_rps</code> are absent from a tick stored before that issue, whose <code>current_rps</code> was the completions since the previous row over the time since it.
+No schema version marks the change: they are keys inside <code>payload</code>, which <code>sync_schema()</code> never reads.</p>
+<p><code>window_avg_in_flight</code> (issue #2821) is the same window's mean requests in flight: the time requests spent in flight during the window over its span (issue #3567), so a request open across the window counts whether or not anything completed.
+Always a number, <code>0</code> for a window with nothing in flight.
+A tick stored before issue #3567 holds the latency its window's completions carried over its span under the same key, which read <code>0</code> while a request longer than the window was open.
+<code>current_concurrency</code> and <code>backpressure</code> beside it are instantaneous gauges (curl transfers active at the tick, and <code>RunContext::in_flight</code>), which a virtual user in a timer wait does not hold, so a run whose users wait in step aliases them between 0 and the user count.
+Absent from a tick stored before the issue; like the keys above, no schema version marks it.</p>
+<p><code>status_seconds</code> (issue #2866) is the seconds the row's gate closed, each with the responses that <strong>completed</strong> in it by class (<code>vayu::core::StatusSecondCounter</code>):
+<code>[{second, span, counts}]</code>, <code>second</code> counted from load start, the clock <code>elapsed_seconds</code> counts from since #2881, <code>span</code> <code>1</code>, and <code>counts</code> <code>[2xx, 3xx, 4xx, 5xx, error]</code>, where <code>error</code> is code <code>0</code> (no response) and any code outside 200-599, the classes the app's status chart draws.
+A second is closed 250 ms after it ends, so a row usually holds one second, two when its gate's ~1 s cadence crosses two second ends, and <code>[]</code> when none closed since the last gate (always before the first second closes); across a run's rows the seconds run on from <code>0</code>, and a second nothing completed in is an entry of zeros.
+The live gate frame of the same tick carries the same entries as <code>statusSeconds</code>.
+The second still open when the run ends is stored nowhere, like its percentiles, and the seconds that close after the last row ride the final live frame only, so a run opened from History ends a point or two before the live chart did.
+Absent from a tick stored before the issue, whose status chart keeps diffing <code>status_codes</code> between rows; like the keys above, no schema version marks it.
+<code>status_codes</code> itself is unchanged, still the cumulative map.</p>
+<p>Two consequences of the row being the tick:</p>
+<ul>
+<li><strong>Pagination is tick-aligned.</strong>
+  <code>GET /runs/:runId/metrics</code> pages rows, and a row is a whole tick, so a page boundary can no longer hand back a half-populated bucket (which row-paginating the retired EAV <code>metrics</code> table did every ~277 ticks).</li>
+<li><strong><code>elapsed_seconds</code> is written with the row</strong>, so it keeps counting across page boundaries instead of restarting at 0 on each page.</li>
+</ul>
+<p><code>elapsed_seconds</code> is the seconds since <strong>load start</strong>, the instant the report's <code>test_duration</code> is measured from, after the request is built and any <code>script.setup</code> has run (issue #2395).
+It is the live stream's origin: a row's <code>elapsed_seconds</code> is the <code>elapsedSeconds</code> of the gate frame of the same tick (issue #2881).
+The first row reads between <code>0</code> and about <code>1.0</code>: the 1 Hz gate counts from the metrics thread's start, so after a setup script the first stored gate can land anywhere up to one interval after load start.
+No row is stored before load start: a gate that closes while setup is still running sends its live frame and writes nothing.
+The cumulative rates in the same row, <code>send_rate</code> and <code>throughput</code>, are requests sent and completed since load start, divided by the same <code>elapsed_seconds</code>.
+Rows an engine older than issue #2881 stored count from the run's first stored row instead, which reads <code>0</code> and sits about one second behind the live clock; nothing rewrites them, and such a run may also hold rows written during setup.
+Ticks an engine older than issue #2395 stored divided their rates by the time since the run was registered, so a run with a slow setup understated both in its early rows.</p>
+<p>Latency percentiles in a tick (<code>latency_p50_ms</code>, <code>latency_p95_ms</code>, <code>latency_p99_ms</code>) cover the <strong>row's second</strong>: every 100 ms window the <code>hdr_interval_recorder</code> handed back since the previous row, merged as histograms before the percentile is read (issue #2385).
+The row stores no sample count; a second with no completion stores <strong>none of the three keys</strong> (issue #2386), absent rather than <code>null</code> because the run export types them as numbers.
+Rows an engine older than issue #2386 stored keep <code>0</code> for such a second: nothing rewrites them, so a reader of an older run still meets a <code>0</code> that means "no completion", not "answered in 0 ms".
+The whole-run cumulative percentiles live in <a href="../runs/#runs"><code>runs.summary</code></a>, never here.
+The partial second between the last row and the end of the run is stored nowhere: it reaches only the final live frame.
+Rows an engine older than issue #2385 stored hold the <strong>last 100 ms window</strong> of their second instead, about a tenth of its completions.</p>
+<hr />
+<h2 id="monitor_samples"><code>monitor_samples</code><a class="headerlink" href="#monitor_samples" title="Permanent link">&para;</a></h2>
+<p>The <strong>server vitals</strong> a run scraped from a target endpoint it was configured to watch (<code>monitor</code> on <code>POST /runs</code>): one row per successful scrape, written by the run's own scrape thread.
+Struct is <code>db::MonitorSample</code>.
+Auto-created by <code>sync_schema()</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Column</th>
+<th>Type</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>INTEGER PK</td>
+<td>Autoincrement</td>
+</tr>
+<tr>
+<td><code>run_id</code></td>
+<td>TEXT</td>
+<td>FK → <code>runs.id</code></td>
+</tr>
+<tr>
+<td><code>timestamp</code></td>
+<td>INTEGER</td>
+<td>Unix ms - when the engine scraped</td>
+</tr>
+<tr>
+<td><code>payload</code></td>
+<td>TEXT</td>
+<td>JSON: the sample object (below)</td>
+</tr>
+</tbody>
+</table>
+<p><code>payload</code> <strong>is</strong> one <code>data[]</code> entry of <code>GET /runs/:runId/monitor</code>, and the <code>data:</code> of a live <code>monitor</code> SSE frame - one shape for both, built by <code>vayu::core::build_monitor_sample_payload</code>:</p>
+<div class="language-json highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="p">{</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span><span class="nt">"timestamp"</span><span class="p">:</span><span class="w"> </span><span class="mi">1730000001000</span><span class="p">,</span>
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">  </span><span class="nt">"series"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"node_cpu_seconds_total"</span><span class="p">:</span><span class="w"> </span><span class="mf">3.75</span><span class="p">,</span><span class="w"> </span><span class="nt">"process_resident_memory_bytes"</span><span class="p">:</span><span class="w"> </span><span class="mi">1048576</span><span class="w"> </span><span class="p">}</span>
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="p">}</span>
+</span></code></pre></div>
+<p><strong>Its own table rather than wider <code>metric_ticks</code> rows.</strong>
+That payload's key set is the <code>GET /runs/:runId/metrics</code> contract, pinned by <code>stats_route_test.cpp</code>; and a scrape lands on the user's own cadence (250-60000ms), which does not line up row for row with the 1/s tick.
+A scrape that read nothing writes no row at all - a stored sample with no readings would draw a line through a hole in the data - so gaps are counted in the run summary instead, under <code>monitor.failures</code> (no 2xx answer) or <code>monitor.noMatchScrapes</code> (a 2xx answer carrying none of the requested names).</p>
+<p>Deleted with the run by the same cascade (<code>remove_run_cascade_locked</code>).</p>
+<hr />
+<p><strong>The EAV <code>metrics</code> table this replaced is gone.</strong>
+It stored one row per (<code>run_id</code>, <code>name</code>, <code>timestamp</code>) sample, ~20 rows per second of a run, and was kept read-only after the switch so runs recorded by an older engine still rendered.
+Retention deletes those runs within <code>runRetentionDays</code>, so its read path outlived its data and is gone (#177), with the <code>MetricName</code> enum and <code>db::Metric</code>.
+<code>sync_schema()</code> only syncs the tables the storage still declares - it never drops one the storage stopped declaring - so <code>Database::init()</code> issues an explicit <code>DROP TABLE IF EXISTS metrics</code>, and an upgraded database sheds the table and its rows on first start.
+The freed pages return to SQLite's freelist for reuse; the file itself shrinks only when the guarded reclamation at the end of <code>Database::init()</code> decides they are worth a rewrite - see <a href="../startup-and-recovery/#reclaiming-freed-pages">Reclaiming freed pages</a>.</p>
+<hr />
+<h2 id="results"><code>results</code><a class="headerlink" href="#results" title="Permanent link">&para;</a></h2>
+<p>Individual request outcomes - all errors plus sampled successes (sampling is configurable in <code>MetricsCollector</code>).
+Struct is <code>db::Result</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Column</th>
+<th>Type</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>INTEGER PK</td>
+<td>Autoincrement</td>
+</tr>
+<tr>
+<td><code>run_id</code></td>
+<td>TEXT</td>
+<td>FK → <code>runs.id</code></td>
+</tr>
+<tr>
+<td><code>timestamp</code></td>
+<td>INTEGER</td>
+<td>Unix ms</td>
+</tr>
+<tr>
+<td><code>status_code</code></td>
+<td>INTEGER</td>
+<td>HTTP status, or <strong>0 for transport errors</strong> (so totals reconcile)</td>
+</tr>
+<tr>
+<td><code>status_text</code></td>
+<td>TEXT</td>
+<td>Wire reason phrase or canonical IANA text</td>
+</tr>
+<tr>
+<td><code>latency_ms</code></td>
+<td>REAL</td>
+<td><strong>Perceived</strong> latency (<code>completion − submitted_at</code>), not wire time. <a href="#latency_ms-in-full">Details</a></td>
+</tr>
+<tr>
+<td><code>error</code></td>
+<td>TEXT</td>
+<td>Error message for failures; empty on success</td>
+</tr>
+<tr>
+<td><code>trace_data</code></td>
+<td>TEXT</td>
+<td>JSON (headers/body/timing breakdown) - design mode + errors + slow samples</td>
+</tr>
+<tr>
+<td><code>stream_error_events</code></td>
+<td>INTEGER NULL</td>
+<td>A design stream's error events (<code>isError</code>, <a href="../../api-reference/execute/#post-execute">execute</a>), <code>0</code> for a clean one; NULL on any other row and on rows stored before it (#4076)</td>
+</tr>
+</tbody>
+</table>
+<p>A load run's captured response headers and bodies are <strong>not</strong> here - they live in <a href="#result_bodies"><code>result_bodies</code></a> / <a href="#body_blobs"><code>body_blobs</code></a>.
+That split is load-bearing: <code>Database::get_results</code> loads every row for a run with no limit and <code>calculate_detailed_report</code> JSON-parses each <code>trace_data</code> on every report fetch of a finished run.
+At ~200 bytes per trace that is free; with bodies inline it would be megabytes read and parsed per fetch, to compute aggregates that never look at a body.
+The report of a load run that is not terminal yet reads none of these rows (#2659): it is polled while the run is in flight, and takes its counts from the run's in-memory collector until the status turns terminal.</p>
+<p><strong>Written in chunks.</strong>
+A load run's results, with their <a href="#result_bodies"><code>result_bodies</code></a> rows and the <a href="#body_blobs"><code>body_blobs</code></a> those introduce, are written by <code>Database::add_results_batch</code> in chunks of <code>RESULTS_WRITE_CHUNK_ROWS</code> (250) results, one transaction each, staying off the DB mutex for 1 ms between chunks (#2548):
+the mutex is not fair, and a writer that re-locks at once wins it back from the reader it just woke.
+A reader that lands during the flush waits for one chunk (about 7 ms in a Release build, 21-35 ms for the one whose commit runs the automatic WAL checkpoint) rather than the whole write, and one that reads this table may see the run's results part-written.
+A report poll waits for neither: its one read, the run row, takes no DB mutex (<a href="../runs/#runs"><code>runs</code></a>, #2679).
+A body row always commits with its result; a failure part-way keeps the chunks already committed.
+Blob dedup spans the whole flush, not one chunk.</p>
+<p><code>trace_data</code> timing keys are all in ms and carry the <code>Ms</code> suffix: <code>totalMs</code>, <code>wireMs</code>, <code>queueWaitMs</code>, <code>dnsMs</code>, <code>connectMs</code>, <code>tlsMs</code>, <code>firstByteMs</code>, <code>downloadMs</code>.
+<code>totalMs</code> is perceived latency; <code>wireMs</code> is libcurl's <code>CURLINFO_TOTAL_TIME</code> less its wait for a connection slot (#2394); <code>queueWaitMs = totalMs − wireMs</code> is time spent queued before the wire, inside the generator or in libcurl (see <a href="../../api-reference/execute/#post-execute">the split</a>).
+A buffered design send adds a ninth, <strong><code>engineMs</code></strong> (#2132):
+Vayu's own cost for that exchange, the handler's elapsed time less <code>wireMs</code>, script time and an OAuth 2.0 token fetch, taken before the write (see <a href="../../api-reference/execute/#post-execute">One timing convention</a>), and a tenth, <strong><code>scriptMs</code></strong> (#3676): the script time <code>engineMs</code> leaves out (pre-request, test and <code>pm.sendRequest</code>, <code>0</code> with no script), not part of <code>totalMs</code>.
+Only the design writer and the scenario step writer store <code>scriptMs</code>, a streaming design send's included (#4007), and only the design writer stores <code>engineMs</code>, for a buffered send alone.</p>
+<p><strong>The writers store different subsets, at different nesting</strong>, so read the one you need rather than assuming all eight are there and flat (<code>engineMs</code> and <code>scriptMs</code> aside, above):</p>
+<table>
+<thead>
+<tr>
+<th>Writer</th>
+<th>What lands in <code>trace_data</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Load run, success sample (<code>load_strategy.cpp</code>)</td>
+<td>timing, flat, all eight keys. Written for a completion the 1-in-<code>success_sample_rate</code> sampler selects (only while <code>save_timing_breakdown</code> is on)... <a href="#load-run-success-sample-in-full">Details</a></td>
+</tr>
+<tr>
+<td>Load run, error (<code>load_strategy.cpp</code>)</td>
+<td>an error envelope (<code>error_type</code>, <code>message</code>, <code>request_number</code>) with the eight keys <strong>nested under <code>timing</code></strong>, present whenever <code>totalMs &gt; 0</code>... <a href="#load-run-error-in-full">Details</a></td>
+</tr>
+<tr>
+<td>Design mode (<code>record_design_result</code> in <code>execution.cpp</code>)</td>
+<td>all eight keys flat, unconditionally - the same set the live <code>/execute</code> response carries... <a href="#design-mode-trace-in-full">Details</a></td>
+</tr>
+<tr>
+<td>Load run, script validation (<code>store_validation_failures</code> in <code>run_manager.cpp</code>)</td>
+<td>not a captured request: the one synthetic row the post-run replay of the un-inlined <code>script.post</code> elements leaves when an assertion failed... <a href="#load-run-script-validation-in-full">Details</a></td>
+</tr>
+</tbody>
+</table>
+<p>| Scenario run, one row per step execution (<code>core/scenario_runner.cpp</code>) | the design-mode writer's trace exactly - it <em>is</em> <code>build_result_trace</code> - plus five keys naming the step... <a href="#scenario-run-one-row-per-step-execution-in-full">Details</a> |</p>
+<p>A <strong>streaming</strong> design run (<code>POST /execute</code> with <code>"stream": true</code>, issue #573) stores the stream's bytes once, as <code>response.body</code> (issue #3770, up to <code>maxDesignResponseBodyBytes</code> and then <code>maxTraceBodyBytes</code>, with <code>bodyCapped</code> / <code>bodyTruncated</code> saying which cut a prefix), and adds one node the others never carry:
+<strong><code>events</code></strong>, a sidecar holding only what the bytes cannot say - <code>totalEvents</code> (every event received, whatever was kept), <code>endReason</code>, <code>maxEventBytes</code> (the per-event cap the live parser ran under) and <code>receivedAt</code>, an array of one arrival time (epoch milliseconds) per event, for the first <code>sseMaxStoredEvents</code> events, plus <strong><code>startedAt</code></strong> (#3805):
+when the transfer began, in epoch milliseconds on the clock <code>receivedAt</code> reads, stamped before the first redirect hop.
+It is absent for a stream refused before its transfer began and for a row stored before the key, never written as <code>0</code>.
+The list is not stored (#657): every route that serves a stored trace parses it back from <code>response.body</code> with the same <code>SseParser</code> (<code>expand_stored_stream_events</code>) and serves <code>events</code> as <code>items</code> (each <code>event</code> / <code>data</code> / optional <code>sourceId</code> / <code>receivedAt</code>, and <code>dataTruncated</code> + <code>dataBytes</code> on one that hit the per-event cap, at most one per <code>receivedAt</code> and never past <code>totalEvents</code>),
+<code>totalEvents</code>, <code>eventsTruncated</code> (true when the list is shorter than <code>totalEvents</code> or the body is a prefix), <code>endReason</code> and <code>startedAt</code> when the row has one.
+An item's <code>isError</code> (#3996) is derived from the body on the same read and never stored; <a href="../../api-reference/execute/#post-execute">POST /execute</a> states the rule.
+The served node adds <code>errorEvents</code> (#4075) from the row's <code>stream_error_events</code> when it is above zero, so the count outlives the stored cap; the sidecar never holds it.
+A row stored before #3770 holds an empty body and the <code>items</code> list itself, and is served as stored.
+A collection run's streaming step stores that node whole on its trace, built like a load sample's (<code>buffered_stream_events_node_with_path</code>), with <code>streamTextPath</code> when its request declares one (#4131); a step stored before that has no member and is served as stored.</p>
+<p>A design send or a scenario step whose scripts called <code>pm.sendRequest</code> carries <strong><code>scripts.scriptRequests</code></strong> (issue #3633): one record per call in execution order, each in the design-mode trace shape above (<code>request</code>, <code>response</code>, <code>error_type</code> / <code>error_message</code>, the eight timing keys) plus <code>source</code>, <code>scope</code>, <code>startedAt</code>, <code>status</code> and <code>statusText</code>, and without <code>rawRequest</code>.
+Unlike the trace around them these records are <strong>masked when written</strong> -
+a credential header's value is <code>"&lt;redacted&gt;"</code> (the challenge headers <code>WWW-Authenticate</code>, <code>Proxy-Authenticate</code> and <code>Authentication-Info</code> excepted),
+a URL's credentials read <code>&lt;redacted&gt;</code> rather than a blank (see <a href="../../api-reference/execute/#post-execute">POST /execute</a>) - and their bodies share one <code>maxTraceBodyBytes</code> between them, applied when the <code>scripts</code> node is built, because the live answer is the same object; <code>cap_trace_bodies</code> does not reach them here either.
+A sequential scenario run's <code>runs.summary.lifecycle</code> rows carry the same records for its setup and teardown scripts.
+A load run stores none, and a row stored before the field has no key.</p>
+<p>The <code>request</code> node also carries <strong><code>rawRequest</code></strong> - the message the transfer actually put on the wire, the same string the live <a href="../../api-reference/execute/#post-execute"><code>POST /execute</code></a> response returns (issue #348).
+It is what a restored raw-request view reads, because it is the only copy that carries what libcurl added on our own behalf: the <a href="../../architecture/#cookie-jar">cookie jar</a>'s <code>Cookie</code> line, <code>Accept</code>, the real <code>Content-Length</code>.
+Values in it are <strong>not redacted</strong>, matching the live field's contract - it lands in the same node that already stores the resolved <code>Authorization</code> header among <code>request.headers</code> (see <a href="../../architecture/#security">Security</a> for why this column and <code>runs.config_snapshot</code> answer differently).
+The key is <strong>absent</strong> on a step that sent nothing (a <code>pm.execution.skipRequest()</code>) and on every row written before #348, so a reader falls back to rebuilding the view from <code>method</code>/<code>url</code>/<code>headers</code>/<code>body</code> - <code>restore-response.ts</code>'s <code>sentSide</code> is that reader.</p>
+<p>The <code>request</code> node carries a second header map, <strong><code>sentHeaders</code></strong> - the record of what the transfer issued, the same map the live <a href="../../api-reference/execute/#post-execute"><code>POST /execute</code></a> response returns as <code>requestHeaders</code> (issue #664).
+It is <code>headers</code> minus the entries the transfer suppresses (a <code>form-data</code> <code>Content-Type</code>, which libcurl writes itself with the boundary) and a blank <code>Content-Type</code> or <code>Cookie</code> row, which is not sent (any other blank row is sent empty and recorded as <code>""</code>, issue #3220), plus what the engine derives at send time:
+the body-implied <code>Content-Type</code> and the <a href="../../api-reference/health-config/#default-request-headers">default headers</a> this send added - the <code>User-Agent</code>, a negotiated <code>Accept-Encoding</code>, a correlation id where one is switched on.
+None of those is written into the request row itself (issue #1229): they are applied per send, so a stored request cannot carry a stale one.
+Both maps are stored because both are read, and they answer different questions - <code>sentHeaders</code> is what the response pane's sent-headers disclosure means, while <code>headers</code> is the request as <em>composed</em>, which is what a pre-request script saw and what <code>design-run-seed.ts</code> reseeds a request tab from.
+Both are one value per name: a name the request carries on more than one line (issue #2466) is stored with its values joined by <code>", "</code> (a <code>Cookie</code>'s by <code>"; "</code>), under the first line's spelling.
+Beside them, <strong><code>sentHeaderLines</code></strong> is the sent record unfolded - one <code>{name, value}</code> entry per line in wire order, the live response's <code>requestHeaderLines</code> - written whenever <code>sentHeaders</code> is.
+Values are <strong>not redacted</strong>, same contract as <code>rawRequest</code> beside it.
+Both sent keys are <strong>absent</strong> on a step that sent nothing, <code>sentHeaders</code> on every row written before #664 and <code>sentHeaderLines</code> on every row written before #2466, so a reader falls back to <code>sentHeaders</code> and then to <code>headers</code>.
+The load-run writers store no sent record at all - the load driver passes <code>nullptr</code> for it, to keep an allocation off the hot path - so a sampled capture's replay reads the composed map either way.</p>
+<p>The <code>request</code> node also names what auth wrote (#1835): <strong><code>authQueryParam</code></strong> (string), the raw unencoded name of the query parameter <code>apply_auth</code> appended to <code>url</code> for an API key with <code>in: "query"</code> or an OAuth 2.0 token placed in the query, and <strong><code>authHeaders</code></strong> (array of strings), the header names an API-key block filled.
+They exist because the URL and <code>rawRequest</code> cannot say which query parameter is a credential, so a reader that masks one (the MCP server) has nothing to go on without them.
+Each is <strong>absent</strong>, never empty, when auth wrote none of that kind and on every row written before #1835; the stored <code>url</code> and <code>rawRequest</code> stay raw beside them.
+The live <code>POST /execute</code> answer carries the same two keys at its top level (#1845), written by the same function.
+That function also writes <strong><code>authNotice</code></strong> (string, #2474) when the request's auth mode is one Vayu stores but does not execute (<code>digest</code>, <code>aws</code>, <code>ntlm</code>, <code>hawk</code>, <code>oauth1</code>, <code>edgegrid</code>, <code>jwt</code>): the request went out without authentication and the notice says so, naming the mode.
+It says so too for a bearer token or API key name that is empty, which writes nothing (#3203).
+It is also written when an OAuth 2.0 token placed in the header yielded to the request's own <code>Authorization</code> header and was not fetched (#3202).
+Absent when empty, on the same rule.</p>
+<p>The design-mode <code>request.body</code> and <code>response.body</code> are <strong>capped at <code>maxTraceBodyBytes</code></strong> (config, <code>data_retention</code>, default 5 MiB) before storage, so downloading one 50 MB response does not live in SQLite forever.
+<code>request.rawRequest</code> ends with that same body and is capped to the same limit, <strong>body half only</strong> - its header block is never cut, being the reason the field is stored at all.
+When a body is cut, its node gains two keys:</p>
+<table>
+<thead>
+<tr>
+<th>Key on <code>request</code> / <code>response</code></th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>bodyTruncated</code></td>
+<td>bool</td>
+<td>Present and <code>true</code> only when the stored <code>body</code> is a prefix, not the whole body</td>
+</tr>
+<tr>
+<td><code>bodyBytes</code></td>
+<td>int</td>
+<td>The <strong>original</strong> body length in bytes; the stored <code>body</code> is at most the first <code>maxTraceBodyBytes</code> of it (see below for where the cut lands)</td>
+</tr>
+<tr>
+<td><code>rawRequestTruncated</code></td>
+<td>bool</td>
+<td>On <code>request</code> only: present and <code>true</code> only when the cap cut the body half of <code>rawRequest</code>, so its last characters may be the start of a value the cut ended (#4060)</td>
+</tr>
+</tbody>
+</table>
+<p><code>response</code> carries <code>bodyBytes</code> cut or not (#3423), written by <code>build_result_trace</code> before the cap, which keeps it; a <code>request</code> carries it only when cut.
+On every response it is a byte count, which a reader cannot recount from <code>body</code> (a JSON string's length is not its UTF-8 size):
+the length the engine held, which for a <code>bodyCapped</code> response is the prefix the read cap kept, and for a streaming run the bytes the server delivered (#3238), which can exceed what <code>body</code> holds (at most <code>maxDesignResponseBodyBytes</code>, a <code>text/event-stream</code> reply's bytes included since #3770; a row stored before #3770 holds none for one).
+A row stored before #3423 carries it on <code>response</code> only when cut or streamed.</p>
+<p>A <code>response.body</code> that is not text (not valid UTF-8 over its whole length, or carrying a NUL) is stored as its base64, and only then does <code>response</code> carry <strong><code>bodyEncoding: "base64"</code></strong> (#2458):
+the same decision and spelling the live <code>POST /execute</code> answer makes for <code>bodyRaw</code>, including that a body the read cap cut (<code>bodyCapped</code>) is judged, and stored as text, without an incomplete last UTF-8 character.
+Absent means the stored <code>body</code> is the text itself, which every row written before the key holds.
+Such a body is capped by its decoded bytes, cut at a multiple of three so the stored slice still decodes, and its <code>bodyBytes</code> counts decoded bytes.</p>
+<p>A text body's cut is on a character boundary (#3423): an incomplete last UTF-8 character the byte count would leave is dropped (<code>without_incomplete_utf8_tail</code>), so the stored <code>body</code> can be up to three bytes shorter than the cap, and a reopened body never ends in a U+FFFD the server did not send.
+<code>rawRequest</code>'s body half is cut the same way, and a cut there is the only thing <code>rawRequestTruncated</code> records: it is not <code>bodyTruncated</code>, since the two caps are separate decisions (a base64 <code>body</code> is capped by decoded bytes, <code>rawRequest</code> by wire bytes).
+The stored string stays raw. The marker lets a reader treat the text just before the cut as a possible start of a secret, which no full-value masker would match (#4060, <a href="../../architecture/#security">Security</a>).
+A header value off the wire can still carry a byte that is not UTF-8, so <code>record_design_result</code> dumps the trace with <code>error_handler_t::replace</code>, turning it into U+FFFD rather than throwing.
+A response's <code>mcp.list</code> (every page of a paged list a Send asked for, <a href="../../api-reference/request-body/#the-mcp-reply">the mcp reply</a>, #3824) is held to the same limit by its items' JSON, and is never cut: past it the stored <code>list</code> keeps its <code>method</code> and an <code>error</code> naming the limit instead of <code>items</code>, since part of a list recorded as a baseline is a wrong baseline.
+The cap is applied by <code>vayu::json::cap_trace_bodies</code> (<code>utils/json.cpp</code>) to the trace <code>build_result_trace</code> (<code>http/request_exchange.cpp</code>) produces.
+It applies to the design-mode writer and to the scenario runner, which shares that trace builder - the load-run writers store timing/error envelopes, not bodies.</p>
+<p>That design-mode subset is what rebuilds the request builder's response pane (Timing tab included) after a restart - see <code>app/src/modules/request-builder/utils/restore-response.ts</code>, which surfaces <code>bodyTruncated</code>/<code>bodyBytes</code> as a "body truncated for storage" notice, and restores a failed exchange that kept its <code>response</code> node as the failed exchange with the server's headers beside its error.</p>
+<p>A design run has exactly one <code>results</code> row.
+<code>GET /runs/:runId</code> serves it (as <code>result</code>) alongside the run itself, in addition to <code>GET /runs/:runId/report</code>'s <code>results</code> array - the same row, read by two routes for two different callers.</p>
+<h3 id="latency_ms-in-full"><code>latency_ms</code> in full<a class="headerlink" href="#latency_ms-in-full" title="Permanent link">&para;</a></h3>
+<p>On a load run's error row, the time until the transfer gave up (#2412); <code>0</code> for a request with no duration, which a real <code>0</code> reading cannot be told apart from (see <a href="../../api-reference/metrics/#latency-population">Latency population</a>)</p>
+<h3 id="load-run-success-sample-in-full">Load run, success sample in full<a class="headerlink" href="#load-run-success-sample-in-full" title="Permanent link">&para;</a></h3>
+<p>...<strong>or</strong> one that crossed <code>slow_threshold_ms</code> (which also adds <code>isSlow</code> / <code>thresholdMs</code>, and is stored whether or not the breakdown toggle is on).
+The two have separate retention budgets - <code>max_success_results</code> and <code>max_slow_results</code> - and an outlier never consumes a sampling slot.
+A <strong>scenario</strong> load run started with <code>scenario.data</code> adds <strong><code>dataRowIndex</code></strong>, the row that iteration bound - the only per-result record of it, since a scenario load run stores no per-step rows.
+Every <strong>scenario</strong> load run's row adds <strong><code>requestId</code></strong>, the stored request its step sent (#4178), which History masks the sample against; it carries none of the sequential runner's other step keys (<code>iteration</code>, <code>stepIndex</code>), so it never reads as a step row. Absent on a single-request run's row and on a row stored before the key.
+An <code>mcp</code> request's trace carries <strong><code>mcp</code></strong> for every reply (#4129), <code>{}</code> when it succeeded in one request, so presence marks the reply as MCP; a request of any other body mode has no such key.
+A paged list (#3824) adds <code>{ "pages": N }</code>: its <code>totalMs</code> is every page's time, and the node says how many requests that was.
+A failed reply's trace carries the failure class under the same key (<a href="../../api-reference/request-body/#the-mcp-reply">the mcp reply</a>).</p>
+<h3 id="load-run-error-in-full">Load run, error in full<a class="headerlink" href="#load-run-error-in-full" title="Permanent link">&para;</a></h3>
+<p>...plus <strong><code>dataRowIndex</code></strong> for a scenario load run given <code>scenario.data</code>, and <strong><code>requestId</code></strong> for every scenario load run, as on its success sample.
+A <code>data_binding_failed</code> error is written for a request that was never sent at all - a <code>{{data.column}}</code> naming a column its row does not carry - so it has no timing.</p>
+<h3 id="design-mode-trace-in-full">Design mode trace in full<a class="headerlink" href="#design-mode-trace-in-full" title="Permanent link">&para;</a></h3>
+<p>...so a restored response shows exactly what the live one did (a skipped phase is stored as <code>0</code>) - plus flat <strong><code>engineMs</code></strong> and <strong><code>scriptMs</code></strong> for a buffered send, the one value each the live <code>timing.engineMs</code> / <code>timing.scriptMs</code> returned; both absent for an auth-failure row and any row stored before #2132 (<code>scriptMs</code>: before #3676).
+A streaming send stores <code>scriptMs</code> alone, both script halves summed, its <code>202</code> having returned no <code>timing</code> (#4007).
+Written on <strong>every</strong> single request, alongside a nested <code>request</code> object plus <code>error_type</code> / <code>error_message</code> when the exchange failed and <code>response</code> when it did not.
+The two can coexist (#3423): every driver reports a failure at status 0 (<code>mark_failed</code>, the stream's <code>settle_end_reason</code>), and one that came after a header block arrived (an undecodable body, a timeout mid-body, a redirect limit, a proxy's refusal) keeps its whole <code>response</code> node beside the error, as the live answer shows it, so <code>response</code> is not a success flag.
+A failure that received no header block (a refused connection, an unresolved host, a failed handshake) has no <code>response</code> node; a proxy's answer counts as one, so headers a proxy sent on its tunnel are kept too.
+The <code>response</code> node carries <code>headers</code> (the folded, lower-cased map), <code>headerLines</code> (#2460: the lossless <code>{name, value}</code> list in wire order with <code>Set-Cookie</code> per line, written only when non-empty - absent on a load sample and on any row stored before the field, so a reader falls back to <code>headers</code>),
+<code>redirects</code> (#2461: the followed 3xx hops as <code>{status, statusText, headerLines, url, schemeDowngrade}</code> - <code>url</code> the request that hop answered with its credential query values written as <code>&lt;redacted&gt;</code>, <code>schemeDowngrade</code> true when it went over <code>https</code> and the next hop over <code>http</code> (#2949) -
+written only when non-empty - absent when nothing was followed and on any row stored before the field; a hop stored before #2949 lacks <code>url</code> and <code>schemeDowngrade</code>), <code>body</code>, <code>httpVersion</code> -
+the negotiated protocol, <code>""</code> when nothing was negotiated, same convention as the live <code>/execute</code> response (see <a href="../../api-reference/execute/#post-execute">POST /execute</a>) - and <code>httpVersionDowngraded</code>, true when the request asked for HTTP/2 and got something older; a row written before either field existed simply has no such key, so <code>restore-response.ts</code> must default both.
+Rows written by older engines omitted zero-valued phases and all of <code>totalMs</code>/<code>wireMs</code>/<code>queueWaitMs</code>, so readers must default missing keys (perceived total also lives in the <code>latency_ms</code> column).</p>
+<h3 id="load-run-script-validation-in-full">Load run, script validation in full<a class="headerlink" href="#load-run-script-validation-in-full" title="Permanent link">&para;</a></h3>
+<p>...(<code>status_code</code> 0, <code>error</code> <code>Script validation failures</code>; none is written for a run that failed nothing).
+<code>trace_data</code> is <code>{failures, failureCounts, failuresDistinct, totalFailed, totalPassed}</code>.
+<code>failures</code> holds each <strong>distinct</strong> failure message once, in first-seen order, at most 10 (<code>MAX_FAILURE_MESSAGES</code>); a scenario step's name prefixes it (<code>step name: assertion: message</code>) and is part of its identity.
+<code>failureCounts</code> is parallel to <code>failures</code>: how many times each failed across the sampled responses.
+<code>failuresDistinct</code> is every distinct message the replay saw, kept or not, so <code>failuresDistinct - len(failures)</code> were turned away.
+<code>totalFailed</code> / <code>totalPassed</code> count assertions, each occurrence once, so the counts sum to <code>totalFailed</code> unless messages were turned away.
+<code>failureCounts</code> and <code>failuresDistinct</code> are absent on a row stored before #3127, which also repeated a message once per sample; a reader falls back to a count of 1 each.
+The number of responses replayed is the report's <code>testValidation.samplesTested</code>, not stored here.
+<code>trace.failures</code> is the only field that tells the row from a captured sample.</p>
+<h3 id="scenario-run-one-row-per-step-execution-in-full">Scenario run, one row per step execution in full<a class="headerlink" href="#scenario-run-one-row-per-step-execution-in-full" title="Permanent link">&para;</a></h3>
+<p>...<code>iteration</code> (0-based), <code>stepIndex</code>, <code>stepName</code>, <code>requestId</code> and <code>outcome</code> (<code>passed</code> / <code>failed</code> / <code>skipped</code> / <code>errored</code> / <code>stopped</code>, the last a step a Stop or shutdown cut short, #3397),
+a flat <strong><code>scriptMs</code></strong> (#3676: the step's pre-request and test script time, <code>pm.sendRequest</code> included, <code>0</code> for a step with no script, absent for a row that could not bind and on a row stored before the key), and <strong><code>dataRowIndex</code></strong>, present only for a run given <code>scenario.data</code> - the row that iteration bound, which is the only record of <em>which</em> row a wrapped pass re-used.
+The rows themselves are never stored; the snapshot keeps the row count (<code>dataRowCount</code>) plus the file's name and content hash (<code>dataFileName</code>, <code>dataFileHash</code>), never its path or rows.
+A <code>skipped</code> row - a pre-request script called <code>pm.execution.skipRequest()</code> - carries the <code>request</code> node and <strong>no <code>response</code></strong>, because nothing was sent; <code>restore-response.ts</code> already answers <code>null</code> for that shape rather than building a hollow 0-byte response.
+Bodies are capped the same way.
+The row count is bounded by <strong><code>maxScenarioStoredSteps</code></strong> (config, <code>data_retention</code>, default 5000; <code>0</code> = unlimited), biased so that every step that failed, errored or was skipped is kept and successes, with <code>stopped</code> steps, fill the remainder - what was thinned is reported in <code>runs.summary</code>, never silently.</p>
+<hr />
+<h2 id="result_bodies"><code>result_bodies</code><a class="headerlink" href="#result_bodies" title="Permanent link">&para;</a></h2>
+<p>The response captured for one sampled <strong>load-run</strong> result, one-to-one with a <code>results</code> row.
+Struct is <code>db::ResultBody</code>.
+Read only by <a href="../../api-reference/runs/#get-runsrunidsamples"><code>GET /runs/:runId/samples</code></a>; nothing on the report path touches it.</p>
+<table>
+<thead>
+<tr>
+<th>Column</th>
+<th>Type</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>result_id</code></td>
+<td>INTEGER PK</td>
+<td>The <code>results.id</code> this exchange belongs to (not autoincrement)</td>
+</tr>
+<tr>
+<td><code>run_id</code></td>
+<td>TEXT</td>
+<td>FK → <code>runs.id</code>; what the run cascade and the endpoint filter on</td>
+</tr>
+<tr>
+<td><code>headers</code></td>
+<td>TEXT</td>
+<td>JSON object of the response headers, as received</td>
+</tr>
+<tr>
+<td><code>blob_id</code></td>
+<td>INTEGER</td>
+<td>FK → <code>body_blobs.id</code>, or <strong>0</strong> when no body was stored</td>
+</tr>
+<tr>
+<td><code>body_bytes</code></td>
+<td>INTEGER</td>
+<td>Size of the body <strong>as received</strong>, before any truncation</td>
+</tr>
+<tr>
+<td><code>truncated</code></td>
+<td>INTEGER</td>
+<td>1 when the stored bytes are a prefix (<code>maxSampleBodyBytes</code>)</td>
+</tr>
+<tr>
+<td><code>binary</code></td>
+<td>INTEGER</td>
+<td>1 when the body was stored as a descriptor rather than as text</td>
+</tr>
+<tr>
+<td><code>content_type</code></td>
+<td>TEXT</td>
+<td>The response's <code>Content-Type</code>, <code>""</code> when it sent none</td>
+</tr>
+<tr>
+<td><code>stream_events</code></td>
+<td>INTEGER</td>
+<td>Events the transfer delivered when it was a <strong>stream</strong> (its reply announced <code>text/event-stream</code>, #3771); NULL otherwise, and NULL on every row written before 0.17.2</td>
+</tr>
+<tr>
+<td><code>stream_text_path</code></td>
+<td>TEXT</td>
+<td>The <code>streamTextPath</code> the streamed sample's request declared, served as <code>events.streamTextPath</code>... <a href="#stream_text_path-in-full">Details</a></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Which completions get a row.</strong>
+Not a uniform sample - a uniform slice of a 30M-request run is a thousand identical 200s.
+Three buckets, all decided before anything is copied:</p>
+<table>
+<thead>
+<tr>
+<th>Bucket</th>
+<th>Bound</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Every error</td>
+<td><code>maxStoredErrors</code> (the error store's own cap)</td>
+</tr>
+<tr>
+<td>Slow outliers</td>
+<td><code>max_slow_results</code>, the existing slow-request reservoir</td>
+</tr>
+<tr>
+<td>The first <code>EXEMPLARS_PER_STATUS</code> (3) of each distinct status code</td>
+<td><code>max_exemplar_results</code> (64), and unlike its neighbours <strong>not</strong> a reservoir - an exemplar that gets displaced is not an exemplar</td>
+</tr>
+</tbody>
+</table>
+<p>The buckets overlap, and the overlap resolves toward the <em>other</em> store: an outlier that is also one of its status code's first three stays charged to the slow budget, and a sampled completion stays charged to the sampling budget.
+The exemplar store holds only what no other budget wanted.
+Claiming an exemplar is what decides that a <strong>body</strong> is captured, separately from which budget pays - so a completion that is both sampled and an exemplar is stored as a sample and still keeps its body.</p>
+<p><strong><code>stream_events</code> is a count, not a list.</strong>
+The stored body of a streaming sample already <em>is</em> the <code>text/event-stream</code> bytes, so <a href="../../api-reference/runs/#get-runsrunidsamples"><code>GET /runs/:runId/samples</code></a> parses the events back out of it with the same <code>SseParser</code> the live path feeds rather than storing a second copy that could disagree with the first.
+What a reader cannot recover from those bytes is how many events the transfer actually delivered - the body may be a prefix - so that one number is stored beside them.
+NULL means "this was not a stream" (a 429 in JSON answering a streaming request is not one), which is why the column is nullable rather than defaulted to 0.
+A streamed design Send holds to the same rule in its trace (#3770): its <code>events</code> sidecar's <code>totalEvents</code> plays this column's part beside the stored body, with the arrival times only a live consumer has.</p>
+<p>A uniformly sampled success (<code>success_sample_rate</code>) is deliberately body-less.</p>
+<p><strong>Budgets.</strong>
+<code>maxSampleBodyBytes</code> (config, <code>data_retention</code>, default 32 KiB) caps a single body; <code>maxSampleBytes</code> (default 2 MiB) is the whole-run budget.
+Once the run budget is spent, samples keep their headers and metadata and lose only their bodies - the row then has <code>blob_id = 0</code> with <code>body_bytes &gt; 0</code>, and <code>runs.summary</code>'s <code>sampling.sample_bodies_dropped</code> counts them, so the UI can say the set is incomplete rather than presenting a biased subset as the whole story.
+Both defaults are far below design mode's <code>maxTraceBodyBytes</code> (5 MiB): a design run stores one exchange the user asked for, a load run stores tens nobody asked for individually.</p>
+<p><strong>Binary bodies.</strong>
+Since issue #1229 the engine negotiates compression by default and libcurl decodes what it negotiated, so a gzip response is stored decoded - but a request carrying its own <code>Accept-Encoding</code>, or a run with <code>loadNegotiateCompression</code> off against a server that compresses anyway, still yields compressed bytes; images and protobuf arrive that way regardless.
+Those are stored as a descriptor (<code>binary = 1</code>, <code>blob_id = 0</code>, with <code>body_bytes</code> and <code>content_type</code>), never as text - <code>error_handler_t::replace</code> would keep <code>dump()</code> from throwing and hand the reader a mojibake that reads like a real response.
+The rule is <code>vayu::core::looks_binary</code> (<code>core/sample_capture.cpp</code>): a content type that is not text-shaped, or a bounded prefix that is not valid UTF-8 / contains a NUL.</p>
+<p><strong>No redaction.</strong>
+Captured data is stored verbatim, consistently with design-mode traces, which already store request headers as sent.
+A response <code>Set-Cookie</code> is captured along with everything else.
+The mitigation is the run's own marker - <code>sampling.response_bodies_captured</code> in <code>runs.summary</code> - which the Samples tab reads to warn, plus the run cascade below, which makes <code>maxRunsRetained</code> (the load and collection run cap) the expiry for anything credential-shaped a capture picked up.</p>
+<p><strong>Per-run request.</strong>
+There is deliberately no per-sample request copy: a load run's request is constant across iterations and already lives in <code>runs.config_snapshot</code>, and the event-loop path never populates <code>Response::request_headers</code> at all (only the synchronous <code>client.cpp</code> does).</p>
+<h3 id="stream_text_path-in-full"><code>stream_text_path</code> in full<a class="headerlink" href="#stream_text_path-in-full" title="Permanent link">&para;</a></h3>
+<p>...so the served list derives each event's <code>text</code> and the joined <code>streamText</code> from the stored bytes, and the sample's <code>events</code> node names the path as written (<code>events.streamTextPath</code>, issue #4131); NULL for none, and on every row written before schema version 11 (issue #3773).
+Per row because a collection run's steps each declare their own and a sample names no step</p>
+<hr />
+<h2 id="body_blobs"><code>body_blobs</code><a class="headerlink" href="#body_blobs" title="Permanent link">&para;</a></h2>
+<p>One row per <strong>distinct</strong> captured body within a run - the dedup table.
+Struct is <code>db::BodyBlob</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Column</th>
+<th>Type</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>INTEGER PK</td>
+<td>Autoincrement; <code>result_bodies.blob_id</code> points here</td>
+</tr>
+<tr>
+<td><code>run_id</code></td>
+<td>TEXT</td>
+<td>FK → <code>runs.id</code>; scopes dedup to one run</td>
+</tr>
+<tr>
+<td><code>hash</code></td>
+<td>TEXT</td>
+<td>Lowercase hex SHA-256 of <code>content</code> (<code>vayu::core::body_digest</code>)</td>
+</tr>
+<tr>
+<td><code>content</code></td>
+<td>TEXT</td>
+<td>The stored bytes, already truncated to <code>maxSampleBodyBytes</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong><code>content</code> is read back whole.</strong>
+Capture classes a body as text from its first 1024 bytes alone, so a body with a zero byte further in is stored here as text, with all its bytes, and reads back with all of them through the same <code>db::BodyBytes</code> mapping <code>inbox_requests.body</code> uses (#3159).
+The column is still <code>TEXT</code> and the write always bound the full length, so rows stored before the mapping read whole too.
+<code>GET /runs/:id/samples</code> lists such a body as base64 (<a href="../../api-reference/runs/#get-runsrunidsamples"><code>bodyEncoding</code></a>).</p>
+<p>Load-test responses are overwhelmingly identical, so 1000 samples of one 2 KiB body store 2 KiB, not 2 MB.
+The digest is taken over the <strong>stored</strong> (already truncated) bytes: two bodies that differ only past the truncation point are byte-identical as stored, and storing them twice would be storing the same row twice.</p>
+<p>Dedup is scoped per run rather than globally so that deleting a run deletes its blobs with no cross-run refcount to maintain.
+Both tables are removed by <code>remove_run_cascade_locked</code> - bodies before the results they hang off, so a delete interrupted between the two leaves results without bodies rather than body rows pointing at nothing.</p>
+<p>Both tables are new in 0.15.0.
+<code>sync_schema()</code> creates new tables outright, so there is no migration: an existing database picks them up on the next startup and older runs simply have no rows in them.</p>
+<hr />
+<h2 id="inbox_requests"><code>inbox_requests</code><a class="headerlink" href="#inbox_requests" title="Permanent link">&para;</a></h2>
+<p>What a <a href="../../api-reference/inbox/#webhook-inbox">webhook inbox</a> listener captured.
+Struct is <code>db::InboxRequest</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Column</th>
+<th>Type</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>INTEGER PK</td>
+<td>Autoincrement; also the SSE event id on <code>GET /inbox/:id/live</code></td>
+</tr>
+<tr>
+<td><code>inbox_id</code></td>
+<td>TEXT</td>
+<td>The inbox that recorded it - <strong>not</strong> an FK; inboxes are in memory</td>
+</tr>
+<tr>
+<td><code>received_at</code></td>
+<td>INTEGER</td>
+<td>Unix ms</td>
+</tr>
+<tr>
+<td><code>method</code></td>
+<td>TEXT</td>
+<td>Any verb cpp-httplib routes (GET/HEAD/POST/PUT/PATCH/DELETE/OPTIONS)</td>
+</tr>
+<tr>
+<td><code>path</code></td>
+<td>TEXT</td>
+<td>Raw path as received (percent-escapes kept), no query</td>
+</tr>
+<tr>
+<td><code>query</code></td>
+<td>TEXT</td>
+<td>Raw query string, without the <code>?</code></td>
+</tr>
+<tr>
+<td><code>headers</code></td>
+<td>TEXT</td>
+<td>JSON object; a repeated name is joined with <code>,</code></td>
+</tr>
+<tr>
+<td><code>body</code></td>
+<td>TEXT</td>
+<td>Stored bytes, truncated to the <code>inboxMaxBodyBytes</code> setting (default 64 KiB)</td>
+</tr>
+<tr>
+<td><code>body_bytes</code></td>
+<td>INTEGER</td>
+<td>Size <strong>as received</strong>, which exceeds <code>length(body)</code> when truncated</td>
+</tr>
+<tr>
+<td><code>body_truncated</code></td>
+<td>INTEGER</td>
+<td>1 when <code>body</code> is a prefix</td>
+</tr>
+<tr>
+<td><code>remote_addr</code></td>
+<td>TEXT</td>
+<td>Peer address the request arrived from</td>
+</tr>
+</tbody>
+</table>
+<p><strong><code>body</code> is read back whole.</strong>
+A capture holding a zero byte (<code>abc\0def</code>) is stored with all its bytes and lists with all of them - as base64, since NUL is never text - through the same <code>db::BodyBytes</code> mapping <code>request_examples.body</code> uses (#3112).</p>
+<p><strong>Bounded as it is written.</strong>
+<code>add_inbox_request</code> inserts and trims in one transaction, keeping the newest <code>inboxMaxCaptures</code> rows per inbox (default 500, settable 1-10000) and deleting the oldest by <code>id</code> - insertion order, which for an append-only table is arrival order and, unlike <code>received_at</code>, cannot tie.
+A capture the caller was told had landed can therefore never be missing its insert, nor an untrimmed table its bound.
+The retention and body limits are resolved by <code>read_inbox_limits</code> once, when the inbox starts, so every row belonging to one inbox was truncated and retained by the same rule - see <a href="../../api-reference/inbox/#webhook-inbox">api-reference/inbox.md</a> for the settings.</p>
+<p><strong>Cleared at startup.</strong>
+An inbox lives only as long as the engine process that opened it, so after a restart every row here belongs to an inbox nothing can list.
+<code>Database::init</code> calls <code>clear_inbox_requests_all</code> for the same reason it reconciles orphaned runs: the previous process's leftovers are dealt with before anything can read them.
+Rows are stored at all - rather than kept on the heap - so a long-lived listener's capture list is paged off disk instead of growing a running daemon's memory.</p>
+<p>New in 0.16.0.
+<code>sync_schema()</code> creates new tables outright, so there is no migration.</p>
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../runs/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Runs">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Runs
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../config/" class="md-footer__link md-footer__link--next" aria-label="Next: Config Entries">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Config Entries
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Engine AGPL-3.0 &middot; App Apache-2.0
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+    <a href="https://github.com/athrvk/vayu" target="_blank" rel="noopener" title="Vayu on GitHub" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["content.action.edit", "content.code.annotate", "content.code.copy", "navigation.footer", "navigation.indexes", "navigation.instant", "navigation.instant.prefetch", "navigation.path", "navigation.sections", "navigation.tabs", "navigation.top", "navigation.tracking", "search.highlight", "search.suggest", "toc.follow"], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>
