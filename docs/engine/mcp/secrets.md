@@ -109,6 +109,7 @@ The runs come from each value as written, not from its encoded forms, whose runs
 `errorEvents` are those rows filtered after the mask, so a flagged event is judged by the spans of every event the read collected.
 A stored `events` list (`get_run_report`, `get_run_samples` and the `vayu://run/{runId}/report` resource) takes the same run rule and the same span rule over its items' joined `text` (#4163), after the item-by-item mask above.
 A list that did not end whole takes the tail as a cut read does, so a last item with text that a prefix ends in reads `<redacted>` whole, and the last item's members keep their tail; a list that ended whole takes no tail.
+The app's Events tab masks a stream by this rule from the same code (`maskSplitSecrets`, held byte for byte in `app/electron/mcp/` and `app/src/lib/` as `split-secret-mask.ts`), with `••••` for the marker ([variable resolution](../../app/variable-resolution.md), #4166).
 `compare_runs` forwards numbers only and has nothing to mask.
 
 **Masking fails closed.**

@@ -407,6 +407,10 @@ A load sample's and a Console step row's error text, the live-region text and `A
 So a copied text or a saved file holds no value the pane hides. It is taken before the `LARGE_BODY_BYTES` cut and every length read, so a value straddling the cut leaves no prefix. A script request row masks its response body the same way, cut by `bodyCapped || bodyTruncated`; the session Console does too (`console-rows.ts`: a Send's and a script request's body, before the ring cuts it).
 The memo is keyed on the field identities, the cut flag and the masker, so a 2 MB body is searched once rather than per render, and no size threshold leaves a large body unmasked. Save as example, a baseline and a replay read `ResponseState`, which keeps the true body. The Examples tab masks a saved example's body and headers at draw time; Save as example warns when it stores one (#4167).
 
+**A stream's events are masked too** (#4166): a server that echoes a token in an SSE `data:` line has disclosed it, as one that echoes it in a body has. The Events tab's rows (`data`, `event`, `id`, `text`) and its Text view's reply and error callouts, live and stored, and the Events tab of a History step card and a load run's sampled response, draw it as `••••`.
+Each event is masked by the same masker, then by the MCP server's rule for a secret split across events, from the same code (`maskSplitSecrets`, `lib/split-secret-mask.ts`): through the joined text where the events carry `text` (a stream text path), by each run of four or more of its characters where they do not ([secrets](../engine/mcp/secrets.md#secret-values) states the rule).
+The reply, and a stored list's last event, are masked as cut text when the stream did not end whole: the server did not close it (`completed`), the list is a prefix (`eventsTruncated`) or a cap cut the body it is parsed from. The pane masks a live list once per batch and only as far back as a new event reaches (`useShownStreamEvents`); `ResponseState` and the store keep the true events.
+
 **A stored frame the engine cut is masked at its tail too** (#4060). The engine caps the body half of `request.rawRequest` at `maxTraceBodyBytes` and marks a cut `request.rawRequestTruncated` (a script request's `request.body` has `bodyTruncated`), so the app carries it as `ResponseState.rawRequestTruncated`.
 A secret straddling the cut leaves a prefix of itself that no whole-value match finds, so `applyCut` (`createSecretMasker`) also masks the longest tail of the text that is a non-empty prefix of any spelling of a secret (raw, percent-encoded, JSON-escaped, a cut inside `%20` included).
 It scans after and before the whole-value masking and keeps the result that shows fewer characters (a secret that is a prefix of another defeats one scan, a straddling one the other). One character is enough, with no minimum length: over-masking an ordinary character that equals a secret's first, at a cut, is accepted; showing part of a secret is not.
@@ -628,21 +632,13 @@ which has no definition and so no `sourceId`, lands in the request's own
 collection or the active environment. Both writers name their target through
 `lib/variable-target.ts`'s `variableTargetOf`.
 
-**A create can mark the new entry secret.** The popover's create form carries
-the Variables editor's key toggle ("Mark as secret"), off by default, and while
-it is on the value field is a `SecretInput`: masked, editable, with the eye. A
-create then calls `updateVariable(name, value, scope, undefined, { secret })`
-(`VariableCreateOptions`, `types/domain.ts`), and `useVariableWriter`'s
-`mergeVariable` writes `secret: true` into the entry; with the flag off the
-stored entry is exactly what it was, and no path un-secrets one. The option comes
-only from a create, so an edit passes none and keeps the mark its definition
-has. A create can still land on a name that exists: the popover offers one while
-the name's only definition is switched off, and the write then re-enables that
-entry and marks it too. The flag is held by the popover with the typed value, so
-a re-open does not show the value unmasked. Toggling it hands focus back to the
-value field, whichever way the popover was opened. It exists for the cases that
-need a secret from the first write, such as the OAuth 2.0 JWT bearer grant's
-signing key, whose field warns when the variable it names is not marked secret.
+**A create can mark the new entry secret.** The popover's create form carries the Variables editor's key toggle ("Mark as secret"), off by default, and while it is on the value field is a `SecretInput`: masked, editable, with the eye.
+A create then calls `updateVariable(name, value, scope, undefined, { secret })` (`VariableCreateOptions`, `types/domain.ts`), and `useVariableWriter`'s `mergeVariable` writes `secret: true` into the entry; with the flag off the stored entry is exactly what it was, and no path un-secrets one.
+The option comes only from a create, so an edit passes none and keeps the mark its definition has.
+A create can still land on a name that exists: the popover offers one while the name's only definition is switched off, and the write then re-enables that entry and marks it too.
+The flag is held by the popover with the typed value, so a re-open does not show the value unmasked.
+Toggling it hands focus back to the value field, whichever way the popover was opened.
+It exists for the cases that need a secret from the first write, such as the OAuth 2.0 JWT bearer grant's signing key, whose field warns when the variable it names is not marked secret.
 
 The bar once walked the collection chain itself for the first definition with a
 truthy `enabled`, which disagrees with the resolver's `isEnabledDefinition` on

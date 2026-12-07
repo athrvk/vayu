@@ -10,14 +10,16 @@
  * the header values it lists, request and response alike (#4016), and in the response body
  * (#4147): `body` and `bodyRaw` as text, `rawBytes` by bytes, cut by `bodyIncomplete` (the caller's
  * "this body is a prefix": the engine's read cap or storage's cut) so a secret's prefix at its end
- * is hidden too. The values come from the `SentRequestScope` above (`useSentRequestMasker`); under
- * none everything is drawn as stored. The caller keeps the true text: only the viewer's copy is
- * masked.
+ * is hidden too. A streamed exchange's event rows and joined reply are masked too (#4166,
+ * `maskStreamEvents`), by the split rule the MCP server reads with, the list cut when it is a prefix
+ * (`eventsTruncated`) or the body it is parsed from is. The values come from the `SentRequestScope`
+ * above (`useSentRequestMasker`); under none everything is drawn as stored. The caller keeps the
+ * true text: only the viewer's copy is masked.
  *
  * A component of its own, not a hook in the cards: a step list mounts up to 200 cards and only the
  * open ones draw a viewer, so the masker is built, and a body searched, where a viewer is. The body
- * is searched once per body: its memo is keyed on the fields, never on the `response` a caller
- * builds inline.
+ * is searched once per body and the events once per list: each memo is keyed on the fields, never
+ * on the `response` or `events` node a caller builds inline.
  */
 
 import { useMemo } from "react";
@@ -28,11 +30,14 @@ import {
 	maskReceivedHeaders,
 	maskResponseBodyFields,
 	maskSentHeaders,
+	maskStreamEvents,
+	storedStreamEnds,
 } from "@/modules/request-builder/utils/secret-display";
 
 export default function MaskedExchangeViewer({
 	response,
 	request,
+	events,
 	...rest
 }: UnifiedResponseViewerProps) {
 	const masker = useSentRequestMasker();
@@ -61,9 +66,21 @@ export default function MaskedExchangeViewer({
 		return maskResponseBodyFields(masker, { body, bodyRaw, rawBytes }, bodyIncomplete);
 	}, [masker, body, bodyRaw, rawBytes, bodyIncomplete]);
 
+	const { items, streamText, eventsTruncated } = events ?? {};
+	const maskedEvents = useMemo(() => {
+		if (!items) return null;
+		const ends = storedStreamEnds({ eventsTruncated, bodyCut: bodyIncomplete });
+		return maskStreamEvents(masker, { events: items, streamText }, ends);
+	}, [masker, items, streamText, eventsTruncated, bodyIncomplete]);
+
 	return (
 		<UnifiedResponseViewer
 			{...rest}
+			events={
+				events && maskedEvents
+					? { ...events, items: maskedEvents.events, streamText: maskedEvents.streamText }
+					: events
+			}
 			response={response && { ...response, ...masked?.received, ...maskedBody }}
 			request={
 				request && masked?.requestHeaders
