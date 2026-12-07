@@ -12,10 +12,10 @@
  *
  * The response comes from `GET /runs/:id/samples` (#174), not the trace. There is no per-sample
  * request: a load run's request is constant across iterations and lives once in
- * `runs.config_snapshot`.
+ * `runs.config_snapshot`, and a collection load run's step requests in its plan.
  */
 
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import {
 	SampledExchange,
 	CapturedResponseNotice,
@@ -28,6 +28,7 @@ import { runSampleReference } from "@/lib/agent-reference";
 import { formatLatency } from "@/lib/format-number";
 import { useSentRequestMasker } from "@/modules/request-builder/hooks/useSentRequestMasker";
 import { maskStoredText } from "@/modules/request-builder/utils/secret-display";
+import { StepScope } from "@/modules/request-builder/context";
 import { isSlowSample } from "../sample-filter";
 import { capturedBody } from "../sample-body";
 import type { SampleResult } from "../../types";
@@ -44,16 +45,66 @@ interface SampleRequestCardProps {
 	captured?: RunSample;
 	/** The run this sample belongs to; "Copy for agent" is absent without it. */
 	runId?: string;
+	/**
+	 * The run's collection, the scope a sample masks against while its step's request is unknown
+	 * (#4178). Read only for a sample whose trace names the request its step sent.
+	 */
+	runCollectionId?: string;
 }
 
+interface StepScopeTarget {
+	requestId: string;
+	runCollectionId: string | undefined;
+}
+
+/**
+ * Where the card's scope sits. A collection load run's sample names the request its step sent, and
+ * a nested step's secret variables sit below the run's collection, so such a card masks against
+ * that request's collection chain (`StepScope`); a sample naming none (a single-request run, a run
+ * stored before the stamp) keeps the enclosing run scope. A sample with an error draws masked text
+ * in its collapsed row, so the whole card is under the scope; any other draws it only in the
+ * captured exchange, so a collapsed card asks for no request.
+ */
 export default function SampleRequestCard({
+	runCollectionId,
+	...cardProps
+}: SampleRequestCardProps) {
+	const requestId = cardProps.sample.trace?.requestId;
+	if (requestId === undefined) return <SampleRequestCardBody {...cardProps} />;
+	if (!cardProps.sample.error) {
+		return (
+			<SampleRequestCardBody {...cardProps} exchangeScope={{ requestId, runCollectionId }} />
+		);
+	}
+	return (
+		<StepScope requestId={requestId} runCollectionId={runCollectionId}>
+			<SampleRequestCardBody {...cardProps} />
+		</StepScope>
+	);
+}
+
+/** @p content under @p target's scope, or under the enclosing one when there is none. */
+function scoped(content: ReactNode, target: StepScopeTarget | undefined) {
+	if (!target || !content) return content;
+	return (
+		<StepScope requestId={target.requestId} runCollectionId={target.runCollectionId}>
+			{content}
+		</StepScope>
+	);
+}
+
+function SampleRequestCardBody({
 	sample,
 	index,
 	isExpanded,
 	onToggle,
 	captured,
 	runId,
-}: SampleRequestCardProps) {
+	exchangeScope,
+}: Omit<SampleRequestCardProps, "runCollectionId"> & {
+	/** Set when the captured exchange alone is scoped; the card above is not. */
+	exchangeScope?: StepScopeTarget;
+}) {
 	// `sample.id` is absent on a report from an engine older than 0.15.0, and
 	// the line is keyed by it.
 	const reference =
@@ -128,31 +179,34 @@ export default function SampleRequestCard({
 			    Rendering nothing (not an empty heading) when it did not is
 			    deliberate: most samples in a healthy run carry no body, and a
 			    "Response" heading over nothing reads as a bug in the engine. */}
-			{captured && response && (
-				<div className="space-y-2">
-					<CapturedResponseNotice response={captured.response} />
-					{response.unreadable !== undefined && (
-						<Callout severity="warning" title="Couldn't read the body">
-							{response.unreadable}
-						</Callout>
-					)}
-					<MaskedExchangeViewer
-						response={{
-							body: response.body,
-							rawBytes: response.rawBytes,
-							headers: captured.response.headers,
-							status: sample.statusCode,
-							// The trace's `mcp` node says the reply is MCP; a cut body is no
-							// result, so the raw body stays under the notice (#4129).
-							mcp: trace?.mcp !== undefined,
-							bodyIncomplete: captured.response.bodyTruncated,
-						}}
-						// Present only when this sample streamed, which is what
-						// gates the Events tab (issue #657).
-						events={captured.response.events}
-						className="max-h-[400px]"
-					/>
-				</div>
+			{scoped(
+				captured && response && (
+					<div className="space-y-2">
+						<CapturedResponseNotice response={captured.response} />
+						{response.unreadable !== undefined && (
+							<Callout severity="warning" title="Couldn't read the body">
+								{response.unreadable}
+							</Callout>
+						)}
+						<MaskedExchangeViewer
+							response={{
+								body: response.body,
+								rawBytes: response.rawBytes,
+								headers: captured.response.headers,
+								status: sample.statusCode,
+								// The trace's `mcp` node says the reply is MCP; a cut body is no
+								// result, so the raw body stays under the notice (#4129).
+								mcp: trace?.mcp !== undefined,
+								bodyIncomplete: captured.response.bodyTruncated,
+							}}
+							// Present only when this sample streamed, which is what
+							// gates the Events tab (issue #657).
+							events={captured.response.events}
+							className="max-h-[400px]"
+						/>
+					</div>
+				),
+				exchangeScope
 			)}
 		</SampledExchange>
 	);
