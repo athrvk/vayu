@@ -23,9 +23,13 @@
  * a dash, not a zero: "no assertions" and "no failures" are different answers, and the engine keeps
  * them apart by omitting the object. The replay's console lines sit in a row of their own under the
  * step's elements (#3127).
+ *
+ * An element's messages and console lines, and the replay's console, are a script's own words, so a
+ * step that carries any masks them against its request's collection chain (`StepScope`, #4170);
+ * a step with none mounts no scope and asks for no request.
  */
 
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 import {
 	Card,
 	Table,
@@ -50,7 +54,8 @@ import {
 } from "@/components/shared";
 import { formatLatency, formatNumber } from "@/lib/format-number";
 import { pluralize } from "@/modules/dashboard/utils/format";
-import type { RunScenarioStepStat } from "@/types";
+import { StepScope } from "@/modules/request-builder/context";
+import type { RunScenarioStepElementTally, RunScenarioStepStat } from "@/types";
 
 /** The columns after Step, each right-aligned over its figures. */
 const NUMERIC_COLUMNS = ["Executed", "Errors", "Tests", "p50", "p95", "p99", "Max"];
@@ -65,6 +70,8 @@ export interface ScenarioStepsTabProps {
 	iterationsAbandoned?: number;
 	/** The sampled-replay card a deferred element row points at (`testValidationTitleOf`). */
 	replayCard?: string;
+	/** The run's collection, what a step's script text masks against while its request loads. */
+	runCollectionId?: string;
 }
 
 /**
@@ -131,6 +138,33 @@ function StepReplayConsoleRow({ step }: { step: RunScenarioStepStat }) {
 	);
 }
 
+function saidAnything(source: Pick<RunScenarioStepElementTally, "messages" | "console">) {
+	return (source.messages?.length ?? 0) > 0 || (source.console?.length ?? 0) > 0;
+}
+
+/** Whether a step's rows draw script text: an element's messages or console, or the replay's console. */
+function drawsScriptText(step: RunScenarioStepStat): boolean {
+	return step.elements?.some(saidAnything) === true || (!!step.tests && saidAnything(step.tests));
+}
+
+/** @p children under @p step's `StepScope` when its rows draw script text, else as they are. */
+function StepRows({
+	step,
+	runCollectionId,
+	children,
+}: {
+	step: RunScenarioStepStat;
+	runCollectionId: string | undefined;
+	children: ReactNode;
+}) {
+	if (!drawsScriptText(step)) return children;
+	return (
+		<StepScope requestId={step.requestId} runCollectionId={runCollectionId}>
+			{children}
+		</StepScope>
+	);
+}
+
 /**
  * What a step's extractor misses (issue #3053) left behind, as one row after
  * its element rows: each miss is also filed under an extractor row's `missing`
@@ -176,6 +210,7 @@ export default function ScenarioStepsTab({
 	iterationsCompleted,
 	iterationsAbandoned,
 	replayCard,
+	runCollectionId,
 }: ScenarioStepsTabProps) {
 	if (steps.length === 0) return null;
 
@@ -255,22 +290,24 @@ export default function ScenarioStepsTab({
 								    ran - extractors, assertions, timers - tallied across
 								    every virtual user and iteration the way the Tests
 								    column already is for scripts (issue #1516). */}
-								{step.elements?.map((element, i) => (
-									<TableRow
-										key={`${step.index}-${elementRowKey(element, i)}`}
-										className="bg-muted/20"
-									>
-										<TableCell colSpan={8} className="py-1.5 pl-9">
-											<ElementTally
-												element={element}
-												replayCard={replayCard}
-												replaySamples={step.tests?.sampled}
-												className="text-xs"
-											/>
-										</TableCell>
-									</TableRow>
-								))}
-								<StepReplayConsoleRow step={step} />
+								<StepRows step={step} runCollectionId={runCollectionId}>
+									{step.elements?.map((element, i) => (
+										<TableRow
+											key={`${step.index}-${elementRowKey(element, i)}`}
+											className="bg-muted/20"
+										>
+											<TableCell colSpan={8} className="py-1.5 pl-9">
+												<ElementTally
+													element={element}
+													replayCard={replayCard}
+													replaySamples={step.tests?.sampled}
+													className="text-xs"
+												/>
+											</TableCell>
+										</TableRow>
+									))}
+									<StepReplayConsoleRow step={step} />
+								</StepRows>
 								<StepUnresolvedRow step={step} />
 							</Fragment>
 						))}

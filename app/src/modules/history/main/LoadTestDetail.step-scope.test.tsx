@@ -23,6 +23,12 @@
  * alone (no `StepScope` in `SampleRequestCard`) and the nested cases draw the value; scope every
  * card whole, not the exchange of an error-free one, and the "no error" case asks for a request;
  * hand the cards no `runCollectionId` in `SamplesTab` and the deleted-request case draws the value.
+ *
+ * The Steps tab sits under no run scope, so each step whose rows draw a script's words (an element's
+ * messages or console, the replay's console) masks them against its own request's chain (#4170).
+ * Mutation checks: drop the `StepScope` in `ScenarioStepsTab`'s `StepRows` and the Steps cases draw
+ * the value; pass no `runCollectionId` to `ScenarioStepsTab` and the deleted-request case does;
+ * mount the scope for every step and the quiet-step case asks for a request.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -30,7 +36,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TooltipProvider } from "@/components/ui";
 import { SECRET_UI_MASK } from "@/services/codegen";
-import type { RunReport, RunSample } from "@/types";
+import type { RunReport, RunSample, RunScenarioStepStat } from "@/types";
 import {
 	NOT_SECRET,
 	SECRET,
@@ -231,5 +237,96 @@ describe("a collapsed sample with no error", () => {
 		expect(world.requestedIds).toContain("req_nested");
 		expect(world.resolvedFor).toContain("col_nested");
 		expect(container.contains(toggle)).toBe(true);
+	});
+});
+
+/** A step of @p requestId whose script element logged @p line, and whose replay logged it too. */
+function stepLogging(requestId: string, line: string): RunScenarioStepStat {
+	return {
+		index: 0,
+		name: "Nested step",
+		requestId,
+		method: "GET",
+		executed: 10,
+		errors: 0,
+		latency: { min: 1, p50: 2, p95: 3, p99: 4, max: 5 },
+		elements: [
+			{
+				id: "el_script",
+				kind: "script.pre",
+				passed: 10,
+				failed: 0,
+				skipped: 0,
+				console: [{ level: "log", text: `element ${line}` }],
+			},
+		],
+		tests: {
+			passed: 1,
+			failed: 0,
+			sampled: 1,
+			console: [{ level: "log", text: `replay ${line}` }],
+		},
+	};
+}
+
+function renderSteps(steps: RunScenarioStepStat[]) {
+	const report = {
+		metadata: {
+			runId: "run_1",
+			runType: "load",
+			status: "completed",
+			startTime: 0,
+			endTime: 1000,
+			scenario: { collectionId: "col_run", stepCount: steps.length },
+		},
+		summary: { totalRequests: 10, failedRequests: 0, requestsPerSecond: 10, testDuration: 1 },
+		latency: { min: 1, max: 9, avg: 4, p50: 4, p95: 8, p99: 9 },
+		scenario: { iterations: 10, iterationsCompleted: 10, steps },
+	} as unknown as RunReport;
+	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+	const view = render(
+		<QueryClientProvider client={client}>
+			<TooltipProvider>
+				<LoadTestDetail report={report} runId="run_1" />
+			</TooltipProvider>
+		</QueryClientProvider>
+	);
+	fireEvent.mouseDown(screen.getByRole("tab", { name: /steps/i }));
+	return view.container.textContent ?? "";
+}
+
+describe("the Steps tab of a recursive collection load run", () => {
+	const line = `key=${SECRET} region=${NOT_SECRET}`;
+
+	it("hides a secret of the step's collection in its element and replay console", () => {
+		const text = renderSteps([stepLogging("req_nested", line)]);
+
+		expect(text).toContain(`element key=${SECRET_UI_MASK} region=${NOT_SECRET}`);
+		expect(text).toContain(`replay key=${SECRET_UI_MASK} region=${NOT_SECRET}`);
+		expect(text).not.toContain(SECRET);
+		expect(world.resolvedFor).toContain("col_nested");
+	});
+
+	it("draws the value as stored once the variable is not marked secret", () => {
+		world.variables.col_nested = { apiKey: { value: SECRET } };
+		const text = renderSteps([stepLogging("req_nested", line)]);
+
+		expect(text).toContain(`element ${line}`);
+		expect(text).not.toContain(SECRET_UI_MASK);
+	});
+
+	it("masks against the run's collection when the step's request is gone", () => {
+		world.variables = { col_run: SECRET_ON_NESTED, col_nested: {} };
+		const text = renderSteps([stepLogging("req_deleted", line)]);
+
+		expect(text).toContain(`element key=${SECRET_UI_MASK}`);
+		expect(text).not.toContain(SECRET);
+	});
+
+	it("asks for no request for a step whose rows say nothing", () => {
+		const quiet = { ...stepLogging("req_nested", line), elements: [], tests: undefined };
+		renderSteps([quiet]);
+
+		expect(world.requestedIds).toEqual([]);
 	});
 });

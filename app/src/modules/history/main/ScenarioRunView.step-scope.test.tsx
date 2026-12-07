@@ -23,6 +23,9 @@
  * scope every card whole, not the expansion of an error-free one, and the "no error" case asks for
  * a request; scope the card whole only while it is open and the toggle case fails, its button
  * remounted.
+ *
+ * The expansion's test, element and schema messages read the same scope (#4170): draw any of them
+ * without `maskDrawnText` and the "assertions" case draws the value.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -227,5 +230,59 @@ describe("a collapsed step card with no error", () => {
 		expect(world.resolvedFor).toContain("col_nested");
 		expect(container.contains(toggle)).toBe(true);
 		expect(document.activeElement).toBe(toggle);
+	});
+});
+
+describe("a step card's assertions in a recursive run", () => {
+	/** A passing step whose test, element and schema messages quote the nested secret. */
+	function assertingStep() {
+		const step = leakyStep({ error: null });
+		return {
+			...step,
+			trace: {
+				...step.trace,
+				scripts: {
+					...step.trace.scripts,
+					testResults: [
+						{ name: `key is ${SECRET}`, passed: false, error: `expected '${SECRET}'` },
+					],
+				},
+				elements: [
+					{
+						id: "el_1",
+						kind: "assert.json",
+						outcome: "failed",
+						message: `got ${SECRET}`,
+					},
+				],
+				validation: {
+					checked: true,
+					valid: false,
+					failures: [{ path: `/k/${SECRET}`, message: `"${SECRET}" is not allowed` }],
+					failuresTotal: 1,
+				},
+			},
+		};
+	}
+
+	it("hides a secret of the step's nested collection in each message, once opened", () => {
+		const { container } = renderView(assertingStep());
+		openCard();
+		const shown = container.textContent ?? "";
+
+		expect(shown).toContain(`key is ${SECRET_UI_MASK}`);
+		expect(shown).toContain(`got ${SECRET_UI_MASK}`);
+		expect(shown).toContain(`/k/${SECRET_UI_MASK}`);
+		expect(shown).not.toContain(SECRET);
+		expect(container.querySelector(`[title*="${SECRET}"]`)).toBeNull();
+	});
+
+	it("draws them as stored once the variable is not marked secret", () => {
+		world.variables.col_nested = { apiKey: { value: SECRET } };
+		const { container } = renderView(assertingStep());
+		openCard();
+
+		expect(container.textContent).toContain(`key is ${SECRET}`);
+		expect(container.textContent).toContain(`got ${SECRET}`);
 	});
 });

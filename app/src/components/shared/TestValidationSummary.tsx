@@ -19,7 +19,8 @@
  * listed once with its count (#3127): a script failing alike on every sampled response is one line,
  * `x1,000`. **The replay's console lines close the card** (#3127), under a heading naming the
  * replay and its sample size; they ride inside `testValidation`, so an older engine's report has
- * none.
+ * none. A failure quotes what its assertion compared, so it is drawn through the scope's masker
+ * (#4170), as the console lines are.
  */
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
@@ -30,6 +31,8 @@ import { OccurrenceCount } from "./OccurrenceCount";
 import { ReplayConsole } from "./ReplayConsole";
 import { SampleRetentionNote } from "./SampleRetentionNote";
 import { pluralize } from "@/modules/dashboard/utils/format";
+import { useSentRequestMasker } from "@/modules/request-builder/hooks/useSentRequestMasker";
+import { maskDrawnText } from "@/modules/request-builder/utils/secret-display";
 import { TEST_VALIDATION_TITLE, type ReplayScope } from "./run-assertions";
 import type { RunReport } from "@/types/domain";
 
@@ -156,6 +159,7 @@ export function TestValidationSummary({
 	className,
 }: TestValidationSummaryProps) {
 	const hasFailures = failures !== undefined && failures.length > 0;
+	const masker = useSentRequestMasker(hasFailures);
 
 	// A run that asserted nothing has no `testValidation` (absent, never zeros), and without
 	// failures there is nothing to show; a report old enough to omit the block reads the same.
@@ -234,7 +238,10 @@ export function TestValidationSummary({
 						<div className="space-y-1.5">
 							{failures.map((failure, i) => (
 								<Callout key={i} severity="blocking">
-									<FailureLine message={failure} count={failureCounts?.[i]} />
+									<FailureLine
+										message={maskDrawnText(masker, failure)}
+										count={failureCounts?.[i]}
+									/>
 								</Callout>
 							))}
 						</div>

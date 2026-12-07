@@ -244,6 +244,11 @@ describe the same code differently. The chip is red only for a real schema
 failure; a run that checked nothing stays neutral rather than borrowing the
 vocabulary of a failed budget.
 
+A failure's path and message quote a response body, so both are drawn through
+`useSentRequestMasker` (#4170): a secret variable's value reads `••••`, and a
+message the engine cut at 500 bytes (`...` at its end) shows no prefix of one
+before the marker.
+
 The file keeps the name it was given for the load-mode block it was written for.
 
 ## Test Validation Summary (`components/shared/TestValidationSummary.tsx`)
@@ -328,6 +333,10 @@ a report from before the field, which renders no block. They sit inside `testVal
 so a replay that logged and asserted nothing else is still a card of zeros with its lines
 under it. A scenario run's `testValidation` has none: its lines are per step, on the Steps
 tab (`scenario.steps[].tests.console`). The run export stays counts-only.
+
+Each failure quotes what its assertion compared, so it is drawn through
+`useSentRequestMasker` (#4170), as the console lines are through `ElementMessages`: a
+secret variable's value reads `••••`, and under no scope the text is drawn as stored.
 
 Absent-vs-zero, as everywhere in this family: a run that asserted nothing has no
 `testValidation` at all and renders **nothing**. A shorter failure list than

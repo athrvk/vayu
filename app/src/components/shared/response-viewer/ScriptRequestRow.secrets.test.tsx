@@ -30,6 +30,10 @@
  * fails; hand the response `BodyBand` the unmasked `headers` and the content-type case fails. For a body the engine cut (#4060):
  * mask `request.body` with `apply` whatever `request.bodyTruncated` says and the cut cases fail;
  * mask every body's tail and the whole-body case fails.
+ *
+ * The call's error text names the host a transport failure could not reach, which a script may have
+ * built from a secret (#4170): build `error` unmasked in `ScriptRequestRow` and both error cases
+ * fail.
  */
 
 import { describe, expect, it, vi } from "vitest";
@@ -265,5 +269,52 @@ describe("a script request row's final response headers (#4016)", () => {
 
 		expect(record.response.headers["X-Echo"]).toBe(SECRET);
 		expect(record.response.headerLines?.[1].value).toBe(`sid=${SECRET}; Path=/`);
+	});
+});
+
+describe("a script request row's error text", () => {
+	const UNRESOLVED = (host: string) => `Could not resolve host: ${host}.example.test`;
+
+	/** A failed call: no response, and the URL carries no copy, so only the error can show one. */
+	function failedRecord(errorType?: string) {
+		const record = secretRecord({ url: "https://h.example.test/x" });
+		return {
+			...record,
+			status: 0,
+			statusText: "",
+			response: undefined,
+			...(errorType && { error_type: errorType }),
+			error_message: UNRESOLVED(SECRET),
+		};
+	}
+
+	it("masks the message in the summary row and the expansion when there is no code", () => {
+		const { container } = renderRow(failedRecord());
+
+		expect(summary().textContent).toContain(UNRESOLVED(SECRET_UI_MASK));
+		open();
+		expect(screen.getAllByText(UNRESOLVED(SECRET_UI_MASK))).toHaveLength(2);
+		expect(occurrences(container.textContent ?? "", SECRET)).toBe(0);
+	});
+
+	it("shows the code in the summary row and masks the message in the expansion", () => {
+		const { container } = renderRow(failedRecord("DNS_ERROR"));
+
+		expect(summary().textContent).toContain("DNS_ERROR");
+		open();
+		expect(screen.getByText(`DNS_ERROR: ${UNRESOLVED(SECRET_UI_MASK)}`)).toBeTruthy();
+		expect(occurrences(container.textContent ?? "", SECRET)).toBe(0);
+	});
+
+	it("draws the message as stored for a variable not marked secret", () => {
+		renderRow(failedRecord("DNS_ERROR"), { apiKey: { value: SECRET } });
+		open();
+		expect(screen.getByText(`DNS_ERROR: ${UNRESOLVED(SECRET)}`)).toBeTruthy();
+	});
+
+	it("draws the message as stored with no masker", () => {
+		renderRow(failedRecord("DNS_ERROR"), null);
+		open();
+		expect(screen.getByText(`DNS_ERROR: ${UNRESOLVED(SECRET)}`)).toBeTruthy();
 	});
 });

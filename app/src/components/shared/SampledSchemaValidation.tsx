@@ -19,12 +19,20 @@
  * claiming exactness wrongly is the worse error. Reasons come from `uncheckedReasonText`, the
  * response viewer's wording for one response, so the two cannot drift. The name is from the
  * load-mode block it was written for; it serves both run modes.
+ *
+ * A failure's path and message quote the response body, so they are drawn through the scope's
+ * masker (#4170), the message's in-band cut (`...`) included.
  */
 
 import { AlertTriangle } from "lucide-react";
 import { Badge, Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
 import { pluralize } from "@/modules/dashboard/utils/format";
 import { cn } from "@/lib/utils";
+import { useSentRequestMasker } from "@/modules/request-builder/hooks/useSentRequestMasker";
+import {
+	SCHEMA_MESSAGE_CUT_MARKER,
+	maskDrawnText,
+} from "@/modules/request-builder/utils/secret-display";
 import { uncheckedReasonText } from "./response-viewer/validation-reasons";
 import type { RunSchemaValidation, ValidationUncheckedReason } from "@/types/domain";
 
@@ -34,6 +42,7 @@ export interface SampledSchemaValidationProps {
 }
 
 export function SampledSchemaValidation({ validation, className }: SampledSchemaValidationProps) {
+	const masker = useSentRequestMasker((validation?.failures?.length ?? 0) > 0);
 	if (!validation || validation.sampled <= 0) return null;
 
 	// A collection run checks every step, so its figures are the run. Absent reads as sampled: an
@@ -128,8 +137,17 @@ export function SampledSchemaValidation({ validation, className }: SampledSchema
 								{failure.step && (
 									<span className="text-muted-foreground">{failure.step}: </span>
 								)}
-								<code className="text-foreground">{failure.path || "(body)"}</code>
-								<span className="text-muted-foreground"> - {failure.message}</span>
+								<code className="text-foreground">
+									{failure.path ? maskDrawnText(masker, failure.path) : "(body)"}
+								</code>
+								<span className="text-muted-foreground">
+									{" - "}
+									{maskDrawnText(
+										masker,
+										failure.message,
+										SCHEMA_MESSAGE_CUT_MARKER
+									)}
+								</span>
 							</li>
 						))}
 					</ul>

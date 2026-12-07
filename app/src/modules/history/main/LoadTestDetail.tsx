@@ -64,6 +64,7 @@ import {
 import { authRefreshNote } from "./auth-refresh-note";
 import type { SampleDestination, SampleFilter } from "./sample-filter";
 import { RUN_TYPE_NAME, type LoadTestDetailProps, type SeriesFailure } from "../types";
+import type { Run } from "@/types";
 
 /**
  * What the request bar says a collection run was: the collection, its length and its concurrency,
@@ -85,6 +86,26 @@ function describeSequence(target: {
 	]
 		.filter(Boolean)
 		.join(" - ");
+}
+
+/**
+ * The collection every scope in the view masks against (#4177): the Overview's, the Samples tab's,
+ * and the Steps tab's fallback while a step's request loads. A collection run names it in its
+ * identity; a single-request run carries none, so it is its request's live collection, or for a
+ * deleted request the one the run composed against (`DesignRunView` masks a design run by the same
+ * pair). A run with neither is masked by the environment and the globals alone.
+ */
+function useMaskingCollectionId(
+	run: Run | undefined,
+	isCollectionRun: boolean,
+	scenarioCollectionId: string | undefined
+): string | undefined {
+	const { data: liveRequest } = useRequestQuery(
+		isCollectionRun ? null : (run?.requestId ?? null)
+	);
+	return isCollectionRun
+		? scenarioCollectionId
+		: (liveRequest?.collectionId ?? run?.configSnapshot?.collectionId);
 }
 
 export default function LoadTestDetail({ report, runId }: LoadTestDetailProps) {
@@ -237,18 +258,11 @@ export default function LoadTestDetail({ report, runId }: LoadTestDetailProps) {
 	const { data: run } = useRunQuery(runId || null);
 	const identity = run ? runIdentity(run) : null;
 
-	/*
-	 * The collection both scopes below mask against (#4177). A collection run names it in its
-	 * identity; a single-request run carries none, so it is its request's live collection, or for a
-	 * deleted request the one the run composed against (`DesignRunView` masks a design run by the
-	 * same pair). A run with neither is masked by the environment and the globals alone.
-	 */
-	const { data: liveRequest } = useRequestQuery(
-		isCollectionRun ? null : (run?.requestId ?? null)
+	const maskingCollectionId = useMaskingCollectionId(
+		run,
+		isCollectionRun,
+		scenarioIdentity?.collectionId
 	);
-	const maskingCollectionId = isCollectionRun
-		? scenarioIdentity?.collectionId
-		: (liveRequest?.collectionId ?? run?.configSnapshot?.collectionId);
 
 	/*
 	 * A "Compare with…" chosen on this run's History row (#2164) lands as a store intent, because
@@ -467,6 +481,7 @@ export default function LoadTestDetail({ report, runId }: LoadTestDetailProps) {
 												report.scenario?.iterationsAbandoned
 											}
 											replayCard={testValidationTitleOf(report)}
+											runCollectionId={maskingCollectionId}
 										/>
 									</TabsContent>
 								)}

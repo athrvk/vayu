@@ -20,6 +20,10 @@
  * (`listPages`, the reply's `mcp.pages`, #3824): each page is a request of the step, its time in
  * the step's.
  *
+ * A row's message quotes what it compared (`expected '<path>' to equal <expected>, got <actual>`),
+ * a resolved variable on one side and the server's text on the other, so it is drawn through the
+ * scope's masker, inline and in the `title` (#4170).
+ *
  * `notRun` is the incomplete draft elements Send left out (#3066), after the outcomes in
  * `skipped`'s muted colours but worded "Not run - needs ...": the engine never saw them, and
  * reading as engine-skipped would hide that the check was never asked to run.
@@ -40,6 +44,8 @@ import type { ElementOutcome } from "@/types";
 import { EYEBROW_XS_CLASS } from "@/components/ui/eyebrow";
 import { Heading } from "@/components/ui/heading";
 import { elementOriginLabel, REQUIRED_MISS_HINT } from "@/components/shared";
+import { useSentRequestMasker } from "../../hooks/useSentRequestMasker";
+import { maskDrawnText } from "../../utils/secret-display";
 
 export interface ElementOutcomesProps {
 	outcomes: readonly ElementOutcome[];
@@ -101,6 +107,7 @@ export default function ElementOutcomes({
 	listPages,
 	inset = true,
 }: ElementOutcomesProps) {
+	const masker = useSentRequestMasker(outcomes.some((outcome) => outcome.message));
 	if (outcomes.length === 0 && notRun.length === 0) return null;
 
 	return (
@@ -116,11 +123,12 @@ export default function ElementOutcomes({
 					const tone = requiredMiss ? "failed" : outcome.outcome;
 					const Icon = OUTCOME_ICON[tone] ?? AlertTriangle;
 					const origin = elementOriginLabel(outcome.origin);
+					const message = outcome.message && maskDrawnText(masker, outcome.message);
 					return (
 						<div
 							key={`${outcome.id}-${i}`}
 							className={cn("p-2.5 rounded-md border", OUTCOME_CARD_CLASS[tone])}
-							title={outcome.message}
+							title={message}
 						>
 							<div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
 								<Icon
@@ -157,9 +165,9 @@ export default function ElementOutcomes({
 										? `${outcome.outcome} (required)`
 										: outcome.outcome}
 								</span>
-								{outcome.message && (
+								{message && (
 									<span className="min-w-0 break-words text-micro text-foreground">
-										{outcome.message}
+										{message}
 									</span>
 								)}
 								{outcome.waitedMs !== undefined && (

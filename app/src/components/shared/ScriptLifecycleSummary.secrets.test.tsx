@@ -19,9 +19,13 @@
  * masks against that collection's chain, not the scope the card sits in (#4176). The resolver is
  * mocked to answer by `collectionId`: the secret lives on exactly one collection.
  *
+ * A failed row's reason is the script's own words (#4170), a thrown error or a failing `pm.test`
+ * that quoted the value, and is masked by the same scope.
+ *
  * Mutation checks (each run, each failed, each restored): drop `masker` from the
  * `ScriptRequestRow` in `LifecycleRowBody` and the masking cases fail; render the row without
- * its `SentRequestScope` and the nested-collection cases fail.
+ * its `SentRequestScope` and the nested-collection cases fail; draw `reason` unmasked and the
+ * reason case fails.
  */
 
 import { describe, expect, it, vi } from "vitest";
@@ -120,6 +124,42 @@ describe("the setup / teardown card's script requests", () => {
 		render(<ScriptLifecycleSummary lifecycle={{ setup: [setup] }} />);
 
 		expect(screen.getByRole("button", { name: /POST/ }).textContent).toContain(SECRET);
+	});
+});
+
+describe("a failed row's reason", () => {
+	const failed: LifecycleElementOutcome = {
+		id: "el_3",
+		kind: "script.setup",
+		outcome: "failed",
+		message: `Error: setup refused key ${SECRET} in ${NOT_SECRET}`,
+	};
+
+	it("hides a secret variable the script's message quoted", () => {
+		const { container } = render(
+			<ScriptLifecycleSummary lifecycle={{ setup: [failed] }} />,
+			scopeOf()
+		);
+
+		expect(screen.getByText(/setup refused key/).textContent).toBe(
+			`Error: setup refused key ${SECRET_UI_MASK} in ${NOT_SECRET}`
+		);
+		expect(container.textContent).not.toContain(SECRET);
+	});
+
+	it("draws a variable that is not marked secret as stored", () => {
+		render(
+			<ScriptLifecycleSummary lifecycle={{ setup: [failed] }} />,
+			scopeOf({ apiKey: { value: SECRET }, region: { value: NOT_SECRET } })
+		);
+
+		expect(screen.getByText(/setup refused key/).textContent).toBe(failed.message);
+	});
+
+	it("draws the reason as stored under no scope", () => {
+		render(<ScriptLifecycleSummary lifecycle={{ setup: [failed] }} />);
+
+		expect(screen.getByText(/setup refused key/).textContent).toBe(failed.message);
 	});
 });
 

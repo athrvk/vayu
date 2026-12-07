@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { ElementMessages } from "./ElementMessages";
 import { ScriptRequestRow } from "./response-viewer/ScriptRequestRow";
 import { useSentRequestMasker } from "@/modules/request-builder/hooks/useSentRequestMasker";
+import { maskDrawnText } from "@/modules/request-builder/utils/secret-display";
 import { SentRequestScope } from "@/modules/request-builder/context/SentRequestScope";
 import { useCollectionsQuery } from "@/queries";
 import type { LifecycleElementOutcome, RunReport } from "@/types/domain";
@@ -77,9 +78,9 @@ function LifecycleRowBody({ phase, outcome }: LifecycleRowProps) {
 	const ran = outcome.outcome === "ok";
 	const tone = ROW_TONES[ran ? "ran" : isFailure(outcome) ? "failed" : "skipped"];
 	// A passing script has nothing to say; the other two carry the engine's reason, and a blank one
-	// reads as none (#3455).
+	// reads as none (#3455). A failed script's reason is its own words, so masked (#4170).
 	const reason = outcome.message?.trim();
-	const label = ran || !reason ? tone.fallback : reason;
+	const label = ran || !reason ? tone.fallback : maskDrawnText(masker, reason);
 	return (
 		<li className="text-sm">
 			<div className="flex items-baseline justify-between gap-3">
