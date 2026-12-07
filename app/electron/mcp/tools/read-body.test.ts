@@ -239,17 +239,22 @@ describe("read_body windows", () => {
  * headers name an event stream and the first case reads `totalBytes: 0`.
  */
 describe("read_body on a streamed result", () => {
-	const WIRE = 'event: token\ndata: {"t":"Par"}\n\nevent: token\ndata: is\n\ndata: [DONE]\n\n';
+	// No run of 4 characters of the secret, which a stream body masks wherever it sits, and no item
+	// ending in its first character, which a cut stream's last item masks (#4174).
+	const WIRE = 'event: delta\ndata: {"t":"Par"}\n\nevent: delta\ndata: it\n\ndata: [DONE]\n\n';
 
 	/** A streamed result as the engine serves it: the bytes, and the events parsed from them. */
-	function streamEngine(response: Record<string, unknown>) {
+	function streamEngine(
+		response: Record<string, unknown>,
+		items: unknown[] = [{ event: "delta", data: "it", receivedAt: 2 }]
+	) {
 		return engineWith({
 			getRunResult: vi.fn().mockResolvedValue(
 				resultRow({
 					request: { method: "POST", url: "https://h/chat" },
 					response: { headers: { "content-type": "text/event-stream" }, ...response },
 					events: {
-						items: [{ event: "token", data: "is", receivedAt: 2 }],
+						items,
 						totalEvents: 3,
 						eventsTruncated: false,
 						endReason: "completed",
@@ -269,6 +274,18 @@ describe("read_body on a streamed result", () => {
 			done: true,
 		});
 		expect(page).not.toHaveProperty("storedTruncated");
+	});
+
+	// Mutation check: return `body` unmasked from `maskStreamBody` and the pieces read back.
+	test("masks a secret split across the stream's frames as its events read (#4174)", async () => {
+		const items = ["s3c", "r3t-tok", "en-value"].map((text) => ({
+			event: "delta",
+			data: JSON.stringify({ t: text }),
+			text,
+		}));
+		const wire = items.map((item) => `data: ${item.data}\n\n`).join("");
+		const page = await readBody(RESULT, streamEngine({ body: wire }, items));
+		expect(page.text).toBe(`data: ${REDACTED_MARKER}\n\n`.repeat(3));
 	});
 
 	test("finds a word the stream delivered", async () => {

@@ -23,6 +23,10 @@
  * the `catch` of `maskStoredBase64` and "keeps a body that is not base64 and does not throw" fails;
  * mask the Send's body in the ring (`withBodiesCut`, after `cutBody`) instead of `sendResponseBody`
  * and "leaves no prefix of a value the ring's cut would split" fails.
+ *
+ * A streamed Send's stored body takes its events' split rule (#4174), so the frames that spell a
+ * secret out are hidden as the pane's Body tab hides them. Mutation check: mask the Send's body
+ * with `secretMaskedBody` whatever `storedStreamMasking` answers and the split case fails.
  */
 
 import { beforeEach, describe, expect, it } from "vitest";
@@ -251,5 +255,25 @@ describe("the ring", () => {
 		const held = JSON.stringify(useConsoleStore.getState().rows);
 		expect(held).not.toContain(SECRET);
 		expect(held).not.toContain(base64Of(`k=${SECRET}`));
+	});
+});
+
+describe("a streamed Send's stored body", () => {
+	const token = (text: string) => ({ event: "message", data: JSON.stringify({ t: text }), text });
+	const streamed = (pieces: string[]) => {
+		const events = pieces.map(token);
+		const body = events.map((event) => `data: ${event.data}\n\n`).join("");
+		return reply({ headers: {}, body, bodyRaw: body, events, streamEndReason: "completed" });
+	};
+
+	it("hides a secret split across its frames, as its events read", () => {
+		expect(sendBody(streamed(["key s3c", "r3t/", "key"]))?.text).toBe(
+			"data: <redacted>\n\n".repeat(3)
+		);
+	});
+
+	it("keeps a stream that holds no secret as received", () => {
+		const response = streamed(["key s3c", "ond"]);
+		expect(sendBody(response)?.text).toBe(response.body);
 	});
 });

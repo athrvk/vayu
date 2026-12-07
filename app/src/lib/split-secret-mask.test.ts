@@ -16,10 +16,14 @@
  * Mutation checks: send every text down the code-unit path (`codeUnitFragmentRanges`) and the
  * astral run case fails while the ASCII one passes; split a value by code unit in `secretFragments`
  * and the same case fails.
+ *
+ * A stream body's frame mapping (#4174) finds each event's `data` as a `data:` line's value.
+ * Mutation checks: drop the bare `data:` test in `isDataValue` and the no-space case falls to the
+ * run rule; accept every match in `frameDataRanges` and the field-name case masks inside `data:`.
  */
 
 import { describe, expect, it } from "vitest";
-import { maskSplitSecrets, type SplitSecretRule } from "./split-secret-mask";
+import { maskSplitSecrets, maskStreamBody, type SplitSecretRule } from "./split-secret-mask";
 
 const WHOLE = { lastCut: false, endedWhole: true };
 
@@ -44,5 +48,25 @@ describe("the run rule's search for four characters of a secret", () => {
 
 	it("leaves three characters alone though an astral one makes them four code units", () => {
 		expect(maskedData("x b\u{1F511}c y", "ab\u{1F511}cd")).toBe("x b\u{1F511}c y");
+	});
+});
+
+/** @p body masked by the split rule its events, each holding the `data` and `text` given, take. */
+function maskedBody(body: string, datas: string[], secret: string): string {
+	const raw = datas.map((data) => ({ data, text: data }));
+	const masked = maskSplitSecrets(raw, raw, ruleFor(secret), WHOLE);
+	return maskStreamBody(body, { raw, masked }, ruleFor(secret), false);
+}
+
+describe("a stream body's frames mapped to its events", () => {
+	it("maps a value written straight after `data:`, with no space", () => {
+		// Unmapped, the run rule would leave `ke`, two characters of the secret.
+		const body = "data:ke\n\ndata:y-9f2a\n\n";
+		expect(maskedBody(body, ["ke", "y-9f2a"], "key-9f2a")).toBe("data:#\n\ndata:#\n\n");
+	});
+
+	it("skips a match of an event's data inside a field name", () => {
+		const body = "data: ta\n\ndata: -key9\n\n";
+		expect(maskedBody(body, ["ta", "-key9"], "ta-key9")).toBe("data: #\n\ndata: #\n\n");
 	});
 });

@@ -22,6 +22,11 @@
  * caller's `events` in `MaskedExchangeViewer` and every "hides" case fails for both cards while the
  * "as stored" ones pass; pass `bodyIncomplete` as undefined to `storedStreamEnds` and the cut-body
  * cases fail while the prefix-list ones pass.
+ *
+ * The card's body, the text its events are parsed from, takes the same rule (#4174), so the frames
+ * that spell a split secret out are hidden there as in the rows. Mutation check: pass no stream to
+ * `maskResponseBodyFields` in `MaskedExchangeViewer` and the body cases fail for both cards while
+ * the "as stored" ones pass.
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -47,18 +52,19 @@ afterEach(cleanup);
 
 type EventsNode = Omit<RunResultStreamEvents, "endReason" | "startedAt">;
 
-/** What a card is drawn from: its stored `events` node, and whether a cap cut the body under it. */
+/** What a card is drawn from: its stored `events` node, the body, and whether a cap cut it. */
 interface Stream {
 	node: EventsNode;
+	body?: string;
 	bodyCut?: boolean;
 }
 
-function sampleCard({ node, bodyCut }: Stream) {
+function sampleCard({ node, body = "", bodyCut }: Stream) {
 	const captured: RunSample = {
 		resultId: 1,
 		response: {
 			headers: { "content-type": "text/event-stream" },
-			body: "",
+			body,
 			bodyBytes: 0,
 			bodyTruncated: bodyCut,
 			events: node,
@@ -75,7 +81,7 @@ function sampleCard({ node, bodyCut }: Stream) {
 	);
 }
 
-function stepCard({ node, bodyCut }: Stream) {
+function stepCard({ node, body = "", bodyCut }: Stream) {
 	const result = {
 		timestamp: 1_750_000_000_000,
 		statusCode: 200,
@@ -84,7 +90,7 @@ function stepCard({ node, bodyCut }: Stream) {
 			request: { method: "GET", url: "https://x.test/stream" },
 			response: {
 				headers: { "content-type": "text/event-stream" },
-				body: "",
+				body,
 				bodyTruncated: bodyCut,
 			},
 			// A step's node stores no `endReason`: nothing per step records why a stream ended.
@@ -130,6 +136,18 @@ const nodeOf = (items: StreamEvent[], more: Partial<EventsNode> = {}): EventsNod
 	...more,
 });
 
+/** Draws @p card under a scope holding @p variables (the secret by default), or under none for null. */
+function renderCard(
+	card: (stream: Stream) => ReactNode,
+	stream: Stream,
+	variables?: TestVariables | null
+) {
+	const Scope = variables === null ? undefined : scopeOf(variables);
+	render(
+		<TooltipProvider>{Scope ? <Scope>{card(stream)}</Scope> : card(stream)}</TooltipProvider>
+	);
+}
+
 /** The card's Events tab text, in Rows unless @p view is the Text view. */
 function eventsText(
 	card: (stream: Stream) => ReactNode,
@@ -137,10 +155,7 @@ function eventsText(
 	view: "rows" | "text" = "rows",
 	variables?: TestVariables | null
 ): string {
-	const Scope = variables === null ? undefined : scopeOf(variables);
-	render(
-		<TooltipProvider>{Scope ? <Scope>{card(stream)}</Scope> : card(stream)}</TooltipProvider>
-	);
+	renderCard(card, stream, variables);
 	const trigger = screen.getByRole("tab", { name: /events/i });
 	trigger.focus();
 	fireEvent.mouseDown(trigger);
@@ -203,5 +218,34 @@ describe.each(CARDS)("the Events tab of %s drawn as stored", (_name, card) => {
 
 	it("keeps it under no scope", () => {
 		expect(eventsText(card, stream, "rows", null)).toContain(`{"token":"${SECRET}"}`);
+	});
+});
+
+/** A secret split over three frames, each carried by a token event, and the body they are parsed from. */
+const SPLIT = [token("Key: s3cr"), token("3t-ke"), token("y-9f2")];
+const SPLIT_STREAM: Stream = {
+	node: nodeOf(SPLIT),
+	body: SPLIT.map((event) => `data: ${event.data}\n\n`).join(""),
+};
+
+/** The card's body as its viewer draws it on opening. */
+function bodyText(card: (stream: Stream) => ReactNode, variables?: TestVariables | null): string {
+	renderCard(card, SPLIT_STREAM, variables);
+	return screen.getAllByTestId("code-editor").pop()?.textContent ?? "";
+}
+
+describe.each(CARDS)("the body of %s's stream", (_name, card) => {
+	it("hides a secret split across its frames, as the rows do", () => {
+		const text = bodyText(card);
+
+		expect(text).not.toMatch(/s3cr|3t-ke|y-9f2/);
+		expect(text).toBe(`data: ${M}\n\n`.repeat(3));
+	});
+
+	it.each([
+		["a variable not marked secret", { apiKey: { value: SECRET } }],
+		["no scope", null],
+	] as const)("keeps the frames under %s", (_case, variables) => {
+		expect(bodyText(card, variables)).toBe(SPLIT_STREAM.body);
 	});
 });

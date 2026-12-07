@@ -12,9 +12,10 @@
  * "this body is a prefix": the engine's read cap or storage's cut) so a secret's prefix at its end
  * is hidden too. A streamed exchange's event rows and joined reply are masked too (#4166,
  * `maskStreamEvents`), by the split rule the MCP server reads with, the list cut when it is a prefix
- * (`eventsTruncated`) or the body it is parsed from is. The values come from the `SentRequestScope`
- * above (`useSentRequestMasker`); under none everything is drawn as stored. The caller keeps the
- * true text: only the viewer's copy is masked.
+ * (`eventsTruncated`) or the body it is parsed from is, and that body by the same rule with the
+ * rows' masking (#4174). The values come from the `SentRequestScope` above
+ * (`useSentRequestMasker`); under none everything is drawn as stored. The caller keeps the true
+ * text: only the viewer's copy is masked.
  *
  * A component of its own, not a hook in the cards: a step list mounts up to 200 cards and only the
  * open ones draw a viewer, so the masker is built, and a body searched, where a viewer is. The body
@@ -61,17 +62,20 @@ export default function MaskedExchangeViewer({
 		};
 	}, [masker, responseHeaders, responseHeaderLines, requestHeaders]);
 
-	const maskedBody = useMemo(() => {
-		if (!masker || body === undefined) return null;
-		return maskResponseBodyFields(masker, { body, bodyRaw, rawBytes }, bodyIncomplete);
-	}, [masker, body, bodyRaw, rawBytes, bodyIncomplete]);
-
 	const { items, streamText, eventsTruncated } = events ?? {};
 	const maskedEvents = useMemo(() => {
 		if (!items) return null;
 		const ends = storedStreamEnds({ eventsTruncated, bodyCut: bodyIncomplete });
 		return maskStreamEvents(masker, { events: items, streamText }, ends);
 	}, [masker, items, streamText, eventsTruncated, bodyIncomplete]);
+
+	// A streamed exchange's body is the text its events are parsed from (#4174).
+	const maskedItems = maskedEvents?.events;
+	const maskedBody = useMemo(() => {
+		if (!masker || body === undefined) return null;
+		const stream = items && maskedItems && { raw: items, masked: maskedItems };
+		return maskResponseBodyFields(masker, { body, bodyRaw, rawBytes }, bodyIncomplete, stream);
+	}, [masker, body, bodyRaw, rawBytes, bodyIncomplete, items, maskedItems]);
 
 	return (
 		<UnifiedResponseViewer

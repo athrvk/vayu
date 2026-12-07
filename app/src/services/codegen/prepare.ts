@@ -38,7 +38,7 @@ import {
 	trimCredential,
 } from "@/modules/request-builder/utils/query-encoding";
 import { headerLinesOf } from "@/lib/header-lines";
-import type { SplitSecretRule } from "@/lib/split-secret-mask";
+import { maskStreamBody, type SplitSecretRule } from "@/lib/split-secret-mask";
 import { isSensitiveHeaderName } from "@/lib/sensitive-headers";
 import { AUTH_MODE_LABELS, isUneditableAuthMode } from "@/constants/auth-modes";
 import { pluralize } from "@/modules/dashboard/utils/format";
@@ -269,6 +269,9 @@ function secretForms(secret: string): string[] {
  * `applyBytes` is `apply` (or `applyCut`, when `cut`) over a body's bytes ({@link byteSpellings}),
  * the placeholder written as its UTF-8 bytes. Bytes that match nothing come back as the same
  * instance, so a caller memoising on the array (an image preview's object URL) keeps its result.
+ * `applyStreamBytes` is the same over a stream body's bytes (#4174), by `maskStreamBody` with no
+ * events to map (they are text read from the bytes, whose offsets are not byte offsets), each run
+ * of a value counted in bytes.
  *
  * `splitRule` is what the split-secret pass over a stream's events reads (`maskSplitSecrets`,
  * #4166): these spellings and this placeholder, so it masks what `apply` would, and the values as
@@ -299,6 +302,21 @@ export function createSecretMasker(
 		const masked = cut ? byteMasker.applyCut(text) : byteMasker.apply(text);
 		return masked === text ? bytes : bytesOfLatin1(masked);
 	};
+	let byteSplitRule: SplitSecretRule | undefined;
+	const applyStreamBytes = (
+		bytes: Uint8Array<ArrayBuffer>,
+		cut = false
+	): Uint8Array<ArrayBuffer> => {
+		if (values.length === 0) return bytes;
+		byteSplitRule ??= {
+			forms: byteSpellings(values),
+			values: byteSpellings(written),
+			marker: latin1Of(new TextEncoder().encode(placeholder)),
+		};
+		const text = latin1Of(bytes);
+		const masked = maskStreamBody(text, undefined, byteSplitRule, cut);
+		return masked === text ? bytes : bytesOfLatin1(masked);
+	};
 	const applyHeader = (name: string, value: string): string => {
 		if (!active || value.trim() === "" || !isSensitiveHeaderName(name, apiKeyHeaderName)) {
 			return apply(value);
@@ -307,7 +325,15 @@ export function createSecretMasker(
 		return placeholder;
 	};
 	const splitRule: SplitSecretRule = { forms: values, values: written, marker: placeholder };
-	return { apply, applyCut, applyBytes, applyHeader, splitRule, wasUsed: () => used };
+	return {
+		apply,
+		applyCut,
+		applyBytes,
+		applyStreamBytes,
+		applyHeader,
+		splitRule,
+		wasUsed: () => used,
+	};
 }
 
 /**
