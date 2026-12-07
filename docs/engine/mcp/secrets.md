@@ -113,6 +113,7 @@ The stored `body` the list is parsed from (a trace's sibling `response.body`, a 
 Where each item's `data` is found, in order, as the value of one `data:` line, that value reads as the item's masked `data`, so a secret split across frames is masked in each frame it spans, as the items are.
 The text around those values (field names, `event:` and `id:` lines, comments, the frames after a list that stopped short) takes every form and every run of 4 or more characters of a secret value.
 So does a whole body whose items do not map (a payload on several `data:` lines, joined by the parser with a line feed the body spells as a new field), and a base64 body, read as its bytes, each run 4 bytes.
+So does a saved example's body whose `contentType` is `text/event-stream` (`list_request_examples`, and `read_body` and `diff_bodies` on an example): it keeps no list to map its frames. Any other example body takes the whole-form mask only.
 A body that did not end whole keeps the tail mask above, and a stream body holding no secret reads as stored.
 The app's Events tab masks a stream by this rule from the same code (`maskSplitSecrets`, held byte for byte in `app/electron/mcp/` and `app/src/lib/` as `split-secret-mask.ts`), and its Body and Raw tabs a stored stream's body (`maskStreamBody`), with `••••` for the marker ([variable resolution](../../app/variable-resolution.md), #4166, #4174).
 `compare_runs` forwards numbers only and has nothing to mask.

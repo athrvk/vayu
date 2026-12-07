@@ -14,12 +14,15 @@
  * the tab masks them at draw time only, as the Body and Raw tabs do. A variable not marked secret,
  * and a render under no scope, draw the example as stored. A cut body masks a prefix of a value at
  * its tail too, and an uncut one does not. A collapsed row builds no masker: a request can list
- * many.
+ * many. An event-stream example's body takes the stream rule (#4174): its frames can split a value
+ * into pieces no whole-value match finds, and it keeps no events to map them, so every run of four
+ * or more of a value's characters is masked. Any other body keeps such a run.
  *
  * Mutation checks (each run, each failed, each restored): hand `ResponseBody` `example.body` and
  * the body cases fail; draw `header.value` and the header case fails; pass `false` for the cut flag
  * and the cut case fails, `true` always and the uncut case fails; build the masker with `needed`
- * true and the collapsed case fails.
+ * true and the collapsed case fails; pass the body no stream and the split case fails, the stream
+ * always and the case of a run in a JSON body fails.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -173,5 +176,53 @@ describe("the Examples tab under a secret variable", () => {
 
 		expandRow();
 		expect(buildMasker).toHaveBeenCalled();
+	});
+});
+
+/** The value split across three SSE frames, each piece a run of four or more of its characters. */
+const PIECES = [SECRET.slice(0, 5), SECRET.slice(5, 10), SECRET.slice(10)];
+const SPLIT_STREAM = PIECES.map((piece) => `data: {"t":"${piece}"}\n\n`).join("");
+
+/** An example saved from a streamed response: its body is the frames, its type the stream's. */
+function streamExample(body: string): RequestExample {
+	return example({
+		headers: [{ key: "Content-Type", value: "text/event-stream", enabled: true }],
+		body,
+		contentType: "text/event-stream",
+	});
+}
+
+describe("an event-stream example under a secret variable", () => {
+	it("masks a value its frames split, every piece of it", () => {
+		examples.value = [streamExample(SPLIT_STREAM)];
+		renderExpanded();
+
+		const body = screen.getByTestId("code-editor").textContent ?? "";
+		expect(body).toContain(SECRET_UI_MASK);
+		for (const piece of PIECES) expect(body).not.toContain(piece);
+	});
+
+	it("draws a variable that is not secret as stored", () => {
+		const stored = `data: {"region":"${NOT_SECRET}"}\n\n`;
+		examples.value = [streamExample(stored)];
+		renderExpanded();
+
+		expect(screen.getByTestId("code-editor").textContent).toBe(stored);
+	});
+
+	it("draws the frames as stored under no scope", () => {
+		examples.value = [streamExample(SPLIT_STREAM)];
+		renderExpanded(null);
+
+		expect(screen.getByTestId("code-editor").textContent).toBe(SPLIT_STREAM);
+	});
+
+	it("leaves a run of the value in a body that is not a stream", () => {
+		const stored = `{"t":"${PIECES[0]}"}`;
+		examples.value = [example({ headers: [], body: stored })];
+		renderExpanded();
+
+		expect(screen.getByTestId("code-editor").textContent).toContain(PIECES[0]);
+		expect(drawn()).not.toContain(SECRET_UI_MASK);
 	});
 });

@@ -59,7 +59,8 @@ import { useImportModalStore } from "@/stores";
 import { useRequestBuilderContext } from "../../../context";
 import { useMaskedResponseBody } from "../../../hooks/useMaskedResponseBody";
 import { useSentRequestMasker } from "../../../hooks/useSentRequestMasker";
-import { maskStoredText } from "../../../utils/secret-display";
+import { contentTypeOf, isEventStreamType } from "../../../utils/response-bytes";
+import { maskStoredText, STREAM_WITHOUT_EVENTS } from "../../../utils/secret-display";
 import type { MockResponseMode, Request, RequestExample } from "@/types";
 import { Eyebrow } from "@/components/ui/eyebrow";
 
@@ -92,9 +93,17 @@ function ExampleRow({
 	const [open, setOpen] = useState(false);
 	const Chevron = open ? ChevronDown : ChevronRight;
 	// Display only (#4167): the stored example, and what a mock serves, keep the true text. Built
-	// for an open row alone, as a request can list many.
+	// for an open row alone, as a request can list many. An event-stream body's frames can split a
+	// value, so it takes the stream rule, by runs since an example keeps no events (#4174).
 	const masker = useSentRequestMasker(open);
-	const { body } = useMaskedResponseBody({ body: example.body }, example.bodyTruncated, open);
+	const responseHeaders = headerMap(example);
+	const streamed = isEventStreamType(contentTypeOf(responseHeaders));
+	const { body } = useMaskedResponseBody(
+		{ body: example.body },
+		example.bodyTruncated,
+		open,
+		streamed ? STREAM_WITHOUT_EVENTS : undefined
+	);
 	const headerValues = useMemo(
 		() =>
 			masker
@@ -194,7 +203,7 @@ function ExampleRow({
 					<div className="h-64">
 						<ResponseBody
 							body={body}
-							headers={headerMap(example)}
+							headers={responseHeaders}
 							showModeToggle={false}
 						/>
 					</div>

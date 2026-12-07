@@ -150,6 +150,14 @@ export function maskResponseBodyFields(
 	};
 }
 
+/**
+ * The @p stream of {@link maskResponseBodyFields} for a `text/event-stream` body stored with no
+ * events beside it, a saved example's (#4174): no row maps a frame, so `maskStreamBody` masks every
+ * form and every run of four or more characters of a secret value through the whole body. One
+ * shared list, so a memo keyed on it holds.
+ */
+export const STREAM_WITHOUT_EVENTS: MaskedStreamEvents = { raw: [], masked: [] };
+
 function maskResponseBytes(
 	masker: SecretMasker,
 	rawBytes: ResponseBytes,

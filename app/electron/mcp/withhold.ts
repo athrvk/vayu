@@ -1663,6 +1663,23 @@ interface RecordMasking {
 	 * `response`, the sibling node's a design or step trace hands its `response`.
 	 */
 	bodyEvents: MaskedStreamEvents | undefined;
+	/**
+	 * The record's `body` is a stream's frames, masked by the split-secret rule: it has
+	 * {@link bodyEvents}, or it names its own type `text/event-stream` ({@link namesEventStream}).
+	 */
+	streamBody: boolean;
+}
+
+/**
+ * Whether @p record states its own body's media type as `text/event-stream` (#4174), in any case
+ * and with any parameters: a saved example's `contentType`, the one sign that its body is a
+ * stream's frames, since it keeps no events to map them.
+ */
+function namesEventStream(record: Record<string, unknown>): boolean {
+	const type = record.contentType;
+	return (
+		typeof type === "string" && type.split(";")[0].trim().toLowerCase() === "text/event-stream"
+	);
 }
 
 /** A stored stream's `events` node masked, and its items as stored and as masked. */
@@ -1731,7 +1748,7 @@ function withholdBase64Body(encoded: string, rule: RunOutputRule, here: RecordMa
  */
 function maskBodyBytes(bytes: string, rule: RunOutputRule, here: RecordMasking): string {
 	const spellings = byteSpellings(rule.forms);
-	if (here.bodyEvents) {
+	if (here.streamBody) {
 		const values = byteSpellings(rule.values ?? []);
 		const byteRule = { forms: spellings, values, marker: REDACTED_MARKER };
 		return maskStreamBody(bytes, undefined, byteRule, here.bodyCut);
@@ -1780,6 +1797,7 @@ function recordMasking(
 		(isRecord(record.response) && isBodyCut(record.response)) ||
 		ownStreamCut;
 	const ownStream = maskOwnStream(record.events, eventsCut, rule);
+	const bodyEvents = ownStream?.events ?? sibling?.events;
 	return {
 		apiKeyHeaders: [
 			...rule.apiKeyHeaders,
@@ -1801,7 +1819,8 @@ function recordMasking(
 		responseStreamCut: ownStreamCut,
 		rawRequestCut: record.rawRequestTruncated === true,
 		ownStream,
-		bodyEvents: ownStream?.events ?? sibling?.events,
+		bodyEvents,
+		streamBody: bodyEvents !== undefined || namesEventStream(record),
 	};
 }
 
@@ -1966,7 +1985,7 @@ function withholdBodyMember(
 	if (isCutParsedBody(key, value, here)) return null;
 	if (!BODY_MEMBERS.has(key) || typeof value !== "string") return undefined;
 	if (here.base64Body) return withholdBase64Body(value, rule, here);
-	if (!here.bodyEvents) return undefined;
+	if (!here.streamBody) return undefined;
 	return maskStreamBody(value, here.bodyEvents, splitSecretRule(rule), here.bodyCut);
 }
 
