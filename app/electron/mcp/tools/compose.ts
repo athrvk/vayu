@@ -22,12 +22,8 @@ import {
 	type LoadRunParams,
 	parseDurationSeconds,
 } from "../safety.js";
-import {
-	joinedEventText,
-	runOutputShape,
-	streamOutputShape,
-	withheldAuthMembers,
-} from "../withhold.js";
+import { joinedEventText } from "../split-secret-mask.js";
+import { runOutputShape, streamOutputShape, withheldAuthMembers } from "../withhold.js";
 import type { ToolContext, ToolResult } from "./contract.js";
 import {
 	engineErrorResult,

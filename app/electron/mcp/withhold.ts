@@ -38,6 +38,12 @@ import { isRecord } from "../is-record.js";
 import type { McpSafetyConfig } from "./config.js";
 import type { EngineClient } from "./engine-client.js";
 import { ENGINE_DOWN_TOKEN, REVEAL_SETTING_TOKEN } from "./remedy.js";
+import {
+	escapeJsonStringContent,
+	maskSplitSecrets,
+	secretPrefixTailLength,
+	type SplitSecretRule,
+} from "./split-secret-mask.js";
 import { withValue } from "./variable-origins.js";
 
 /** The one setting this module reads off a tool context. */
@@ -1357,16 +1363,6 @@ export function encodeUserinfo(text: string): string {
 }
 
 /**
- * The engine's `escape_json_string_content`: only what JSON forbids raw is
- * rewritten, so `pa"ss` reads `pa\"ss` inside a JSON body's text. A JSON
- * string literal without its quotes is the same bytes, lowercase `\u00xx`
- * included.
- */
-function escapeJsonStringContent(text: string): string {
-	return JSON.stringify(text).slice(1, -1);
-}
-
-/**
  * The engine's `escape_xml_content`: `&`, `<` and `>` always, and a quote only
  * when it is @p quote, the delimiter of the attribute the value sits in (`""`
  * in character data).
@@ -1414,8 +1410,8 @@ export function secretForms(values: readonly string[]): string[] {
 export interface RunOutputRule {
 	forms: readonly string[];
 	/**
-	 * The secret values as written, which {@link withholdEventFragments} takes its fragments from;
-	 * left out, a stream row is masked by whole values and spans only.
+	 * The secret values as written, which {@link maskSplitSecrets} takes its runs from; left out, a
+	 * stream row is masked by whole values and spans only.
 	 */
 	values?: readonly string[];
 	apiKeyHeaders: readonly string[];
@@ -1430,16 +1426,6 @@ export interface RunOutputRule {
 /** @p text with every occurrence of each form replaced, longest form first - the engine's `mask_secret_values`. */
 function maskSecretForms(text: string, forms: readonly string[]): string {
 	return forms.reduce((masked, form) => masked.split(form).join(REDACTED_MARKER), text);
-}
-
-/** Length of the longest tail of @p text that is a non-empty prefix of a form; 0 if none. */
-function secretPrefixTailLength(text: string, forms: readonly string[]): number {
-	const longestForm = forms.reduce((longest, form) => Math.max(longest, form.length), 0);
-	for (let length = Math.min(text.length, longestForm); length > 0; length--) {
-		const tail = text.slice(text.length - length);
-		if (forms.some((form) => form.startsWith(tail))) return length;
-	}
-	return 0;
 }
 
 /** What @p text shows once every {@link REDACTED_MARKER} is taken out. */
@@ -1845,10 +1831,10 @@ function maskCutStreamEvents(
 }
 
 /**
- * A stored stream's `events` node, its `items` masked as a read's rows are: by
- * {@link withholdEventFragments}, the cut list's last item keeping its tail, then by
- * {@link withholdSpannedEvents} (#4163), since a secret split across whole items matches in none of
- * them and its spans are found in the items' joined `text`. A list that did not end whole
+ * A stored stream's `events` node, its `items` masked as a read's rows are, by
+ * {@link maskSplitSecrets} (#4163) with the cut list's last item keeping its tail: a secret split
+ * across whole items matches in none of them, and its spans are found in the items' joined `text`
+ * and its runs in their `data`. A list that did not end whole
  * ({@link RecordMasking.eventsCut}) takes the cut tail too, after the cut mask of its last item, as
  * a read that did not end whole does.
  */
@@ -1860,8 +1846,11 @@ function withholdStoredStreamEvents(
 	const masked = cut
 		? maskCutStreamEvents(events, rule)
 		: (withholdRunOutput(events, rule) as Record<string, unknown>);
-	const fragmented = withholdEventFragments(events.items, masked.items as unknown[], cut, rule);
-	return { ...masked, items: withholdSpannedEvents(events.items, fragmented, !cut, rule) };
+	const items = maskSplitSecrets(events.items, masked.items as unknown[], splitSecretRule(rule), {
+		lastCut: cut,
+		endedWhole: !cut,
+	});
+	return { ...masked, items };
 }
 
 /** Whether @p value is a stored stream's `events` node, which holds its parsed frames in `items`. */
@@ -1980,295 +1969,24 @@ function withholdRecord(
 	);
 }
 
-/** An event's string `text`, or empty for an event with none (or an item that is no record). */
-function eventText(event: unknown): string {
-	return isRecord(event) && typeof event.text === "string" ? event.text : "";
-}
-
-/** The reply a stream text path read: each event's string `text`, in order, joined with nothing between. */
-export function joinedEventText(events: ReadonlyArray<Record<string, unknown>>): string {
-	return events.map(eventText).join("");
-}
-
-/**
- * A half-open `[start, end)` range of joined event text that shows part of a secret. `whole` marks a
- * form matched whole, which the per-event pass also finds when the range sits inside one event. The
- * cut tail is not marked whole even when it spells a whole form (a form is a prefix of itself), so
- * every row it reaches is withheld whole.
- */
-interface SecretSpan {
-	start: number;
-	end: number;
-	whole: boolean;
-}
-
-/** Every occurrence of every form in @p text, overlapping ones included: a superset of what {@link maskSecretForms} replaces. */
-function secretFormSpans(text: string, forms: readonly string[]): SecretSpan[] {
-	const spans: SecretSpan[] = [];
-	for (const form of forms) {
-		for (let at = text.indexOf(form); at !== -1; at = text.indexOf(form, at + 1)) {
-			spans.push({ start: at, end: at + form.length, whole: true });
-		}
-	}
-	return spans;
-}
-
-/**
- * Whether @p span leaves part of a secret in the event whose non-empty text covers `[start, end)`
- * that the per-event pass cannot mask: it overlaps the event and is not a whole form inside it.
- */
-function spanEscapesEvent(span: SecretSpan, start: number, end: number): boolean {
-	const overlaps = span.start < end && start < span.end;
-	const insideOne = span.whole && start <= span.start && span.end <= end;
-	return overlaps && !insideOne;
-}
-
-/**
- * Stream events already masked one by one (@p masked, index for index with @p raw), withheld further
- * where the joined text of @p raw shows a secret no single event holds whole: a form spanning an
- * event boundary, or where the events did not end whole (@p endedWhole false), the tail a form's
- * prefix is left in, as {@link maskCutSecretForms} finds it. Spans and offsets come from the raw
- * `text`, never the masked one, whose `<redacted>` would move them. Such an event's `text` and
- * `data` read {@link REDACTED_MARKER} whole, since `data` is the raw payload and has no offsets into
- * the joined text. An event with no text of its own is never withheld this way: it holds no
- * character of the joined text, so it is returned as @p masked has it, as is an event whose text no
- * span reaches.
- */
-function withholdSpannedEvents(
-	raw: readonly unknown[],
-	masked: readonly unknown[],
-	endedWhole: boolean,
-	rule: RunOutputRule
-): unknown[] {
-	const texts = raw.map(eventText);
-	const joined = texts.join("");
-	const spans = secretFormSpans(joined, rule.forms);
-	const tail = endedWhole ? 0 : secretPrefixTailLength(joined, rule.forms);
-	if (tail > 0) spans.push({ start: joined.length - tail, end: joined.length, whole: false });
-	let offset = 0;
-	return masked.map((event, at) => {
-		const start = offset;
-		offset += texts[at].length;
-		if (start === offset || !isRecord(event)) return event;
-		if (!spans.some((span) => spanEscapesEvent(span, start, offset))) return event;
-		return {
-			...event,
-			text: REDACTED_MARKER,
-			...("data" in event && { data: REDACTED_MARKER }),
-		};
-	});
-}
-
-/**
- * The shortest run of a secret value a row with no `text` has masked (#4162): one to three
- * characters recur in ordinary payloads and say little about the secret, so they stay visible.
- */
-const MIN_FRAGMENT_CHARS = 4;
-
-type TextRange = Pick<SecretSpan, "start" | "end">;
-
-/**
- * Every run of {@link MIN_FRAGMENT_CHARS} characters in each value. A longer run is masked as the
- * union of the runs it holds, so these are all a search needs. Taken from the values as written and
- * never from their encoded forms: an encoded form's runs include escape sequences (`%40`, `&amp`,
- * `\u00`) that recur in unrelated payloads.
- */
-function secretFragments(values: readonly string[]): Set<string> {
-	const fragments = new Set<string>();
-	for (const value of values) {
-		const chars = Array.from(value);
-		for (let at = 0; at + MIN_FRAGMENT_CHARS <= chars.length; at++) {
-			fragments.add(chars.slice(at, at + MIN_FRAGMENT_CHARS).join(""));
-		}
-	}
-	return fragments;
-}
-
-/** Where in @p text each of @p fragments occurs, by code unit, so an astral character is never split. */
-function fragmentRanges(text: string, fragments: ReadonlySet<string>): TextRange[] {
-	if (fragments.size === 0) return [];
-	const chars = Array.from(text);
-	const offsets = [0];
-	for (const char of chars) offsets.push(offsets[offsets.length - 1] + char.length);
-	const ranges: TextRange[] = [];
-	for (let at = 0; at + MIN_FRAGMENT_CHARS <= chars.length; at++) {
-		if (fragments.has(chars.slice(at, at + MIN_FRAGMENT_CHARS).join(""))) {
-			ranges.push({ start: offsets[at], end: offsets[at + MIN_FRAGMENT_CHARS] });
-		}
-	}
-	return ranges;
-}
-
-/** @p text with each run of overlapping or touching @p ranges replaced by one {@link REDACTED_MARKER}. */
-function maskRanges(text: string, ranges: readonly TextRange[]): string {
-	const merged: TextRange[] = [];
-	const sorted = ranges
-		.filter((range) => range.end > range.start)
-		.sort((a, b) => a.start - b.start);
-	for (const range of sorted) {
-		const last = merged[merged.length - 1];
-		if (last !== undefined && range.start <= last.end) last.end = Math.max(last.end, range.end);
-		else merged.push({ ...range });
-	}
-	let masked = "";
-	let shown = 0;
-	for (const { start, end } of merged) {
-		masked += text.slice(shown, start) + REDACTED_MARKER;
-		shown = end;
-	}
-	return masked + text.slice(shown);
-}
-
-/** An event's string `data`, or empty. */
-function eventData(event: unknown): string {
-	return isRecord(event) && typeof event.data === "string" ? event.data : "";
-}
-
-/**
- * For each event, the ranges of its `data` that a form matched in the joined `data` of every event
- * covers: a bare token stream splits a secret into pieces too short to be fragments.
- */
-function joinedDataRanges(raw: readonly unknown[], forms: readonly string[]): TextRange[][] {
-	const datas = raw.map(eventData);
-	const spans = secretFormSpans(datas.join(""), forms);
-	let offset = 0;
-	return datas.map((data) => {
-		const start = offset;
-		offset += data.length;
-		return spans.flatMap((span) =>
-			span.start < offset && start < span.end
-				? [
-						{
-							start: Math.max(span.start, start) - start,
-							end: Math.min(span.end, offset) - start,
-						},
-					]
-				: []
-		);
-	});
-}
-
-/**
- * The members of an event that {@link withholdEventFragments} masks: every text member but `text`,
- * which {@link withholdSpannedEvents} judges by the spans of the joined text.
- */
-const FRAGMENT_MEMBERS: readonly string[] = ["data", "event", "sourceId"];
-
-/**
- * The ranges of @p data that spell @p text, the event's own `text`, as JSON string content: the part
- * of the payload its path read, judged with the text by its spans and shown wherever the text is.
- * A spelling the engine wrote otherwise (an escaped character) is not found, and the fragments in
- * it are masked, the safe way to be wrong.
- */
-function readTextRanges(data: string, text: string): TextRange[] {
-	if (text === "") return [];
-	const spelled = escapeJsonStringContent(text);
-	const ranges: TextRange[] = [];
-	for (let at = data.indexOf(spelled); at !== -1; at = data.indexOf(spelled, at + 1)) {
-		ranges.push({ start: at, end: at + spelled.length });
-	}
-	return ranges;
-}
-
-const isWithin = (range: TextRange, outer: readonly TextRange[]): boolean =>
-	outer.some((around) => around.start <= range.start && range.end <= around.end);
-
-interface FragmentMasking {
-	forms: readonly string[];
-	fragments: ReadonlySet<string>;
-	/** The ranges {@link joinedDataRanges} found in this event's `data`. */
-	dataRanges: readonly TextRange[];
-	/** The event is the frame a cut stream body ended, whose members end where the cut fell. */
-	cut: boolean;
-}
-
-/**
- * The fragments and joined matches in @p value, @p raw's member @p key, less those inside the
- * spelling of the event's own `text` in its `data`.
- */
-function fragmentsIn(
-	raw: Record<string, unknown>,
-	key: string,
-	value: string,
-	here: FragmentMasking
-): TextRange[] {
-	const found = fragmentRanges(value, here.fragments);
-	if (key !== "data") return found;
-	const read = readTextRanges(value, eventText(raw));
-	return [...found, ...here.dataRanges].filter((range) => !isWithin(range, read));
-}
-
-/**
- * One event, each member that holds a fragment or a joined match masked again from @p raw, since
- * `<redacted>` in @p masked would move the offsets. The whole forms and a cut member's tail
- * ({@link maskCutSecretForms}'s rule) are masked with them, so nothing the first pass masked shows
- * again; a member with neither keeps @p masked's text.
- */
-function withholdEventFragment(
-	raw: Record<string, unknown>,
-	masked: Record<string, unknown>,
-	here: FragmentMasking
-): Record<string, unknown> {
-	const out = { ...masked };
-	for (const key of FRAGMENT_MEMBERS) {
-		const text = raw[key];
-		if (typeof text !== "string") continue;
-		const found = fragmentsIn(raw, key, text, here);
-		if (found.length === 0) continue;
-		const cut = here.cut || (key === "data" && raw.dataTruncated === true);
-		const tail = cut ? secretPrefixTailLength(text, here.forms) : 0;
-		const tailRange = { start: text.length - tail, end: text.length };
-		out[key] = maskRanges(text, [...secretFormSpans(text, here.forms), ...found, tailRange]);
-	}
-	return out;
-}
-
-/**
- * Stream events already masked (@p masked, index for index with @p raw), masked further where a
- * secret's pieces sit outside any `text` (#4162): an event with no text, or a member its path does
- * not read. No offsets say which member carries such a piece, so every run of
- * {@link MIN_FRAGMENT_CHARS} or more characters of a secret value in an event's `data`, `event` and
- * `sourceId` is masked in place, and so is every form matched in the joined `data` of the events.
- * In an event with text, the part of `data` that spells that text is left to the span rule. A run
- * of one to three characters stays visible, and a non-secret run of four that a secret shares is
- * masked too. @p lastCut marks the last event as the frame a cut stream body ended.
- */
-function withholdEventFragments(
-	raw: readonly unknown[],
-	masked: readonly unknown[],
-	lastCut: boolean,
-	rule: RunOutputRule
-): unknown[] {
-	const fragments = secretFragments(rule.values ?? []);
-	const dataRanges = joinedDataRanges(raw, rule.forms);
-	return masked.map((event, at) => {
-		const source = raw[at];
-		if (!isRecord(source) || !isRecord(event)) return event;
-		return withholdEventFragment(source, event, {
-			forms: rule.forms,
-			fragments,
-			dataRanges: dataRanges[at],
-			cut: lastCut && at === raw.length - 1,
-		});
-	});
+/** The split-secret rule's inputs from a run-output rule, `<redacted>` standing in. */
+function splitSecretRule(rule: RunOutputRule): SplitSecretRule {
+	return { forms: rule.forms, values: rule.values ?? [], marker: REDACTED_MARKER };
 }
 
 /**
  * A streamed read's event rows (#4157), each masked by the whole-value pass, then by
- * {@link withholdEventFragments} and {@link withholdSpannedEvents}. A live row with no `text` takes
- * a cut tail only under `dataTruncated`: the frame the transfer's own end cut carries no marker, so
- * the run rule is what masks it, leaving at most three characters of a secret's prefix.
+ * {@link maskSplitSecrets}. A live row with no `text` takes a cut tail only under `dataTruncated`:
+ * the frame the transfer's own end cut carries no marker, so the run rule is what masks it, leaving
+ * at most three characters of a secret's prefix.
  */
 function withholdStreamEvents(
 	events: ReadonlyArray<Record<string, unknown>>,
 	endedWhole: boolean,
 	rule: RunOutputRule
 ): Array<Record<string, unknown>> {
-	const masked = events.map((event) => withholdRunOutput(event, rule));
-	const fragmented = withholdEventFragments(events, masked, false, rule);
-	return withholdSpannedEvents(events, fragmented, endedWhole, rule) as Array<
-		Record<string, unknown>
-	>;
+	const masked = events.map((event) => withholdRunOutput(event, rule) as Record<string, unknown>);
+	return maskSplitSecrets(events, masked, splitSecretRule(rule), { lastCut: false, endedWhole });
 }
 
 /** The engine reads a run-output projection is built from. */

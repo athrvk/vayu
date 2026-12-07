@@ -405,7 +405,7 @@ const KEPT_DATA: Array<[string, string[]]> = [
 	["a stream holding no secret", ['{"delta":"hello "}', '{"delta":"world"}']],
 ];
 
-// Mutation check: return `event` unchanged from `withholdEventFragments` (no fragment pass) and
+// Mutation check: return `event` unchanged from `maskEventFragments` (no fragment pass) and
 // every split case reads its runs back; drop `joinedDataRanges` and the bare token stream does.
 describe("run_request's event rows with no text when a secret spans several (#4162)", () => {
 	test.each(SPLIT_DATA)("masks every run of four or more in %s", async (_, served, read) => {
@@ -440,7 +440,7 @@ describe("run_request's event rows with no text when a secret spans several (#41
 		expect(body.events).toEqual([token("key glob-"), { ...failure, data: `{"error":"${R}"}` }]);
 	});
 
-	// Mutation check: drop `dataTruncated` from the cut test in `withholdEventFragment` and the
+	// Mutation check: drop `dataTruncated` from the cut test in `maskEventFragment` and the
 	// last `g` reads back.
 	test("keeps the cut tail of a row the per-event cap cut", async () => {
 		const cut = { dataTruncated: true };
@@ -541,7 +541,7 @@ describe.each(STORED_STREAMS)(
 
 // A live frame the transfer's own end cut carries no marker, so the run rule is what masks it, and a
 // prefix of one to three characters stays, the owner's floor. Mutation check: find no range in
-// `withholdEventFragment` and the stopped frame reads `glob-se` back.
+// `maskEventFragment` and the stopped frame reads `glob-se` back.
 describe("run_request's frame cut by the transfer's own end (#4162)", () => {
 	test.each(["stopped", "maxStreamDurationMs", "idleTimeout", "error"])(
 		"masks the runs of four or more in the last frame, reason %s",
@@ -590,7 +590,7 @@ const OTHER_MEMBER: Array<[string, StoredItems, StoredItems]> = [
 	],
 ];
 
-// Mutation check: skip an event with text in `withholdEventFragments` and every case reads its runs
+// Mutation check: skip an event with text in `maskEventFragments` and every case reads its runs
 // back; drop the `readTextRanges` filter and "reads a non-secret split as stored" masks `glob`.
 describe("run_request's event rows with text and a secret outside it (#4162)", () => {
 	test.each(OTHER_MEMBER)("masks every run of four or more in %s", async (_, served, shown) => {
