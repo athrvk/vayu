@@ -1055,13 +1055,27 @@ TEST (SchemaFormatTest, AnUnknownFormatStaysAnAnnotation) {
 TEST (SchemaFormatTest, TheFormatsValijsonChecksAreReportedOnce) {
     // The extra constraint must not repeat a name valijson owns, or each
     // failure would be counted twice in `failuresTotal`.
-    const auto date = format_verdict ("date", "2022-13-01");
-    EXPECT_FALSE (date.valid);
-    EXPECT_EQ (date.failures_total, 1u);
-    const auto ipv4 = format_verdict ("ipv4", "999.1.1.1");
-    EXPECT_FALSE (ipv4.valid);
-    EXPECT_EQ (ipv4.failures_total, 1u);
+    const std::vector<std::pair<std::string, std::string>> refused = { { "date", "2022-13-01" },
+        { "ipv4", "999.1.1.1" }, { "hostname", "a_b.com" },
+        { "ipv6", "1.2.3.4" }, { "json-pointer", "no-slash" } };
+    for (const auto& [format, value] : refused) {
+        const auto verdict = format_verdict (format, value);
+        EXPECT_FALSE (verdict.valid) << format;
+        EXPECT_EQ (verdict.failures_total, 1u) << format;
+    }
     EXPECT_TRUE (format_accepts ("ipv4", "10.0.0.1"));
+}
+
+// valijson would compile the string with `std::regex`, whose compiler recurses
+// per character: this value overflows the stack, wherever the format sits.
+TEST (SchemaFormatTest, TheRegexFormatStaysAnAnnotation) {
+    EXPECT_TRUE (format_accepts ("regex", "("));
+    const auto schema = json::parse (R"({"properties": {"a": {"$ref": "#/definitions/r"}},
+        "definitions": {"r": {"type": "string", "format": "regex"}}})");
+    const auto verdict = validate_document_against_schema (
+    schema, json{ { "a", std::string (200000, '(') } });
+    ASSERT_HAS_VALUE (verdict);
+    EXPECT_TRUE (verdict->valid);
 }
 
 TEST (SchemaFormatTest, AFailureNamesTheFieldAndTheFormat) {

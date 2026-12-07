@@ -12,12 +12,9 @@
 
 #include "vayu/core/schema_format.hpp"
 
-#include "vayu/utils/parse.hpp"
-
 #include <algorithm>
 #include <array>
 #include <cstddef>
-#include <optional>
 #include <string_view>
 
 namespace vayu::core {
@@ -29,13 +26,6 @@ constexpr size_t MAX_HOSTNAME_BYTES = 253;
 constexpr size_t MAX_LABEL_BYTES    = 63;
 constexpr size_t MAX_LOCAL_BYTES    = 64;
 constexpr size_t MAX_ADDRESS_BYTES  = 254;
-
-constexpr size_t IPV6_GROUPS        = 8;
-constexpr size_t IPV6_GROUP_MAX_HEX = 4;
-constexpr size_t IPV6_GROUPS_BESIDE_GAP = 7; // "::" stands for at least one group
-constexpr size_t IPV4_OCTET_MAX_DIGITS = 3;
-constexpr int IPV4_OCTET_MAX           = 255;
-constexpr size_t IPV4_OCTETS           = 4;
 
 // RFC 5322 atext beyond letters and digits.
 constexpr std::string_view ATEXT_SYMBOLS = "!#$%&'*+/=?^_`{|}~-";
@@ -74,7 +64,7 @@ bool every_part (std::string_view text, char separator, Predicate accepts) {
     }
 }
 
-// --- hostname (RFC 1123) and email (RFC 5321 addr-spec) ----------------------
+// --- email (RFC 5321 addr-spec), its domain an RFC 1123 hostname ------------
 
 bool is_hostname_label (std::string_view label) {
     return !label.empty () && label.size () <= MAX_LABEL_BYTES &&
@@ -149,71 +139,10 @@ bool is_uri (std::string_view text) {
     has_whole_escapes (rest) && std::ranges::count (rest, '#') <= 1;
 }
 
-// --- ipv6 (RFC 4291 section 2.2) ------------------------------------------------
-
-bool is_ipv4_octet (std::string_view part) {
-    if (part.empty () || part.size () > IPV4_OCTET_MAX_DIGITS ||
-    !std::ranges::all_of (part, is_digit) || (part.size () > 1 && part.front () == '0')) {
-        return false;
-    }
-    const auto value = vayu::utils::parse_number<int> (part);
-    return value && *value <= IPV4_OCTET_MAX;
-}
-
-bool is_dotted_ipv4 (std::string_view text) {
-    return std::ranges::count (text, '.') == IPV4_OCTETS - 1 &&
-    every_part (text, '.', is_ipv4_octet);
-}
-
-bool is_ipv6_group (std::string_view group) {
-    return !group.empty () && group.size () <= IPV6_GROUP_MAX_HEX &&
-    std::ranges::all_of (group, is_hex);
-}
-
-/// The 16-bit groups in @p part, a run of `:`-separated groups holding no
-/// `::`; a dotted IPv4 tail counts as two. Nothing when @p part is malformed.
-std::optional<size_t> ipv6_group_count (std::string_view part, bool may_end_in_ipv4) {
-    size_t groups = 0;
-    if (may_end_in_ipv4) {
-        const auto last_colon = part.rfind (':');
-        const auto tail =
-        last_colon == std::string_view::npos ? part : part.substr (last_colon + 1);
-        if (tail.find ('.') != std::string_view::npos) {
-            if (last_colon == 0 || !is_dotted_ipv4 (tail)) {
-                return std::nullopt;
-            }
-            groups = 2;
-            part = last_colon == std::string_view::npos ? std::string_view () :
-                                                          part.substr (0, last_colon);
-        }
-    }
-    if (part.empty ()) {
-        return groups;
-    }
-    const bool well_formed = every_part (part, ':', [&groups] (std::string_view group) {
-        ++groups;
-        return is_ipv6_group (group);
-    });
-    return well_formed ? std::optional<size_t> (groups) : std::nullopt;
-}
-
-bool is_ipv6 (std::string_view text) {
-    const auto gap = text.find ("::");
-    if (gap == std::string_view::npos) {
-        return ipv6_group_count (text, true) == IPV6_GROUPS;
-    }
-    // A second "::" or a ":::" leaves an empty group in one of the halves.
-    const auto before = ipv6_group_count (text.substr (0, gap), false);
-    const auto after  = ipv6_group_count (text.substr (gap + 2), true);
-    return before && after && *before + *after <= IPV6_GROUPS_BESIDE_GAP;
-}
-
-constexpr std::array<FormatChecker, 5> CHECKERS{ {
+constexpr std::array<FormatChecker, 3> CHECKERS{ {
 { "email", "email address", is_email },
 { "uri", "URI", is_uri },
 { "uuid", "UUID", is_uuid },
-{ "hostname", "hostname", is_hostname },
-{ "ipv6", "IPv6 address", is_ipv6 },
 } };
 
 } // namespace

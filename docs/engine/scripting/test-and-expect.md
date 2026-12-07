@@ -256,7 +256,7 @@ Notes on the edges:
   The validator would otherwise recurse until the engine died.
   A recursive schema that steps into a property or an item (a tree node) is fine.
   `options` is ajv's and is accepted and not read.
-  `format` is checked for `date`, `time`, `date-time`, `ipv4`, `email`, `uri`, `uuid`, `hostname` and `ipv6`; any other name (`uri-reference`, `int64`, ...) is an annotation and passes any string, where ajv would reject some of them.
+  `format` is checked for `date`, `time`, `date-time`, `ipv4`, `ipv6`, `hostname`, `json-pointer`, `relative-json-pointer`, `email`, `uri` and `uuid`; any other name (`uri-reference`, `int64`, `regex`, ...) is an annotation and passes any string, where ajv would reject some of them.
   `require('ajv')` is on [the shelf](require-shelf.md#ajv) and is the real library; `jsonSchema` stays on the engine's validator, and [where the two answer differently](require-shelf.md#ajv) is pinned.
   The declarative [`assert.jsonschema`](../elements.md) element runs on the same validator, so it shares all of the above: the draft-07 limit, the named unevaluated keywords (which fail it rather than pass it), the refused loop and the `format` list.
   It is the choice when the check should be a step's assertion row or run on a load run's cheap path, which a script step is not.

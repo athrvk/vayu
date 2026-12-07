@@ -988,8 +988,9 @@ rather than ajv. A failure names the first path that broke the schema
 the assertion **in both polarities**, naming the keyword, because ignoring it
 makes the schema looser anywhere but inside `not`, where it makes it stricter:
 neither verdict could be trusted, so neither is given. `options` is ajv's and is accepted and not read.
-**`format` is checked for `date`, `time`, `date-time`, `ipv4`, `email`, `uri`,
-`uuid`, `hostname` and `ipv6`**; every other format (`uri-reference`, `regex`,
+**`format` is checked for `date`, `time`, `date-time`, `ipv4`, `ipv6`,
+`hostname`, `json-pointer`, `relative-json-pointer`, `email`, `uri` and
+`uuid`**; every other format (`uri-reference`, `regex`,
 `int64`, ...) is an annotation, as the specification allows, so a schema that
 relies on one of ajv's other formats passes values it would fail in Postman. The
 checks are the engine's own, not ajv's, and are stricter or looser than ajv in

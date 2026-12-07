@@ -778,6 +778,32 @@ void assert_extra_formats (valijson::SchemaParser& parser) {
     parser.addConstraintBuilder ("format", new FormatCheckBuilder);
 }
 
+/**
+ * Removes every `format: "regex"` from @p root, the copy valijson parses, so
+ * the format stays an annotation. valijson asserts it by compiling the string
+ * with `std::regex`, whose compiler recurses per character: a response string
+ * of a few thousand characters overflows a 512 KB thread stack (macOS) and the
+ * engine dies with it. `pattern` compiles the schema's own text and is not
+ * touched. The walk is the one `find_schema_loop` guards the parse with.
+ */
+void drop_regex_format (const nlohmann::json& schema, nlohmann::json& root) {
+    std::vector<nlohmann::json::json_pointer> holders;
+    walk_schema (schema, root,
+    [&holders] (const nlohmann::json& node, const nlohmann::json::json_pointer& at) {
+        const auto format = node.find ("format");
+        if (format != node.end () && *format == "regex") {
+            holders.push_back (at);
+        }
+    });
+    // A `$ref` target is reached in place and through the ref; the second
+    // erase finds nothing.
+    for (const auto& at : holders) {
+        if (root.contains (at)) {
+            root.at (at).erase ("format");
+        }
+    }
+}
+
 /// How many schema paths an unrecorded failure lists before "and N more".
 constexpr size_t MAX_NAMED_SCHEMA_PATHS = 3;
 
@@ -840,7 +866,8 @@ const nlohmann::json& body) {
         return std::unexpected (std::format (
         "the schema refers to itself without describing any value ({})", *loop));
     }
-    const nlohmann::json root = validation_root (schema, ref_roots);
+    nlohmann::json root = validation_root (schema, ref_roots);
+    drop_regex_format (schema, root);
     valijson::Schema parsed;
     valijson::ValidationResults results;
     bool accepted = false;
