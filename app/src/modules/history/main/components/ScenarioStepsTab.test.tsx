@@ -18,7 +18,9 @@
 
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { fireEvent, screen, within } from "@testing-library/react";
-import { render } from "@/test/render-with-tooltips";
+import type { ReactElement } from "react";
+import { withQueryClient } from "@/test/query-wrapper";
+import { render as renderWithTooltips } from "@/test/render-with-tooltips";
 import ScenarioStepsTab from "./ScenarioStepsTab";
 import type { RunScenarioStepElementTally, RunScenarioStepStat } from "@/types";
 
@@ -42,6 +44,11 @@ const STEPS: RunScenarioStepStat[] = [
 		latency: { min: 2, p50: 15, p95: 40, p99: 90, max: 120 },
 	},
 ];
+
+/** A step whose rows carry a script's words mounts a `StepScope`, which reads its request. */
+function render(ui: ReactElement) {
+	return renderWithTooltips(<>{withQueryClient(ui)}</>);
+}
 
 const rowFor = (name: string) => screen.getByRole("row", { name: new RegExp(name) });
 

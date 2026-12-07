@@ -62,14 +62,19 @@ are absent when empty and on a row from before #3127, which renders no block at 
 run export stays counts-only. The deferred replay's own console lines (`testValidation` and a
 step's `tests`, which carry `console` / `consoleDropped` and no messages) are drawn by the
 same component through `ReplayConsole` (`components/shared/ReplayConsole.tsx`: a heading
-naming the replay and its sample size, then `ElementMessages`).
+naming the replay and its sample size, then `ElementMessages`). Every text is a script's own
+words, so it is drawn through `useSentRequestMasker` (#4170): a secret variable's value reads
+`••••`, a line the engine cut through one shows no prefix of it before `...[truncated]`, and
+under no scope the text is drawn as stored. The History Steps tab declares a `StepScope` for
+each step whose rows carry messages or console lines.
 
 A `lifecycle.setup[]` / `teardown[]` row carries the same four keys (#3455), as a
 `LifecycleElementOutcome` (`ElementOutcome` plus them; the step-level type is not widened).
 `ScriptLifecycleSummary` draws them under the row through `ElementMessages`, so a setup that
 refused the run shows its failing `pm.test` and console lines on the Overview and the
 scenario run view, even with no results to list. The row's own `message` is the reason beside
-its phase; an empty or blank one reads as absent and the row falls back to "Failed". A
+its phase, masked like the lines under it (#4170); an empty or blank one reads as absent and
+the row falls back to "Failed". A
 sequential run's row also carries its script's `scriptRequests` (#3633), listed under it as
 `ScriptRequestRow`s in call order: the `console` sample folds repeats, so no line indexes a
 record and the two are not interleaved as the Console tab interleaves them. The card

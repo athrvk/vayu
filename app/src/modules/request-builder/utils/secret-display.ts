@@ -51,6 +51,26 @@ export function maskStoredText(masker: SecretMasker, text: string, cut: boolean 
 	return cut ? masker.applyCut(text) : masker.apply(text);
 }
 
+/** What the engine appends to a script's message or console line it cut at 500 bytes (`bounded_text`). */
+export const SCRIPT_TEXT_CUT_MARKER = "...[truncated]";
+
+/**
+ * @p text as a surface under a scope draws it (#4170): each secret value masked, or as stored when
+ * there is no @p masker. With @p cutMarker, a text ending with it was cut in band by the engine, and
+ * its tail is the marker, so `applyCut` over the whole text would find no prefix of a secret there:
+ * the stem is masked as cut text and the marker put back. A text not ending with it is masked whole,
+ * as uncut.
+ */
+export function maskDrawnText(
+	masker: SecretMasker | undefined,
+	text: string,
+	cutMarker?: string
+): string {
+	if (!masker) return text;
+	if (!cutMarker || !text.endsWith(cutMarker)) return masker.apply(text);
+	return masker.applyCut(text.slice(0, text.length - cutMarker.length)) + cutMarker;
+}
+
 /** @p bytes with each secret value masked as {@link maskStoredText} masks text, the same instance when none matched. */
 export function maskStoredBytes(
 	masker: SecretMasker,

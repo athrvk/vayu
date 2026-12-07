@@ -389,18 +389,16 @@ sends as query parameters and no body; its `{{token}}`s are resolved before it
 is encoded, as the engine resolves them before it builds the query. The `auth`,
 `method` and `body` inputs are the Sends line's alone: the tab title omits them
 so a title never carries a key, a token or a query, and keeps the fragment cut.
-The `{{token}}`s in the key, its value, the token's name and the document
-resolve like the URL's, and a name a script defers stays written. The
-resolution also answers the secret it appended (`SendsResolved.secret`: the
-key's value, or the token's stand-in), which the line masks whatever its
-variable's secret flag, so a key is never resolved twice and a generator in it
-does not reroll.
+The `{{token}}`s in the key, its value, the token's name and the document resolve like the URL's, and a name a script defers stays written.
+The resolution also answers the secret it appended (`SendsResolved.secret`: the key's value, or the token's stand-in), which the line masks whatever its variable's secret flag, so a key is never resolved twice and a generator in it does not reroll.
 The title then shows only the path, through `pathLabel`, which decodes it, so `a%20b` still reads `a b`.
 
 A secret variable's value is hidden wherever the app draws an exchange, by value and whatever the name of the field that holds it, by one masker over `collectSecrets` (`utils/secret-display.ts`, #4016, #4057); `ResponseState` and a stored trace keep the true text. A failed Send's error text is a plain string (no cut flag), and `ClientErrorView` draws no URL (#4154).
 The one rule covers the request half (URL, header values, body), the response body (below), every header value the server sent back (the final response's and each followed hop's, a hop's URL too: a server that redirects to a URL carrying the value has echoed it) and the text a script printed (a `console` line, the error it threw), which has no exception for being the script's own.
 Surfaces: the Params SENDS line, the Body tab's Resolved view, the Response pane's Body, Raw, Headers, Cookies and Console tabs and a failed Send's error text, script request rows, History's step cards (headers, body, error) and a load run's sampled responses (headers, body), all as `••••`; the Console's rows (bodies too) as `<redacted>`; a step's script lines and errors are the pane's sections.
-A step card (History), a step row (Console) and a collection load run's sample card (by its stamped `requestId`, #4178) mask against the step's request's collection chain through `StepScope` (#4175), so a nested collection's secret is hidden; else against the run's collection (loading, gone or unstamped). A lifecycle row, its collection; a single-request load run, its request's (#4177).
+A script's own words are masked wherever a run reports them (#4170): a run's tally messages and console sample (the Elements card, the Test validation card's replay console, the Steps tab) and the Setup / teardown row's reason.
+A step card (History), a step row (Console), a collection load run's sample card (by its stamped `requestId`, #4178) and a Steps tab step whose rows carry script text mask against the step's request's collection chain through `StepScope` (#4175), so a nested collection's secret is hidden.
+Else they mask against the run's collection (loading, gone or unstamped). A lifecycle row, its collection; a single-request load run, its request's (#4177).
 A load sample's and a Console step row's error text, the live-region text and `AUTH_FAILED` toast are masked too (#4158). The inbox draws a capture's URL, headers, body and Raw text (with Copy and Download) and each list row's path and query as `••••` as well, against the globals and the active environment: a capture names no collection (#4016). A stored run's since-rotated value is not masked.
 
 **A response body is masked too** (#4147): a server that echoes a token in its reply has disclosed it. The Response pane masks it once (`useMaskedResponseBody`, `request-builder/hooks/`) with `maskStoredText(masker, text, bodyCapped || bodyTruncated)`, so a body a cap went through is masked at its tail like a stored frame.
@@ -414,6 +412,7 @@ It scans after and before the whole-value masking and keeps the result that show
 A cut ending in anything else is drawn as stored, a text that was not cut is never touched, and the stored text stays raw. The restore funnel also sets the flag from `bodyTruncated` for a row that stored no frame (the Raw tab rebuilds one from the cut body) or predates the marker.
 A row from before the marker is covered only when its `body` was cut too: a legacy multipart row whose wire frame was cut with no `bodyTruncated` still shows its prefix. The Raw tab, the Console's request body and a script request's body read it (`maskStoredText`, `utils/secret-display.ts`); the MCP server masks the same tail ([secrets](../engine/mcp/secrets.md#secret-values), #4142).
 The MCP server masks a stored `body` cut by `bodyTruncated` or by `bodyCapped` (the engine stopped reading at `maxDesignResponseBodyBytes`, #4144) alike.
+A text the engine cut in band ends with its marker, not with the prefix: a script's tally message or console line ends `...[truncated]`, a schema failure message `...`. `maskDrawnText` (`utils/secret-display.ts`) masks the text before the marker with `applyCut` and keeps the marker (#4170).
 
 The row crosses that boundary through `bound-row-store.ts`: one slot, holding the row the open builder is bound to **and the id of the request it is bound for**.
 One slot, not a map: the builder binds a row only for the request it is showing, and publishing a row per remembered index would publish rows out of a file that is no longer the one loaded.

@@ -14,11 +14,19 @@
  * shown"), as Test validation says "Showing 10 of 14", or ten lines read as the set. Occurrences,
  * not entries: one error thrown on 480 iterations is 480, so the cue must not read as 480 messages.
  * All four keys are absent when empty and on older engines' rows, which render nothing.
+ *
+ * A message and a console line are a script's own words, so a secret variable it quoted is drawn
+ * through the scope's masker (#4170), the engine's in-band cut at the end of a line included.
  */
 
 import { formatNumber } from "@/lib/format-number";
 import { cn } from "@/lib/utils";
 import { pluralize } from "@/modules/dashboard/utils/format";
+import { useSentRequestMasker } from "@/modules/request-builder/hooks/useSentRequestMasker";
+import {
+	SCRIPT_TEXT_CUT_MARKER,
+	maskDrawnText,
+} from "@/modules/request-builder/utils/secret-display";
 import { LEVEL_TONE } from "./console-level";
 import { LogGutter } from "./LogGutter";
 import { OccurrenceCount } from "./OccurrenceCount";
@@ -76,6 +84,7 @@ export function ElementMessages({
 	// does not rely on that.
 	const hasMessageCue = (element.messagesDropped ?? 0) > 0;
 	const hasConsoleCue = (element.consoleDropped ?? 0) > 0;
+	const masker = useSentRequestMasker(messages.length > 0 || consoleLines.length > 0);
 	if (messages.length === 0 && consoleLines.length === 0 && !hasMessageCue && !hasConsoleCue) {
 		return null;
 	}
@@ -95,7 +104,7 @@ export function ElementMessages({
 					textClassName="text-status-error-text"
 					count={message.count}
 				>
-					{message.text}
+					{maskDrawnText(masker, message.text, SCRIPT_TEXT_CUT_MARKER)}
 				</Line>
 			))}
 			<DroppedCue count={element.messagesDropped} noun="message occurrence" />
@@ -110,7 +119,7 @@ export function ElementMessages({
 						textClassName={tone.text}
 						count={line.count}
 					>
-						{line.text}
+						{maskDrawnText(masker, line.text, SCRIPT_TEXT_CUT_MARKER)}
 					</Line>
 				);
 			})}
