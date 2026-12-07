@@ -93,7 +93,8 @@ sent to it, so building a webhook consumer needs no cloud tunnel. Engine contrac
   headers, the text body (cut by `bodyTruncated`) and a base64 body's bytes, through one `useSentRequestMasker`
   masker that also feeds `CaptureRaw`. A capture names no collection, so the masker reads the
   `SentRequestScope` the tab mounts (globals and the active environment); under none the capture is drawn
-  as stored. Copy for agent (`captureReference`) is unchanged.
+  as stored. Copy for agent hands `captureReference` the path through the same masker, so the clipboard
+  holds what the URL line draws (#4180).
   The list's `CaptureRow` shows a long path through `truncateUrl`, so the tail that tells
   captures apart survives, with the full path in a `Tooltip` on the row that opens on hover
   and on focus; a path that is not cut has no tooltip. The row masks its path and query under the list's one masker (`CaptureRows`),

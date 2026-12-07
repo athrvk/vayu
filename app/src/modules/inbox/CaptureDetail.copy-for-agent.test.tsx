@@ -13,12 +13,21 @@
  *
  * An icon button: a landed copy swaps the glyph and raises no toast. The line
  * names the capture by id, method and path; the headers, body and query the
- * detail displays stay off the clipboard.
+ * detail displays stay off the clipboard. A secret variable's value in the path
+ * is copied as the pane draws it (#4180).
+ *
+ * Mutation check (run, failed, restored): hand `captureReference` the stored
+ * capture in `CaptureDetail.tsx` and "hides a secret variable's value" fails.
  */
 
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui";
+import { SECRET_UI_MASK } from "@/services/codegen";
+import {
+	SECRET,
+	scopeOf,
+} from "@/components/shared/response-viewer/script-request-secrets.testkit";
 import { useToastStore } from "@/stores";
 import type { InboxCapture } from "@/types";
 import { CaptureDetail } from "./CaptureDetail";
@@ -49,12 +58,9 @@ beforeEach(() => {
 	useToastStore.setState({ toasts: [] });
 });
 
-function renderDetail(capture: InboxCapture | null = CAPTURE) {
-	render(
-		<TooltipProvider>
-			<CaptureDetail capture={capture} inboxUrl="http://127.0.0.1:41234/" />
-		</TooltipProvider>
-	);
+function renderDetail(capture: InboxCapture | null = CAPTURE, Scope?: ReturnType<typeof scopeOf>) {
+	const detail = <CaptureDetail capture={capture} inboxUrl="http://127.0.0.1:41234/" />;
+	render(<TooltipProvider>{Scope ? <Scope>{detail}</Scope> : detail}</TooltipProvider>);
 }
 
 const copyButton = () => screen.getByRole("button", { name: "Copy capture for agent" });
@@ -108,5 +114,32 @@ describe("Copy for agent on a capture", () => {
 		renderDetail(null);
 
 		expect(screen.queryByRole("button", { name: "Copy capture for agent" })).toBeNull();
+	});
+});
+
+describe("Copy for agent on a capture whose path holds a variable's value", () => {
+	const hooked = { ...CAPTURE, path: `/hook/${SECRET}` };
+
+	async function copied(Scope?: ReturnType<typeof scopeOf>): Promise<string> {
+		renderDetail(hooked, Scope);
+		fireEvent.click(copyButton());
+		await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+		return writeText.mock.calls[0][0] as string;
+	}
+
+	it("hides a secret variable's value", async () => {
+		expect(await copied(scopeOf())).toBe(
+			`Vayu capture "POST /hook/${SECRET_UI_MASK}" (7) in inbox (inbox_a)`
+		);
+	});
+
+	it("copies a variable that is not marked secret as stored", async () => {
+		expect(await copied(scopeOf({ apiKey: { value: SECRET } }))).toBe(
+			`Vayu capture "POST /hook/${SECRET}" (7) in inbox (inbox_a)`
+		);
+	});
+
+	it("copies the path as stored under no scope", async () => {
+		expect(await copied()).toBe(`Vayu capture "POST /hook/${SECRET}" (7) in inbox (inbox_a)`);
 	});
 });
