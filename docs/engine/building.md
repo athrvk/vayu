@@ -1047,7 +1047,7 @@ those - so only the `kernel32` family matters:
 | Vayu's own sources (`engine/src`, `engine/include`, `engine/vendor`) | No - none read an OS version at all |
 | libcurl `lib/vtls/schannel.c:2620` (`s_win_has_alpn`) | **Yes** - the one dependent, and only when `schannel_init()` runs |
 | libcurl's nine other version gates: `lib/cf-socket.c:193` (the `TCP_KEEP*` `setsockopt` gate, which is backend-independent), five more in `schannel.c`, three in `schannel_verify.c` | No - all evaluated at connect, handshake or verify time, after `Curl_win32_init()` resolved the ntdll pointer, so they read the true OS whatever the manifest says |
-| OpenSSL 3.6.3 | No - calls neither API |
+| OpenSSL 3.5.10 | No - calls neither API |
 | SQLite (`sqlite3_win32_is_nt()`) | No - it calls `GetVersionEx[AW]`, but reads only `dwPlatformId` (NT vs Win9x), which the shim does not change; and the call compiles out entirely on this SDK target (`NTDDI_VERSION >= NTDDI_WINBLUE`), leaving `osIsNT()` a constant |
 | nghttp2, cpp-httplib, libsodium, zlib, sqlite-orm, GoogleTest, rapidyaml/c4core, valijson, ada-url, re2/abseil, quickjs-ng, HdrHistogram | No |
 

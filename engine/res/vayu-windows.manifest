@@ -60,7 +60,7 @@
   (lib/cf-socket.c:193's TCP_KEEP* setsockopt gate, five more in schannel.c,
   three in schannel_verify.c) all run at connect or handshake time, after
   `Curl_win32_init()` resolved the ntdll pointer, so they read the true OS
-  whatever this file says; OpenSSL 3.6.3 calls neither API; and SQLite's
+  whatever this file says; OpenSSL 3.5.10 calls neither API; and SQLite's
   `sqlite3_win32_is_nt()` reads only `dwPlatformId`, which the shim does not
   touch, and compiles out entirely on this SDK target. See
   docs/engine/building.md.
