@@ -58,8 +58,10 @@ import { createSecretMasker } from "@/services/codegen";
 import type { ResponseState } from "@/modules/request-builder/types";
 import {
 	maskRedirectHops,
+	maskResponseBodyFields,
 	maskStoredBase64,
 	maskStoredText,
+	storedStreamMasking,
 	type SecretMasker,
 } from "@/modules/request-builder/utils/secret-display";
 import { timingFromTrace } from "@/modules/request-builder/utils/restore-response";
@@ -132,7 +134,8 @@ function rawRequestBody(rawRequest: string | undefined): ConsoleBody | undefined
  * its size and no text (the ring's budget is text; History's trace holds the bytes), so the row
  * can say it was not kept rather than read as an empty body. A failure that received no header
  * block keeps none, since the pane's body is then the error message. The text is masked here, cut
- * when the engine capped the read or storage truncated it, before the ring's own cut.
+ * when the engine capped the read or storage truncated it, before the ring's own cut. A stored
+ * stream's body takes its events' split rule as the pane's Body tab does (#4174).
  */
 function sendResponseBody(response: ResponseState, masker: SecretMasker): ConsoleBody | undefined {
 	const answered = !response.errorCode || Object.keys(response.headers).length > 0;
@@ -140,11 +143,11 @@ function sendResponseBody(response: ResponseState, masker: SecretMasker): Consol
 	if (response.rawBytes && !response.rawBytes.isText) {
 		return { text: "", omitted: { reason: "binary", bytes: response.size } };
 	}
-	return secretMaskedBody(
-		bodyOf(response.bodyRaw ?? response.body),
-		masker,
-		response.bodyCapped || response.bodyTruncated
-	);
+	const body = bodyOf(response.bodyRaw ?? response.body);
+	const cut = response.bodyCapped || response.bodyTruncated;
+	const stream = storedStreamMasking(masker, response);
+	if (!body || !stream) return secretMaskedBody(body, masker, cut);
+	return { ...body, text: maskResponseBodyFields(masker, { body: body.text }, cut, stream).body };
 }
 
 /** The header names whose value is a URL the server named (the engine's `is_url_valued_header`, #4052). */

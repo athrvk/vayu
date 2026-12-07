@@ -187,6 +187,7 @@ It is the SENDS line's masker over the same `secretValues` (`request-builder/uti
 Each completion hands its secrets in as `CompletedSend.secrets`: the buffered Send's from the builder's resolver, a stream's from the provider's, read when the run is finalized.
 The mask runs before the store cuts a body, so a secret straddling the cut leaves no prefix.
 The response body is masked the same way (#4147): a Send's, cut by `bodyCapped || bodyTruncated`, and a script request's, cut by the same flags and, when base64, masked by its bytes, so the ring never holds the true text.
+A streamed Send's stored body also takes its events' split rule, as the pane's Body tab does (#4174, [variable resolution](../variable-resolution.md)).
 A step's exchange, read back from its stored row when the Console expands it, goes through the same `maskedExchange` before it is drawn, and is never put in the ring.
 Its secrets are those of the step's request's collection chain (the run's collection while that request is unknown), the active environment and the globals.
 The masker knows the values in scope now: a value rotated since a run was stored is drawn as stored.

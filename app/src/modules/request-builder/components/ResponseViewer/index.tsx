@@ -68,6 +68,7 @@ import StepUpNotice from "./StepUpNotice";
 import { TabOverflowMenu } from "@/components/layout/TabOverflowMenu";
 import { useFittedTabs } from "@/components/layout/useFittedTabs";
 import { MARK_ALLOWANCE } from "@/components/layout/tab-fit";
+import type { StreamEvent } from "@/types/domain";
 import type { ResponseState, ResponseTab } from "../../types";
 import { streamPatch } from "../../utils/auto-header";
 import {
@@ -176,6 +177,24 @@ function TestsResultChip({ results }: { results: readonly { passed: boolean }[] 
 				</Badge>
 			)}
 		</span>
+	);
+}
+
+/**
+ * The body every tab draws, with each secret variable's value hidden (#4147): derived once in the
+ * pane and handed to the Body tab, the Raw tab, Copy and Download, so no tab masks on its own and
+ * the take-out follows what is drawn. @p shown keeps the true text, which Save as example and the
+ * baseline read. A body a cap went through (`bodyCapped`, `bodyTruncated`) is masked at its tail
+ * too, a prefix of a secret included. A stored stream's body is the text its events are parsed
+ * from, so it takes their split rule with @p events, their masking as the Events tab draws them,
+ * which is the stored list's whenever there is one (#4174).
+ */
+function useDrawnBody(shown: ResponseState | null, events: StreamEvent[]) {
+	return useMaskedResponseBody(
+		{ body: shown?.body ?? "", bodyRaw: shown?.bodyRaw, rawBytes: shown?.rawBytes },
+		shown?.bodyCapped || shown?.bodyTruncated,
+		shown !== null,
+		shown?.events && { raw: shown.events, masked: events }
 	);
 }
 
@@ -304,20 +323,9 @@ export default function ResponseViewer() {
 
 	const shown = response ?? streamedResponse;
 
-	/*
-	 * The body every tab draws, with each secret variable's value hidden (#4147): derived once here
-	 * and handed to the Body tab, the Raw tab, Copy and Download, so no tab masks on its own and
-	 * the take-out follows what is drawn. `shown` keeps the true text, which Save as example and
-	 * the baseline read. A body a cap went through (`bodyCapped`, `bodyTruncated`) is masked at its
-	 * tail too, a prefix of a secret included.
-	 */
-	const maskedBody = useMaskedResponseBody(
-		{ body: shown?.body ?? "", bodyRaw: shown?.bodyRaw, rawBytes: shown?.rawBytes },
-		shown?.bodyCapped || shown?.bodyTruncated,
-		shown !== null
-	);
 	// The Events tab's list and reply, stored or live, each secret value masked the same way (#4166).
 	const { events, streamText } = useShownStreamEvents(shown, streamIsMine);
+	const maskedBody = useDrawnBody(shown, events);
 
 	/*
 	 * Another request's stream took this one's live feed (#3352). Its run was not stopped, so the

@@ -114,7 +114,7 @@ Where each item's `data` is found, in order, as the value of one `data:` line, t
 The text around those values (field names, `event:` and `id:` lines, comments, the frames after a list that stopped short) takes every form and every run of 4 or more characters of a secret value.
 So does a whole body whose items do not map (a payload on several `data:` lines, joined by the parser with a line feed the body spells as a new field), and a base64 body, read as its bytes, each run 4 bytes.
 A body that did not end whole keeps the tail mask above, and a stream body holding no secret reads as stored.
-The app's Events tab masks a stream by this rule from the same code (`maskSplitSecrets`, held byte for byte in `app/electron/mcp/` and `app/src/lib/` as `split-secret-mask.ts`), with `••••` for the marker ([variable resolution](../../app/variable-resolution.md), #4166).
+The app's Events tab masks a stream by this rule from the same code (`maskSplitSecrets`, held byte for byte in `app/electron/mcp/` and `app/src/lib/` as `split-secret-mask.ts`), and its Body and Raw tabs a stored stream's body (`maskStreamBody`), with `••••` for the marker ([variable resolution](../../app/variable-resolution.md), #4166, #4174).
 `compare_runs` forwards numbers only and has nothing to mask.
 
 **Masking fails closed.**

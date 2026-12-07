@@ -21,6 +21,11 @@
  * response's events unmasked (return `from` from `useShownStreamEvents`' memo) and every "hides"
  * case fails while the "as stored" ones pass; read the live list as stored (`storedStreamEnds`)
  * and the open-stream prefix case fails.
+ *
+ * A stored stream's body, the text its events are parsed from, takes the same rule in the Body and
+ * Raw tabs (#4174), so the frames that spell a split secret out are hidden there as in the rows.
+ * Mutation check: pass no stream to `useMaskedResponseBody` and the Body and Raw cases fail while
+ * the "as stored" ones pass.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -177,5 +182,51 @@ describe("the Events tab drawn as stored", () => {
 		renderPane(echoing(), "none");
 
 		expect(eventsText("rows")).toContain(`{"token":"${SECRET}"}`);
+	});
+});
+
+/** A secret split over three frames, each carried by a token event, and the body they are parsed from. */
+const SPLIT = [token("Key: s3cr"), token("3t-ke"), token("y-9f2")];
+const SPLIT_BODY = SPLIT.map((event) => `data: ${event.data}\n\n`).join("");
+
+const splitStream = () =>
+	streamed(SPLIT, { body: SPLIT_BODY, bodyRaw: SPLIT_BODY, streamText: `Key: ${SECRET}` });
+
+/** The editor text of the tab named @p name, the pane drawn already. */
+function tabText(name: RegExp): string {
+	const trigger = screen.getByRole("tab", { name });
+	trigger.focus();
+	fireEvent.mouseDown(trigger);
+	return screen.getByRole("tabpanel").textContent ?? "";
+}
+
+describe("a stored stream's body, with a secret variable in scope", () => {
+	it.each([
+		["Body", /^body$/i],
+		["Raw", /^raw$/i],
+	])("hides a secret split across its frames in the %s tab", (_tab, name) => {
+		renderPane(splitStream());
+
+		const text = tabText(name);
+		expect(text).not.toMatch(/s3cr|3t-ke|y-9f2/);
+		expect(text).toContain(`data: ${M}`);
+	});
+
+	it("keeps the true body in the response", () => {
+		const response = splitStream();
+		renderPane(response);
+
+		expect(response.body).toBe(SPLIT_BODY);
+	});
+});
+
+describe("a stored stream's body drawn as stored", () => {
+	it.each([
+		["a variable not marked secret", "not secret"],
+		["no scope", "none"],
+	] as const)("keeps the frames under %s", (_case, scope) => {
+		renderPane(splitStream(), scope);
+
+		expect(tabText(/^body$/i)).toContain(SPLIT_BODY.trim());
 	});
 });

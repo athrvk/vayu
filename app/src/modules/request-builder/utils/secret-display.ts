@@ -18,7 +18,8 @@
  * body goes through it as well (#4147), each text field and a base64 body's bytes
  * ({@link maskResponseBodyFields}): a server that echoes a token in its reply has disclosed it. So
  * do a stream's event rows and joined reply (#4166, {@link maskStreamEvents}), by the MCP server's
- * rule for a secret split across events.
+ * rule for a secret split across events, and a stored stream's body by the same rule (#4174), so a
+ * secret its frames spell out is hidden there as in the rows.
  *
  * Display only. Callers mask what they draw and keep the true text in state, so a replay, a save
  * as example and a baseline still hold the value that was sent. A value rotated since a stored
@@ -27,7 +28,12 @@
 
 import type { ResponseHeadersPanelProps } from "@/components/shared/response-viewer";
 import { SECRET_UI_MASK, collectSecrets, createSecretMasker } from "@/services/codegen";
-import { maskSplitSecrets, type StreamEnds } from "@/lib/split-secret-mask";
+import {
+	maskSplitSecrets,
+	maskStreamBody,
+	type MaskedStreamEvents,
+	type StreamEnds,
+} from "@/lib/split-secret-mask";
 import type { HeaderLine, RedirectHop, StreamEndReason, StreamEvent } from "@/types/domain";
 import { base64FromBytes, bytesFromBase64, type ResponseBytes } from "./response-bytes";
 
@@ -119,30 +125,40 @@ export interface ResponseBodyFields {
  * different string from the received `bodyRaw`, so each is searched, and once when they are one
  * string), and `rawBytes.data` by bytes, its `isText` and `notice` kept. @p cut is
  * `bodyCapped || bodyTruncated`: a cap went through the body, so a secret's prefix at its end is
- * masked too. A field nothing matched comes back as the same value, `rawBytes` as the same object,
- * so a memo keyed on it downstream holds.
+ * masked too. With @p stream, the body is a stored stream's and its events as stored and as the
+ * Events tab masks them, so the text takes the split rule the rows do (`maskStreamBody`, #4174) and
+ * the bytes its runs. A field nothing matched comes back as the same value, `rawBytes` as the same
+ * object, so a memo keyed on it downstream holds.
  */
 export function maskResponseBodyFields(
 	masker: SecretMasker | undefined,
 	fields: ResponseBodyFields,
-	cut: boolean | undefined
+	cut: boolean | undefined,
+	stream?: MaskedStreamEvents
 ): ResponseBodyFields {
 	const { body, bodyRaw, rawBytes } = fields;
 	if (!masker) return { body, bodyRaw, rawBytes };
-	const maskedBody = maskStoredText(masker, body, cut);
+	const maskText = (text: string) =>
+		stream
+			? maskStreamBody(text, stream, masker.splitRule, cut === true)
+			: maskStoredText(masker, text, cut);
+	const maskedBody = maskText(body);
 	return {
 		body: maskedBody,
-		bodyRaw: bodyRaw === body ? maskedBody : bodyRaw && maskStoredText(masker, bodyRaw, cut),
-		rawBytes: rawBytes && maskResponseBytes(masker, rawBytes, cut),
+		bodyRaw: bodyRaw === body ? maskedBody : bodyRaw && maskText(bodyRaw),
+		rawBytes: rawBytes && maskResponseBytes(masker, rawBytes, cut, stream !== undefined),
 	};
 }
 
 function maskResponseBytes(
 	masker: SecretMasker,
 	rawBytes: ResponseBytes,
-	cut: boolean | undefined
+	cut: boolean | undefined,
+	streamed: boolean
 ): ResponseBytes {
-	const data = maskStoredBytes(masker, rawBytes.data, cut);
+	const data = streamed
+		? masker.applyStreamBytes(rawBytes.data, cut === true)
+		: maskStoredBytes(masker, rawBytes.data, cut);
 	return data === rawBytes.data ? rawBytes : { ...rawBytes, data };
 }
 
@@ -230,6 +246,30 @@ export function storedStreamEnds(stored: {
 	const cut =
 		!!eventsTruncated || !!bodyCut || (endReason !== undefined && endReason !== "completed");
 	return { lastCut: cut, endedWhole: !cut };
+}
+
+/**
+ * A stored stream's events as stored and as the Events tab masks them, which the body they are
+ * parsed from reads with (#4174, {@link maskResponseBodyFields}); undefined for a response that did
+ * not stream. For a surface that masks a stored response once, with no Events tab beside it to
+ * share the list's masking.
+ */
+export function storedStreamMasking(
+	masker: SecretMasker,
+	stored: {
+		events?: StreamEvent[];
+		eventsTruncated?: boolean;
+		bodyCapped?: boolean;
+		bodyTruncated?: boolean;
+		streamEndReason?: StreamEndReason;
+	}
+): MaskedStreamEvents | undefined {
+	const { events, eventsTruncated, bodyCapped, bodyTruncated, streamEndReason } = stored;
+	if (!events) return undefined;
+	const bodyCut = bodyCapped || bodyTruncated;
+	const ends = storedStreamEnds({ eventsTruncated, bodyCut, endReason: streamEndReason });
+	const masked = maskStreamEvents(masker, { events, streamText: undefined }, ends).events;
+	return { raw: events, masked };
 }
 
 /**

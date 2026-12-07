@@ -470,6 +470,7 @@ export function maskStreamBody(
 	rule: SplitSecretRule,
 	cut: boolean
 ): string {
+	if (rule.forms.length === 0) return body;
 	const fragments = secretFragments(rule.values);
 	const ranges = events ? frameDataRanges(body, events.raw) : null;
 	if (!events || !ranges) return maskUnmappedBody(body, rule, fragments, cut);
