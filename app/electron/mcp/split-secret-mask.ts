@@ -174,9 +174,13 @@ function secretFragments(values: readonly string[]): Set<string> {
 	return fragments;
 }
 
+/** Any UTF-16 surrogate, paired or lone: text without one has a code point per code unit. */
+const SURROGATE = /[\uD800-\uDFFF]/;
+
 /** Where in @p text each of @p fragments occurs, by code unit, so an astral character is never split. */
 function fragmentRanges(text: string, fragments: ReadonlySet<string>): TextRange[] {
 	if (fragments.size === 0) return [];
+	if (!SURROGATE.test(text)) return codeUnitFragmentRanges(text, fragments);
 	const chars = Array.from(text);
 	const offsets = [0];
 	for (const char of chars) offsets.push(offsets[offsets.length - 1] + char.length);
@@ -184,6 +188,21 @@ function fragmentRanges(text: string, fragments: ReadonlySet<string>): TextRange
 	for (let at = 0; at + MIN_FRAGMENT_CHARS <= chars.length; at++) {
 		if (fragments.has(chars.slice(at, at + MIN_FRAGMENT_CHARS).join(""))) {
 			ranges.push({ start: offsets[at], end: offsets[at + MIN_FRAGMENT_CHARS] });
+		}
+	}
+	return ranges;
+}
+
+/**
+ * {@link fragmentRanges} for text with no surrogate, where a run of code points is a run of code
+ * units: the same ranges with no array of characters built, the cost a stream of thousands of
+ * events pays per event.
+ */
+function codeUnitFragmentRanges(text: string, fragments: ReadonlySet<string>): TextRange[] {
+	const ranges: TextRange[] = [];
+	for (let at = 0; at + MIN_FRAGMENT_CHARS <= text.length; at++) {
+		if (fragments.has(text.slice(at, at + MIN_FRAGMENT_CHARS))) {
+			ranges.push({ start: at, end: at + MIN_FRAGMENT_CHARS });
 		}
 	}
 	return ranges;
