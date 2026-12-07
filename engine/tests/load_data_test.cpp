@@ -582,6 +582,8 @@ TEST_F (LoadDataTest, ARunWithoutRowsCarriesNoSetAndAnnotatesNothing) {
         EXPECT_FALSE (trace.contains ("dataRowIndex"))
         << "a row-free run gained a row index that reads like row 0: "
         << result.trace_data;
+        // A step's request is stamped by the scenario executor alone (#4178).
+        EXPECT_FALSE (trace.contains ("requestId")) << result.trace_data;
     }
 }
 

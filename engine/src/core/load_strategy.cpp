@@ -50,6 +50,12 @@ void annotate (nlohmann::json& record, const ResultAnnotations& annotations) {
     if (annotations.data_row_index) {
         record["dataRowIndex"] = *annotations.data_row_index;
     }
+    // The request alone, not the sequential runner's whole step identity: a
+    // record carrying `iteration` and `stepIndex` reads in the renderer as a
+    // collection run's step row (`scenario-steps.ts`).
+    if (!annotations.request_id.empty ()) {
+        record["requestId"] = annotations.request_id;
+    }
 }
 
 /// Marks the record of an `mcp` reply, whichever store keeps it: the node is

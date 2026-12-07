@@ -507,6 +507,86 @@ TEST_F (ScenarioLoadTest, ARunWithoutRowsRecordsNoDataRowIndex) {
     }
 }
 
+// A recursive run's sample names the request its step sent (#4178), so History
+// masks a nested step's sample against that request's own collection rather
+// than the run's. Mutation check: drop the `requestId` stamp in `annotate`
+// (`load_strategy.cpp`) and no trace carries one.
+TEST_F (ScenarioLoadTest, ARecursiveRunsSampleCarriesItsStepsRequestId) {
+    ScenarioMockServer server;
+    const auto collection = [this] (const std::string& id, std::optional<std::string> parent) {
+        vayu::db::Collection row;
+        row.id         = id;
+        row.name       = id;
+        row.parent_id  = std::move (parent);
+        row.created_at = 1;
+        row.updated_at = 1;
+        db_->create_collection (row);
+    };
+    const auto request = [&] (const std::string& id, const std::string& collection_id) {
+        vayu::db::Request row;
+        row.id            = id;
+        row.collection_id = collection_id;
+        row.name          = id;
+        row.method        = vayu::HttpMethod::GET;
+        row.url           = server.url ("/" + id);
+        row.created_at    = 1;
+        row.updated_at    = 1;
+        db_->save_request (row);
+    };
+    collection ("col_run", std::nullopt);
+    collection ("col_nested", "col_run");
+    request ("req_top", "col_run");
+    request ("req_nested", "col_nested");
+
+    vayu::core::ScenarioResolveOptions options;
+    options.timeout_ms           = 5000;
+    options.limits.max_steps     = 10;
+    options.limits.max_data_rows = 100;
+    options.limits.max_data_bytes = vayu::core::constants::scenario::MAX_DATA_BYTES;
+    auto resolved = vayu::core::resolve_scenario (*db_,
+    json{ { "source", "collection" }, { "collectionId", "col_run" }, { "recursive", true } },
+    options);
+    ASSERT_TRUE (resolved.ok) << resolved.error;
+    vayu::core::ScenarioExecution execution;
+    execution.request = std::move (resolved.request);
+    execution.plan    = std::move (resolved.plan);
+    ASSERT_EQ (execution.plan.steps.size (), 2u);
+
+    const json config = { { "mode", "iterations" }, { "iterations", 1 },
+        { "concurrency", 1 }, { "save_timing_breakdown", true },
+        { "success_sample_rate", 1 }, { "slow_threshold_ms", 0 } };
+    run (config, execution);
+
+    std::multiset<std::string> request_ids;
+    for (const auto& result : context_->metrics_collector->success_results ()) {
+        const auto trace = json::parse (result.trace_data, nullptr, false);
+        ASSERT_FALSE (trace.is_discarded ()) << result.trace_data;
+        ASSERT_TRUE (trace.contains ("requestId"))
+        << "a sampled step result names no request: " << result.trace_data;
+        request_ids.insert (trace["requestId"].get<std::string> ());
+    }
+    EXPECT_EQ (request_ids, (std::multiset<std::string>{ "req_nested", "req_top" }));
+}
+
+// An error record names its step's request too: a failure is the sample a
+// user opens, and its error text is masked against that request's collection.
+TEST_F (ScenarioLoadTest, AnErrorRecordCarriesItsStepsRequestId) {
+    ScenarioMockServer server;
+    auto execution =
+    plan_over ({ server.url ("/s0"), server.url ("/row/{{data.missing}}") });
+    with_data (execution, { json{ { "id", "0" } } });
+
+    const json config = { { "mode", "iterations" }, { "iterations", 1 },
+        { "concurrency", 1 } };
+    run (config, execution);
+
+    const auto& errors = context_->metrics_collector->errors ();
+    ASSERT_EQ (errors.size (), 1u);
+    const auto trace = json::parse (errors[0].trace_data, nullptr, false);
+    ASSERT_FALSE (trace.is_discarded ()) << errors[0].trace_data;
+    EXPECT_EQ (trace.value ("requestId", ""), "req_1") << errors[0].trace_data;
+}
+
 // `concurrency` is the number of virtual users, and in-flight is bounded by it
 // by construction - which is why maxInFlight is moot for a scenario run.
 TEST_F (ScenarioLoadTest, ConcurrencyIsTheVirtualUserCountAndBoundsInFlight) {

@@ -1479,7 +1479,11 @@ export interface RunResultTrace {
 	stepIndex?: number;
 	/** `requests.name` at plan time - the `setNextRequest` target. */
 	stepName?: string;
-	/** The stored request this step came from. */
+	/**
+	 * The stored request this step came from. A collection load run writes it alone on every
+	 * retained result (#4178), without the keys above, so a sample card masks against that
+	 * request's collection; absent on a single-request run's and an older run's.
+	 */
 	requestId?: string;
 	outcome?: StepOutcome;
 	/**

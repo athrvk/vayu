@@ -472,7 +472,7 @@ export default function LoadTestDetail({ report, runId }: LoadTestDetailProps) {
 								)}
 
 								<TabsContent value="samples" className="mt-0 space-y-4">
-									{/* A sampled response's error text, headers and body are masked against the run's collection (#4016, #4177). */}
+									{/* A sampled response's error text, headers and body are masked against the run's collection (#4016, #4177), a collection load run's sample against its step's request's (#4178). */}
 									<SentRequestScope collectionId={maskingCollectionId}>
 										<SamplesTab
 											report={report}

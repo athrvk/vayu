@@ -13,6 +13,7 @@
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "vayu/core/capacity_controller.hpp"
@@ -487,6 +488,16 @@ struct ResultAnnotations {
      * figure the trace's phase breakdown describes.
      */
     double script_ms = 0.0;
+    /**
+     * The stored request the plan step came from, stamped on the record as
+     * `requestId` (#4178) so History masks a nested step's sample against that
+     * request's own collection. Empty, and not stamped, off the scenario path.
+     * A view into the run's plan, which is immutable and outlives every
+     * completion. The initializer keeps the positional initializations that
+     * stop before it clear of `-Wmissing-field-initializers`.
+     */
+    // NOLINTNEXTLINE(readability-redundant-member-init)
+    std::string_view request_id{};
 };
 
 /**

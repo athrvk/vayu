@@ -90,6 +90,9 @@ export default function SamplesTab({
 	const counts = useMemo(() => countByFilter(rows), [rows]);
 	const visibleRows = useMemo(() => filterSamples(rows, activeFilter), [rows, activeFilter]);
 	const storedTotal = storedBeyondCap(report);
+	// Only a collection load run's sample names its step's request (#4178), so this is the run
+	// collection such a sample falls back to, the one `LoadTestDetail` scopes the tab to.
+	const runCollectionId = report.metadata?.scenario?.collectionId;
 
 	const selectFilter = (next: string) => {
 		// Radix emits "" when the active chip is clicked again; a filter is always
@@ -169,6 +172,7 @@ export default function SamplesTab({
 								sample={sample}
 								index={number - 1}
 								runId={report.metadata?.runId}
+								runCollectionId={runCollectionId}
 								isExpanded={expandedNumber === number}
 								onToggle={() =>
 									setExpandedNumber(expandedNumber === number ? null : number)
