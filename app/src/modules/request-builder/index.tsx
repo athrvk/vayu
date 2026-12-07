@@ -82,6 +82,7 @@ import { secretValues } from "./utils/secret-display";
 import {
 	authFailedToast,
 	disabledDefaults,
+	maskedToastText,
 	streamFirstContentMarkerOf,
 	streamLoadRefusal,
 	streamSendRefusal,
@@ -700,7 +701,7 @@ export default function RequestBuilder() {
 			} catch (error) {
 				console.error("Stream request failed:", error);
 				const errorMsg = error instanceof Error ? error.message : String(error);
-				showToast(errorMsg, "error");
+				showToast(maskedToastText(errorMsg, getAllVariables), "error");
 				const failed: ResponseState = {
 					status: 0,
 					statusText: "Error",

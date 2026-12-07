@@ -21,6 +21,9 @@
  * Mutation check for the `AUTH_FAILED` toast (#4158): have `authFailedToast` humanize the
  * message without `maskStoredText` and "hides a secret variable's value" fails; pass
  * `() => ({})` for `getAllVariables` at `handleExecute`'s call and it fails too.
+ *
+ * Mutation check for a refused stream's toast (#4170): pass `errorMsg` to `showToast` unmasked in
+ * `handleExecuteStream` and "toasts the refusal masked" fails.
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -324,5 +327,36 @@ describe("the AUTH_FAILED toast (#4158)", () => {
 		await send();
 
 		expect(toasts()[0]).toContain(`k=${TOKEN}`);
+	});
+});
+
+/** A stream the engine refuses before it opens answers with its reason, which can quote a secret. */
+describe("a refused stream's toast (#4170)", () => {
+	const TOKEN = "s3cr3t-token-9f2";
+	const REFUSAL = `token request to https://idp.example.test/token?k=${TOKEN} failed`;
+	const toasts = () => useToastStore.getState().toasts.map((t) => t.message);
+
+	beforeEach(() => {
+		composeRequest.mockResolvedValue({ method: "GET", url: "https://api.test/u" });
+		executeStreamRequest.mockRejectedValue(new ApiError(400, "AUTH_FAILED", REFUSAL));
+	});
+
+	it("toasts the refusal masked and hands the pane the true text", async () => {
+		scope.variables = { tokenKey: { value: TOKEN, secret: true } };
+		renderBuilder();
+
+		const result = await stream();
+
+		expect(toasts()).toEqual([REFUSAL.replace(TOKEN, SECRET_UI_MASK)]);
+		expect(!result.ok && result.response.errorMessage).toBe(REFUSAL);
+	});
+
+	it("toasts a variable that is not marked secret as the engine said it", async () => {
+		scope.variables = { tokenKey: { value: TOKEN } };
+		renderBuilder();
+
+		await stream();
+
+		expect(toasts()).toEqual([REFUSAL]);
 	});
 });

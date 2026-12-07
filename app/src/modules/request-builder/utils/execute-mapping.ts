@@ -324,6 +324,17 @@ export function refusalToast(refusal: string): string {
 	return end < 0 ? refusal : refusal.slice(0, end + 1);
 }
 
+type ToastVariables = () => Parameters<typeof uiSecretMasker>[0];
+
+/**
+ * An engine message as a toast draws it, each secret variable's value masked (#4170). A refusal
+ * can quote the token URL or the target the request was built from; the response keeps the true
+ * text and the pane masks its own copy.
+ */
+export function maskedToastText(message: string, getAllVariables: ToastVariables): string {
+	return maskStoredText(uiSecretMasker(getAllVariables()), message, undefined);
+}
+
 /**
  * The toast for an `AUTH_FAILED` answer, shared by the builder's Send and the History run view's
  * replay (#4158). The engine's message quotes the token URL it failed on, so a secret variable's
@@ -332,12 +343,12 @@ export function refusalToast(refusal: string): string {
  */
 export function authFailedToast(
 	errorMessage: string | undefined,
-	getAllVariables: () => Parameters<typeof uiSecretMasker>[0]
+	getAllVariables: ToastVariables
 ): string {
 	if (!errorMessage) {
 		return "Couldn't get an OAuth 2.0 token. Check the Auth tab's token settings.";
 	}
-	const masked = maskStoredText(uiSecretMasker(getAllVariables()), errorMessage, undefined);
+	const masked = maskedToastText(errorMessage, getAllVariables);
 	// The engine's message names JSON fields (accessTokenUrl); the form labels them (Access Token
 	// URL).
 	return humanizeOAuth2Error(masked);
