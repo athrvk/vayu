@@ -650,7 +650,7 @@ It sits beside `coverage` and is computed against the same document, but on diff
 | `sampled` | Responses this pass walked - the denominator for everything else |
 | `checked` | Of those, the ones a declared schema could speak about |
 | `valid` / `failed` | The partition of `checked`. `valid + failed == checked`, always |
-| `unevaluated` | Checked responses whose schema carried a keyword the draft-07 validator could not evaluate (a nested `propertyNames` included, #2729) |
+| `unevaluated` | Checked responses whose schema carried a keyword the draft-07 validator could not evaluate |
 | `uncheckedReasons` | Reason code -> count, accounting for every one of `sampled - checked` |
 | `unevaluatedKeywords[]` | `{keyword, count}`, so what went unread is named and not only counted |
 | `failures[]` | Bounded examples, at most 10: `{step?, status, path, message}`. They cover distinct failing steps (the first failure of each, in the order the steps first failed) before repeating one, so a late failing step is not hidden by an early one (#3038) |

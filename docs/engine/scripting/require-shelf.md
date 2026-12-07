@@ -261,7 +261,6 @@ The fixture also records the data they answer differently, and the test fails wh
   `jsonSchema` answers the decimal question and passes both.
 
 The keywords `jsonSchema` refuses to pass on (2019-09 and later, and OpenAPI's `nullable` and `discriminator`) are the ones ajv 6 ignores, so a schema that uses one passes `ajv` with the keyword left out and fails `jsonSchema` naming it.
-A `propertyNames` below the schema root is the one exception: ajv evaluates it and `jsonSchema` does not, so ajv can reject a body that `jsonSchema` only discloses.
 
 **Cost.**
 Evaluated on an execution's first `require('ajv')`, never when a context is built, so a script that does not require it pays nothing.

@@ -250,8 +250,8 @@ Notes on the edges:
   Both are chai's chainable methods: read without a call they hand the chain on, so `.to.be.an.instanceof(Array)` runs, and called they return it, so `.an('array').that.includes(1)` does too.
 - **`jsonSchema(schema[, options])` is draft-07** and runs on the engine's validator rather than ajv.
   A failure names the first path that broke the schema; a constraint that records no detail (`propertyNames`, a `false` schema) yields one failure at the body root that names the schema path instead.
-  A keyword it cannot evaluate - one from JSON Schema 2019-09 or 2020-12 such as `unevaluatedProperties`, OpenAPI's `nullable`, or a `propertyNames` nested anywhere below the schema's root - fails the assertion in **both** polarities and is named, because ignoring it would make the schema looser (or, under `not`, stricter) and neither verdict could be trusted.
-  A root `propertyNames` is evaluated; a nested one (in `properties`, `items`, an `allOf` member, a `$ref` target, ...) is not, because valijson builds it from its parent's node path and so never runs its own subschema (#2729), where ajv does evaluate it.
+  A keyword it cannot evaluate - one from JSON Schema 2019-09 or 2020-12 such as `unevaluatedProperties`, or OpenAPI's `nullable` - fails the assertion in **both** polarities and is named, because ignoring it would make the schema looser (or, under `not`, stricter) and neither verdict could be trusted.
+  `propertyNames` is evaluated wherever it sits, at the root and in any nested subschema (#2729).
   A schema that refers to itself without describing any value (`A` is `{ "$ref": "#/components/schemas/A" }`, or loops through `allOf`, `anyOf`, `oneOf`, `not` or `if`) is refused: `jsonSchema` throws a `TypeError` that names the loop, as it does for any schema the validator cannot read.
   The validator would otherwise recurse until the engine died.
   A recursive schema that steps into a property or an item (a tree node) is fine.

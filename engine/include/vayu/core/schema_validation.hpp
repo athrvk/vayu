@@ -84,15 +84,9 @@
  * disclosure discipline applied to a dialect gap: nothing here ever reports a
  * body as clean when part of its contract went unread.
  *
- * `propertyNames` is the one draft-07 keyword in that list, and only where it
- * is nested (#2729). valijson builds a `propertyNames` subschema from its
- * parent's node path rather than the keyword's own, so it judges the root's and
- * passes every body for one inside `properties`, `patternProperties`,
- * `additionalProperties`, a `dependencies` schema, an `allOf`/`anyOf`/`oneOf`/
- * `not` member, `items` or a `$ref` target, a `$ref` back to `#` included. The
- * root keyword stays validated (#2719). The verdict's `valid` covers only what
- * was evaluated, and `pm.response.to.have.jsonSchema` fails in both polarities
- * on such a schema, as it does for any unevaluated keyword.
+ * `propertyNames` is evaluated wherever it sits, the root and every nested
+ * subschema alike (#2729). It refuses a body without recording why, so that
+ * failure names the keyword's schema paths instead of a data path (#2719).
  *
  * ### Formats
  *
@@ -437,10 +431,6 @@ find_schema_loop (const nlohmann::json& schema, const nlohmann::json& ref_roots)
  * cycle guard, so what is reported is what *this* response was actually checked
  * against - not every unevaluatable keyword anywhere in the document, which
  * would name keywords no response here ever touched.
- *
- * `propertyNames` is counted by position, once per nested occurrence (a `$ref`
- * target is reached twice and counted once). The schema's own root one is
- * validated and not counted, unless a `$ref` back to `#` reaches it from below.
  */
 [[nodiscard]] std::vector<std::pair<std::string, size_t>>
 collect_unevaluated_keywords (const nlohmann::json& schema, const nlohmann::json& ref_roots);

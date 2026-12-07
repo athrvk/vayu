@@ -359,7 +359,7 @@ inside that value, not at the reply.
 
 The validator is the one `pm.response.to.have.jsonSchema` and the OpenAPI response contracts use
 (valijson, **draft-07**; [scripting](scripting/index.md) has its limits). A keyword it does not evaluate
-(`unevaluatedProperties`, `prefixItems`, `dependentSchemas`, a nested `propertyNames`: what a JSON
+(`unevaluatedProperties`, `prefixItems`, `dependentSchemas`: what a JSON
 Schema 2020-12 schema, MCP's default dialect, can hold) fails the assertion whatever the value is,
 naming each keyword with how many times the schema uses it: `the schema uses keywords the draft-07
 validator does not evaluate, so they were not checked: unevaluatedProperties (1)`. When what was
