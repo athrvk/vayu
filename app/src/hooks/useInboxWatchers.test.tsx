@@ -18,6 +18,12 @@
  * owned went with it and the toggle silently did nothing. These cases mount the
  * app-level watcher over a tab that switches, which is the shape `App` and
  * `Shell` have.
+ *
+ * The watcher also provides the masker a notification hides a secret
+ * variable's value in the path with (#4180). Mutation checks (run, failed,
+ * restored): drop the `provideMasker` effect and every case under "the path a
+ * notification names" fails but the one before the variables are read; drop
+ * the `variablesRead` gate and that one fails.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -26,22 +32,36 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import { queryClient } from "@/lib/query-client";
 import { queryKeys } from "@/queries/keys";
+import { SECRET_UI_MASK } from "@/services/codegen";
 import { useClientSettingsStore, useInboxNotifyStore } from "@/stores";
 import { INBOX_CAPTURE_NOTIFY_WINDOW_MS } from "@/modules/inbox/capture-notifier";
 import { inboxWatchService } from "@/services/inbox-watch-service";
 import { useInboxLive } from "@/modules/inbox/useInboxLive";
-import type { Inbox } from "@/types";
+import type { GlobalVariables, Inbox } from "@/types";
 import { useInboxWatchers } from "./useInboxWatchers";
 
 const listInboxes = vi.fn();
+const getGlobals = vi.fn();
 
 vi.mock("@/services/api", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("@/services/api")>();
 	return {
 		...actual,
-		apiService: { ...actual.apiService, listInboxes: () => listInboxes() },
+		apiService: {
+			...actual.apiService,
+			listInboxes: () => listInboxes(),
+			getGlobals: () => getGlobals(),
+			listEnvironments: () => Promise.resolve([]),
+			listCollections: () => Promise.resolve([]),
+		},
 	};
 });
+
+const SECRET = "s3cr3t-key-9f2";
+
+function globals(variables: GlobalVariables["variables"] = {}): GlobalVariables {
+	return { id: "globals", variables, updatedAt: "2026-01-01T00:00:00Z" };
+}
 
 function record(overrides: Partial<Inbox> = {}): Inbox {
 	return {
@@ -83,10 +103,10 @@ function sourceFor(inboxId: string) {
 	return sources().find((s) => s.url.includes(`/inbox/${inboxId}/`));
 }
 
-function capture(inboxId: string, id: number) {
+function capture(inboxId: string, id: number, path = "/hook") {
 	return new MessageEvent("message", {
 		lastEventId: String(id),
-		data: JSON.stringify({ id, inboxId, method: "POST", path: "/hook" }),
+		data: JSON.stringify({ id, inboxId, method: "POST", path }),
 	});
 }
 
@@ -130,6 +150,7 @@ async function settle() {
 beforeEach(() => {
 	MockEventSource.instances = [];
 	listInboxes.mockReset().mockResolvedValue([record()]);
+	getGlobals.mockReset().mockResolvedValue(globals());
 	showNotification.mockReset().mockResolvedValue("shown");
 	vi.stubGlobal("EventSource", MockEventSource);
 	vi.stubGlobal("electronAPI", { showNotification });
@@ -256,5 +277,63 @@ describe("useInboxWatchers", () => {
 		act(() => void vi.advanceTimersByTime(60_000));
 
 		expect(listInboxes).not.toHaveBeenCalled();
+	});
+});
+
+describe("the path a notification names", () => {
+	/** The body posted for one capture at @p path on a stream the watcher opened. */
+	function notifiedBody(path: string): unknown {
+		const source = sourceFor("inbox_a");
+		act(() => source?.onmessage?.(capture("inbox_a", 7, path)));
+		act(() => void vi.advanceTimersByTime(INBOX_CAPTURE_NOTIFY_WINDOW_MS));
+		const { calls } = showNotification.mock;
+		return calls[calls.length - 1]?.[0].body;
+	}
+
+	beforeEach(() => {
+		useInboxNotifyStore.getState().setEnabled("inbox_a", true);
+	});
+
+	it("hides a global marked secret", async () => {
+		getGlobals.mockResolvedValue(
+			globals({ apiKey: { value: SECRET, enabled: true, secret: true } })
+		);
+		renderApp({ start: "request" });
+		await settle();
+
+		expect(notifiedBody(`/hook/${SECRET}`)).toBe(`POST /hook/${SECRET_UI_MASK}`);
+	});
+
+	it("names a global that is not marked secret as stored", async () => {
+		getGlobals.mockResolvedValue(globals({ apiKey: { value: SECRET, enabled: true } }));
+		renderApp({ start: "request" });
+		await settle();
+
+		expect(notifiedBody(`/hook/${SECRET}`)).toBe(`POST /hook/${SECRET}`);
+	});
+
+	it("hides a global marked secret after the stream opened", async () => {
+		getGlobals.mockResolvedValue(globals({ apiKey: { value: SECRET, enabled: true } }));
+		renderApp({ start: "request" });
+		await settle();
+
+		await act(async () => {
+			queryClient.setQueryData(
+				queryKeys.globals.all,
+				globals({ apiKey: { value: SECRET, enabled: true, secret: true } })
+			);
+		});
+		await settle();
+
+		expect(notifiedBody(`/hook/${SECRET}`)).toBe(`POST /hook/${SECRET_UI_MASK}`);
+	});
+
+	it("names the method alone while the variables are not yet read", async () => {
+		// Held unanswered: a masker over no globals would know no secret.
+		getGlobals.mockReturnValue(new Promise(() => {}));
+		renderApp({ start: "request" });
+		await settle();
+
+		expect(notifiedBody(`/hook/${SECRET}`)).toBe("POST");
 	});
 });

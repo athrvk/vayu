@@ -17,14 +17,35 @@
  * `SERVICES_POLL_INTERVAL_MS`, and a root observer that nobody reads is waste (#1150). The pruning
  * of dead ids is bound to the same read: an id belongs to the engine process that minted it, and
  * this is where the engine's answer arrives.
+ *
+ * It also provides the masker a notification hides a secret variable's value in the path with
+ * (#4180): the globals and the active environment, the scope the inbox list row masks against. Only
+ * once both have been read: a masker over a read still in flight knows no secret, and the
+ * notification would draw the stored path rather than fall back to the method alone.
  */
 
 import { useEffect, useMemo } from "react";
-import { useInboxesQuery } from "@/queries";
+import { useEnvironmentsQuery, useGlobalsQuery, useInboxesQuery } from "@/queries";
 import { useInboxNotifyStore } from "@/stores";
 import { inboxWatchService } from "@/services/inbox-watch-service";
+import { uiSecretMasker } from "@/modules/request-builder/utils/secret-display";
+import { useVariableResolver } from "./useVariableResolver";
+
+/** Hand the watch service a masker over the globals and the active environment, once both are read. */
+function useCaptureMaskerProvider(): void {
+	const { getAllVariables } = useVariableResolver();
+	const globalsRead = useGlobalsQuery().data !== undefined;
+	const environmentsRead = useEnvironmentsQuery().data !== undefined;
+	const variablesRead = globalsRead && environmentsRead;
+
+	useEffect(() => {
+		if (!variablesRead) return;
+		return inboxWatchService.provideMasker(() => uiSecretMasker(getAllVariables()));
+	}, [variablesRead, getAllVariables]);
+}
 
 export function useInboxWatchers(): void {
+	useCaptureMaskerProvider();
 	const enabled = useInboxNotifyStore((s) => s.enabled);
 	const retainInboxes = useInboxNotifyStore((s) => s.retainInboxes);
 	const anyEnabled = Object.keys(enabled).length > 0;

@@ -31,7 +31,11 @@ import { queryClient } from "@/lib/query-client";
 import { streamRetryDelayMs } from "@/lib/stream-backoff";
 import { mergeCapture } from "@/queries/inbox";
 import { queryKeys } from "@/queries/keys";
-import { createCaptureNotifier, type CaptureNotifier } from "@/modules/inbox/capture-notifier";
+import {
+	createCaptureNotifier,
+	type CaptureMaskerSource,
+	type CaptureNotifier,
+} from "@/modules/inbox/capture-notifier";
 import { osIcon } from "@/services/os-icon";
 import type { Inbox, InboxCapture, InboxCapturesResponse } from "@/types";
 
@@ -219,6 +223,8 @@ class InboxWatchService {
 	/** Inboxes whose captures may notify, in the order they should get slots. */
 	private wanted: string[] = [];
 	private listeners = new Map<string, Set<StateListener>>();
+	/** The host's secret masker for the notifications (#4180); `null` while none is provided. */
+	private maskerSource: CaptureMaskerSource | null = null;
 
 	/**
 	 * The standing want: every running inbox whose `Notify` toggle is on. The whole set rather than
@@ -242,6 +248,18 @@ class InboxWatchService {
 		if (holders > 0) this.held.set(inboxId, holders);
 		else this.held.delete(inboxId);
 		this.apply();
+	}
+
+	/**
+	 * Mask the notifications' paths with @p source, which every post calls afresh, until the returned
+	 * function withdraws it. The variables live in React and the streams outlive every view, so the
+	 * app-level host provides them; a withdrawal by a source since replaced is a no-op.
+	 */
+	provideMasker(source: CaptureMaskerSource): () => void {
+		this.maskerSource = source;
+		return () => {
+			if (this.maskerSource === source) this.maskerSource = null;
+		};
 	}
 
 	/** Watch one inbox's stream state. The listener is called with it at once. */
@@ -391,7 +409,7 @@ class InboxWatchService {
 			source: null,
 			// One notifier per stream, so a stream that ends neither carries its
 			// window into the next one nor announces its captures (#1388).
-			notifier: createCaptureNotifier(inboxId),
+			notifier: createCaptureNotifier(inboxId, () => this.maskerSource?.()),
 			attempts: 0,
 			retryTimer: null,
 			resumeTimer: null,

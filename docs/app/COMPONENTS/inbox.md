@@ -80,7 +80,9 @@ sent to it, so building a webhook consumer needs no cloud tunnel. Engine contrac
   (`target: { view: "inbox", inboxId }`), which is why the tab retargets rather than opening a
   second one. The toggle is stored per inbox in `inbox-notify-store`, not on the engine's record:
   the engine's inbox is in-memory state that does not outlive its process and does not act on the
-  flag.
+  flag. The body names the latest capture's path with each secret variable's value as `••••` (#4180),
+  through a masker the notifier asks its host for at each post, so a variable marked secret while the
+  inbox is watched is hidden; with no masker to be had it names the method alone, never the stored path.
 - `CaptureDetail.tsx` - one capture, rendered through `UnifiedResponseViewer` and `buildRawRequest`.
   Its header row carries a **Copy for agent** icon button (`captureReference`, #2047).
   A capture is an exchange with no response, which the viewer reads as request-only: the main
@@ -154,7 +156,10 @@ sent to it, so building a webhook consumer needs no cloud tunnel. Engine contrac
   standing answer to which inboxes the service should hold, recomputed as the engine's list and the
   toggles change, plus the pruning of notify preferences whose inbox the engine no longer lists. It
   observes the inbox list only while at least one inbox may notify: that list polls every
-  `SERVICES_POLL_INTERVAL_MS`, and a root observer nobody reads is what #1150 removed.
+  `SERVICES_POLL_INTERVAL_MS`, and a root observer nobody reads is what #1150 removed. It also hands
+  the service the notifications' masker (`provideMasker`, #4180): `uiSecretMasker(getAllVariables())`
+  over the globals and the active environment, the list row's scope, offered only once both lists
+  are read, since a masker over a read in flight knows no secret.
 - `hooks/useRunWatchers.ts` (mounted once in `App.tsx`, beside
   `useMcpDataInvalidation`) - the app's answer to a run an MCP agent started (issue #1419). Main
   names the run and which service owns its stream on the `mcp:data-changed` event; this enters the

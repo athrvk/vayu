@@ -21,11 +21,20 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { SECRET_UI_MASK } from "@/services/codegen";
+import { uiSecretMasker } from "@/modules/request-builder/utils/secret-display";
 import { useClientSettingsStore, useInboxNotifyStore } from "@/stores";
 import type { InboxCapture } from "@/types";
-import { INBOX_CAPTURE_NOTIFY_WINDOW_MS, createCaptureNotifier } from "./capture-notifier";
+import {
+	INBOX_CAPTURE_NOTIFY_WINDOW_MS,
+	createCaptureNotifier,
+	type CaptureMaskerSource,
+} from "./capture-notifier";
 
 const INBOX = "inbox_a";
+
+/** A host whose variables hold no secret: every path reads as stored. */
+const NO_SECRETS: CaptureMaskerSource = () => uiSecretMasker({});
 
 const showNotification = vi.fn();
 
@@ -71,7 +80,7 @@ describe("createCaptureNotifier", () => {
 	it("says nothing while this inbox's own toggle is off, with notifications on", () => {
 		// Mutation check: drop either `inboxNotifiesOnCapture` read and this
 		// posts, which is the whole reason the toggle exists.
-		const notifier = createCaptureNotifier(INBOX);
+		const notifier = createCaptureNotifier(INBOX, NO_SECRETS);
 
 		notifier.record(capture());
 		vi.advanceTimersByTime(INBOX_CAPTURE_NOTIFY_WINDOW_MS * 2);
@@ -84,7 +93,7 @@ describe("createCaptureNotifier", () => {
 		// capture must not be the one event that escapes it.
 		useClientSettingsStore.setState({ systemNotifications: false });
 		useInboxNotifyStore.getState().setEnabled(INBOX, true);
-		const notifier = createCaptureNotifier(INBOX);
+		const notifier = createCaptureNotifier(INBOX, NO_SECRETS);
 
 		notifier.record(capture());
 		vi.advanceTimersByTime(INBOX_CAPTURE_NOTIFY_WINDOW_MS * 2);
@@ -94,7 +103,7 @@ describe("createCaptureNotifier", () => {
 
 	it("posts one notification naming the method and path when both are on", () => {
 		useInboxNotifyStore.getState().setEnabled(INBOX, true);
-		const notifier = createCaptureNotifier(INBOX);
+		const notifier = createCaptureNotifier(INBOX, NO_SECRETS);
 
 		notifier.record(capture({ method: "POST", path: "/webhook" }));
 		vi.advanceTimersByTime(INBOX_CAPTURE_NOTIFY_WINDOW_MS);
@@ -113,7 +122,7 @@ describe("createCaptureNotifier", () => {
 		// Mutation check: `leading: false` in the batcher options. A leading
 		// edge would post here, and again for the rest of the burst.
 		useInboxNotifyStore.getState().setEnabled(INBOX, true);
-		const notifier = createCaptureNotifier(INBOX);
+		const notifier = createCaptureNotifier(INBOX, NO_SECRETS);
 
 		notifier.record(capture());
 		vi.advanceTimersByTime(INBOX_CAPTURE_NOTIFY_WINDOW_MS - 1);
@@ -127,7 +136,7 @@ describe("createCaptureNotifier", () => {
 		// Mutation check: remove the coalescing window and this posts twenty
 		// times, which is what would teach a user to turn the feature off.
 		useInboxNotifyStore.getState().setEnabled(INBOX, true);
-		const notifier = createCaptureNotifier(INBOX);
+		const notifier = createCaptureNotifier(INBOX, NO_SECRETS);
 
 		for (let i = 0; i < 20; i += 1) {
 			notifier.record(capture({ id: i, method: "PUT", path: `/hook/${i}` }));
@@ -148,7 +157,7 @@ describe("createCaptureNotifier", () => {
 
 	it("posts again for the next window, so a steady stream is not silenced after one", () => {
 		useInboxNotifyStore.getState().setEnabled(INBOX, true);
-		const notifier = createCaptureNotifier(INBOX);
+		const notifier = createCaptureNotifier(INBOX, NO_SECRETS);
 
 		notifier.record(capture({ id: 1 }));
 		vi.advanceTimersByTime(INBOX_CAPTURE_NOTIFY_WINDOW_MS);
@@ -163,7 +172,7 @@ describe("createCaptureNotifier", () => {
 		// Mutation check: the second `inboxNotifiesOnCapture` read, in the
 		// commit. Without it the burst the user just silenced still arrives.
 		useInboxNotifyStore.getState().setEnabled(INBOX, true);
-		const notifier = createCaptureNotifier(INBOX);
+		const notifier = createCaptureNotifier(INBOX, NO_SECRETS);
 
 		notifier.record(capture());
 		useInboxNotifyStore.getState().setEnabled(INBOX, false);
@@ -176,7 +185,7 @@ describe("createCaptureNotifier", () => {
 		// Mutation check: the `inboxNotifiesOnCapture` read in `record`, which
 		// the one in the commit cannot stand in for. Without it, turning the
 		// toggle on mid-window announces what the user had chosen not to hear.
-		const notifier = createCaptureNotifier(INBOX);
+		const notifier = createCaptureNotifier(INBOX, NO_SECRETS);
 
 		notifier.record(capture());
 		useInboxNotifyStore.getState().setEnabled(INBOX, true);
@@ -189,7 +198,7 @@ describe("createCaptureNotifier", () => {
 		// Mutation check: `dispose` calling `discard`. A notifier left holding a
 		// timer posts about an inbox the user has already switched away from.
 		useInboxNotifyStore.getState().setEnabled(INBOX, true);
-		const notifier = createCaptureNotifier(INBOX);
+		const notifier = createCaptureNotifier(INBOX, NO_SECRETS);
 
 		notifier.record(capture());
 		notifier.dispose();
@@ -203,8 +212,8 @@ describe("createCaptureNotifier", () => {
 		// one's turn, and a click must open the inbox the capture landed on.
 		useInboxNotifyStore.getState().setEnabled(INBOX, true);
 		useInboxNotifyStore.getState().setEnabled("inbox_b", true);
-		const a = createCaptureNotifier(INBOX);
-		const b = createCaptureNotifier("inbox_b");
+		const a = createCaptureNotifier(INBOX, NO_SECRETS);
+		const b = createCaptureNotifier("inbox_b", NO_SECRETS);
 
 		a.record(capture({ path: "/a" }));
 		b.record(capture({ inboxId: "inbox_b", path: "/b" }));
@@ -213,6 +222,68 @@ describe("createCaptureNotifier", () => {
 		expect(posted().map((request) => request.target)).toEqual([
 			{ view: "inbox", inboxId: INBOX },
 			{ view: "inbox", inboxId: "inbox_b" },
+		]);
+	});
+});
+
+describe("the path a notification names", () => {
+	const SECRET = "s3cr3t-key-9f2";
+	const hooked = (method = "POST") => capture({ method, path: `/hook/${SECRET}` });
+
+	/** The bodies posted for @p captures recorded in one window under @p maskerNow. */
+	function bodies(maskerNow: CaptureMaskerSource, ...captures: InboxCapture[]) {
+		useInboxNotifyStore.getState().setEnabled(INBOX, true);
+		const notifier = createCaptureNotifier(INBOX, maskerNow);
+		for (const c of captures) notifier.record(c);
+		vi.advanceTimersByTime(INBOX_CAPTURE_NOTIFY_WINDOW_MS);
+		return posted().map((request) => request.body);
+	}
+
+	// Mutation check (run, failed, restored): hand `captureNotification` the stored path and the
+	// two "hides" cases fail; build the masker when the notifier is made rather than at the post
+	// and "a variable marked secret after" fails; draw the stored path when no masker is had and
+	// both "names the method alone" cases fail.
+	it("hides a secret variable's value", () => {
+		const secret = () => uiSecretMasker({ apiKey: { value: SECRET, secret: true } });
+
+		expect(bodies(secret, hooked())).toEqual([`POST /hook/${SECRET_UI_MASK}`]);
+	});
+
+	it("hides it in the latest capture of a burst", () => {
+		const secret = () => uiSecretMasker({ apiKey: { value: SECRET, secret: true } });
+
+		expect(bodies(secret, hooked("GET"), hooked("PUT"))).toEqual([
+			`2 requests captured - latest PUT /hook/${SECRET_UI_MASK}`,
+		]);
+	});
+
+	it("names a variable that is not marked secret as stored", () => {
+		const plain = () => uiSecretMasker({ apiKey: { value: SECRET } });
+
+		expect(bodies(plain, hooked())).toEqual([`POST /hook/${SECRET}`]);
+	});
+
+	it("hides a variable marked secret after the notifier was made", () => {
+		let variables: Record<string, { value: string; secret?: boolean }> = {
+			apiKey: { value: SECRET },
+		};
+		useInboxNotifyStore.getState().setEnabled(INBOX, true);
+		const notifier = createCaptureNotifier(INBOX, () => uiSecretMasker(variables));
+
+		notifier.record(hooked());
+		variables = { apiKey: { value: SECRET, secret: true } };
+		vi.advanceTimersByTime(INBOX_CAPTURE_NOTIFY_WINDOW_MS);
+
+		expect(posted().map((request) => request.body)).toEqual([`POST /hook/${SECRET_UI_MASK}`]);
+	});
+
+	it("names the method alone when no masker can be had", () => {
+		expect(bodies(() => undefined, hooked())).toEqual(["POST"]);
+	});
+
+	it("names the method alone in a burst's body when no masker can be had", () => {
+		expect(bodies(() => undefined, hooked("GET"), hooked("PUT"))).toEqual([
+			"2 requests captured - latest PUT",
 		]);
 	});
 });
