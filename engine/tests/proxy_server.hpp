@@ -273,17 +273,17 @@ class MockProxy {
     int port = 0;
 };
 
-/// An `http://127.0.0.1:port` origin nothing listens on: a port a listener held
-/// a moment ago and released, so a connect to it is refused. As a proxy URL it
-/// is a proxy that is down; as a target, a server that is.
+/// An origin nothing listens on, so a connect to it is refused: at once on
+/// Linux and macOS, after about two seconds of retries on Windows. As a proxy
+/// URL it is a proxy that is down; as a target, a server that is.
+///
+/// Port 1 because no OS hands it out as an ephemeral port and no test binds
+/// it. A port a listener bound and released is free again at once, and a test
+/// running in parallel can be given it and answer the connect. Holding the
+/// port with a socket that is bound but not listening does not refuse it
+/// everywhere: macOS drops the SYN to such a socket without a reset.
 inline std::string closed_loopback_origin () {
-    httplib::Server probe;
-    const int port = probe.bind_to_any_port ("127.0.0.1");
-    std::thread runner ([&probe] () { probe.listen_after_bind (); });
-    probe.wait_until_ready ();
-    probe.stop ();
-    runner.join ();
-    return "http://127.0.0.1:" + std::to_string (port);
+    return "http://127.0.0.1:1";
 }
 
 /**

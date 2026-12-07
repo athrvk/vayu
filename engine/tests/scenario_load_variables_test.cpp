@@ -19,8 +19,6 @@
 #include <string>
 #include <vector>
 
-#include <httplib.h>
-
 #include "echo_server.hpp"
 #include "vayu/core/run_manager.hpp"
 #include "vayu/core/scenario_data.hpp"
@@ -339,18 +337,11 @@ TEST_F (ScenarioLoadTest, AMissSendsTheUnresolvedNameNotTheLastIterationsValue) 
 
 // A step whose request fails in transport (#3089) runs its extractors against
 // the status-0 response like the sequential run: the variable is unset and the
-// miss counted. The refused port is one a server bound and released, so no
-// port is fixed. Mutation check: drop the `run_step_after` call in the
-// completion callback's response branch (scenario_load.cpp) and the miss count
-// reads 0.
+// miss counted. Port 1 refuses the connection: nothing listens there and no
+// OS hands it out as an ephemeral port. Mutation check: drop the
+// `run_step_after` call in the completion callback's response branch
+// (scenario_load.cpp) and the miss count reads 0.
 TEST_F (ScenarioLoadTest, ATransportFailedExtractingStepUnsetsItsVariableAndCountsAMiss) {
-    int dead_port = 0;
-    {
-        httplib::Server released;
-        dead_port = released.bind_to_any_port ("127.0.0.1");
-    }
-    ASSERT_GT (dead_port, 0);
-
     ScenarioMockServer server;
     auto execution = plan_over ({ "{{data.from}}", server.url ("/echo") });
     execution.plan.steps[1].request.headers["Authorization"] =
@@ -359,7 +350,7 @@ TEST_F (ScenarioLoadTest, ATransportFailedExtractingStepUnsetsItsVariableAndCoun
     { vayu::tests::extract_json_element_json ("el_token", "$.token", "token") });
     with_data (execution,
     { json{ { "from", server.url ("/login") } },
-    json{ { "from", "http://127.0.0.1:" + std::to_string (dead_port) + "/login" } } });
+    json{ { "from", "http://127.0.0.1:1/login" } } });
 
     const json config = { { "mode", "iterations" }, { "iterations", 2 },
         { "concurrency", 1 } };
