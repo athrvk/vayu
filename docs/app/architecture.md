@@ -320,6 +320,9 @@ A value import is anything not erased: `import type`, `export type` and a brace 
 
 The startup paths have guards of their own: `src/startup-eager-graph.test.ts` for what the renderer's entry may reach (see [Performance Optimizations](#performance-optimizations)) and `electron/startup-import-graph.test.ts` for what the main process evaluates before its window.
 
+Logic both trees run is kept as two byte-identical files, one under each tree, never as a third folder: `rootDir` in `tsconfig.node.json` would move `dist-electron/mcp/cli.js` to compile one.
+Each pair imports nothing, and a twin test fails when the copies differ by a byte; `src/lib/split-secret-mask.twin.test.ts` is the exemplar (#4166).
+
 ## Data Flow
 
 ### Request Execution Flow
