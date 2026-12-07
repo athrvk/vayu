@@ -253,13 +253,14 @@ On a load run's error row, the time until the transfer gave up (#2412); `0` for 
 ...**or** one that crossed `slow_threshold_ms` (which also adds `isSlow` / `thresholdMs`, and is stored whether or not the breakdown toggle is on).
 The two have separate retention budgets - `max_success_results` and `max_slow_results` - and an outlier never consumes a sampling slot.
 A **scenario** load run started with `scenario.data` adds **`dataRowIndex`**, the row that iteration bound - the only per-result record of it, since a scenario load run stores no per-step rows.
+Every **scenario** load run's row adds **`requestId`**, the stored request its step sent (#4178), which History masks the sample against; it carries none of the sequential runner's other step keys (`iteration`, `stepIndex`), so it never reads as a step row. Absent on a single-request run's row and on a row stored before the key.
 An `mcp` request's trace carries **`mcp`** for every reply (#4129), `{}` when it succeeded in one request, so presence marks the reply as MCP; a request of any other body mode has no such key.
 A paged list (#3824) adds `{ "pages": N }`: its `totalMs` is every page's time, and the node says how many requests that was.
 A failed reply's trace carries the failure class under the same key ([the mcp reply](../api-reference/request-body.md#the-mcp-reply)).
 
 ### Load run, error in full
 
-...plus **`dataRowIndex`** for a scenario load run given `scenario.data`.
+...plus **`dataRowIndex`** for a scenario load run given `scenario.data`, and **`requestId`** for every scenario load run, as on its success sample.
 A `data_binding_failed` error is written for a request that was never sent at all - a `{{data.column}}` naming a column its row does not carry - so it has no timing.
 
 ### Design mode trace in full

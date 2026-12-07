@@ -991,7 +991,14 @@ class ScenarioLoadDriver {
         // instead of this step's.
         const size_t iteration = vu->iteration;
         const size_t vu_index  = vu->index;
-        vayu::Request request  = step.request;
+        // Every record this step's completion stores carries these; the
+        // request id is a view into the plan, which outlives the completion.
+        const ResultAnnotations annotations{ .data_row_index = row,
+            .step_index                                      = step_index,
+            .iteration                                       = iteration,
+            .vu                                              = vu_index,
+            .request_id = step.request_id };
+        vayu::Request request = step.request;
         // The plan is shared and immutable, so a streaming step is handed the
         // run's live counters here; an ordinary step never sees them.
         if (request.stream_bounds) {
@@ -1035,7 +1042,7 @@ class ScenarioLoadDriver {
                 handle_result (context_, db_,
                 vayu::Result<vayu::Response> (vayu::Error{
                 vayu::ErrorCode::DataBindingFailed, step.name + ": " + bound.error }),
-                ResultAnnotations{ row, step_index, iteration, vu_index });
+                annotations);
                 return StepSubmission::Submitted;
             }
         }
@@ -1102,13 +1109,13 @@ class ScenarioLoadDriver {
         const int64_t opened_ms = context_->metrics_collector->open_request ();
         context_->event_loop->submit (request,
         [context = context_, &db = db_, state = state_, &plan = execution_.plan,
-        step_ptr, vu, step_index, iteration, vu_index, row, data_row, pipeline_before_ms,
+        step_ptr, vu, step_index, iteration, vu_index, data_row, pipeline_before_ms,
         sent_request, next_target_before, assertion_failed_before, script_threw_before,
-        opened_ms] (size_t, const vayu::Result<vayu::Response>& result) {
+        opened_ms, annotations] (size_t, const vayu::Result<vayu::Response>& result) {
             context->metrics_collector->close_open (opened_ms);
             if (result.is_error ()) {
-                finish_without_response (context, db, state, plan, vu, step_index,
-                result, ResultAnnotations{ row, step_index, iteration, vu_index });
+                finish_without_response (
+                context, db, state, plan, vu, step_index, result, annotations);
                 return;
             }
 
@@ -1152,8 +1159,9 @@ class ScenarioLoadDriver {
             .transaction_error = transaction_member_errored (&response, assertion_failed) },
             session_after (errored, step_ptr->request, response, *vu),
             std::move (after.outcomes), next_target_before);
-            handle_result (context, db, step_result,
-            ResultAnnotations{ row, step_index, iteration, vu_index, script_ms });
+            ResultAnnotations timed = annotations;
+            timed.script_ms         = script_ms;
+            handle_result (context, db, step_result, timed);
         });
         context_->requests_sent++;
         return StepSubmission::Submitted;

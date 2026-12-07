@@ -76,6 +76,7 @@ The absence of `mode` is what still means a design-mode collection run, so a pay
 
   Every retained result carries **`dataRowIndex`** on its `trace`, which is how a failure is attributed to a row when no per-step `results` rows exist.
   Absent for a run sent without `data`.
+  It carries the step's **`requestId`** too, data or not, so a sample is attributable to the step that sent it ([stored trace](../db-schema/run-artifacts.md#load-run-success-sample-in-full)).
 - **A step that got no response ends its iteration** (a transport error, or a step never sent) and its virtual user starts the next one.
   It is never stranded.
   So does a `control.switch` or `control.loop` jump the run cannot honour (a target no step answers to, or one past `maxStepsPerIteration`), as on a collection run, with the step that set it `errored` (#2974).
