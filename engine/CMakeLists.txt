@@ -32,6 +32,25 @@ if(CMAKE_HOST_APPLE AND NOT CMAKE_OSX_DEPLOYMENT_TARGET)
         "Minimum macOS version to target" FORCE)
 endif()
 
+# ============================================================================
+# MSVC debug information format
+# ============================================================================
+# Embedded (/Z7) puts each object's debug information in the object itself;
+# the link of a Debug executable still writes the one .pdb a debugger reads.
+# CMake's default for Debug and RelWithDebInfo is ProgramDatabase (/Zi), where
+# every compile of a target writes into one shared PDB, and sccache refuses
+# to cache any compile that does ("shared pdb"). Release carries no debug
+# information either way.
+#
+# Must be set before project(): every try_compile - the compiler probe that
+# project() runs and each check_*() after it - builds in the Debug
+# configuration by default and inherits this variable. Under the /Zi default,
+# the Windows CI configure sent 41 such probes past sccache on every run.
+if(NOT DEFINED CMAKE_MSVC_DEBUG_INFORMATION_FORMAT)
+    set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT
+        "$<$<CONFIG:Debug,RelWithDebInfo>:Embedded>")
+endif()
+
 project(vayu-engine
     VERSION 0.52.0
     DESCRIPTION "High-performance API execution engine"

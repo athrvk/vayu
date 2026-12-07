@@ -398,9 +398,13 @@ The project uses GitHub Actions for automated builds:
 
 - **PR Tests**: `.github/workflows/pr-tests.yml`
   - Runs on every pull request
-  - Tests engine and frontend on Linux/Windows/macOS
+  - Tests engine and frontend on Linux/Windows/macOS. The Windows engine leg
+    is two jobs, each with its own timeout: `engine-windows` builds (45-58
+    minutes when a change reaches a widely included header, a few when sccache
+    is warm) and runs the clang-tidy gate, and `engine-windows-tests` runs the
+    suite (8-10 minutes) from the binaries and CTest files the build uploads
   - Also runs on a push to `master` that touches the engine, where it only
-    builds the engine matrix: that run is what fills the `master` sccache scope
+    builds the engine jobs: that run is what fills the `master` sccache scope
     a pull request's first push reads (see below)
   - Lint, formatting and type-check run once, on their own Linux job, rather
     than in front of a suite they cannot affect. That job also runs ESLint over

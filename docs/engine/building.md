@@ -1461,7 +1461,7 @@ clang-tidy runs in two places, and both of them can stop a change:
 | Where | What it lints | What a finding does |
 |-------|---------------|---------------------|
 | `scripts/pre-push` (installed by `python build.py --setup`) | The **whole** of every `.c/.cpp/.h/.hpp` file changed by the commits a push carries - those no remote-tracking ref reaches yet | Refuses the push |
-| `Lint changed engine sources`, in the engine job of `.github/workflows/pr-tests.yml` | The **whole** of every changed `engine/{src,include,tests}` **translation unit**, on Linux and Windows alike. Headers are never direct inputs | Fails CI |
+| `Lint changed engine sources`, in the engine build jobs of `.github/workflows/pr-tests.yml` (`engine` on Linux, `engine-windows` on Windows) | The **whole** of every changed `engine/{src,include,tests}` **translation unit**, on Linux and Windows alike. Headers are never direct inputs | Fails CI |
 | `Engine tidy scan` (`.github/workflows/engine-tidy-scan.yml`), **weekly** plus `workflow_dispatch` | The **whole tree**, on Linux and Windows both. Not a pull-request gate - the denominator no per-change gate can give | Fails the run |
 
 The two rows answer different questions, which is why both exist. The gate

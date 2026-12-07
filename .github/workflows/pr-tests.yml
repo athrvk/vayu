@@ -908,6 +908,11 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # Linux and macOS. The Windows leg is `engine-windows` and
+  # `engine-windows-tests` below, which run this job's condition, environment
+  # and steps through the YAML anchors `engine-if`, `engine-env`,
+  # `engine-steps`, `engine-tests` and `engine-test-report`: one definition, so
+  # the legs cannot drift. A step that differs by leg says so in its `if`.
   engine:
     name: Engine on ${{ matrix.os }}
     runs-on: ${{ matrix.runner || matrix.os }}
@@ -922,7 +927,7 @@ jobs:
     # prose or a schema under `docs/`, which `code` rejects, so an AND would
     # answer false on exactly the edits the clause exists for. The reuse test
     # applies to both clauses; the engine fingerprint covers these files.
-    if: >-
+    if: &engine-if >-
       ${{ !cancelled()
       && (github.event_name == 'push'
           || (((needs.changes.outputs.code == 'true' && needs.changes.outputs.engine == 'true')
@@ -934,13 +939,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-26.04, container-ubuntu-22.04, windows-latest, macos-latest]
+        os: [ubuntu-26.04, container-ubuntu-22.04, macos-latest]
         include:
           # VAYU_WERROR turns the GCC/Clang warning set into build errors, on
           # both legs that use it (issue #884) - a warning that only one
           # compiler emits is exactly the kind this gate exists to catch, so
           # gating Linux alone would leave Clang-only diagnostics unwatched.
-          # Windows needs no flag: MSVC builds /WX unconditionally.
+          # The Windows leg needs no flag: MSVC builds /WX unconditionally.
           - os: ubuntu-26.04
             preset: linux-prod
             configureArgs: "['-DVAYU_BUILD_TESTS=ON', '-DVAYU_WERROR=ON']"
@@ -959,9 +964,6 @@ jobs:
             container: ghcr.io/athrvk/vayu-linux-build@sha256:4832fdf1f5e92e75f0bb5696e167755d6fd6ec8b67685b6794f6d142ccde40e7
             preset: linux-prod
             configureArgs: "['-DVAYU_BUILD_TESTS=ON', '-DVAYU_WERROR=ON']"
-          - os: windows-latest
-            preset: windows-prod
-            configureArgs: "['-DVAYU_BUILD_TESTS=ON']"
           - os: macos-latest
             preset: macos-prod
             configureArgs: "['-DVAYU_BUILD_TESTS=ON', '-DVAYU_WERROR=ON']"
@@ -973,12 +975,12 @@ jobs:
     # the old 60 on Linux and Windows alike with clang-tidy still running. The
     # headroom is for that shape of change; nothing routine goes near it.
     timeout-minutes: 90
-    env:
+    env: &engine-env
       VCPKG_COMMIT: 'e529425f2f43d773d0a59517c8d89367d68bb7fd'
       VCPKG_BINARY_SOURCES: 'clear;files,${{ github.workspace }}/.vcpkg-archives,readwrite'
       SCCACHE_GHA_ENABLED: 'true'
 
-    steps:
+    steps: &engine-steps
       # Depth 2, which is all the clang-tidy step below needs: `HEAD^1`, the
       # base side of the merge commit actions/checkout leaves at HEAD. It was
       # briefly full history, for a commit walk that read the pull request's own
@@ -1080,9 +1082,12 @@ jobs:
       # `if: runner.os != 'Windows'` back on both steps; the build is slower
       # without sccache but reliable.
       #
-      # The launcher is safe on MSVC here because windows-prod is a Release
-      # build - CMake passes no /Zi, so there is no separate PDB for sccache to
-      # choke on. Check that again before enabling it for windows-dev (Debug).
+      # sccache will not cache an MSVC compile that writes a shared PDB (/Zi).
+      # windows-prod is Release and carries no debug information, but every
+      # configure-time try_compile probe builds Debug, so engine/CMakeLists.txt
+      # sets CMAKE_MSVC_DEBUG_INFORMATION_FORMAT to Embedded (/Z7) before
+      # project(). A "shared pdb" count in the stats this action prints at the
+      # end of the job means that setting has been lost.
       - name: Setup sccache
         uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
 
@@ -1132,6 +1137,27 @@ jobs:
         shell: bash
         run: ./scripts/check-linux-glibc.sh engine/build-release/vayu-engine
 
+      # What `engine-windows-tests` needs to run ctest without a build tree:
+      # the executables, and the CTest files that list the suite (gtest's
+      # POST_BUILD discovery writes `vayu_tests[N]_tests.cmake` beside the
+      # include files). Those files name absolute paths, which hold because
+      # both jobs run on windows-latest, whose workspace is the same directory.
+      # The test sources read their fixtures from the checkout, not from here.
+      # `overwrite` lets a re-run of this job replace its first attempt's copy.
+      - name: Upload the test payload
+        id: test-payload
+        if: github.job == 'engine-windows' && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: engine-tests-${{ matrix.os }}
+          path: |
+            engine/build-release/*.exe
+            engine/build-release/**/CTestTestfile.cmake
+            engine/build-release/tests/vayu_tests*.cmake
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
       # `< /dev/null` is what a shell step already gives ctest here, written
       # down so it stays true: release.yml pins the same redirect on its own
       # ctest steps, and the pair is the contract that the suite sees one stdin
@@ -1140,9 +1166,10 @@ jobs:
       # v0.16.0 stdin failure passed every pull request and failed on the tag.
       # See #589; drop the redirect on one side and that class is reachable
       # again.
-      - name: Run engine tests
+      - &engine-tests
+        name: Run engine tests
         # A push to master builds to fill the cache and stops (see `on.push`).
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && github.job != 'engine-windows'
         working-directory: engine
         shell: bash
         run: ctest --preset ${{ matrix.preset }} --output-on-failure --output-junit "$GITHUB_WORKSPACE/engine/test-results.xml" < /dev/null
@@ -1167,7 +1194,8 @@ jobs:
       # own because it needs `compile_commands.json` and a configured tree - a
       # separate job would pay the vcpkg install and the configure a second time
       # for a check that takes seconds against a warm build. After ctest, so a
-      # genuine regression is reported before a lint finding is.
+      # genuine regression is reported before a lint finding is; on Windows the
+      # suite runs in `engine-windows-tests`, beside this step.
       #
       # **On Linux and Windows, not Linux alone**, for the reason `VAYU_WERROR`
       # is set on two legs above: a diagnostic only one platform can emit is
@@ -1346,9 +1374,10 @@ jobs:
           #
           # Regenerating the compile database without the PCH is the fix that
           # does not depend on knowing each compiler's PCH flag spelling. It is
-          # safe to do in place: ctest has already run, so nothing needs this
-          # build tree again. The sources parse without it; CMake's PCH is a
-          # build-time accelerator here, not something they lean on.
+          # safe to do in place: ctest has already run, or on Windows the test
+          # payload is uploaded, so nothing needs this build tree again. The
+          # sources parse without it; CMake's PCH is a build-time accelerator
+          # here, not something they lean on.
           #
           # `VCPKG_MANIFEST_INSTALL=OFF` is what keeps that cheap, and it is not
           # optional: the vcpkg toolchain re-runs the manifest install on every
@@ -1432,15 +1461,88 @@ jobs:
       # `fail_on_failure` stays off deliberately, so the pair is a decision and
       # not a default: `Run engine tests` above already fails the job on a red
       # suite, and turning this on would make one failing test fail two steps.
-      - name: Publish C++ test results
+      - &engine-test-report
+        name: Publish C++ test results
         uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6
-        # A push runs no tests, and `require_tests` would fail on the missing report.
-        if: always() && github.event_name == 'pull_request'
+        # A push runs no tests, and `require_tests` would fail on the missing
+        # report. The Windows build runs no tests either; its tests report from
+        # `engine-windows-tests`.
+        if: always() && github.event_name == 'pull_request' && github.job != 'engine-windows'
         with:
           report_paths: 'engine/test-results.xml'
           check_name: 'C++ Tests (${{ matrix.os }})'
           require_tests: true
           fail_on_failure: false
+
+  # The Windows leg of `engine`, built here and tested in `engine-windows-tests`
+  # so each half has a budget of its own. Measured over ~99 runs, the build is
+  # 1-7 minutes warm and 45-58 cold (a change to a widely included header), 84
+  # at worst, and the suite is 8-10 minutes either way: a cold build and the
+  # suite together do not fit a budget tight enough to still catch a hang.
+  #
+  # 120: a healthy cold job (setup, build, lint) reads about 65 minutes and
+  # the worst build seen about 90. A hung compile or lint is what crosses it.
+  engine-windows:
+    name: Engine build on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    needs: changes
+    if: *engine-if
+    permissions:
+      contents: read
+    # The test payload's artifact id, which `engine-windows-tests` runs on.
+    # Empty on a push, and on a build that failed before the upload.
+    outputs:
+      test-payload: ${{ steps.test-payload.outputs.artifact-id }}
+    # One leg, so `matrix.*` reads the same in the shared steps as it does in
+    # `engine`, the vcpkg cache key included. `container` is empty, as on every
+    # `engine` leg that runs on the runner itself.
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            preset: windows-prod
+            configureArgs: "['-DVAYU_BUILD_TESTS=ON']"
+            container: ''
+    timeout-minutes: 120
+    env: *engine-env
+    steps: *engine-steps
+
+  # Runs whenever the build uploaded its payload, even if a later step there
+  # (the lint) failed: a lint finding must not hide the suite's verdict.
+  #
+  # 30: the suite reads 8-10 minutes and the checkout and download about one,
+  # so a healthy run sits under a third of it and a hung test exhausts it.
+  engine-windows-tests:
+    name: Engine tests on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    needs: [changes, engine-windows]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs['engine-windows'].outputs['test-payload'] != '' }}
+    permissions:
+      contents: read
+      checks: write
+      actions: read
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            preset: windows-prod
+    timeout-minutes: 30
+    steps:
+      # The test sources read fixtures from the tree by absolute path, so the
+      # suite needs the same checkout the build compiled.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 1
+
+      - name: Download the test payload
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: engine-tests-${{ matrix.os }}
+          path: engine/build-release
+
+      - *engine-tests
+      - *engine-test-report
 
   # The clang-format gate (#886). A job of its own rather than a step of the
   # engine matrix, for the reason `quality` is a job of its own: formatting is
@@ -1900,7 +2002,7 @@ jobs:
     # filter cannot be read as "nothing to test". Without it, a broken `changes`
     # job skips everything, and "skipped" would pass this gate on a change
     # nobody ran.
-    needs: [changes, quality, app, engine, engine-format, installer, build-script, comment-lint, test-size-lint, scripts]
+    needs: [changes, quality, app, engine, engine-windows, engine-windows-tests, engine-format, installer, build-script, comment-lint, test-size-lint, scripts]
     # The gate grades a pull request. A push to master runs only the engine
     # build (see `on.push`), and the gate's first check - change detection
     # succeeded - would fail on the skipped `changes`.
@@ -2000,14 +2102,14 @@ jobs:
           key: suite-pass-app-${{ needs.changes.outputs.app_fingerprint }}
 
       - name: Record the engine suite's pass
-        if: ${{ !cancelled() && needs.engine.result == 'success' && needs.changes.outputs.engine_fingerprint != '' }}
+        if: ${{ !cancelled() && needs.engine.result == 'success' && needs['engine-windows'].result == 'success' && needs['engine-windows-tests'].result == 'success' && needs.changes.outputs.engine_fingerprint != '' }}
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           mkdir -p .suite-pass-engine
           echo "run ${{ github.run_id }} attempt ${{ github.run_attempt }}, head ${HEAD_SHA:0:9}" > .suite-pass-engine/pass.txt
       - name: Save the engine suite's pass
-        if: ${{ !cancelled() && needs.engine.result == 'success' && needs.changes.outputs.engine_fingerprint != '' }}
+        if: ${{ !cancelled() && needs.engine.result == 'success' && needs['engine-windows'].result == 'success' && needs['engine-windows-tests'].result == 'success' && needs.changes.outputs.engine_fingerprint != '' }}
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -2055,6 +2157,15 @@ jobs:
           check quality   "${{ needs.quality.result }}"
           check app       "${{ needs.app.result }}"
           check engine    "${{ needs.engine.result }}"
+          check engine-windows "${{ needs['engine-windows'].result }}"
+          check engine-windows-tests "${{ needs['engine-windows-tests'].result }}"
+          # A skipped suite passes above, so a built Windows leg whose tests did
+          # not run would read as green. Its condition is the only thing that
+          # keeps the two together; this makes a broken one fail.
+          if [[ "${{ needs['engine-windows'].result }}" == "success" && "${{ needs['engine-windows-tests'].result }}" == "skipped" ]]; then
+            echo "  engine-windows-tests: did not run after a successful Windows build  <-- failed"
+            status=1
+          fi
           check engine-format "${{ needs['engine-format'].result }}"
           check installer "${{ needs.installer.result }}"
           check build-script "${{ needs['build-script'].result }}"
