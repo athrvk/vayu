@@ -26,6 +26,7 @@ import { queryKeys } from "@/queries/keys";
 import { useClientSettingsStore, useInboxNotifyStore } from "@/stores";
 import type { Inbox, InboxCapturesResponse } from "@/types";
 import { INBOX_CAPTURE_NOTIFY_WINDOW_MS } from "@/modules/inbox/capture-notifier";
+import { uiSecretMasker } from "@/modules/request-builder/utils/secret-display";
 import {
 	INBOX_LIVE_BACKGROUND_RESUME_MS,
 	INBOX_LIVE_MAX_RETRIES,
@@ -142,7 +143,12 @@ const showNotification = vi.fn();
  *  what reaches main is what is under test. */
 const setOsIconSignal = vi.fn();
 
+/** What the app-level host provides (`useInboxWatchers`, #4180): no variable is secret here. */
+const noSecrets = () => uiSecretMasker({});
+let withdrawMasker: () => void = () => {};
+
 beforeEach(async () => {
+	withdrawMasker = inboxWatchService.provideMasker(noSecrets);
 	MockEventSource.instances = [];
 	listInboxes.mockReset();
 	showNotification.mockReset().mockResolvedValue("shown");
@@ -159,6 +165,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+	withdrawMasker();
 	inboxWatchService.stopAll();
 	vi.useRealTimers();
 	vi.unstubAllGlobals();
@@ -272,6 +279,35 @@ describe("what a capture reaches with no view mounted", () => {
 			body: "POST /hook",
 			target: { view: "inbox", inboxId: "inbox_a" },
 		});
+	});
+
+	it("names the method alone once the host withdraws its masker", () => {
+		// Mutation check: keep the source past `provideMasker`'s withdrawal and the stored path is
+		// posted with no masker behind it.
+		useClientSettingsStore.setState({ systemNotifications: true });
+		useInboxNotifyStore.getState().setEnabled("inbox_a", true);
+		inboxWatchService.reconcile(["inbox_a"]);
+
+		latest().onmessage?.(frame(7));
+		withdrawMasker();
+		vi.advanceTimersByTime(INBOX_CAPTURE_NOTIFY_WINDOW_MS);
+
+		expect(showNotification.mock.calls[0][0]).toMatchObject({ body: "POST" });
+	});
+
+	it("keeps a replacing host's masker when the replaced one withdraws", () => {
+		// Mutation check: clear the source on any withdrawal and the body names the method alone.
+		useClientSettingsStore.setState({ systemNotifications: true });
+		useInboxNotifyStore.getState().setEnabled("inbox_a", true);
+		inboxWatchService.reconcile(["inbox_a"]);
+		const withdrawReplacing = inboxWatchService.provideMasker(() => uiSecretMasker({}));
+
+		latest().onmessage?.(frame(7));
+		withdrawMasker();
+		vi.advanceTimersByTime(INBOX_CAPTURE_NOTIFY_WINDOW_MS);
+		withdrawReplacing();
+
+		expect(showNotification.mock.calls[0][0]).toMatchObject({ body: "POST /hook" });
 	});
 
 	it("drops the pending notification when the stream closes", () => {

@@ -26,13 +26,20 @@
  * The window is not a setting: it is a property of what an OS notification is for, not of this
  * user's webhook source, and #1358's rule is that the shared notification settings say nothing
  * about the inbox.
+ *
+ * The body names the latest capture's path with each secret variable's value as `••••` (#4180): a
+ * notification shows on the lock screen and in a screen share. The masker is asked for at the post,
+ * not when the notifier is made, so a variable marked secret while the inbox is watched is hidden;
+ * with none to be had the body names the method alone, never the stored path.
  */
 
 import { createThrottledBatcher, type ThrottledBatcher } from "@/services/throttled-batcher";
 import { NOTIFY_KINDS, systemNotify } from "@/services/notify";
 import { inboxNotifiesOnCapture } from "@/stores";
 import { pluralize } from "@/modules/dashboard/utils/format";
+import type { SecretMasker } from "@/modules/request-builder/utils/secret-display";
 import type { InboxCapture } from "@/types";
+import { maskCaptureText } from "./utils";
 
 /**
  * How long one inbox's captures are gathered before a notification posts. Ten seconds because the
@@ -50,15 +57,23 @@ export interface CaptureNotifier {
 	dispose(): void;
 }
 
-/** What one window of captures is announced as. */
-export function captureNotification(batch: readonly InboxCapture[]): {
+/** The secret variables in scope now, or `undefined` while their values cannot be read. */
+export type CaptureMaskerSource = () => SecretMasker | undefined;
+
+/** What one window of captures is announced as, its path masked by @p masker. */
+export function captureNotification(
+	batch: readonly InboxCapture[],
+	masker: SecretMasker | undefined
+): {
 	title: string;
 	body: string;
 } {
 	// The most recent capture, as the issue asks: a body naming the first of
 	// twenty describes the moment the window opened, not the inbox's state now.
 	const latest = batch[batch.length - 1];
-	const where = `${latest.method} ${latest.path}`;
+	const where = masker
+		? `${latest.method} ${maskCaptureText(masker, latest.path)}`
+		: latest.method;
 	if (batch.length === 1) {
 		return { title: "Inbox received a request", body: where };
 	}
@@ -72,13 +87,16 @@ export function captureNotification(batch: readonly InboxCapture[]): {
  * Watch one inbox. Per inbox, not one notifier for all: the window limits how often *this* inbox
  * may interrupt, and a shared one would let a chatty inbox spend the quiet one's turn.
  */
-export function createCaptureNotifier(inboxId: string): CaptureNotifier {
+export function createCaptureNotifier(
+	inboxId: string,
+	maskerNow: CaptureMaskerSource
+): CaptureNotifier {
 	const batcher: ThrottledBatcher<InboxCapture> = createThrottledBatcher<InboxCapture>(
 		(batch) => {
 			// Again at the post, not only at the capture: a toggle turned off
 			// during the window silences the burst it was turned off for.
 			if (!inboxNotifiesOnCapture(inboxId)) return;
-			const { title, body } = captureNotification(batch);
+			const { title, body } = captureNotification(batch, maskerNow());
 			systemNotify.post({
 				kind: NOTIFY_KINDS.inboxCaptured,
 				title,

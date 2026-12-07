@@ -15,9 +15,10 @@
  * would read as a payload and is not one.
  *
  * A secret variable's value is hidden in everything the pane draws, the URL, the headers, the body
- * and the raw text (#4016): a webhook that carries a token the user stored as a secret is the common
- * case. One masker for the pane, from the `SentRequestScope` the tab mounts (the globals and the
- * active environment: a capture names no collection); under none the capture is drawn as stored.
+ * and the raw text (#4016), and in the path Copy for agent puts on the clipboard (#4180): a webhook
+ * that carries a token the user stored as a secret is the common case. One masker for the pane, from
+ * the `SentRequestScope` the tab mounts (the globals and the active environment: a capture names no
+ * collection); under none the capture is drawn as stored.
  */
 
 import { useMemo } from "react";
@@ -126,7 +127,10 @@ export function CaptureDetail({ capture, inboxUrl }: CaptureDetailProps) {
 					{maskCaptureText(masker, url)}
 				</span>
 				<CopyForAgentButton
-					reference={captureReference(capture)}
+					reference={captureReference({
+						...capture,
+						path: maskCaptureText(masker, capture.path),
+					})}
 					label="Copy capture for agent"
 				/>
 				{capture.remoteAddr && (
