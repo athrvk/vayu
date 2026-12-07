@@ -16,7 +16,8 @@
  * request half is drawn through the `masker` the host passes (#4057), and so is each redirect hop's
  * URL and header values, which a redirect to a URL carrying the value has echoed, and the final
  * response's own header values (#4016) and body (#4147; a base64 body by its bytes, a body storage
- * cut at its tail too). The row holds no provider, so the host owns which variables are in scope.
+ * cut at its tail too), and the call's error text. The row holds no provider, so the host owns
+ * which variables are in scope.
  */
 
 import { useMemo, useState } from "react";
@@ -30,6 +31,7 @@ import {
 	maskReceivedHeaders,
 	maskRedirectHops,
 	maskSentHeaders,
+	maskDrawnText,
 	maskResponseBodyFields,
 	maskStoredText,
 	type SecretMasker,
@@ -53,7 +55,7 @@ function scriptRequestError(record: ScriptRequestRecord): string {
 
 export interface ScriptRequestRowProps {
 	record: ScriptRequestRecord;
-	/** Hides the secret variables in the request's URL, header values and body; absent draws them as stored. */
+	/** Hides the secret variables in the request, the response and the error; absent draws them as stored. */
 	masker?: SecretMasker;
 	className?: string;
 }
@@ -63,7 +65,9 @@ export function ScriptRequestRow({ record, masker, className }: ScriptRequestRow
 	const Chevron = open ? ChevronDown : ChevronRight;
 	const method = record.request.method || "GET";
 	const url = masker ? masker.apply(record.request.url || "") : record.request.url || "";
-	const error = scriptRequestError(record);
+	// A transport failure's message names the host it could not reach, which a script may have
+	// built from a secret variable (#4170). `error_type` is the engine's code and is drawn as is.
+	const error = maskDrawnText(masker, scriptRequestError(record));
 
 	return (
 		<Collapsible open={open} onOpenChange={setOpen} className={cn("min-w-0", className)}>
