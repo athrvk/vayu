@@ -8,13 +8,17 @@
 /**
  * What a stored sample's trace says beyond its timing: the error type, the data row it bound and
  * the assertions that failed. Each block is absent when the trace lacks its field, so a plain
- * success sample expands to timing alone.
+ * success sample expands to timing alone. A failed assertion quotes what it compared, so it is
+ * drawn through the scope's masker (#4170).
  */
 
 import { Callout } from "@/components/shared";
+import { useSentRequestMasker } from "@/modules/request-builder/hooks/useSentRequestMasker";
+import { maskDrawnText } from "@/modules/request-builder/utils/secret-display";
 import type { RunResultTrace } from "@/types";
 
 export function SampleTraceDetails({ trace }: { trace: RunResultTrace | undefined }) {
+	const masker = useSentRequestMasker((trace?.failures?.length ?? 0) > 0);
 	if (!trace) return null;
 
 	return (
@@ -53,7 +57,7 @@ export function SampleTraceDetails({ trace }: { trace: RunResultTrace | undefine
 						{trace.failures.map((failure, i) => (
 							<Callout key={i} severity="blocking">
 								<pre className="font-mono whitespace-pre-wrap break-words">
-									{failure}
+									{maskDrawnText(masker, failure)}
 								</pre>
 							</Callout>
 						))}

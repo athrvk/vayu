@@ -9,13 +9,16 @@
  * The schema verdict in full, inside the Tests tab (#628): the tab set is constant (`index.tsx`; a
  * tab that comes and goes was #59), and a schema check *is* a test result, the one the spec wrote.
  * Everything the verdict knows is shown, including two things dishonest to drop: the failure count
- * when more were found than listed, and the keywords the validator could not evaluate.
+ * when more were found than listed, and the keywords the validator could not evaluate. A failure's
+ * path and message quote the response body, so they are drawn through the scope's masker (#4170).
  */
 
 import { AlertTriangle, CheckCircle2, HelpCircle, XCircle } from "lucide-react";
 import { uncheckedReasonText } from "@/components/shared/response-viewer/validation-reasons";
 import type { ResponseValidation } from "@/types";
 import { pluralize } from "@/modules/dashboard/utils/format";
+import { useSentRequestMasker } from "../../hooks/useSentRequestMasker";
+import { SCHEMA_MESSAGE_CUT_MARKER, maskDrawnText } from "../../utils/secret-display";
 
 export interface SchemaValidationProps {
 	validation: ResponseValidation;
@@ -25,6 +28,7 @@ export default function SchemaValidation({ validation }: SchemaValidationProps) 
 	const failures = validation.failures ?? [];
 	const total = validation.failuresTotal ?? failures.length;
 	const unevaluated = validation.unevaluatedKeywords ?? [];
+	const masker = useSentRequestMasker(failures.length > 0);
 
 	return (
 		<section className="space-y-2">
@@ -72,8 +76,13 @@ export default function SchemaValidation({ validation }: SchemaValidationProps) 
 				<ul className="space-y-1">
 					{failures.map((failure, i) => (
 						<li key={i} className="text-xs">
-							<code className="text-foreground">{failure.path || "(body)"}</code>
-							<span className="text-muted-foreground"> - {failure.message}</span>
+							<code className="text-foreground">
+								{failure.path ? maskDrawnText(masker, failure.path) : "(body)"}
+							</code>
+							<span className="text-muted-foreground">
+								{" - "}
+								{maskDrawnText(masker, failure.message, SCHEMA_MESSAGE_CUT_MARKER)}
+							</span>
 						</li>
 					))}
 				</ul>

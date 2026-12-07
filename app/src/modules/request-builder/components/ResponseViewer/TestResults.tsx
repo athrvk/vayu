@@ -5,7 +5,11 @@
  * LICENSE file in the "app" directory of this source tree.
  */
 
-/** Test results with pass/fail status, grouped by the script that made them. */
+/**
+ * Test results with pass/fail status, grouped by the script that made them. A test's name and error
+ * are the script's own strings, and an assertion's error quotes both sides of the comparison, so
+ * both are drawn through the scope's masker (#4170).
+ */
 
 import { CheckCircle, XCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -14,6 +18,8 @@ import { SCRIPT_SECTIONS } from "./console/script-sections";
 import { EYEBROW_XS_CLASS } from "@/components/ui/eyebrow";
 import { Heading } from "@/components/ui/heading";
 import ScopeTag from "./ScopeTag";
+import { useSentRequestMasker } from "../../hooks/useSentRequestMasker";
+import { maskDrawnText } from "../../utils/secret-display";
 
 export interface TestResultsProps {
 	results: readonly TestResult[];
@@ -39,6 +45,7 @@ function sourceOf(test: TestResult): ScriptSource | "element" {
 }
 
 export default function TestResults({ results, inset = true }: TestResultsProps) {
+	const masker = useSentRequestMasker(results.length > 0);
 	const passedCount = results.filter((t) => t.passed).length;
 	const failedCount = results.length - passedCount;
 
@@ -115,12 +122,12 @@ export default function TestResults({ results, inset = true }: TestResultsProps)
 													: "text-status-error-text"
 											)}
 										>
-											{test.name}
+											{maskDrawnText(masker, test.name)}
 										</p>
 										<ScopeTag scope={test.scope} className="block" />
 										{test.error && (
 											<pre className="text-label text-status-error-text mt-1 font-mono whitespace-pre-wrap break-words">
-												{test.error}
+												{maskDrawnText(masker, test.error)}
 											</pre>
 										)}
 									</div>

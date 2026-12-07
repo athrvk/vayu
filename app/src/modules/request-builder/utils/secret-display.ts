@@ -54,6 +54,9 @@ export function maskStoredText(masker: SecretMasker, text: string, cut: boolean 
 /** What the engine appends to a script's message or console line it cut at 500 bytes (`bounded_text`). */
 export const SCRIPT_TEXT_CUT_MARKER = "...[truncated]";
 
+/** What the engine appends to a schema failure message it cut at 500 bytes. */
+export const SCHEMA_MESSAGE_CUT_MARKER = "...";
+
 /**
  * @p text as a surface under a scope draws it (#4170): each secret value masked, or as stored when
  * there is no @p masker. With @p cutMarker, a text ending with it was cut in band by the engine, and
