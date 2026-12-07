@@ -632,3 +632,98 @@ describe.each(STORED_READS)(
 		);
 	}
 );
+
+/** The global secret split over three frames, each frame's payload on one `data:` line. */
+const THREE_FRAME_BODY = 'data: {"t":"key glob-"}\n\ndata: {"t":"sec"}\n\ndata: {"t":"ret-1"}\n\n';
+
+/** One `data:` line per item: the body the engine parses the items back out of. */
+const bodyOf = (items: StoredItems) => items.map((item) => `data: ${item.data}\n\n`).join("");
+
+/** A frame whose payload sits on two `data:` lines, which the parser joins with a line feed. */
+const twoLineFrame = (head: string, rest: string) => ({
+	served: `data: ${head}\ndata: ${rest}\n\n`,
+	item: frame(`${head}\n${rest}`),
+});
+
+// Mutation check: return `body` unmasked from `maskStreamBody` and every masked case reads `glob`
+// back; return `maskUnmappedBody` over the whole body for mapped events too and the span-mapped
+// case reads `sec` back.
+describe.each(STORED_STREAMS)(
+	"%s's stored stream body when a secret spans its frames (#4174)",
+	(_, readStream) => {
+		test("masks each frame the secret spans as its item's data reads", async () => {
+			const items = [token("key glob-"), token("sec"), token("ret-1")];
+			expect(bodyOf(items)).toBe(THREE_FRAME_BODY);
+			const stream = await readStream(items, { response: { body: THREE_FRAME_BODY } });
+			expect(stream.events.items).toEqual([WITHHELD, WITHHELD, WITHHELD]);
+			expect(stream.body).toBe(`data: ${R}\n\ndata: ${R}\n\ndata: ${R}\n\n`);
+			expectNoFragment(stream.body);
+		});
+
+		test("masks every run of four or more where no item maps to a frame", async () => {
+			const twoLine = [
+				twoLineFrame('{"t":', '"key glob-"}'),
+				twoLineFrame('{"t":', '"sec"}'),
+				twoLineFrame('{"t":', '"ret-1"}'),
+			];
+			const body = twoLine.map((each) => each.served).join("");
+			const stream = await readStream(
+				twoLine.map((each) => each.item),
+				{ response: { body } }
+			);
+			expect(stream.body).toBe(
+				`data: {"t":\ndata: "key ${R}"}\n\ndata: {"t":\ndata: "sec"}\n\n` +
+					`data: {"t":\ndata: "${R}"}\n\n`
+			);
+			expectNoRun(stream.body);
+		});
+
+		test("masks every run of four or more in a body whose list holds no item", async () => {
+			const stream = await readStream([], {
+				response: { body: THREE_FRAME_BODY },
+				node: { totalEvents: 3 },
+			});
+			expect(stream.body).toBe(
+				`data: {"t":"key ${R}"}\n\ndata: {"t":"sec"}\n\ndata: {"t":"${R}"}\n\n`
+			);
+		});
+
+		test("masks a run in the lines around a frame's data", async () => {
+			const item = { ...token("hi"), sourceId: "glob-sec" };
+			const body = `event: token\nid: glob-sec\n${bodyOf([item])}`;
+			const stream = await readStream([item], { response: { body } });
+			expect(stream.events.items).toEqual([{ ...item, sourceId: R }]);
+			expect(stream.body).toBe(`event: token\nid: ${R}\ndata: {"t":"hi"}\n\n`);
+		});
+
+		test("masks a secret inside one frame in place", async () => {
+			const items = [token("a glob-secret-1 b")];
+			const stream = await readStream(items, { response: { body: bodyOf(items) } });
+			expect(stream.body).toBe(`data: {"t":"a ${R} b"}\n\n`);
+		});
+
+		test.each([
+			["a split that is not a secret", [token("key glob-"), token("sec"), token("ond")]],
+			["runs of three characters or fewer", frames(['{"t":"glo"}', '{"t":"b-s"}'])],
+		])("reads %s as stored", async (_, items) => {
+			const body = bodyOf(items);
+			expect((await readStream(items, { response: { body } })).body).toBe(body);
+		});
+
+		// Mutation check: mask a base64 body by whole spellings alone in `maskBodyBytes` and the
+		// decoded body reads `glob` back.
+		test("masks the runs in a base64 body's bytes", async () => {
+			const items = [token("key glob-"), token("sec"), token("ret-1")];
+			const stream = await readStream(items, {
+				response: {
+					body: Buffer.from(THREE_FRAME_BODY).toString("base64"),
+					bodyEncoding: "base64",
+				},
+			});
+			const decoded = Buffer.from(stream.body as string, "base64").toString("utf8");
+			expect(decoded).toBe(
+				`data: {"t":"key ${R}"}\n\ndata: {"t":"sec"}\n\ndata: {"t":"${R}"}\n\n`
+			);
+		});
+	}
+);

@@ -41,7 +41,9 @@ import { ENGINE_DOWN_TOKEN, REVEAL_SETTING_TOKEN } from "./remedy.js";
 import {
 	escapeJsonStringContent,
 	maskSplitSecrets,
+	maskStreamBody,
 	secretPrefixTailLength,
+	type MaskedStreamEvents,
 	type SplitSecretRule,
 } from "./split-secret-mask.js";
 import { withValue } from "./variable-origins.js";
@@ -1654,6 +1656,38 @@ interface RecordMasking {
 	responseStreamCut: boolean;
 	/** The engine's cap cut the body half of the record's `rawRequest`; the header block is never cut. */
 	rawRequestCut: boolean;
+	/** The record's own stream `events` node, masked once for the node and the body it is parsed from. */
+	ownStream: MaskedStreamNode | undefined;
+	/**
+	 * The items the record's `body` is parsed from (#4174): its own node's on a load sample's
+	 * `response`, the sibling node's a design or step trace hands its `response`.
+	 */
+	bodyEvents: MaskedStreamEvents | undefined;
+}
+
+/** A stored stream's `events` node masked, and its items as stored and as masked. */
+interface MaskedStreamNode {
+	node: Record<string, unknown>;
+	events: MaskedStreamEvents;
+}
+
+/** A record's own stream `events` node masked as @p cut says, or undefined when it has none. */
+function maskOwnStream(
+	events: unknown,
+	cut: boolean,
+	rule: RunOutputRule
+): MaskedStreamNode | undefined {
+	if (!isStreamEventsNode("events", events)) return undefined;
+	const node = withholdStoredStreamEvents(events, cut, rule);
+	return { node, events: { raw: events.items, masked: node.items as unknown[] } };
+}
+
+/** What a design or step trace hands its `response` from the sibling `events` node. */
+interface SiblingStream {
+	/** The node says the stream did not end whole, so the body ends where it did. */
+	cut: boolean;
+	/** The node's items as stored and as masked; absent for a node with none. */
+	events: MaskedStreamEvents | undefined;
 }
 
 /**
@@ -1682,12 +1716,27 @@ function byteSpellings(forms: readonly string[]): string[] {
  * that matched nothing comes back as it was given, character for character. A @p cut body (the
  * engine keeps whole 4-character groups) also has the bytes a form's prefix ends it in masked.
  */
-function withholdBase64Body(encoded: string, forms: readonly string[], cut: boolean): string {
-	if (forms.length === 0) return encoded;
+function withholdBase64Body(encoded: string, rule: RunOutputRule, here: RecordMasking): string {
+	if (rule.forms.length === 0) return encoded;
 	const bytes = Buffer.from(encoded, "base64").toString("latin1");
-	const spellings = byteSpellings(forms);
-	const masked = cut ? maskCutSecretForms(bytes, spellings) : maskSecretForms(bytes, spellings);
+	const masked = maskBodyBytes(bytes, rule, here);
 	return masked === bytes ? encoded : Buffer.from(masked, "latin1").toString("base64");
+}
+
+/**
+ * A base64 body's bytes, read one character per byte, masked: a stream's by
+ * {@link maskStreamBody} with no events to map (the items are text the parser read from these
+ * bytes, so their offsets are not byte offsets), each run counted in bytes; any other by whole
+ * spellings and the cut tail.
+ */
+function maskBodyBytes(bytes: string, rule: RunOutputRule, here: RecordMasking): string {
+	const spellings = byteSpellings(rule.forms);
+	if (here.bodyEvents) {
+		const values = byteSpellings(rule.values ?? []);
+		const byteRule = { forms: spellings, values, marker: REDACTED_MARKER };
+		return maskStreamBody(bytes, undefined, byteRule, here.bodyCut);
+	}
+	return here.bodyCut ? maskCutSecretForms(bytes, spellings) : maskSecretForms(bytes, spellings);
 }
 
 /** Either cap cut @p node's `body`: the stored-trace cap (`bodyTruncated`) or the read cap (`bodyCapped`). */
@@ -1721,11 +1770,16 @@ function storedStreamCut(events: unknown): boolean {
 function recordMasking(
 	record: Record<string, unknown>,
 	rule: RunOutputRule,
-	streamCut: boolean
+	sibling: SiblingStream | undefined
 ): RecordMasking {
 	const param = record.authQueryParam;
 	const ownStreamCut = storedStreamCut(record.events);
 	const written = Array.isArray(record.authHeaders) ? record.authHeaders : [];
+	const eventsCut =
+		isBodyCut(record) ||
+		(isRecord(record.response) && isBodyCut(record.response)) ||
+		ownStreamCut;
+	const ownStream = maskOwnStream(record.events, eventsCut, rule);
 	return {
 		apiKeyHeaders: [
 			...rule.apiKeyHeaders,
@@ -1741,14 +1795,13 @@ function recordMasking(
 		],
 		base64Body: record.bodyEncoding === "base64",
 		// A load sample's `response` holds its `events` beside the body they are parsed from.
-		bodyCut: isBodyCut(record) || streamCut || ownStreamCut,
+		bodyCut: isBodyCut(record) || sibling?.cut === true || ownStreamCut,
 		dataCut: record.dataTruncated === true,
-		eventsCut:
-			isBodyCut(record) ||
-			(isRecord(record.response) && isBodyCut(record.response)) ||
-			ownStreamCut,
+		eventsCut,
 		responseStreamCut: ownStreamCut,
 		rawRequestCut: record.rawRequestTruncated === true,
+		ownStream,
+		bodyEvents: ownStream?.events ?? sibling?.events,
 	};
 }
 
@@ -1865,7 +1918,8 @@ function isStreamEventsNode(
  * An event carrier masked for the cut that ended it, or undefined when no marker names this member:
  * `dataTruncated` covers the item's own `data`, cut at the per-event cap, and a cut stream body
  * ({@link RecordMasking.eventsCut}) covers the `events` list parsed from it. A stream's `events`
- * node is handled here cut or not, since its items' spans are found across them.
+ * node is the one {@link recordMasking} masked, cut or not, since its items' spans are found across
+ * them and the body it is parsed from reads them.
  */
 function maskCutEvents(
 	key: string,
@@ -1876,9 +1930,7 @@ function maskCutEvents(
 	if (key === "data" && here.dataCut && typeof value === "string") {
 		return maskCutSecretForms(value, rule.forms);
 	}
-	if (isStreamEventsNode(key, value)) {
-		return withholdStoredStreamEvents(value, here.eventsCut, rule);
-	}
+	if (isStreamEventsNode(key, value) && here.ownStream) return here.ownStream.node;
 	if (key === "events" && here.eventsCut && isRecord(value)) {
 		return maskCutStreamEvents(value, rule);
 	}
@@ -1899,18 +1951,39 @@ function isCutParsedBody(key: string, value: unknown, here: RecordMasking): bool
 	return key === "body" && here.bodyCut && value !== null && typeof value !== "string";
 }
 
-function withholdRunMember(
+/**
+ * A body member masked by what its record says of it, or undefined for one that the whole-value and
+ * cut passes mask: a cut parsed `body` is dropped ({@link isCutParsedBody}), a base64 body is
+ * masked in its bytes, and a stream's body by the rule its rows take ({@link maskStreamBody},
+ * #4174), so a secret split across its frames is masked in the body as in the rows.
+ */
+function withholdBodyMember(
 	key: string,
 	value: unknown,
 	rule: RunOutputRule,
 	here: RecordMasking
 ): unknown {
 	if (isCutParsedBody(key, value, here)) return null;
-	if (key === "response" && here.responseStreamCut && isRecord(value)) {
-		return withholdRecord(value, rule, true);
-	}
-	if (here.base64Body && BODY_MEMBERS.has(key) && typeof value === "string") {
-		return withholdBase64Body(value, rule.forms, here.bodyCut);
+	if (!BODY_MEMBERS.has(key) || typeof value !== "string") return undefined;
+	if (here.base64Body) return withholdBase64Body(value, rule, here);
+	if (!here.bodyEvents) return undefined;
+	return maskStreamBody(value, here.bodyEvents, splitSecretRule(rule), here.bodyCut);
+}
+
+function withholdRunMember(
+	key: string,
+	value: unknown,
+	rule: RunOutputRule,
+	here: RecordMasking
+): unknown {
+	const body = withholdBodyMember(key, value, rule, here);
+	if (body !== undefined) return body;
+	// A design or step trace's `events` node is parsed from its sibling `response`'s body.
+	if (key === "response" && isRecord(value) && (here.responseStreamCut || here.ownStream)) {
+		return withholdRecord(value, rule, {
+			cut: here.responseStreamCut,
+			events: here.ownStream?.events,
+		});
 	}
 	// A hop's lines (#2461) and url (#2949) are masked as this record's own
 	// `headers` and `url` are, so what its auth wrote (`here`, not the rule's) is
@@ -1951,16 +2024,16 @@ export function withholdRunOutput(value: unknown, rule: RunOutputRule): unknown 
 	if (typeof value === "string") return maskSecretForms(value, rule.forms);
 	if (Array.isArray(value)) return value.map((item) => withholdRunOutput(item, rule));
 	if (!isRecord(value)) return value;
-	return withholdRecord(value, rule, false);
+	return withholdRecord(value, rule, undefined);
 }
 
-/** One record of {@link withholdRunOutput}, its body masked as cut when @p streamCut says so. */
+/** One record of {@link withholdRunOutput}, its body masked by the stream a @p sibling node holds. */
 function withholdRecord(
 	record: Record<string, unknown>,
 	rule: RunOutputRule,
-	streamCut: boolean
+	sibling: SiblingStream | undefined
 ): Record<string, unknown> {
-	const here = recordMasking(record, rule, streamCut);
+	const here = recordMasking(record, rule, sibling);
 	return Object.fromEntries(
 		Object.entries(record).map(([key, member]) => [
 			key,

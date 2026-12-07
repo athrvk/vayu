@@ -17,13 +17,15 @@
  *   {@link MIN_FRAGMENT_CHARS} or more characters of a secret value in an event's `data`, `event`
  *   and `sourceId` is masked in place, and so is every spelling found in the joined `data`
  *   ({@link maskEventFragments}).
+ * - A stream's stored body (#4174) reads each frame's `data` as its event's masked `data` where the
+ *   events map to spans of it, and the runs and forms everywhere else ({@link maskStreamBody}).
  *
- * One rule for the MCP server's reads (`electron/mcp/withhold.ts`) and the app's Events tab
- * (`src/modules/request-builder/utils/secret-display.ts`), held as two byte-identical files,
- * `electron/mcp/split-secret-mask.ts` and `src/lib/split-secret-mask.ts`: the main process and the
- * renderer import nothing from each other (`docs/app/architecture.md#import-layering`), and the main
- * process's `rootDir` admits no file outside `electron/`. `split-secret-mask.twin.test.ts` fails
- * when the two differ. The file imports nothing, so one text compiles in both trees.
+ * One rule for the MCP server's reads (`electron/mcp/withhold.ts`) and the app's Events, Body and
+ * Raw tabs (`src/modules/request-builder/utils/secret-display.ts`), held as two byte-identical
+ * files, `electron/mcp/split-secret-mask.ts` and `src/lib/split-secret-mask.ts`: the main process
+ * and the renderer import nothing from each other (`docs/app/architecture.md#import-layering`), and
+ * the main process's `rootDir` admits no file outside `electron/`. `split-secret-mask.twin.test.ts`
+ * fails when the two differ. The file imports nothing, so one text compiles in both trees.
  */
 
 /** What masks a stream's events: each secret in every spelling it is matched in, and as written. */
@@ -379,4 +381,105 @@ export function maskSplitSecrets<Event>(
 ): Event[] {
 	const fragmented = maskEventFragments(raw, masked, ends.lastCut, rule);
 	return maskSpannedEvents(raw, fragmented, ends.endedWhole, rule) as Event[];
+}
+
+/** A stream's events as stored (`raw`) and as its rows are masked (`masked`), index for index. */
+export interface MaskedStreamEvents {
+	raw: readonly unknown[];
+	masked: readonly unknown[];
+}
+
+/** The SSE field whose value is an event's `data`, one line of it. */
+const DATA_FIELD = "data:";
+
+/** Whether @p at starts a line of @p body: its first character, or one after a line end. */
+function startsLine(body: string, at: number): boolean {
+	return at === 0 || body[at - 1] === "\n" || body[at - 1] === "\r";
+}
+
+/** Whether text at @p at in @p body is a `data:` line's value, after its one optional space. */
+function isDataValue(body: string, at: number): boolean {
+	const bare = at - DATA_FIELD.length;
+	if (bare >= 0 && body.startsWith(DATA_FIELD, bare) && startsLine(body, bare)) return true;
+	const spaced = bare - 1;
+	return spaced >= 0 && body.startsWith(`${DATA_FIELD} `, spaced) && startsLine(body, spaced);
+}
+
+/**
+ * Where each event's `data` sits in @p body, in order: the value of one `data:` line after the
+ * event before it, or undefined for an event with no `data` to place (a ping, an empty value).
+ * Null when an event's `data` is no such value: a payload on several `data:` lines (the parser
+ * joins them with a line feed the body spells as a new field) or a body the events were not parsed
+ * from. A value need not end its line, so `data` the per-event cap cut still finds its frame.
+ */
+function frameDataRanges(
+	body: string,
+	raw: readonly unknown[]
+): Array<TextRange | undefined> | null {
+	const ranges: Array<TextRange | undefined> = [];
+	let cursor = 0;
+	for (const event of raw) {
+		const data = eventData(event);
+		if (data === "") {
+			ranges.push(undefined);
+			continue;
+		}
+		let at = body.indexOf(data, cursor);
+		while (at !== -1 && !isDataValue(body, at)) at = body.indexOf(data, at + 1);
+		if (at === -1) return null;
+		ranges.push({ start: at, end: at + data.length });
+		cursor = at + data.length;
+	}
+	return ranges;
+}
+
+/**
+ * @p text, body that no event's `data` maps, with each form, each run of
+ * {@link MIN_FRAGMENT_CHARS} or more characters of a secret value and, when @p cut, the tail a
+ * form's prefix ends it in masked, every range found on the raw text and masked once.
+ */
+function maskUnmappedBody(
+	text: string,
+	rule: SplitSecretRule,
+	fragments: ReadonlySet<string>,
+	cut: boolean
+): string {
+	const tail = cut ? secretPrefixTailLength(text, rule.forms) : 0;
+	const ranges = [
+		...secretFormSpans(text, rule.forms),
+		...fragmentRanges(text, fragments),
+		{ start: text.length - tail, end: text.length },
+	];
+	return maskRanges(text, ranges, rule.marker);
+}
+
+/**
+ * A stream's stored body (#4174), the `text/event-stream` text its events are parsed from, masked
+ * as its rows are. When @p events map to spans of the body ({@link frameDataRanges}), each frame's
+ * `data` reads as its row's masked `data` does: a secret split across frames is found by the rows'
+ * rule ({@link maskSplitSecrets}), through their joined text and data, and masked in each frame it
+ * spans. The text around those spans (field names, `event:` and `id:` lines, comments, the frames
+ * after a list that stopped short) and a body whose events do not map, or that has none given (a
+ * base64 body read as bytes), take every form and every run of {@link MIN_FRAGMENT_CHARS} or more
+ * characters of a secret value. @p cut is the body a cap cut, whose tail a form's prefix ends it in
+ * is masked too. A body holding no secret comes back as stored.
+ */
+export function maskStreamBody(
+	body: string,
+	events: MaskedStreamEvents | undefined,
+	rule: SplitSecretRule,
+	cut: boolean
+): string {
+	const fragments = secretFragments(rule.values);
+	const ranges = events ? frameDataRanges(body, events.raw) : null;
+	if (!events || !ranges) return maskUnmappedBody(body, rule, fragments, cut);
+	let masked = "";
+	let shown = 0;
+	for (const [at, range] of ranges.entries()) {
+		if (range === undefined) continue;
+		masked += maskUnmappedBody(body.slice(shown, range.start), rule, fragments, false);
+		masked += eventData(events.masked[at]);
+		shown = range.end;
+	}
+	return masked + maskUnmappedBody(body.slice(shown), rule, fragments, cut);
 }

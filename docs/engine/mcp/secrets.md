@@ -109,6 +109,11 @@ The runs come from each value as written, not from its encoded forms, whose runs
 `errorEvents` are those rows filtered after the mask, so a flagged event is judged by the spans of every event the read collected.
 A stored `events` list (`get_run_report`, `get_run_samples` and the `vayu://run/{runId}/report` resource) takes the same run rule and the same span rule over its items' joined `text` (#4163), after the item-by-item mask above.
 A list that did not end whole takes the tail as a cut read does, so a last item with text that a prefix ends in reads `<redacted>` whole, and the last item's members keep their tail; a list that ended whole takes no tail.
+The stored `body` the list is parsed from (a trace's sibling `response.body`, a load sample's own, and the pages `read_body` serves of it) takes the same rule (#4174).
+Where each item's `data` is found, in order, as the value of one `data:` line, that value reads as the item's masked `data`, so a secret split across frames is masked in each frame it spans, as the items are.
+The text around those values (field names, `event:` and `id:` lines, comments, the frames after a list that stopped short) takes every form and every run of 4 or more characters of a secret value.
+So does a whole body whose items do not map (a payload on several `data:` lines, joined by the parser with a line feed the body spells as a new field), and a base64 body, read as its bytes, each run 4 bytes.
+A body that did not end whole keeps the tail mask above, and a stream body holding no secret reads as stored.
 The app's Events tab masks a stream by this rule from the same code (`maskSplitSecrets`, held byte for byte in `app/electron/mcp/` and `app/src/lib/` as `split-secret-mask.ts`), with `••••` for the marker ([variable resolution](../../app/variable-resolution.md), #4166).
 `compare_runs` forwards numbers only and has nothing to mask.
 
