@@ -319,8 +319,9 @@ export const runRequestResultSchema = z.looseObject({
 			errorClass: optStr.describe('"transport", "protocol" or "tool" (HTTP 200, isError).'),
 			code: optNum.describe("The JSON-RPC error code, when the failure has one."),
 			message: optStr,
-			pages: optNum.describe(
-				"List requests made, this one included, when an assert.snapshot or a snapshotList send followed nextCursor."
+			pages: optNum,
+			response: optStr.describe(
+				"A stream's final JSON-RPC response; a JSON reply's is `body`. Cut: `responseTruncated`."
 			),
 		})
 		.optional()
@@ -583,16 +584,19 @@ export const smokeResultSchema = z.object({
 			reason: z.string().optional(),
 			error: z.string().optional(),
 			/*
-			 * An `mcp` request's own failure (#3809): present only when the engine
-			 * named a class. A tool-class failure answers HTTP 200, so `statusCode`
-			 * alone reads as success. Absent for a request that is not `mcp`, one
-			 * that succeeded, and one whose exchange failed (`error` says so).
+			 * An `mcp` request's reply: its own failure (#3809), present only when
+			 * the engine named a class, since a tool-class failure answers HTTP 200
+			 * and `statusCode` alone reads as success; and an event stream's final
+			 * `response` (#4234), bounded as `run_request`'s. Absent for a request
+			 * that is not `mcp`, a JSON reply that succeeded, and one whose exchange
+			 * failed (`error` says so).
 			 */
 			mcp: z
-				.object({
-					errorClass: z.string(),
-					code: z.number().optional(),
-					message: z.string(),
+				.looseObject({
+					errorClass: optStr,
+					code: optNum,
+					message: optStr,
+					response: optStr,
 				})
 				.optional(),
 			/*

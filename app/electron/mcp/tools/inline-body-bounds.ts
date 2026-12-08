@@ -116,6 +116,30 @@ function boundWireMessage(node: Record<string, unknown>): Record<string, unknown
 }
 
 /**
+ * @p holder with its `mcp.response` (an event stream's final JSON-RPC response, #4234) cut to
+ * @p maxBytes as a text body is, marked `responseTruncated` with the full size in `responseBytes`;
+ * same reference when nothing was cut. A response the engine already cut for storage keeps its
+ * `responseTruncated` and gains no `responseBytes`: the size of the stored slice is not the size of
+ * the response, as {@link boundTraceNode} keeps the engine's `bodyBytes`.
+ */
+function boundMcpResponse(holder: JsonRecord, maxBytes = MAX_INLINE_BODY_BYTES): JsonRecord {
+	const node = holder.mcp;
+	if (!isRecord(node) || typeof node.response !== "string") return holder;
+	const bounded = boundText(node.response, maxBytes);
+	if (!bounded.truncated) return holder;
+	const engineCut = node.responseTruncated === true;
+	return {
+		...holder,
+		mcp: {
+			...node,
+			response: bounded.text,
+			responseTruncated: true,
+			...(engineCut ? {} : { responseBytes: bounded.bytes }),
+		},
+	};
+}
+
+/**
  * Bound one `POST /execute` response, what `run_request` hands back. `bodySize` is the engine's own
  * byte count for this body and exactly what a truncation flag refers to, so it is used rather than
  * recomputed; it is filled in only when the engine sent no usable one.
@@ -124,7 +148,8 @@ function boundWireMessage(node: Record<string, unknown>): Record<string, unknown
  * distinguishable: `bodyTruncated` set here means this tool result shows less than the engine
  * returned, which `read_body` pages out of the stored trace, while `bodyCapped` means the engine
  * never read more than this: re-sending returns the same prefix, and only raising
- * `maxDesignResponseBodyBytes` changes it. Both can be true of one response.
+ * `maxDesignResponseBodyBytes` changes it. Both can be true of one response. An `mcp` reply's
+ * `mcp.response` is the stream's last event, past a cut `bodyRaw`'s end, so it is bounded on its own.
  */
 export function boundExecuteResponse(value: unknown): unknown {
 	if (!isRecord(value)) return value;
@@ -147,7 +172,7 @@ export function boundExecuteResponse(value: unknown): unknown {
 			};
 		}
 	}
-	return boundWireMessage(out);
+	return boundMcpResponse(boundWireMessage(out));
 }
 
 /**
@@ -174,7 +199,7 @@ export function boundTraceNode(node: unknown): unknown {
 			};
 		}
 	}
-	return boundWireMessage(out);
+	return boundMcpResponse(boundWireMessage(out));
 }
 
 /**
@@ -535,4 +560,25 @@ function boundLifecycleRecords(report: JsonRecord): JsonRecord {
 export function boundRunReport(value: unknown): unknown {
 	if (!isRecord(value)) return value;
 	return boundLifecycleRecords(boundResultTraces(value));
+}
+
+/**
+ * A smoke matrix's rows with each `mcp.response` (#4234) bounded as `run_request` bounds one, and
+ * the responses together held to {@link MAX_REPORT_TRACE_BYTES} in run order: a row past what is
+ * left keeps what fits, down to `""`, under the same `responseTruncated` / `responseBytes` pair, as
+ * the engine's shared trace budget stores a body it has no room for. A per-row bound alone does not
+ * bound the page, which runs up to 100 requests. Applied after the mask, like every bound here.
+ */
+export function boundSmokeResponses(rows: unknown): unknown {
+	if (!Array.isArray(rows)) return rows;
+	let left = MAX_REPORT_TRACE_BYTES;
+	return rows.map((row: unknown) => {
+		if (!isRecord(row)) return row;
+		const bounded = boundMcpResponse(row, Math.min(MAX_INLINE_BODY_BYTES, left));
+		const node = bounded.mcp;
+		if (isRecord(node) && typeof node.response === "string") {
+			left -= Buffer.byteLength(node.response, "utf8");
+		}
+		return bounded;
+	});
 }
