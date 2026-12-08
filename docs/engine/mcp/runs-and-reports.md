@@ -49,7 +49,7 @@ description: >-
 - **The traces are bounded as a set, not only one at a time** (issue #769).
   Capping each node does not cap the report: `/runs/:id/report` returns up to 100 rows for a single-request run (every stored step for a scenario run, bounded by `maxScenarioStoredSteps`) and each may keep 32 KB on each of three nodes, so a 100-step scenario measured **3.3 M characters** with every node honestly flagged as truncated - 2.5x the size that failed in #767.
   At that row count truncation is no longer the binding constraint: 100 steps of an 8 KB body, under the per-node cap and so never touched, still totalled 845 K.
-  So `get_run_report` also holds the traces to **96 KB in total** - `MAX_INLINE_BODY_BYTES * 3`, the largest single row the per-node bound can produce, rather than a new number beside it.
+  So `get_run_report` also holds the traces to **96 KB in total** - `MAX_INLINE_BODY_BYTES * 3`, the largest row of three capped nodes, rather than a new number beside it. A streamed MCP row with a fourth member (`mcp.response`) can exceed it and is then omitted unless it is the first.
   Rows past the budget keep every scalar (id, status, latency, step identity) and carry `traceOmitted: true` in place of their trace, with `tracesOmitted` and `traceBudgetBytes` on the report; `read_body` reads an omitted row's bodies by `runId` and the row's `id`.
   **Non-passing steps spend the budget first**, matching `ScenarioStepStore::add`'s own rule for `stepsStored`, so the two do not disagree about which steps matter - and the rows come back in run order regardless, since the budget decides what a row carries, never where it sits.
   The first trace is always embedded whatever it costs, so a design run's single-row report never comes back empty.
