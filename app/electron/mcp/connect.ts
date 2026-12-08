@@ -21,9 +21,12 @@
  *   refuses to spawn a `.cmd`/`.bat` without `shell: true` (the CVE-2024-27980 fix). So the match
  *   is picked by extension and a shim is run through cmd.exe with every argument quoted by hand:
  *   the VS Code argument is a JSON blob, and an unquoted one loses its braces and quotes.
- * - **POSIX.** `-lc` sources the login profile, which is what recovers the PATH a GUI launch
- *   stripped, so the login shell is tried first; `/bin/sh` is the fallback for a login shell that
- *   does not speak `-lc` (nushell, xonsh), which would otherwise report the CLI as missing.
+ * - **POSIX.** The login profile is what recovers the PATH a GUI launch stripped, but a PATH
+ *   line a developer's terminal gets from `.zshrc` or below `.bashrc`'s interactive guard (nvm,
+ *   `~/.local/bin`) is read by an interactive shell only. So the login shell is asked as
+ *   `-ilc` first, then `-lc`, and `/bin/sh -lc` is the fallback for a login shell that does not
+ *   speak either (nushell, xonsh), which would otherwise report the CLI as missing. Each probe
+ *   gets no stdin, so a startup file that asks a question reads end-of-file instead of waiting.
  *
  * If the CLI cannot be found, the caller gets `reason: "cli-not-found"` and shows the copy snippet.
  * Nothing here rejects: every failure is a `McpConnectResult`, because the renderer distinguishes
@@ -74,6 +77,24 @@ function posixShells(): string[] {
 	return shells;
 }
 
+interface PosixProbe {
+	shell: string;
+	flags: string;
+}
+
+/**
+ * The login shell as the user's terminal starts it (`-ilc`) before the profile-only `-lc`, then
+ * `/bin/sh -lc`. Each probe is bounded by `RESOLVE_TIMEOUT_MS`, so a shell that hangs costs one
+ * timeout before the next one runs.
+ */
+function posixProbes(): PosixProbe[] {
+	const shells = posixShells();
+	return [
+		{ shell: shells[0], flags: "-ilc" },
+		...shells.map((shell) => ({ shell, flags: "-lc" })),
+	];
+}
+
 /** Run a probe and return its stdout lines, trimmed and empties dropped. */
 function capture(spawnImpl: SpawnFn, cmd: string, args: string[]): Promise<string[]> {
 	return new Promise((resolve) => {
@@ -89,7 +110,13 @@ function capture(spawnImpl: SpawnFn, cmd: string, args: string[]): Promise<strin
 
 		let child: ChildProcess;
 		try {
-			child = spawnImpl(cmd, args, { env: process.env });
+			// stdin is closed so a startup file's prompt reads end-of-file rather than waiting out the
+			// timeout; DISABLE_AUTO_UPDATE is oh-my-zsh's switch for the update prompt it shows from
+			// an interactive `.zshrc`.
+			child = spawnImpl(cmd, args, {
+				env: { ...process.env, DISABLE_AUTO_UPDATE: "true" },
+				stdio: ["ignore", "pipe", "ignore"],
+			});
 		} catch {
 			// A shell that is not on disk throws here rather than emitting "error".
 			resolve([]);
@@ -145,9 +172,10 @@ async function resolveBin(bin: string, spawnImpl: SpawnFn): Promise<string | nul
 	if (process.platform === "win32") {
 		return pickWindowsBin(await capture(spawnImpl, "where", [bin]));
 	}
-	for (const shell of posixShells()) {
-		const probe = `printf '${POSIX_ANSWER_MARKER}%s\\n' "$(command -v ${bin} 2>/dev/null)"`;
-		const found = pickPosixBin(await capture(spawnImpl, shell, ["-lc", probe]));
+	// `bin` is one of two fixed names, never user input, so it is safe inside the command string.
+	const probe = `printf '${POSIX_ANSWER_MARKER}%s\\n' "$(command -v ${bin} 2>/dev/null)"`;
+	for (const { shell, flags } of posixProbes()) {
+		const found = pickPosixBin(await capture(spawnImpl, shell, [flags, probe]));
 		if (found) return found;
 	}
 	return null;
