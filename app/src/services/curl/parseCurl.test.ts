@@ -1177,6 +1177,8 @@ describe("parseCommand - shell variables (#3777)", () => {
 			kv([
 				{ key: "X-Key", value: "{{KEY}}" },
 				{ key: "X-Again", value: "{{KEY}}" },
+				// The type curl labels a `-d` body with when the command declares none.
+				{ key: "Content-Type", value: "application/x-www-form-urlencoded" },
 			])
 		);
 		expect(imported.request.body).toBe("hello {{ID}} from {{HOST}}");

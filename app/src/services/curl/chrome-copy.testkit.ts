@@ -47,3 +47,32 @@ export const chromeCopyArgv = [
 	String.raw`{"name":"Ada Lovelace","tags":["a","b"],"path":"C:\\tmp","rate":"5%"}`,
 	"--compressed",
 ];
+
+/**
+ * "Copy as cURL (bash)" of an HTML form post: a browser writes every space in a field as `+`,
+ * and Chrome carries the body through `--data-raw` with the form type declared.
+ */
+export const chromeFormPostCopy = [
+	`curl 'https://api.example.com/login' \\`,
+	`  -H 'content-type: application/x-www-form-urlencoded' \\`,
+	`  --data-raw 'name=John+Doe&email=a%40b.com&sum=1%2B1' \\`,
+	`  --compressed`,
+].join("\n");
+
+/** The text Chrome sends for a multipart post, as it writes it into `$'...'`. */
+export const chromeMultipartBody =
+	"------WebKitFormBoundaryABC\r\n" +
+	'Content-Disposition: form-data; name="title"\r\n\r\n' +
+	"hello\r\n" +
+	"------WebKitFormBoundaryABC--\r\n";
+
+/**
+ * "Copy as cURL (bash)" of a multipart post. Chrome has no `-F` to write, so the body is
+ * the raw multipart text under the boundary the header names.
+ */
+export const chromeMultipartCopy = [
+	`curl 'https://api.example.com/upload' \\`,
+	`  -H 'content-type: multipart/form-data; boundary=----WebKitFormBoundaryABC' \\`,
+	`  --data-raw $'------WebKitFormBoundaryABC\\r\\nContent-Disposition: form-data; name="title"\\r\\n\\r\\nhello\\r\\n------WebKitFormBoundaryABC--\\r\\n' \\`,
+	`  --compressed`,
+].join("\n");
