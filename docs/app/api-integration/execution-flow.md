@@ -70,8 +70,9 @@ await apiService.startLoadTest({
 A load run of a request whose `stream` setting is on sends `stream: true` plus `maxStreamDurationMs` / `maxStreamEvents` (issue #576).
 The split is deliberate: **whether** a request streams is read off the request, because that is a property of the request and lives on its Settings tab, while **how much of each stream this run measures** comes from the load dialog's two cap fields, which appear only for a streaming request.
 The caps are always sent for such a run rather than elided as "the engine has defaults" - the engine's default is the user's `sseMaxStreamDurationMs` setting, which the dialog does not show, so eliding would leave the run bounded by a number the user was never told about while two others were on screen.
+The duration field takes a fraction of a second, and both dialogs convert it with `streamCapMs` (`scenarioProfile.ts`), rounding to the nearest millisecond, because the engine refuses a non-integer `maxStreamDurationMs` and `16.1 * 1000` is `16100.000000000002` (#4240).
 
-A collection run takes the caps without `stream` (issue #3235): the engine reads the flag off each stored request, so `RunCollectionDialog` sends top-level `maxStreamDurationMs` / `maxStreamEvents` (seconds converted to ms) only when a request it runs streams, for a design run and a load run alike, and never `stream`, which is a `400` there.
+A collection run takes the caps without `stream` (issue #3235): the engine reads the flag off each stored request, so `RunCollectionDialog` sends top-level `maxStreamDurationMs` / `maxStreamEvents` (seconds converted to ms by `streamCapMs`) only when a request it runs streams, for a design run and a load run alike, and never `stream`, which is a `400` there.
 
 Under load a stream is bounded by construction, and **reaching a cap is a successful completion, not a timeout** - so a streaming run's clean error rate is not evidence the caps went unused.
 An `mcp` request is the exception: a stream a cap ends before its final response is an `mcp_transport` error ([stream endings](../../engine/api-reference/load-runs.md#streaming-under-load-stream)).

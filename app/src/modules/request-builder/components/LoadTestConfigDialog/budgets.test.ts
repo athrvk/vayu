@@ -18,6 +18,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { formatNumber } from "@/lib/format-number";
 import {
 	BUDGETS_EXPLAINER,
 	BUDGET_FIELDS,
@@ -105,6 +106,55 @@ describe("budget validation", () => {
 		const message = budgetError(draft({ latencyP99Ms: "50", minThroughputRps: "-1" }));
 		expect(message).toMatch(/throughput/i);
 		expect(message).not.toMatch(/p99/i);
+	});
+});
+
+describe("the out-of-range message (#4240)", () => {
+	const message = (values: Partial<BudgetDraft>, scope: BudgetScope = PLAIN) =>
+		budgetError(draft(values), scope);
+
+	it("words an inclusive field above its maximum as a range, naming the metric once", () => {
+		expect(message({ maxErrorRatePct: "150" })).toBe(
+			"Error rate must be between 0 and 100%, or blank for no budget."
+		);
+	});
+
+	it("words an inclusive field below its minimum the same way", () => {
+		expect(message({ maxAssertionFailureRatePct: "-1" })).toBe(
+			"Assertion failure rate must be between 0 and 100%, or blank for no budget."
+		);
+	});
+
+	it("leaves a count's range without a unit, with its digits grouped", () => {
+		const max = formatNumber(1_000_000_000_000);
+		expect(message({ streamErroredStreamsMax: "-1" }, STREAMING)).toBe(
+			`Stream errors must be between 0 and ${max}, or blank for no budget.`
+		);
+		expect(max).not.toBe("1000000000000");
+	});
+
+	it("words an exclusive field at its minimum as more than, with a word unit spaced", () => {
+		expect(message({ minThroughputRps: "0" })).toBe(
+			`Throughput must be more than 0 and at most ${formatNumber(1_000_000_000)} req/s, or blank for no budget.`
+		);
+		expect(message({ latencyP99Ms: "0" })).toMatch(
+			/^p99 latency must be more than 0 and at most .* ms, /
+		);
+	});
+
+	it("never names a bound as the only legal value or repeats the comparator", () => {
+		const fields = [...budgetFieldsFor({ streaming: true, mcp: true })];
+		expect(fields.length).toBeGreaterThan(0);
+		for (const field of fields) {
+			const outside = field.minInclusive ? field.min - 1 : field.min;
+			const text = budgetError(draft({ [field.key]: String(outside) }), {
+				streaming: true,
+				mcp: true,
+			});
+			expect(text, field.key).not.toBeNull();
+			expect(text, field.key).not.toMatch(/ at (most|least) must be/);
+			expect(text, field.key).not.toMatch(/must be 0 and/);
+		}
 	});
 });
 
@@ -361,13 +411,19 @@ describe("stream budgets (issue #3234)", () => {
 	it("keeps the engine's ranges: positive, the first event at most a day, the rate at most 1e9", () => {
 		const bad = (values: Partial<BudgetDraft>) => budgetError(draft(values), STREAMING);
 		expect(bad({ streamTimeToFirstEventP95Ms: "0" })).toMatch(/time to first event p95/i);
-		expect(bad({ streamTimeToFirstEventP95Ms: "86400001" })).toMatch(/at most 86400000ms/);
+		expect(bad({ streamTimeToFirstEventP95Ms: "86400001" })).toMatch(
+			new RegExp(`at most ${formatNumber(86_400_000)} ms,`)
+		);
 		expect(bad({ streamTimeToFirstEventP95Ms: "86400000" })).toBeNull();
 		expect(bad({ streamTimeToFirstMatchP95Ms: "0" })).toMatch(/time to first match p95/i);
-		expect(bad({ streamTimeToFirstMatchP95Ms: "86400001" })).toMatch(/at most 86400000ms/);
+		expect(bad({ streamTimeToFirstMatchP95Ms: "86400001" })).toMatch(
+			new RegExp(`at most ${formatNumber(86_400_000)} ms,`)
+		);
 		expect(bad({ streamTimeToFirstMatchP95Ms: "86400000" })).toBeNull();
 		expect(bad({ streamEventsPerSecondMin: "0" })).toMatch(/events per second/i);
-		expect(bad({ streamEventsPerSecondMin: "1000000001" })).toMatch(/events\/s/);
+		expect(bad({ streamEventsPerSecondMin: "1000000001" })).toMatch(
+			/at most [\d,.\s]+ events\/s,/
+		);
 		expect(bad({ streamEventsPerSecondMin: "1000000000" })).toBeNull();
 	});
 
@@ -509,13 +565,13 @@ describe("MCP error class budgets (#3830)", () => {
 
 	it.each(RATE_KEYS)("%s is a percentage, 0 to 100 inclusive", (key) => {
 		expect(budgetError(draft({ [key]: "100" }), MCP)).toBeNull();
-		expect(budgetError(draft({ [key]: "100.5" }), MCP)).toMatch(/at most 100%/);
+		expect(budgetError(draft({ [key]: "100.5" }), MCP)).toMatch(/must be between 0 and 100%,/);
 	});
 
 	it.each(COUNT_KEYS)("%s is a count with no unit, up to the engine's 1e12", (key) => {
 		expect(budgetError(draft({ [key]: "1000000000000" }), MCP)).toBeNull();
 		expect(budgetError(draft({ [key]: "1000000000001" }), MCP)).toMatch(
-			/at most 1000000000000,/
+			new RegExp(`must be between 0 and ${formatNumber(1_000_000_000_000)},`)
 		);
 		expect(BUDGET_FIELDS.find((f) => f.key === key)?.unit).toBe("");
 	});

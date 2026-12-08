@@ -24,6 +24,8 @@
 
 import type { RunThresholdBudgets, RunThresholds } from "@/types";
 import { generateId } from "@/lib/id";
+import { formatNumber } from "@/lib/format-number";
+import { THRESHOLD_METRICS } from "@/components/shared/threshold-metrics";
 
 /**
  * The fixed budgets only: `RunThresholdBudgets` is the half of `RunThresholds` that holds them, so
@@ -335,12 +337,29 @@ export function budgetError(
 			return `${field.label} must be a number, or blank for no budget.`;
 		}
 		const underMin = field.minInclusive ? value < field.min : value <= field.min;
-		if (underMin || value > field.max) {
-			const lower = field.minInclusive ? `${field.min}` : `more than ${field.min}`;
-			return `${field.label} must be ${lower} and at most ${field.max}${field.unit}, or blank for no budget.`;
-		}
+		if (underMin || value > field.max) return `${rangeMessage(field)}, or blank for no budget.`;
 	}
 	return null;
+}
+
+/**
+ * The legal range of one budget as a clause. It names the metric by `THRESHOLD_METRICS`, not by
+ * `field.label`, which ends in the comparator ("Error rate at most") and would read "at most must
+ * be". A closed range is "between", since "must be 0 and at most 100%" names the lower bound as
+ * the only legal value.
+ */
+function rangeMessage(field: BudgetField): string {
+	const name = THRESHOLD_METRICS[field.key].label;
+	const min = formatNumber(field.min);
+	const max = `${formatNumber(field.max)}${unitSuffix(field.unit)}`;
+	if (field.minInclusive) return `${name} must be between ${min} and ${max}`;
+	return `${name} must be more than ${min} and at most ${max}`;
+}
+
+/** A unit as it follows a figure: attached for "%", spaced for a word, nothing for a count. */
+function unitSuffix(unit: string): string {
+	if (unit === "") return "";
+	return unit === "%" ? "%" : ` ${unit}`;
 }
 
 /**
@@ -471,8 +490,7 @@ export function buildThresholds(
 /** One fixed budget as it reads in a sentence: "p99 latency at most 200 ms". */
 export function describeFixedBudget(field: BudgetField, raw: string): string {
 	const value = raw.trim();
-	if (field.unit === "") return `${field.label} ${value}`;
-	return `${field.label} ${value}${field.unit === "%" ? "%" : ` ${field.unit}`}`;
+	return `${field.label} ${value}${unitSuffix(field.unit)}`;
 }
 
 /** One custom row as it reads in a sentence: "custom.cart.p95 at most 5". */

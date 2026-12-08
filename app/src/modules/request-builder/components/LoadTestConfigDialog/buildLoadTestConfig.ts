@@ -14,6 +14,7 @@ import { type BudgetDraft, type CustomBudgetDraft, buildThresholds } from "./bud
 import { budgetsToSend, type CarriedBudgets } from "./carried-budgets";
 import { type MonitorDraft, buildMonitor } from "./monitor";
 import { type ProfileParams, appliesRetryAfter, profileParams } from "./profile";
+import { streamCapMs } from "./scenarioProfile";
 import type { LoadTestProfile } from "./useSavedLoadTestConfig";
 
 /**
@@ -177,7 +178,7 @@ export function wireTimings(config: LoadTestConfig): WireTimings {
 		stepDuration: seconds(config.step_duration_seconds),
 		maxStreamDurationMs:
 			config.stream_duration_seconds !== undefined
-				? config.stream_duration_seconds * 1000
+				? streamCapMs(config.stream_duration_seconds)
 				: undefined,
 	};
 }
