@@ -122,6 +122,11 @@ In `useSaveManager`, Cmd/Ctrl+S and the entity-switch/quit goodbye flush still c
 `useHealthQuery`'s automatic-reconnect branch and `useEngineRestart`'s manual one both call `flushAll()` right after `invalidateQueries()` - the same move, for the same reason: a dirty editor's own retry can be backed off up to a minute behind an engine that just came back, and nothing else pokes it sooner.
 Every registered context is safe to flush here, unlike the quit flush's urgency: a context with nothing pending is a no-op, and one that has never failed loses nothing by saving now instead of on its own schedule.
 
+**A reload flushes first and asks before it discards** (#4221).
+A reload empties this registry and `entity-draft-store`, which are module state, so `reloadApp` (`lib/reload-app.ts`) is the renderer's only `window.location.reload()`: it awaits `flushAll()`, reloads when nothing failed or stayed pending, and otherwise asks through `electronAPI.confirmReload`, answered by the main process with the quit's dialog worded for a reload.
+It works with the React tree gone, which is the window-sized crash fallback's case, because the registry and a detached draft's context are not in the tree.
+Reload app (`ErrorBoundary`) and Settings › General › Reset to defaults (`resetAll`, which clears the settings keys only once the reload is going ahead) both go through it; outside Electron there is no bridge, so it flushes and reloads.
+
 **A reconnect also names the services the outage stopped** (issue #3493).
 Inboxes, mock servers and OAuth issuers live in the engine process, so the engine that comes back runs none of them.
 `recordServicesBeforeOutage` (`lib/services-stopped-by-restart.ts`) reads `queryKeys.inbox.list()`, `queryKeys.mockIssuer.list()` and `queryKeys.mockServer.list()` out of the cache at the outage's first sign, `useHealthQuery`'s first failed poll or `useEngineRestart` before it asks for the restart, because the lists' own poll can reach the new engine before any reconnect is noticed.
@@ -183,13 +188,13 @@ const reportFailed = useSaveStore((s) => s.reportFailed);
 //   registerContext, unregisterContext, updateContext,
 //   setActiveContext, getActiveContext
 // triggerSave()  Ctrl/Cmd+S - saves the active context, else the first dirty one
-// flushAll()     saves every dirty context (quit, reconnect); resolves to
+// flushAll()     saves every dirty context (quit, reconnect, reload); resolves to
 //                { saved, failed, pending, reason? } - see above
 ```
 
 **Non-persisted**.
 See `useSaveManager` (debounced-autosave editors) and `useDraftSaveContext` (draft editors, whether they commit on blur or on a button) for registration details.
-Between them every dirty editor in the app is in this registry, which is what `flushAll` walks on quit - a surface that is not registered is not merely unsaved on quit, it is invisible.
+Between them every dirty editor in the app is in this registry, which is what `flushAll` walks on quit and on a reload - a surface that is not registered is not merely unsaved on quit, it is invisible.
 
 The collection tree does not read the registry: a request whose open tab has unsaved edits drags like any other row (#3447).
 A move rewrites the row's owner and order, and the builder's save is a merge-patch of the fields that changed, so neither writer carries what the other owns and neither needs to wait.

@@ -16,7 +16,8 @@
 
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { resetSaveStoreForTests, useSaveStore } from "@/stores/save-store";
 import { ErrorBoundary } from "./ErrorBoundary";
 
 /** Throws until `armed.current` is false, so a reset can be shown to re-render the child. */
@@ -40,6 +41,7 @@ let log: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
 	armed.current = true;
+	resetSaveStoreForTests();
 	log = vi.fn();
 	vi.stubGlobal("electronAPI", { log });
 	// React reports the thrown render to the console; the case asserts on the boundary instead.
@@ -47,11 +49,31 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	resetSaveStoreForTests();
 	vi.useRealTimers();
 	Reflect.deleteProperty(navigator, "clipboard");
 	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
 });
+
+/**
+ * A dirty collection draft in the save registry, and a `location.reload` that records its order
+ * against that draft's save (#4221). Returns the record.
+ */
+function stubReloadWithDirtyContext(save?: () => Promise<void>): string[] {
+	const order: string[] = [];
+	vi.stubGlobal("location", { ...window.location, reload: () => order.push("reload") });
+	useSaveStore.getState().registerContext({
+		id: "collection-1",
+		name: "Collection",
+		hasPendingChanges: true,
+		save: async () => {
+			order.push("save");
+			await save?.();
+		},
+	});
+	return order;
+}
 
 describe("ErrorBoundary as a panel boundary", () => {
 	it("shows the message in place and keeps a sibling outside it mounted with its state", () => {
@@ -226,7 +248,7 @@ describe("ErrorBoundary as a panel boundary", () => {
 		expect(screen.getAllByText("tool fields exploded")).toHaveLength(1);
 	});
 
-	it("offers Reload app on a reloadable pane, and reloads the window", () => {
+	it("offers Reload app on a reloadable pane, and reloads the window", async () => {
 		const reload = vi.fn();
 		vi.stubGlobal("location", { ...window.location, reload });
 		render(
@@ -237,7 +259,20 @@ describe("ErrorBoundary as a panel boundary", () => {
 
 		fireEvent.click(screen.getByRole("button", { name: "Reload app" }));
 
-		expect(reload).toHaveBeenCalledOnce();
+		await waitFor(() => expect(reload).toHaveBeenCalledOnce());
+	});
+
+	it("saves a dirty context before Reload app reloads the pane's window", async () => {
+		const order = stubReloadWithDirtyContext();
+		render(
+			<ErrorBoundary region="tab" reloadable>
+				<Bomb />
+			</ErrorBoundary>
+		);
+
+		fireEvent.click(screen.getByRole("button", { name: "Reload app" }));
+
+		await waitFor(() => expect(order).toEqual(["save", "reload"]));
 	});
 
 	it("offers no Reload app on a pane that is not reloadable", () => {
@@ -334,5 +369,38 @@ describe("ErrorBoundary without a region", () => {
 		);
 		expect(screen.getByRole("heading", { name: "Couldn't render this view" })).toBeVisible();
 		expect(screen.getByRole("button", { name: "Reload app" })).toBeInTheDocument();
+	});
+
+	it("saves a dirty context before Reload app reloads from the window-sized fallback", async () => {
+		const order = stubReloadWithDirtyContext();
+		render(
+			<ErrorBoundary>
+				<Bomb />
+			</ErrorBoundary>
+		);
+
+		fireEvent.click(screen.getByRole("button", { name: "Reload app" }));
+
+		await waitFor(() => expect(order).toEqual(["save", "reload"]));
+	});
+
+	it("keeps the window when the edit did not save and the user keeps working", async () => {
+		const order = stubReloadWithDirtyContext(() => Promise.reject(new Error("engine down")));
+		const confirmReload = vi.fn(() => Promise.resolve(false));
+		vi.stubGlobal("electronAPI", { log, confirmReload });
+		render(
+			<ErrorBoundary>
+				<Bomb />
+			</ErrorBoundary>
+		);
+
+		fireEvent.click(screen.getByRole("button", { name: "Reload app" }));
+
+		await waitFor(() => expect(confirmReload).toHaveBeenCalledOnce());
+		// The refusal is the promise `confirmReload` returned; let what waits on it run.
+		await act(async () => {
+			await confirmReload.mock.results[0].value;
+		});
+		expect(order).toEqual(["save"]);
 	});
 });

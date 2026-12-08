@@ -227,9 +227,9 @@ export default function GeneralPanel() {
 	 * destructive: irreversible, but it removes nothing, and a red button would overstate it next
 	 * to the one that really deletes run history.
 	 */
-	const resetSettings = () => {
+	const resetSettings = async () => {
 		setConfirmReset(false);
-		resetAll();
+		await resetAll();
 	};
 
 	/** `electronAPI.openLogsFolder` resolves with a non-empty string only on failure. */

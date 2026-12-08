@@ -388,6 +388,18 @@ interface ElectronAPI {
 	 */
 	confirmEngineRestart: () => Promise<boolean>;
 	/**
+	 * Whether a renderer reload may go on, given what its flush reported. A clean report answers true
+	 * at once; an edit that did not save is asked about in the quit's native dialog, which the
+	 * window-sized crash fallback cannot draw itself (#4221). Never rejects: a question that could
+	 * not be asked is false.
+	 */
+	confirmReload: (flushResult: {
+		saved: number;
+		failed: number;
+		pending: number;
+		reason?: "disk-full";
+	}) => Promise<boolean>;
+	/**
 	 * Why launch (or the last restart) left no engine, when the user can act on it (another program
 	 * holds the port). Null otherwise.
 	 */

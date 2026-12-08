@@ -99,6 +99,7 @@ import { menuAccelerators } from "./menu-accelerators.js";
 import { menuLabels } from "./menu-labels.js";
 import type { FlushFailurePrompt } from "./save-flush.js";
 import { createFlushRequest, createQuitFlow, registerFlushAckIpc } from "./quit-flow.js";
+import { registerReloadConfirmIpc } from "./reload-confirm.js";
 import { createRendererRecovery } from "./renderer-recovery.js";
 import { createQuitShutdown } from "./quit-shutdown.js";
 import { stampInstalledVersion } from "./appimage-stamp.js";
@@ -512,6 +513,14 @@ const quitFlow = createQuitFlow({
 	},
 	askLoss: askFlushFailure,
 	log: (msg, fields) => appLogger().warn("main", msg, fields),
+});
+
+// A renderer reload flushes on its own and asks here before it discards what did not land (#4221),
+// in the quit's dialog. Registered with the flow it shares that dialog with, not in
+// `setupIpcHandlers`, which is at its size ceiling.
+registerReloadConfirmIpc(ipcMain, {
+	ask: askFlushFailure,
+	log: (msg, fields) => appLogger().warn("ipc", msg, fields),
 });
 
 /**

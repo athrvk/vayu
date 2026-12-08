@@ -230,6 +230,10 @@ contextBridge.exposeInMainWorld("electronAPI", {
 		ipcRenderer.invoke("engine:restart"),
 	// Whether Restart may go on: asks first when a run is live (#3604).
 	confirmEngineRestart: (): Promise<boolean> => ipcRenderer.invoke("engine:confirm-restart"),
+	// Whether a renderer reload may go on, given what its flush reported: asks first when an edit
+	// did not save, else true at once (#4221).
+	confirmReload: (flushResult: FlushResult): Promise<boolean> =>
+		ipcRenderer.invoke("app:confirm-reload", flushResult),
 	getEngineStartFailure: (): Promise<string | null> => ipcRenderer.invoke("engine:startFailure"),
 	getEngineLifecycle: (): Promise<EngineLifecyclePayload> =>
 		ipcRenderer.invoke("engine:lifecycle"),

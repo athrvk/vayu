@@ -603,7 +603,7 @@ which case the app picks a fallback (below).
   engine isn't responding", "Couldn't save N edits - the disk is full" when
   every failure was the engine's 507 `insufficient_storage` (the result then
   carries `reason: "disk-full"`, issue #2423), or "N edits couldn't be saved as they are" when
-  the engine is fine and every loss is a pending edit, Quit/Close anyway or
+  the engine is fine and every loss is a pending edit, Quit/Close/Reload anyway or
   Keep working - built by `buildFlushFailurePrompt` in `save-flush.ts`
   and shown through the same `dialog.showMessageBox` primitive the crash and
   unresponsive-window prompts already use. A clean flush proceeds exactly as
@@ -613,13 +613,13 @@ which case the app picks a fallback (below).
   both the flush and the services answer, so the next quit or close flushes
   again and asks again (issue #3335). Each flush carries an id on
   `before-quit` that the renderer echoes on its ACK, and an ACK whose id is not
-  the flush in flight is dropped. A renderer that is replaced (a crash
-  recovered, a hung one reloaded, a new window) also resets the flow. Closing one
-  dirty tab (not the whole window) is the
-  same question asked earlier: `useTabsStore.closeTab` keeps the tab and
-  toasts instead of unmounting it when the tab is dirty and the engine is not
-  `connected`, rather than letting `useSaveManager`'s unmount flush fail into
-  a pane that is already gone.
+  the flush in flight is dropped. A renderer that is replaced (a crash recovered, a hung one
+  reloaded, a new window) also resets the flow. A renderer reload is a third gesture with the
+  same question: `reloadApp` (`lib/reload-app.ts`) flushes the registry itself and `reload-confirm.ts`
+  asks with Reload anyway (issue #4221). Closing one dirty tab (not the whole window) is the
+  same question asked earlier: `useTabsStore.closeTab` keeps the tab and toasts instead of
+  unmounting it when the tab is dirty and the engine is not `connected`, rather than
+  letting `useSaveManager`'s unmount flush fail into a pane that is already gone.
 - **Local services are window-scoped, and the close says so.** Everything the
   Services drawer starts - webhook inboxes, mock servers, mock issuers - runs
   inside the engine, so quitting stops all of it. On Windows and Linux closing

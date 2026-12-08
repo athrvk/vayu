@@ -108,6 +108,49 @@ describe("asking before a failed flush is discarded (#1489)", () => {
 	});
 });
 
+describe("a reload asks in the quit's words (#4221)", () => {
+	it("reads Reload anyway and Reloading anyway discards it, for one edit", () => {
+		const prompt = buildFlushFailurePrompt("reload", { saved: 0, failed: 1, pending: 0 });
+		expect(prompt).toEqual({
+			message: "Couldn't save one edit - Vayu's engine isn't responding.",
+			detail: "Reloading anyway discards it. Keep working to try again once Vayu's engine answers.",
+			buttons: ["Reload anyway", "Keep working"],
+		});
+	});
+
+	it("counts several edits, and says them", () => {
+		const prompt = buildFlushFailurePrompt("reload", { saved: 1, failed: 1, pending: 1 });
+		expect(prompt.message).toBe("Couldn't save 2 edits - Vayu's engine isn't responding.");
+		expect(prompt.detail).toContain("Reloading anyway discards them.");
+	});
+
+	it("speaks of some edits when the report was unreadable", () => {
+		const prompt = buildFlushFailurePrompt("reload", null);
+		expect(prompt.message).toBe("Couldn't save some edits - Vayu's engine isn't responding.");
+		expect(prompt.detail).toContain("Reloading anyway discards them.");
+	});
+
+	it("says the disk is full, not that the engine is down, for a disk-full result", () => {
+		const prompt = buildFlushFailurePrompt("reload", {
+			saved: 0,
+			failed: 1,
+			pending: 0,
+			reason: "disk-full",
+		});
+		expect(prompt.message).toBe("Couldn't save one edit - the disk is full.");
+		expect(prompt.detail).toBe(
+			"Reloading anyway discards it. Free up space, then keep working to save again."
+		);
+		expect(prompt.buttons).toEqual(["Reload anyway", "Keep working"]);
+	});
+
+	it("does not blame the engine for an edit that was only blocked", () => {
+		const prompt = buildFlushFailurePrompt("reload", { saved: 0, failed: 0, pending: 1 });
+		expect(prompt.message).toBe("One edit couldn't be saved as it is.");
+		expect(prompt.detail).not.toContain("engine");
+	});
+});
+
 describe("parseFlushResult", () => {
 	it("reads a report, keeping a disk-full reason and nothing else", () => {
 		expect(parseFlushResult({ saved: 2, failed: 1, pending: 0 })).toEqual({
