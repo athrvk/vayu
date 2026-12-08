@@ -297,6 +297,8 @@ A run recorded before it has no such key, and a comparison reads that as `false`
 
 Absent on a design run (it carries no throughput to compare) and on any run recorded before this issue.
 
+A streaming load or collection run's `configSnapshot` also carries the caps its streams were bounded by, `maxStreamDurationMs` and `maxStreamEvents` at the top level, resolved at start (issue #4235): see [the runs table](../db-schema/runs.md#runs).
+
 ## POST /runs/:runId/stop
 
 Stop a running load test or collection run.
@@ -429,7 +431,11 @@ The response is a **nested** object; conditional sections appear only when relev
       "dataFileCastNumbers": true,
       "carriedBudgets": ["latencyP99Ms"],
       "acceptEncoding": true,
-      "expectContinue": false
+      "expectContinue": false,
+      "maxStreamDurationMs": 20000,
+      "maxStreamEvents": 250,
+      "retryAfterBackoff": true,
+      "retryAfterMaxMs": 30000
     },
     "openapi": {
       "specId": "spec_3f2b1c9a-...",

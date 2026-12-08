@@ -763,6 +763,64 @@ const vayu::http::DefaultHeaderPolicy& header_policy) {
 }
 
 /**
+ * The caps a run's streams are bounded by (#4235), or none when nothing in the
+ * run streams. A single-request run streams when it sets `stream`, and its caps
+ * are the ones it named over @p defaults, the resolution `RunManager` makes for
+ * the same run. A collection run streams when a step's stored request does,
+ * and every such step carries the run's caps, the plan's
+ * `ScenarioResolveOptions::stream_bounds`. Only the two caps are kept: the rest
+ * of a `StreamBounds` is per-transfer state no snapshot reads. Non-static for
+ * `run_row_seed_test.cpp`.
+ */
+std::optional<vayu::StreamBounds> run_stream_caps (const nlohmann::json& body,
+const vayu::core::ScenarioPlan* plan,
+const vayu::http::SseLimits& defaults) {
+    if (plan != nullptr) {
+        const auto longest = vayu::core::longest_stream_bounds (*plan);
+        if (!longest) {
+            return std::nullopt;
+        }
+        return vayu::StreamBounds{ longest->max_duration_ms, longest->max_events };
+    }
+    if (!body.value ("stream", false)) {
+        return std::nullopt;
+    }
+    return vayu::http::resolve_stream_bounds (
+    body, vayu::http::default_stream_bounds (defaults));
+}
+
+/**
+ * Records a streaming run's resolved caps (#4235) as the snapshot's top-level
+ * `maxStreamDurationMs` and `maxStreamEvents`, so a report states the caps the
+ * run measured under, a cap the caller left out included: that one is the
+ * `sse*` setting at start, which a later settings change does not rewrite. With
+ * no @p caps (a run that does not stream) the two keys are erased instead, so a
+ * collection run that named a cap but has no streaming step states none. A
+ * non-JSON or non-object snapshot is left as it is. Non-static for
+ * `run_row_seed_test.cpp`.
+ */
+std::string with_stream_caps_snapshot (const std::string& snapshot,
+const std::optional<vayu::StreamBounds>& caps) {
+    nlohmann::json parsed;
+    try {
+        parsed = nlohmann::json::parse (snapshot);
+    } catch (const std::exception&) {
+        return snapshot;
+    }
+    if (!parsed.is_object ()) {
+        return snapshot;
+    }
+    if (!caps) {
+        parsed.erase ("maxStreamDurationMs");
+        parsed.erase ("maxStreamEvents");
+        return parsed.dump ();
+    }
+    parsed["maxStreamDurationMs"] = caps->max_duration_ms;
+    parsed["maxStreamEvents"]     = caps->max_events;
+    return parsed.dump ();
+}
+
+/**
  * The compression key a run's snapshot reads (#1488): `Load` for anything the
  * event loop drives (a load run, or a scenario with a load mode), `Design` for
  * a sequential collection run, which negotiates like any collection send.
@@ -3339,6 +3397,9 @@ httplib::Response& res) {
     // The file a single-request run sends, as the plan checked it: name, size
     // and digest for the report (`metadata.bodyFile`), never the bytes.
     run.config_snapshot = with_body_file (std::move (run.config_snapshot), load_body_file);
+    run.config_snapshot = with_stream_caps_snapshot (run.config_snapshot,
+    run_stream_caps (json, scenario_execution != nullptr ? &scenario_execution->plan : nullptr,
+    vayu::http::read_sse_limits (ctx.db)));
     seed_run_times (run, now_ms ());
 
     log_started_run (json, run, run_id, scenario_execution.get ());

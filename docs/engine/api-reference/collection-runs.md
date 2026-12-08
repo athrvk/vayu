@@ -422,4 +422,6 @@ A single-request run's are read off the snapshot's top level; a collection run's
 `carriedBudgets` (issue #2195) is the list of `thresholds` keys the client sent as carried over from an earlier run rather than set for this one, echoed as sent and omitted when the run sent none (see [Carried-over budgets](load-runs.md#carried-over-budgets-carriedbudgets)); `GET /runs`'s `summary` does not carry it.
 A `capacity` run's own two knobs (issue #2925), `stepDuration` (the string the run was started with, as `duration` is) and `sloMs`, are echoed as sent, on a `capacity` run only and omitted when it left one at its default: the search's effective budget is the report's `capacity.sloMs`.
 A run of any other mode has neither key, whatever its snapshot holds.
+`maxStreamDurationMs` and `maxStreamEvents` (issue #4235) are the caps a streaming run's streams were bounded by, as the engine stamped them into the snapshot at start (the one the run named, else the `sse*` setting then); a run that did not stream, or one recorded before the stamp that named no cap, has neither key.
+`retryAfterBackoff` and `retryAfterMaxMs` are echoed as sent, so a run that left the back-off off has neither key.
 `POST /export/run-report` carries both in `config.configuration`.

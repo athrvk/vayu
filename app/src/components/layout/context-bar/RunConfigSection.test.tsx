@@ -97,6 +97,37 @@ describe("RunConfigSection", () => {
 		expect(screen.queryByText("Retry-After")).not.toBeInTheDocument();
 	});
 
+	// Mutation check: drop the stream-caps row and the first case reddens; join with anything
+	// but the dialog's units and it names the wrong string; drop a `!= null` guard (in
+	// `formatStreamCaps`) and the one-cap case reddens.
+	it("names the stream caps in the dialog's units, beside Retry-After (#4235)", () => {
+		run = makeRun("load", {
+			mode: "constant_concurrency",
+			concurrency: 8,
+			maxStreamDurationMs: 20_000,
+			maxStreamEvents: 250,
+		});
+		render(<RunConfigSection tab={TAB} />);
+
+		expect(screen.getByText("Stream caps")).toBeInTheDocument();
+		expect(screen.getByText("20 s / 250 events")).toBeInTheDocument();
+	});
+
+	it("names the one stream cap a run states (#4235)", () => {
+		run = makeRun("load", { mode: "constant_concurrency", maxStreamEvents: 250 });
+		render(<RunConfigSection tab={TAB} />);
+
+		expect(screen.getByText("Stream caps")).toBeInTheDocument();
+		expect(screen.getByText("250 events")).toBeInTheDocument();
+	});
+
+	it("draws no Stream caps row for a run that states none (#4235)", () => {
+		run = makeRun("load", { mode: "constant_concurrency", concurrency: 8 });
+		render(<RunConfigSection tab={TAB} />);
+
+		expect(screen.queryByText("Stream caps")).not.toBeInTheDocument();
+	});
+
 	// Mutation check: drop the kind from the `loadTestModeLabel` call and the first case reddens.
 	it("reads Fixed passes for a collection load run and Fixed request count for a request (#3570)", () => {
 		run = makeRun("load", {

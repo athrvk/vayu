@@ -107,6 +107,7 @@ What changed is that a load stream always ends.
 **Under load a stream is bounded by construction.**
 Both caps are always in force - the payload's, or the `sseMaxStreamDurationMs` / `sseMaxStreamEvents` settings when the payload names none - and neither can be set to zero-for-unbounded.
 That is not tidiness: the load loop is completion-driven (`in_flight() = sent - completed`, concurrency refilled per completion), so a transfer that never completes leaks its slot for the rest of the run.
+The two caps in force are stamped into the run's stored snapshot at start, a defaulted one included (issue #4235; see [the runs table](../db-schema/runs.md#runs)), so its report's `metadata.configuration` states them and a comparison tells two runs measured under different caps apart.
 
 **Reaching a cap is a *successful* completion**, not a timeout and not an error: it is the stream's intended end under load, so it lands in the run's success counts, its latency histogram and its status-code distribution like any other
 200. The endings, side by side:

@@ -15,6 +15,9 @@
  * `POST /execute` and `POST /runs` handlers, with the secret values read from
  * the scopes the payload names - an environment and the collection of the
  * request it links - and the run row read back out of the database.
+ *
+ * The same route stamps a streaming run's resolved caps into the snapshot
+ * (#4235), held here end to end; `run_row_seed_test.cpp` holds the helpers.
  */
 
 // Before the first include: `curl/curl.h` reaches `windows.h`, whose `min` /
@@ -27,6 +30,7 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -36,6 +40,7 @@
 #include <nlohmann/json.hpp>
 
 #include "echo_server.hpp"
+#include "optional_assert.hpp"
 #include "temp_database.hpp"
 #include "vayu/core/run_manager.hpp"
 #include "vayu/db/database.hpp"
@@ -309,6 +314,113 @@ TEST_F (ConfigSnapshotExecuteTest, AScenarioRunsSnapshotHoldsNoSubFolderSecret) 
     EXPECT_EQ (snapshot.find (root_secret), std::string::npos) << snapshot;
     EXPECT_EQ (snapshot.find (sub_secret), std::string::npos) << snapshot;
     EXPECT_EQ (json::parse (snapshot)["headers"]["X-Trace"], "<redacted>/<redacted>");
+}
+
+// A streaming run states the caps it measured under (#4235): the one it named
+// as named, the one it left out as the `sse*` setting at start. Mutation
+// check: drop the `with_stream_caps_snapshot` call in the `POST /runs` handler
+// and both keys red.
+TEST_F (ConfigSnapshotExecuteTest, AStreamingRunsSnapshotStatesItsResolvedCaps) {
+    const vayu::tests::EchoServer echo;
+    auto setting = db_->get_config_entry ("sseMaxStreamEvents");
+    ASSERT_HAS_VALUE (setting);
+    setting->value = "321";
+    db_->save_config_entry (*setting);
+
+    start_run_and_wait ({ { "method", "GET" }, { "url", echo.url () },
+    { "stream", true }, { "maxStreamDurationMs", 20'000 },
+    { "mode", "iterations" }, { "iterations", 1 }, { "concurrency", 1 } });
+
+    const auto stored = json::parse (stored_snapshot ());
+    EXPECT_EQ (stored.value ("maxStreamDurationMs", int64_t{ 0 }), 20'000)
+    << stored.dump ();
+    EXPECT_EQ (stored.value ("maxStreamEvents", int64_t{ 0 }), 321) << stored.dump ();
+}
+
+// A run that does not stream was bounded by no cap, so it states none.
+TEST_F (ConfigSnapshotExecuteTest, ANonStreamingRunsSnapshotStatesNoCaps) {
+    const vayu::tests::EchoServer echo;
+
+    start_run_and_wait ({ { "method", "GET" }, { "url", echo.url () },
+    { "mode", "iterations" }, { "iterations", 1 }, { "concurrency", 1 } });
+
+    const auto stored = json::parse (stored_snapshot ());
+    EXPECT_FALSE (stored.contains ("maxStreamDurationMs")) << stored.dump ();
+    EXPECT_FALSE (stored.contains ("maxStreamEvents")) << stored.dump ();
+}
+
+// A collection run's caps are its streaming steps', named or not: here the
+// duration is the `sse*` setting at start. Mutation check: pass a null plan to
+// `run_stream_caps` in the `POST /runs` handler and both keys red.
+TEST_F (ConfigSnapshotExecuteTest, AStreamingCollectionRunsSnapshotStatesItsResolvedCaps) {
+    const vayu::tests::EchoServer echo;
+    auto setting = db_->get_config_entry ("sseMaxStreamDurationMs");
+    ASSERT_HAS_VALUE (setting);
+    setting->value = "45000";
+    db_->save_config_entry (*setting);
+
+    vayu::db::Collection collection;
+    collection.id   = "stream_col";
+    collection.name = "Streams";
+    collection.auth = "{}";
+    db_->create_collection (collection);
+    vayu::db::Request request;
+    request.id            = "req_stream";
+    request.collection_id = "stream_col";
+    request.name          = "Chat";
+    request.method        = vayu::HttpMethod::GET;
+    request.url           = echo.url ();
+    request.params        = "[]";
+    request.headers       = "[]";
+    request.body          = R"({"mode":"none"})";
+    request.body_type     = "none";
+    request.auth          = R"({"mode":"none"})";
+    request.stream        = true;
+    db_->save_request (request);
+
+    start_run_and_wait (
+    { { "scenario",
+      { { "source", "collection" }, { "collectionId", "stream_col" }, { "iterations", 1 } } },
+    { "maxStreamEvents", 250 } });
+
+    const auto stored = json::parse (stored_snapshot ());
+    EXPECT_EQ (stored.value ("maxStreamDurationMs", int64_t{ 0 }), 45'000)
+    << stored.dump ();
+    EXPECT_EQ (stored.value ("maxStreamEvents", int64_t{ 0 }), 250) << stored.dump ();
+}
+
+// A collection run that names caps but has no streaming step was bounded by
+// none, so its snapshot keeps neither of the payload's. Mutation check: drop
+// the erase in `with_stream_caps_snapshot` and both keys red.
+TEST_F (ConfigSnapshotExecuteTest, ANonStreamingCollectionRunsSnapshotStatesNoCaps) {
+    const vayu::tests::EchoServer echo;
+
+    vayu::db::Collection collection;
+    collection.id   = "plain_col";
+    collection.name = "Plain";
+    collection.auth = "{}";
+    db_->create_collection (collection);
+    vayu::db::Request request;
+    request.id            = "req_plain";
+    request.collection_id = "plain_col";
+    request.name          = "Get";
+    request.method        = vayu::HttpMethod::GET;
+    request.url           = echo.url ();
+    request.params        = "[]";
+    request.headers       = "[]";
+    request.body          = R"({"mode":"none"})";
+    request.body_type     = "none";
+    request.auth          = R"({"mode":"none"})";
+    db_->save_request (request);
+
+    start_run_and_wait (
+    { { "scenario",
+      { { "source", "collection" }, { "collectionId", "plain_col" }, { "iterations", 1 } } },
+    { "maxStreamDurationMs", 20'000 }, { "maxStreamEvents", 250 } });
+
+    const auto stored = json::parse (stored_snapshot ());
+    EXPECT_FALSE (stored.contains ("maxStreamDurationMs")) << stored.dump ();
+    EXPECT_FALSE (stored.contains ("maxStreamEvents")) << stored.dump ();
 }
 
 } // namespace

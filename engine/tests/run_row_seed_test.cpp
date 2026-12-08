@@ -29,17 +29,24 @@
  * reason (issue #1488): what it adds to the row is not user data at all, so
  * there is nothing to keep out - the property under test is that the merge
  * happens and survives whatever the other two rewrites already did.
+ *
+ * `run_stream_caps` and `with_stream_caps_snapshot` (#4235) are the same kind
+ * of record: the caps a streaming run measured under, resolved at start.
  */
 
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <optional>
 #include <string>
 
 #include <nlohmann/json.hpp>
 
+#include "optional_assert.hpp"
 #include "vayu/core/load_strategy.hpp"
+#include "vayu/core/scenario_plan.hpp"
 #include "vayu/http/default_headers.hpp"
+#include "vayu/http/sse_stream.hpp"
 #include "vayu/types.hpp"
 #include "vayu/utils/json.hpp"
 
@@ -52,6 +59,11 @@ const vayu::core::LoadDataSet& data);
 std::string with_default_headers_snapshot (const std::string& snapshot,
 const vayu::http::DefaultHeaderPolicy& header_policy);
 vayu::http::DefaultHeaderScope compression_scope_of (vayu::RunType type);
+std::optional<vayu::StreamBounds> run_stream_caps (const nlohmann::json& body,
+const vayu::core::ScenarioPlan* plan,
+const vayu::http::SseLimits& defaults);
+std::string with_stream_caps_snapshot (const std::string& snapshot,
+const std::optional<vayu::StreamBounds>& caps);
 } // namespace vayu::http::routes
 
 namespace {
@@ -60,9 +72,11 @@ using nlohmann::json;
 using vayu::http::DefaultHeaderPolicy;
 using vayu::http::routes::compression_scope_of;
 using vayu::http::routes::load_data_snapshot;
+using vayu::http::routes::run_stream_caps;
 using vayu::http::routes::scenario_snapshot;
 using vayu::http::routes::seed_run_times;
 using vayu::http::routes::with_default_headers_snapshot;
+using vayu::http::routes::with_stream_caps_snapshot;
 
 TEST (SeedRunTimes, SeedsEndTimeAlongsideStartTime) {
     vayu::db::Run run;
@@ -309,6 +323,92 @@ TEST (CompressionScopeOf, PicksLoadForLoadAndDesignForScenario) {
     vayu::http::DefaultHeaderScope::Load);
     EXPECT_EQ (compression_scope_of (vayu::RunType::Scenario),
     vayu::http::DefaultHeaderScope::Design);
+}
+
+/// The `sse*` settings a run without caps of its own falls back to.
+vayu::http::SseLimits engine_caps () {
+    vayu::http::SseLimits limits;
+    limits.max_stream_duration_ms = 30'000;
+    limits.max_stream_events      = 500;
+    return limits;
+}
+
+// Mutation check: have `run_stream_caps` return the defaults whole, ignoring
+// the body, and the named cap reds.
+TEST (StreamCapsSnapshot, ResolvesASingleRequestRunsCapsOverTheSettings) {
+    const json named_duration{ { "stream", true }, { "maxStreamDurationMs", 20'000 } };
+    const auto caps = run_stream_caps (named_duration, nullptr, engine_caps ());
+    ASSERT_HAS_VALUE (caps);
+    EXPECT_EQ (caps->max_duration_ms, 20'000);
+    EXPECT_EQ (caps->max_events, 500) << "an unnamed cap is the setting's";
+
+    const auto unnamed =
+    run_stream_caps (json{ { "stream", true } }, nullptr, engine_caps ());
+    ASSERT_HAS_VALUE (unnamed);
+    EXPECT_EQ (unnamed->max_duration_ms, 30'000);
+    EXPECT_EQ (unnamed->max_events, 500);
+}
+
+TEST (StreamCapsSnapshot, ANonStreamingSingleRequestRunHasNoCaps) {
+    EXPECT_FALSE (run_stream_caps (json::object (), nullptr, engine_caps ()));
+    EXPECT_FALSE (run_stream_caps (json{ { "stream", false } }, nullptr, engine_caps ()));
+}
+
+// A collection run's caps are its streaming steps' (every one carries the
+// run's), never the `sse*` settings, and a plan with no streaming step has
+// none, whatever the body names.
+TEST (StreamCapsSnapshot, ACollectionRunsCapsAreItsStreamingStepsOrNone) {
+    vayu::core::ScenarioPlan plan;
+    plan.steps.resize (2);
+    const json body{ { "maxStreamDurationMs", 20'000 } };
+    EXPECT_FALSE (run_stream_caps (body, &plan, engine_caps ()));
+
+    plan.steps[1].request.stream_bounds = vayu::StreamBounds{ 20'000, 250 };
+    const auto caps = run_stream_caps (body, &plan, engine_caps ());
+    ASSERT_HAS_VALUE (caps);
+    EXPECT_EQ (caps->max_duration_ms, 20'000);
+    EXPECT_EQ (caps->max_events, 250);
+}
+
+// Mutation check: drop either assignment in `with_stream_caps_snapshot` and
+// its key reds.
+TEST (StreamCapsSnapshot, StampsBothCapsBesideWhatTheClientSent) {
+    const std::string sanitized = json{ { "method", "POST" },
+        { "url", "https://api.test/chat" },
+        { "stream", true } }.dump ();
+    const auto stored           = json::parse (
+    with_stream_caps_snapshot (sanitized, vayu::StreamBounds{ 20'000, 250 }));
+
+    EXPECT_EQ (stored["maxStreamDurationMs"], 20'000);
+    EXPECT_EQ (stored["maxStreamEvents"], 250);
+    EXPECT_EQ (stored["url"], "https://api.test/chat");
+    EXPECT_EQ (stored["stream"], true);
+}
+
+TEST (StreamCapsSnapshot, LeavesARunWithoutCapsAlone) {
+    const std::string sanitized = json{ { "url", "https://api.test/" } }.dump ();
+    EXPECT_EQ (with_stream_caps_snapshot (sanitized, std::nullopt), sanitized);
+}
+
+// A collection run can name caps and have no streaming step. Mutation check:
+// drop the erase in `with_stream_caps_snapshot` and both keys stay.
+TEST (StreamCapsSnapshot, ARunWithoutCapsDropsTheCapsItsPayloadNamed) {
+    const std::string sanitized = json{ { "url", "https://api.test/" },
+        { "maxStreamDurationMs", 20'000 }, { "maxStreamEvents", 250 } }
+                                  .dump ();
+    const auto stored = json::parse (with_stream_caps_snapshot (sanitized, std::nullopt));
+
+    EXPECT_FALSE (stored.contains ("maxStreamDurationMs")) << stored.dump ();
+    EXPECT_FALSE (stored.contains ("maxStreamEvents")) << stored.dump ();
+    EXPECT_EQ (stored["url"], "https://api.test/");
+}
+
+TEST (StreamCapsSnapshot, LeavesANonObjectSnapshotAlone) {
+    const vayu::StreamBounds caps{ 20'000, 250 };
+    EXPECT_EQ (with_stream_caps_snapshot ("not json at all", caps), "not json at all");
+    EXPECT_EQ (with_stream_caps_snapshot ("[1,2,3]", caps), "[1,2,3]");
+    EXPECT_EQ (with_stream_caps_snapshot ("not json at all", std::nullopt), "not json at all");
+    EXPECT_EQ (with_stream_caps_snapshot ("[1,2,3]", std::nullopt), "[1,2,3]");
 }
 
 } // namespace

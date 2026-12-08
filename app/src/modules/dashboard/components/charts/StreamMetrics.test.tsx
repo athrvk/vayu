@@ -31,8 +31,11 @@ import { StreamMetrics } from "./StreamMetrics";
 // provider - the dashboard supplies one at the shell.
 const render = (ui: ReactElement) => rtlRender(<TooltipProvider>{ui}</TooltipProvider>);
 
-function report(stream?: RunReport["stream"]): RunReport {
-	return { stream } as unknown as RunReport;
+function report(
+	stream?: RunReport["stream"],
+	configuration?: NonNullable<RunReport["metadata"]>["configuration"]
+): RunReport {
+	return { stream, metadata: configuration && { configuration } } as unknown as RunReport;
 }
 
 /** A tile's caption is a div; a row's label is a span, so the one string can name both. */
@@ -121,6 +124,57 @@ describe("StreamMetrics", () => {
 		);
 		expect(screen.getByText(/closed by the server - no cap was reached/i)).toBeInTheDocument();
 		expect(screen.queryByText(/measure the caps/i)).not.toBeInTheDocument();
+	});
+
+	// Mutation check (#4235): drop `capsNamed` from either sentence and its case reddens; name the
+	// caps without the guard and the unstated case reads "ended by a cap ()".
+	it("names the caps in the every-stream-capped sentence when the report holds them", () => {
+		render(
+			<StreamMetrics
+				report={report(
+					{ completions: 4, totalEvents: 40, capped: 4, eventsPerSecond: 4, events },
+					{ maxStreamDurationMs: 20_000, maxStreamEvents: 250 }
+				)}
+			/>
+		);
+		expect(
+			screen.getByText(/ended by a cap \(20 s or 250 events\) rather than by the server/)
+		).toBeInTheDocument();
+	});
+
+	it("names the caps in the mixed-run sentence when the report holds them", () => {
+		render(
+			<StreamMetrics
+				report={report(
+					{ completions: 10, totalEvents: 100, capped: 3, eventsPerSecond: 10, events },
+					{ maxStreamDurationMs: 20_000, maxStreamEvents: 250 }
+				)}
+			/>
+		);
+		expect(
+			screen.getByText(
+				"3 of 10 streams were ended by a cap (20 s or 250 events); the rest were closed by the server."
+			)
+		).toBeInTheDocument();
+	});
+
+	it("keeps the cap sentences as they were when the report states no caps", () => {
+		const capped = { completions: 4, totalEvents: 40, capped: 4, eventsPerSecond: 4, events };
+		const { container, unmount } = render(<StreamMetrics report={report(capped, {})} />);
+		expect(
+			screen.getByText(
+				"Every stream was ended by a cap rather than by the server, so these counts measure the caps, not the target. Raise them to see further."
+			)
+		).toBeInTheDocument();
+		expect(container.textContent).not.toContain("(");
+		unmount();
+
+		render(<StreamMetrics report={report({ ...capped, completions: 10, capped: 3 })} />);
+		expect(
+			screen.getByText(
+				"3 of 10 streams were ended by a cap; the rest were closed by the server."
+			)
+		).toBeInTheDocument();
 	});
 
 	it("counts a mixed run without claiming either extreme", () => {

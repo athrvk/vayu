@@ -1290,24 +1290,29 @@ void add_capacity_config (nlohmann::json& dst, const nlohmann::json& src) {
  * maxRedirects, what a data-driven run bound and the budgets it carried, a
  * capacity run's `stepDuration` and `sloMs` (#2925) and, when stored,
  * `acceptEncoding` (#1488) and `expectContinue` (#2516). `rps` / `targetRps` is
- * the one rename (`add_target_rps`), applied by the caller. `expectContinue` is
- * not in the list row (`build_run_summary`): only the report's comparison reads
- * it. Covered directly by `runs_route_report_test.cpp`.
+ * the one rename (`add_target_rps`), applied by the caller. `expectContinue`,
+ * the stream caps and the Retry-After pair are not in the list row
+ * (`build_run_summary`): no list reads them, only a run's own view and the
+ * report's comparison. Covered directly by `runs_route_report_test.cpp`.
  */
 nlohmann::json build_run_report_config (const nlohmann::json& config) {
     nlohmann::json config_obj = nlohmann::json::object ();
-    for (const char* key : { "mode", "duration", "concurrency", "iterations", "startConcurrency",
-         "rampUpDuration", "timeout", "comment", "followRedirects", "maxRedirects",
-         // The bound data set's size (#993): the snapshot keeps the count in
-         // place of the never-persisted rows, and the dashboard's run metadata
-         // prints it, so "data-driven, over N rows" survives the payload. The
-         // file's name and content hash (#2051), never its path, and whether
-         // numbers were cast (#2540), which the hash cannot tell.
-         "dataRowCount", "dataFileName", "dataFileHash", "dataFileCastNumbers",
-         // The metric keys whose budgets were carried over from an earlier
-         // run rather than set for this one (issue #2195): the thresholds
-         // alone cannot say which is which, so a verdict needs this to.
-         "carriedBudgets" }) {
+    for (const char* key :
+    { "mode", "duration", "concurrency", "iterations", "startConcurrency",
+    "rampUpDuration", "timeout", "comment", "followRedirects", "maxRedirects",
+    // The bound data set's size (#993): the snapshot keeps the count in
+    // place of the never-persisted rows, and the dashboard's run metadata
+    // prints it, so "data-driven, over N rows" survives the payload. The
+    // file's name and content hash (#2051), never its path, and whether
+    // numbers were cast (#2540), which the hash cannot tell.
+    "dataRowCount", "dataFileName", "dataFileHash", "dataFileCastNumbers",
+    // The metric keys whose budgets were carried over from an earlier
+    // run rather than set for this one (issue #2195): the thresholds
+    // alone cannot say which is which, so a verdict needs this to.
+    "carriedBudgets",
+    // A streaming run's caps, resolved at start (#4235), and the
+    // Retry-After back-off: each changes what the run measures.
+    "maxStreamDurationMs", "maxStreamEvents", "retryAfterBackoff", "retryAfterMaxMs" }) {
         add_if_present (config_obj, config, key);
     }
     add_capacity_config (config_obj, config);

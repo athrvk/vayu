@@ -30,6 +30,7 @@ import {
 import { HTTP_VERSIONS, isHttpVersion } from "@/constants/request";
 import { LOAD_TEST_DEFAULTS } from "@/constants/load-test";
 import { formatNumber } from "@/lib/format-number";
+import { formatStreamCaps } from "@/lib/stream-caps";
 import { dataFileDisplayName } from "@/lib/run-data-file";
 import { SectionEmpty, SectionLoading } from "./Section";
 import { scenarioFromSnapshot, scenarioOfSnapshot } from "./run-scenario";
@@ -168,6 +169,16 @@ export function RunConfigSection({ tab }: ContextBarSectionProps) {
 		rows.push(
 			<Row key="retry-after" label="Retry-After">
 				{`Up to ${formatNumber(config.retryAfterMaxMs ?? LOAD_TEST_DEFAULTS.RETRY_AFTER_MAX_MS)} ms`}
+			</Row>
+		);
+	}
+	// What bounded each stream (#4235). Absent on a run that did not stream and on one stored
+	// before the engine stamped the resolved caps, so the row is left out rather than guessed.
+	const streamCaps = formatStreamCaps(config?.maxStreamDurationMs, config?.maxStreamEvents);
+	if (streamCaps.length > 0) {
+		rows.push(
+			<Row key="stream-caps" label="Stream caps">
+				{streamCaps.join(" / ")}
 			</Row>
 		);
 	}

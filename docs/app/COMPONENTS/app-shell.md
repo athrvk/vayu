@@ -197,7 +197,7 @@ Sections are leaf components over the existing query layer - no bar-wide shared 
 
 | Section (`id`) | What it shows |
 |---|---|
-| Run config (`run-config`) | `RunConfigSection.tsx` - mode, duration, target RPS, virtual users, iterations, ramp and protocol, from the run's `configSnapshot`. [Details](#run-config-run-config) |
+| Run config (`run-config`) | `RunConfigSection.tsx` - mode, duration, target RPS, virtual users, iterations, ramp, Retry-After, stream caps and protocol, from the run's `configSnapshot`. [Details](#run-config-run-config) |
 | Source (`run-source`) | `RunSourceSection.tsx` - the environment the run used and a link opening the request it ran from. [Details](#source-run-source) |
 
 `run-scenario.ts` is the one place the snapshot's `scenario` block is narrowed
@@ -279,7 +279,8 @@ A run still going reads "Running" rather than an outcome, and a run stored befor
 
 #### Run config (`run-config`)
 
-`RunConfigSection.tsx` - mode, duration, target RPS, virtual users, iterations, ramp and requested protocol, read from the run's stored `configSnapshot`.
+`RunConfigSection.tsx` - mode, duration, target RPS, virtual users, iterations, ramp, Retry-After back-off, stream caps and requested protocol, read from the run's stored `configSnapshot`.
+The Stream caps row (`20 s / 250 events`, #4235) is drawn when the snapshot names either cap, worded by `formatStreamCaps` (`lib/stream-caps.ts`, which the stream card's cap sentences share); a run that does not stream, or was stored before the engine stamped the resolved caps, has none.
 Words come from `loadTestModeLabel` / `formatConcurrency` ("64 virtual users"; the one spelling of the unit is `constants/load-test-modes.ts`).
 A design run has no `mode` key and reads as "Single send".
 A **collection run** has none of those keys at all - it reads its `scenario` block instead (`run-scenario.ts`) and shows "Collection run", the plan's step count, iterations, whether sub-folders were included, and a **Data file** row naming the file the run's rows came from (issue #2051; the display name, never a path, read through `lib/run-data-file.ts`'s one reader of the name/hash pair).
