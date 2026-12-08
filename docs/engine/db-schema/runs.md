@@ -352,6 +352,11 @@ This is a deliberate, narrow exception to [Default request headers](../api-refer
 Here nothing is applied to anything: the value is read back only to compare one run's report against another's, most often a pinned baseline against a newer run after `loadNegotiateCompression`'s default changed underneath both.
 Written once at `POST /runs` alongside the rest of the snapshot (`with_default_headers_snapshot`, `http/routes/execution.cpp`); absent on a design run and on any run recorded before this issue.
 
+**`config_snapshot`'s stream caps** (issue #4235) - a load or collection run whose requests stream also carries, at the snapshot's top level, the caps its streams were bounded by: `maxStreamDurationMs` and `maxStreamEvents`, each the value the run named or, where it named none, the `sseMaxStreamDurationMs` / `sseMaxStreamEvents` setting at start.
+They are stamped over whatever the payload sent, so the snapshot holds what the run measured under and a later settings change does not rewrite it; a collection run's are its streaming steps', which all share them.
+A run that does not stream is not stamped, and a run recorded before this issue holds only the caps its payload named, if any, so a reader treats an absent pair as not stated.
+Written at `POST /runs` (`run_stream_caps` and `with_stream_caps_snapshot`, `http/routes/execution.cpp`).
+
 **Retention** - runs are append-only in normal use (every design-mode click adds a `runs` row, every load run its `metric_ticks`/`results`), so `Database::prune_runs(max_runs, max_age_days, after_selection, max_design_runs)` trims the history.
 The count caps are **per kind** (issue #2429): load and scenario runs are counted under **`maxRunsRetained`**, design Sends under **`maxDesignRunsRetained`**, and neither kind evicts the other, so an afternoon of Sends cannot push last week's load runs out.
 A run is a victim when it falls **beyond its kind's most-recent N** (ordered by `start_time`) **or** its `start_time` is older than **`runRetentionDays`** days, one age for every kind; each knob is disabled by `0`.
