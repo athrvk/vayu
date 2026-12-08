@@ -8,7 +8,7 @@
 import { describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 import { dispatchTool, TOOLS } from "../tools.js";
-import type { EngineClient } from "../engine-client.js";
+import { EngineRequestError, type EngineClient } from "../engine-client.js";
 import { REVEAL_SETTING_TOKEN, resolveRemedyTokens } from "../remedy.js";
 import {
 	descriptionOf,
@@ -836,5 +836,103 @@ describe("dispatchTool", () => {
 		expect(res.isError).toBeFalsy();
 		const payload = (client.executeRequest as ReturnType<typeof vi.fn>).mock.calls[0][0];
 		expect(payload.httpVersion).toBe("http2");
+	});
+});
+
+/**
+ * A `body` sent over a saved request takes the stored mode when no `bodyType`
+ * is stated, and an `mcp` body takes the stored tool (#4223): `/compose`
+ * replaces the stored body object whole with the overlay's. Mutation check:
+ * skip the stored read in `storedBodyUnder` and the by-id cases fail.
+ */
+describe("run_request: a body sent over a saved request (#4223)", () => {
+	const OFF = { allowlist: ["api.example.com"] };
+	const TOOL = { name: "search", inputSchema: { type: "object" } };
+	const CALL = '{"method":"tools/call","params":{"name":"search"}}';
+	const storing = (body: Record<string, unknown>) => {
+		const client = savedRequestClient();
+		vi.mocked(client.getRequest).mockResolvedValue({ id: "req_1", body, bodyType: body.mode });
+		return client;
+	};
+	const overlay = (client: EngineClient) =>
+		(client.composeRequest as ReturnType<typeof vi.fn>).mock.calls[0][0].request as Record<
+			string,
+			unknown
+		>;
+
+	test("a body alone keeps the stored mode and tool", async () => {
+		const client = storing({ mode: "mcp", content: "{}", mcpTool: TOOL });
+		const res = await dispatchTool(
+			"run_request",
+			{ requestId: "req_1", body: CALL },
+			ctxWith(client, OFF)
+		);
+		expect(res.isError).toBeFalsy();
+		expect(overlay(client).body).toEqual({ mode: "mcp", content: CALL, mcpTool: TOOL });
+	});
+
+	test("a body alone keeps a stored json mode", async () => {
+		const client = storing({ mode: "json", content: "{}" });
+		await dispatchTool("run_request", { requestId: "req_1", body: "[]" }, ctxWith(client, OFF));
+		expect(overlay(client).body).toEqual({ mode: "json", content: "[]" });
+	});
+
+	test('bodyType "mcp" with no tool carries the stored one', async () => {
+		const client = storing({ mode: "mcp", content: "{}", mcpTool: TOOL });
+		await dispatchTool(
+			"run_request",
+			{ requestId: "req_1", body: CALL, bodyType: "mcp" },
+			ctxWith(client, OFF)
+		);
+		expect(overlay(client).body).toEqual({ mode: "mcp", content: CALL, mcpTool: TOOL });
+	});
+
+	test("a stated bodyType other than mcp wins and reads nothing", async () => {
+		const client = storing({ mode: "mcp", content: "{}", mcpTool: TOOL });
+		await dispatchTool(
+			"run_request",
+			{ requestId: "req_1", body: "{}", bodyType: "json" },
+			ctxWith(client, OFF)
+		);
+		expect(overlay(client).body).toEqual({ mode: "json", content: "{}" });
+		expect(client.getRequest).not.toHaveBeenCalled();
+	});
+
+	test("a body over a stored binary file is refused before anything is composed", async () => {
+		const client = storing({ mode: "binary", file: { src: "/tmp/a.bin" } });
+		const res = await dispatchTool(
+			"run_request",
+			{ requestId: "req_1", body: "hello" },
+			ctxWith(client, OFF)
+		);
+		expect(res.isError).toBe(true);
+		expect(firstText(res)).toContain('"bodyType"');
+		expect(client.composeRequest).not.toHaveBeenCalled();
+	});
+
+	test("an unknown id read for its body reads as no such saved request", async () => {
+		const client = savedRequestClient();
+		vi.mocked(client.getRequest).mockRejectedValue(
+			new EngineRequestError("Engine responded 404", 404, "")
+		);
+		const res = await dispatchTool(
+			"run_request",
+			{ requestId: "nope", body: "hello" },
+			ctxWith(client, OFF)
+		);
+		expect(res.isError).toBe(true);
+		expect(firstText(res)).toContain('No request with id "nope"');
+		expect(client.composeRequest).not.toHaveBeenCalled();
+	});
+
+	test("an ad-hoc send still defaults a body alone to text", async () => {
+		const client = fakeClient();
+		await dispatchTool(
+			"run_request",
+			{ url: "https://api.example.com/users", requestId: "req_1", body: "hello" },
+			ctxWith(client, OFF)
+		);
+		expect(overlay(client).body).toEqual({ mode: "text", content: "hello" });
+		expect(client.getRequest).not.toHaveBeenCalled();
 	});
 });

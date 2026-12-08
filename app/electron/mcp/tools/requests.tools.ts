@@ -37,7 +37,13 @@ import {
 	writesDisabled,
 } from "./kit.js";
 import { ID_KINDS } from "./failure.js";
-import { fileRefInput, mcpToolInput, shapeBody } from "./request-body.js";
+import {
+	bodyOver,
+	bodyReadsStored,
+	fileRefInput,
+	mcpToolInput,
+	shapeBody,
+} from "./request-body.js";
 import { readAuthArg, readScriptEdits, scriptElement, upsertScriptElement } from "./compose.js";
 import {
 	applyRequestSettings,
@@ -197,7 +203,7 @@ export const REQUEST_TOOLS: McpTool[] = [
 				.describe(
 					asOn(
 						"create_request",
-						"only meaningful alongside `body` (or `file` for binary); a graphql `body` goes as query parameters on GET, so a mutation needs POST. A stored form-data file part is left alone unless `body` replaces the whole body."
+						"left out, `body` keeps the stored type and `file` means binary; a graphql `body` goes as query parameters on GET, so a mutation needs POST. A stored form-data file part is kept unless `body` is written."
 					)
 				),
 			description: z.string().optional().describe("New description."),
@@ -272,9 +278,13 @@ export const REQUEST_TOOLS: McpTool[] = [
 			// column beside it. Writing one without the other leaves the two
 			// disagreeing about what the request sends.
 			// A malformed body throws `ToolArgError`, which `dispatchTool` answers
-			// as a tool error before anything is written.
+			// as a tool error before anything is written. A body that takes the
+			// stored mode or tool is built in the merge, from the stored row.
 			const shaped = shapeBody(args);
-			if (shaped) {
+			const bodyEdit = bodyReadsStored(args)
+				? { body: args.body, bodyType: args.bodyType }
+				: undefined;
+			if (shaped && !bodyEdit) {
 				payload.body = shaped.body;
 				payload.bodyType = shaped.bodyType;
 			}
@@ -289,6 +299,7 @@ export const REQUEST_TOOLS: McpTool[] = [
 				Object.keys(payload).length === 0 &&
 				scriptEdits.length === 0 &&
 				headers === undefined &&
+				bodyEdit === undefined &&
 				elementsGiven === undefined
 			) {
 				return errorResult(
@@ -303,7 +314,7 @@ export const REQUEST_TOOLS: McpTool[] = [
 				ctx,
 				requestId,
 				payload,
-				{ scripts: scriptEdits, headers },
+				{ scripts: scriptEdits, headers, body: bodyEdit },
 				signal
 			);
 		},
@@ -418,6 +429,8 @@ function storedAuthMode(auth: unknown): string {
 interface StoredEdits {
 	scripts: ReturnType<typeof readScriptEdits>;
 	headers: HeaderRowArg[] | undefined;
+	/** The `body` and `bodyType` arguments when the body takes from the stored one (`bodyReadsStored`). */
+	body: Record<string, unknown> | undefined;
 }
 
 /**
@@ -466,7 +479,8 @@ async function writeRequestEdits(
  * list whole (#1514); a header row written back withheld, which keeps the stored value (#3550);
  * while secrets are withheld, a `url`, whose credentials the read emptied (#3549), or any
  * `headers`, so a stored row the session could not read is named when the write drops it (#3550);
- * and an `mcp` body that states no tool, whose stored tool the write would otherwise clear (#3762).
+ * and a `body` that takes the stored mode or tool, which the engine's whole-object write of `body`
+ * would otherwise reset to `text` or clear (#3762, #4223).
  */
 function readsStoredRequest(
 	payload: Record<string, unknown>,
@@ -474,23 +488,8 @@ function readsStoredRequest(
 	reveal: boolean
 ): boolean {
 	if (edits.scripts.length > 0 || edits.headers?.some(keepsStoredValue)) return true;
-	if (keepsStoredMcpTool(payload.body)) return true;
+	if (edits.body !== undefined) return true;
 	return !reveal && (typeof payload.url === "string" || edits.headers !== undefined);
-}
-
-/**
- * Whether a written `mcp` body takes the stored tool. The engine keeps the tool
- * inside the body object and a write of `body` replaces that object whole, so
- * an `mcp` body written without `mcpTool` would clear the stored one; a body
- * that states its own tool replaces it (#3792).
- */
-function keepsStoredMcpTool(body: unknown): body is Record<string, unknown> {
-	return isRecord(body) && body.mode === "mcp" && body.mcpTool === undefined;
-}
-
-/** The tool a stored `mcp` body carries. */
-function storedMcpTool(body: unknown): unknown {
-	return isRecord(body) && body.mode === "mcp" ? body.mcpTool : undefined;
 }
 
 /** The body to write over @p stored, and the caveat lines naming what it kept or dropped unread. */
@@ -517,9 +516,13 @@ function mergeRequestEdits(
 			);
 		}
 	}
-	const keptTool = keepsStoredMcpTool(payload.body) ? storedMcpTool(stored.body) : undefined;
-	if (keptTool !== undefined) {
-		body.body = { ...(payload.body as Record<string, unknown>), mcpTool: keptTool };
+	// `edits.body` carries no `mcpTool`, so a tool on the built body is the stored one.
+	const over = edits.body && bodyOver(stored.body, edits.body);
+	if (over) {
+		body.body = over.body;
+		body.bodyType = over.bodyType;
+	}
+	if (over && over.body.mcpTool !== undefined) {
 		notes.push(
 			"The stored MCP tool (mcpTool) was kept; it mirrors Mcp-Param-* headers only while params.name in the body names it."
 		);
