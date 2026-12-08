@@ -107,6 +107,8 @@ The cumulative figures come from the newest frame, the time to first event from 
 Its wording is not the First byte phase (`TOOLTIPS.liveStreamFirstEvent`).
 `StreamStat` (`charts/StreamStat.tsx`) is the tile the finished report's `StreamMetrics` draws too, inside `StreamEventsCard` (`charts/StreamEventsCard.tsx`, the titled card with its `InfoChip`, gated on `report.stream`) for both of its hosts: the Performance tab and `ScenarioRunView` (#4229). Both events/s tiles read through `formatRate` (`lib/format-number.ts`), `formatCount` staying for counts.
 The finished report's `StreamMetrics` also says "N of M streams reported an error" (#4077), in the error text colour and above its cap line, when `report.stream.erroredStreams` is positive; the engine omits the member on a run with none, and a live frame carries no such figure, so the live panel has no line for it.
+Its cap sentences name the caps, "ended by a cap (20 s or 250 events)" (#4235), when the report's `metadata.configuration` states `maxStreamDurationMs` or `maxStreamEvents` (the engine stamps the resolved caps into the run's snapshot); a run stored before that, or one that did not stream, reads without the parenthesis.
+The wording is `formatStreamCaps` (`lib/stream-caps.ts`), the one the run's configuration panel uses.
 The report card's header and figure rows each form their own grid on one shared column template (`ROW_TEMPLATE`) with a fixed 84px label column, sized to the longest label ("first match" plus its `InfoChip` measures 81px) and `whitespace-nowrap`, so no label wraps and every row is one line tall. Its rate tile and rate row both read "events/s"; the live tile and chart keep "events/sec".
 
 ## `shared.tsx`, `tooltips.tsx`, `format.ts`

@@ -236,7 +236,10 @@ consumes it.
   events/s divides by the whole run. The errored-streams figures (`stream.erroredStreams`, `errorEvents`,
   #4077) are report-only too: `StreamMetrics` says "N of M streams reported an
   error" above its cap line when the report carries a positive count, and the
-  live panel has no such line. The report card's rows share one column template
+  live panel has no such line. The cap sentences name the caps, "ended by a cap
+  (20 s or 250 events)", when `metadata.configuration` states them (#4235;
+  worded by `formatStreamCaps`, shared with the run config panel's Stream caps
+  row) and read unchanged when it does not. The report card's rows share one column template
   (`ROW_TEMPLATE`, a fixed 84px label column that fits "first match" plus its
   chip) with `whitespace-nowrap` labels, so each row is one line tall; its rate
   tile and rate row both spell the unit "events/s", where the live tile and

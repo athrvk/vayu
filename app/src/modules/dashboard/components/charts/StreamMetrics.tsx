@@ -6,6 +6,7 @@
  */
 
 import { formatRate } from "@/lib/format-number";
+import { formatStreamCaps } from "@/lib/stream-caps";
 import type { RunReport } from "@/types";
 import { InfoChip } from "../shared";
 import { TOOLTIPS } from "../tooltips";
@@ -52,6 +53,9 @@ const ROW_TEMPLATE = "grid-cols-[84px_repeat(4,1fr)]";
  * gateway that answers 200 and fails mid-reply leaves the error rate at 0%, so the card is where
  * it shows. Drawn only when the report carries a positive `erroredStreams` (the engine omits it
  * on a run with none), and as a sentence, so the figure is not carried by its colour. Report-only.
+ *
+ * The cap sentences (issue #4235) name the caps, `(20 s or 250 events)`, when the report's
+ * `metadata.configuration` states them, so "raise them" says from what. Report-only.
  */
 export function StreamMetrics({ report }: { report: RunReport | null }) {
 	const stream = report?.stream;
@@ -70,6 +74,15 @@ export function StreamMetrics({ report }: { report: RunReport | null }) {
 	// the honest reading that this run measured its own bounds, and a user comparing two runs'
 	// event totals needs to know that before reading them as a property of the target.
 	const allCapped = stream.completions > 0 && stream.capped === stream.completions;
+
+	// The caps the run was bounded by, named in the cap sentences when the report states them
+	// (#4235); a run stored before the engine stamped them leaves the sentences as they were.
+	const configuration = report?.metadata?.configuration;
+	const caps = formatStreamCaps(
+		configuration?.maxStreamDurationMs,
+		configuration?.maxStreamEvents
+	);
+	const capsNamed = caps.length > 0 ? ` (${caps.join(" or ")})` : "";
 
 	return (
 		<div className="space-y-2.5">
@@ -156,14 +169,14 @@ export function StreamMetrics({ report }: { report: RunReport | null }) {
 
 			{allCapped ? (
 				<p className="text-label text-warning-text">
-					Every stream was ended by a cap rather than by the server, so these counts
-					measure the caps, not the target. Raise them to see further.
+					Every stream was ended by a cap{capsNamed} rather than by the server, so these
+					counts measure the caps, not the target. Raise them to see further.
 				</p>
 			) : stream.capped > 0 ? (
 				<p className="text-label text-muted-foreground">
 					{formatCount(stream.capped)} of {formatCount(stream.completions)}{" "}
 					{pluralize(stream.completions, "stream")}{" "}
-					{pluralize(stream.capped, "was", "were")} ended by a cap
+					{pluralize(stream.capped, "was", "were")} ended by a cap{capsNamed}
 					{stream.capped < stream.completions
 						? "; the rest were closed by the server."
 						: "."}

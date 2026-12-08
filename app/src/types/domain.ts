@@ -967,6 +967,14 @@ export interface RunConfigSnapshot {
 	retryAfterBackoff?: boolean;
 	retryAfterMaxMs?: number;
 	/**
+	 * A streaming run's stream caps as resolved at start (#4235): the caps the request named, else
+	 * the engine's settings then, so a caller that named none still states them. Absent on a run
+	 * that does not stream and on a run stored before the engine stamped them;
+	 * `RunConfigSection` reads both through `formatStreamCaps`.
+	 */
+	maxStreamDurationMs?: number;
+	maxStreamEvents?: number;
+	/**
 	 * The collection scope the send composed against (`POST /compose`'s answer, #3461), as sent.
 	 * Absent when the send had none.
 	 */
@@ -2738,6 +2746,19 @@ export interface RunReport {
 			 * reads it (absent as `false`); not on {@link RunSummary}.
 			 */
 			expectContinue?: boolean;
+			/**
+			 * Whether the run waited out `Retry-After`, and its longest wait in ms (#3782); absent
+			 * when off. Only the baseline comparison reads the flag; the wait is not rendered.
+			 */
+			retryAfterBackoff?: boolean;
+			retryAfterMaxMs?: number;
+			/**
+			 * A streaming run's caps as resolved at start (#4235); absent on a run that did not
+			 * stream and on one stored before they were stamped. `StreamMetrics` names them in its
+			 * cap sentences and the baseline comparison reads them.
+			 */
+			maxStreamDurationMs?: number;
+			maxStreamEvents?: number;
 			/** `data` rows bound (#993); the rows are never stored. Absent without a data file. */
 			dataRowCount?: number;
 			/**
