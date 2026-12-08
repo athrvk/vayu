@@ -3035,6 +3035,15 @@ export interface RunReport {
 			 */
 			evaluated?: boolean;
 			/**
+			 * Why a `custom.<name>.<stat>` check is unevaluated (#4227): the run never recorded the
+			 * name, or recorded it as a type that lacks the stat (a counter has no `p50`).
+			 * `metricType` is the type the run recorded. Absent on an evaluated check, a fixed-key
+			 * check and an older report.
+			 */
+			unevaluatedReason?:
+				| { code: "not_recorded" }
+				| { code: "stat_not_of_type"; metricType: "trend" | "counter" | "rate" };
+			/**
 			 * `maxAssertionFailureRatePct` only (#2892): the budget judges the worse of two
 			 * populations, and an evaluated check names both. Exact: every `assert.*`, unmatched
 			 * required `extract.*` and inline `pm.test`; sampled: the deferred `pm.test` replay

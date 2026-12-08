@@ -21,6 +21,7 @@ import { ThresholdVerdict } from "./ThresholdVerdict";
 import type { RunReport } from "@/types/domain";
 
 type Verdict = NonNullable<RunReport["thresholdValidation"]>;
+type Check = Verdict["checks"][number];
 
 const verdict = (over: Partial<Verdict> = {}): Verdict => ({
 	checks: [{ metric: "latencyP99Ms", limit: 50, actual: 47.2, passed: true }],
@@ -288,6 +289,48 @@ describe("ThresholdVerdict", () => {
 		);
 		expect(screen.getByText("no samples")).toBeInTheDocument();
 		expect(screen.getByText("0 of 1 budgets met, 1 not measurable.")).toBeInTheDocument();
+	});
+
+	describe("an unevaluated custom check's reason (#4227)", () => {
+		const unevaluated = (
+			metric: string,
+			unevaluatedReason?: NonNullable<Check["unevaluatedReason"]>
+		): Verdict =>
+			verdict({
+				checks: [{ metric, limit: 0, passed: false, evaluated: false, unevaluatedReason }],
+				passed: 0,
+				failed: 1,
+				verdict: "failed",
+			});
+
+		it.each(["trend", "counter", "rate"] as const)(
+			"names the %s the run recorded where it would read no samples",
+			(metricType) => {
+				// Mutation check: dropping the `stat_not_of_type` branch prints "no samples".
+				render(
+					<ThresholdVerdict
+						verdict={unevaluated("custom.x.p50", {
+							code: "stat_not_of_type",
+							metricType,
+						})}
+					/>
+				);
+				expect(screen.getByText(`not a ${metricType} stat`)).toBeInTheDocument();
+				expect(screen.queryByText("no samples")).not.toBeInTheDocument();
+				expect(
+					screen.getByText("0 of 1 budgets met, 1 not measurable.")
+				).toBeInTheDocument();
+			}
+		);
+
+		it.each([
+			["a name the run never recorded", { code: "not_recorded" } as const],
+			["a check with no reason (an older report)", undefined],
+		])("still reads no samples for %s", (_label, reason) => {
+			render(<ThresholdVerdict verdict={unevaluated("custom.x.value", reason)} />);
+			expect(screen.getByText("no samples")).toBeInTheDocument();
+			expect(screen.queryByText(/not a .* stat/)).not.toBeInTheDocument();
+		});
 	});
 
 	it("treats a report with no evaluated field at all as fully measured", () => {

@@ -28,6 +28,7 @@ import {
 } from "@/components/ui";
 import { thresholdReference, type ThresholdOwner } from "@/lib/agent-reference";
 import {
+	CUSTOM_BUDGET_STAT_READS,
 	CUSTOM_BUDGET_STATS,
 	type CustomBudgetDraft,
 	type CustomBudgetStat,
@@ -105,12 +106,16 @@ export function CustomBudgetRows({
 							className="w-24 shrink-0 text-sm"
 							aria-label={`Custom budget ${index + 1} stat`}
 						>
-							<SelectValue />
+							{/* The trigger stays the bare stat; the options say what it reads. */}
+							<SelectValue>{row.stat}</SelectValue>
 						</SelectTrigger>
 						<SelectContent>
 							{CUSTOM_BUDGET_STATS.map((stat) => (
 								<SelectItem key={stat} value={stat}>
-									{stat}
+									<span className="font-mono">{stat}</span>{" "}
+									<span className="ml-1 text-xs">
+										{CUSTOM_BUDGET_STAT_READS[stat]}
+									</span>
 								</SelectItem>
 							))}
 						</SelectContent>
@@ -180,13 +185,15 @@ function CustomBudgetCopyButton({
 	);
 }
 
-/** The one sentence both dialogs say above the rows. */
+/** The one paragraph both dialogs say above the rows. */
 export function CustomBudgetHint() {
 	return (
 		<p className="text-label leading-relaxed text-muted-foreground">
 			A ceiling on a value the run records itself - a metric.record element or a pm.metrics
-			call - under the name it is recorded with. A name this run never records is reported as
-			unevaluated rather than passing quietly.
+			call - under the name it is recorded with. A trend takes p50, p95, p99 or max; a counter
+			or a rate takes value or rate (a counter's total, a rate's percentage). A name the run
+			never records, or a stat its metric does not have, is reported as unevaluated and counts
+			as a missed budget.
 		</p>
 	);
 }

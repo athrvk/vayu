@@ -52,6 +52,17 @@ function populationPhrase({ passed, failed }: AssertionPopulation, scope: string
 }
 
 /**
+ * What an unevaluated check shows where a measurement would. A custom budget whose stat the
+ * recorded metric's type lacks (#4227) names that type, since "no samples" would deny a metric the
+ * run recorded; every other unevaluated check, including one with no reason or a code a newer
+ * sidecar adds, is a metric the run has no figure for.
+ */
+function unevaluatedText({ unevaluatedReason: reason }: Check): string {
+	if (reason?.code === "stat_not_of_type") return `not a ${reason.metricType} stat`;
+	return "no samples";
+}
+
+/**
  * `sampleRate` is a keep-1-in-N period, absent only if a sidecar omitted it; the wording names the
  * period, not a share, as the reservoir cap can leave a long run's replayed set sparser than 1 in
  * N.
@@ -196,7 +207,7 @@ export function ThresholdVerdict({
 												{unit}
 											</>
 										) : (
-											"no samples"
+											unevaluatedText(check)
 										)}
 									</span>
 									{runId !== undefined && (

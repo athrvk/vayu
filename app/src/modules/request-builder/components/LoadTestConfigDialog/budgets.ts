@@ -353,6 +353,21 @@ export const CUSTOM_BUDGET_STATS = ["p50", "p95", "p99", "max", "value", "rate"]
 export type CustomBudgetStat = (typeof CUSTOM_BUDGET_STATS)[number];
 
 /**
+ * What each stat reads, in the Stat select's options. The engine judges a stat only on a metric of
+ * a type that carries it (#4227): a trend has the percentiles and `max`; a counter and a rate
+ * share `value` and `rate`, one field spelled twice. `Record` keeps this complete as the stat list
+ * grows.
+ */
+export const CUSTOM_BUDGET_STAT_READS: Record<CustomBudgetStat, string> = {
+	p50: "trend median",
+	p95: "trend 95th percentile",
+	p99: "trend 99th percentile",
+	max: "trend maximum",
+	value: "counter total",
+	rate: "rate percentage",
+};
+
+/**
  * `metric.record`'s bound on a name (`metric_kinds.cpp`: `minLength` 1, `maxLength` 100), so a name
  * too long to be recorded is refused as typed. No character rule: the engine has none, and one here
  * would refuse a name a run can record.

@@ -382,7 +382,7 @@ export const thresholdsInput = z
 	})
 	.optional()
 	.describe(
-		"Pass/fail budgets for this run. The report comes back with `thresholdValidation`: one check per budget plus a verdict of passed/failed. Also accepts `custom.<name>.<stat>` for a declared metric.record name, `<stat>` one of p50/p95/p99/max/rate/value. `maxAssertionFailureRatePct` judges the worse of the exact inline assertions and the sampled `pm.test` replay; its check names both (`assertionsExact`, `assertionsSampled`, `sampleRate`). `streamTimeToFirstEventP95Ms` and `streamTimeToFirstMatchP95Ms` (ceilings, ms; the latter needs the request's `streamFirstContentMarker`) `streamEventsPerSecondMin` (floor) and `streamErroredStreamsMax` (ceiling, a count; 0 allowed) judge a streaming run's `stream` section; on any other run they are not evaluated and count as failed. Omit for a run that is measured but not judged."
+		"Pass/fail budgets for this run. The report comes back with `thresholdValidation`: one check per budget plus a passed/failed verdict. Also `custom.<name>.<stat>` for a metric.record name: p50/p95/p99/max on a trend, value/rate on a counter or rate, else unevaluated. `maxAssertionFailureRatePct` judges the worse of the exact inline assertions and the sampled `pm.test` replay; its check names both (`assertionsExact`, `assertionsSampled`, `sampleRate`). `streamTimeToFirstEventP95Ms` and `streamTimeToFirstMatchP95Ms` (ceilings, ms; the latter needs the request's `streamFirstContentMarker`) `streamEventsPerSecondMin` (floor) and `streamErroredStreamsMax` (ceiling, a count; 0 allowed) judge a streaming run's `stream` section; on any other run they are unevaluated and count as failed. Omit to measure without judging."
 	);
 
 export const streamInput = z
