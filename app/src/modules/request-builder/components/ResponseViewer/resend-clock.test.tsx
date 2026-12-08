@@ -146,7 +146,7 @@ describe("a buffered Send over a shown response", () => {
 		renderViewer();
 
 		expect(screen.queryByText(/^Sending… /)).toBeNull();
-		// Its band is still the previous exchange, dimmed whole by the root as before.
+		// Its band is still the previous exchange, dimmed whole by the root.
 		expect(screen.getByText("1.20 s")).toBeTruthy();
 	});
 });

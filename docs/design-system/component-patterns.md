@@ -109,7 +109,7 @@ A skeleton and a full-pane spinner both begin by throwing away the content the u
 The rule is the second bullet's, read to its end: the control that was clicked shows the work, and *nothing else on the pane moves size or position*.
 So the stale content stays exactly where it is, the pane takes `aria-busy` and drops to `opacity-60` with a `transition-opacity duration-150`, and the dim lifting is what says the new data landed.
 No spinner, no bar, no reflow - anything that *reflows* is the thing this replaces.
-The one live figure is the band's trailing slot: the response-age chip gives way to "Sending… 3.20 s" from the press, at full opacity, because a re-send asks again whether the exchange answers the request as it is; the band dims its own groups rather than its root so that slot can stay lit (`ResponseStatusBar`'s `sendingFrom`).
+The one live figure is the band's trailing slot: the response-age chip gives way to "Sending… 3.20 s" from the press, at full opacity, because a re-send asks again whether the exchange answers the request as it is; see the `ResponseStatusBar` entry in [the shared response viewer](../app/COMPONENTS/shared-response-viewer.md).
 `ResponseViewer` (`modules/request- builder/`) is the pattern's call site; the loading branch there keeps the centred `Loader2` for the case where there is genuinely nothing to hold on to.
 
 **One exception to "nothing moves": `SendingWave`.**

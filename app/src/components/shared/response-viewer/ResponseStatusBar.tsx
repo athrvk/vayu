@@ -168,7 +168,7 @@ export function ResponseStatusBar({
 	const clockFrom = streaming?.pressedAt ?? streaming?.sentAt;
 	const resendFrom = streaming ? undefined : sendingFrom;
 	// The transition stays on the groups across the dim lifting, so the exchange fades back in
-	// rather than snapping, as the root's did.
+	// rather than snapping.
 	const groupDim = cn(
 		"transition-opacity duration-150",
 		resendFrom !== undefined && "opacity-60"
