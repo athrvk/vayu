@@ -170,6 +170,52 @@ export function shapeBody(
 	return { body, bodyType };
 }
 
+/**
+ * Whether the call's `body` takes something from the saved request it is written or sent over
+ * (#4223): its mode, when no `bodyType` is stated, or its stored tool, when the body is `mcp` and
+ * no `mcpTool` is stated. A `file` names a `binary` body, which takes nothing.
+ */
+export function bodyReadsStored(args: Record<string, unknown>): boolean {
+	if (str(args, "body") === undefined || args.file !== undefined) return false;
+	const named = str(args, "bodyType");
+	return named === undefined || (named === "mcp" && args.mcpTool === undefined);
+}
+
+/**
+ * The `body` a call writes or sends over a saved request whose stored body is @p stored, or
+ * undefined when the call states no `body` (#4223). An unstated `bodyType` is the stored mode, so
+ * a stored form mode still splits `key=value` content into `fields`; with nothing stored (no body,
+ * mode `none`) it is `text`, as on a create or an ad-hoc send. An `mcp` body that states no
+ * `mcpTool` takes the stored one, which a write of `body` would otherwise clear. A stored `binary`
+ * body is a file with no text form, so a `body` over it has to name its type.
+ */
+export function bodyOver(
+	stored: unknown,
+	args: Record<string, unknown>
+): { body: Record<string, unknown>; bodyType: string } | undefined {
+	const content = str(args, "body");
+	if (content === undefined) return undefined;
+	const storedMode = isRecord(stored) && typeof stored.mode === "string" ? stored.mode : "none";
+	const named = str(args, "bodyType");
+	if (named === undefined && storedMode === "binary") {
+		throw new ToolArgError(
+			'The saved request sends a "binary" file body, which a "body" string cannot replace without a type - pass "bodyType" naming what this "body" is.'
+		);
+	}
+	const bodyType = named ?? (storedMode === "none" ? "text" : storedMode);
+	const body = bodyPayload(bodyType, content);
+	if (bodyType === "mcp") {
+		const tool = args.mcpTool ?? storedMcpTool(stored);
+		if (tool !== undefined) body.mcpTool = tool;
+	}
+	return { body, bodyType };
+}
+
+/** The tool a stored `mcp` body carries. */
+function storedMcpTool(stored: unknown): unknown {
+	return isRecord(stored) && stored.mode === "mcp" ? stored.mcpTool : undefined;
+}
+
 /** Refuse an `mcpTool` that is not stated beside the `mcp` body it is stored in. */
 function refuseMisplacedMcpTool(named: string | undefined, content: string | undefined): void {
 	if (named !== "mcp") {

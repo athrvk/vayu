@@ -38,6 +38,7 @@ import {
 	readValidationScript,
 	refuseAgentScripts,
 	resolveEnvironmentId,
+	storedBodyUnder,
 	asMcpSend,
 	runStreamingRequest,
 	scriptElement,
@@ -90,9 +91,16 @@ function adHocElements(args: Record<string, unknown>): unknown[] {
 	return elements;
 }
 
-/** The inline fields the call gave, as `/compose` takes them over a stored request or alone. */
-function requestFields(args: Record<string, unknown>, ctx: ToolContext): Record<string, unknown> {
-	const fields = readRequestOverrides(args, ctx);
+/**
+ * The inline fields the call gave, as `/compose` takes them over a stored request (whose body is
+ * @p storedBody) or alone.
+ */
+function requestFields(
+	args: Record<string, unknown>,
+	ctx: ToolContext,
+	storedBody?: unknown
+): Record<string, unknown> {
+	const fields = readRequestOverrides(args, ctx, storedBody);
 	const authArg = readAuthArg(args, ctx);
 	if (authArg) fields.auth = authArg;
 	return fields;
@@ -102,17 +110,21 @@ function requestFields(args: Record<string, unknown>, ctx: ToolContext): Record<
  * What `/compose` is asked to compose, or undefined when the call names no target. A `url` is an
  * ad-hoc request: `requestId` does not reach `/compose`, which would compose the *stored* row
  * instead of the arguments the agent gave. Without one, `requestId` is the target and the call's
- * inline fields lay over the stored request. The ad-hoc `elements` stay out of that overlay because
+ * inline fields lay over the stored request, a `body` taking the stored mode or tool read from it
+ * first ({@link storedBodyUnder}). The ad-hoc `elements` stay out of that overlay because
  * the engine replaces the whole stored list with an inline one; they join the stored list in a
  * second composition ({@link composeWithAdHocElements}).
  */
-function composeTarget(
+async function composeTarget(
 	args: Record<string, unknown>,
 	ctx: ToolContext,
 	url: string | undefined,
-	savedId: string | undefined
-): Record<string, unknown> | undefined {
-	const fields = requestFields(args, ctx);
+	savedId: string | undefined,
+	signal?: AbortSignal
+): Promise<Record<string, unknown> | undefined> {
+	const storedBody =
+		url === undefined ? await storedBodyUnder(ctx, savedId, args, signal) : undefined;
+	const fields = requestFields(args, ctx, storedBody);
 	if (url !== undefined) {
 		const elements = adHocElements(args);
 		// Ad hoc only: a by-id compose carries the saved request's own path, and
@@ -220,7 +232,7 @@ export const RUN_REQUEST_TOOLS: McpTool[] = [
 				.string()
 				.optional()
 				.describe(
-					'Body type: json, text, graphql, jsonrpc, xml, form-data, x-www-form-urlencoded (default text). For the two form types, write `body` as `key=value&key=value`; it is split into form fields. A body that sends a file (`binary`, or a form-data file part) cannot be sent from here - save it with create_request and run the saved request by id (run_request with `requestId` and no `url`, start_load_run with `requestId`, or run_collection). For graphql, a bare query document is enveloped as `{"query": ...}` and sent as application/json; an envelope you write yourself is sent unchanged. That is the POST transport: with `method` GET the same document is sent as `query`/`operationName`/`variables` query parameters and no body, which is what GraphQL-over-HTTP defines GET to mean - so use POST for a mutation, and note that a GET is what a request gets by default. For jsonrpc, a bare call object gains `"jsonrpc":"2.0"` - plus `"id":1` when it names no id - and is sent as application/json; a frame already declaring a string `"jsonrpc"` is sent byte for byte, so write the frame yourself to choose your own id or to send a notification (no id). A top-level array is a batch call and is sent unchanged. An xml `body` is sent byte for byte as application/xml, and a text `body` as text/plain; a Content-Type you set yourself wins.'
+					'Body type: json, text, graphql, jsonrpc, xml, form-data, x-www-form-urlencoded (default text; with `requestId` and no `url`, the stored type). For the two form types, write `body` as `key=value&key=value`; it is split into form fields. A body that sends a file (`binary`, or a form-data file part) cannot be sent from here - save it with create_request and run the saved request by id (run_request with `requestId` and no `url`, start_load_run with `requestId`, or run_collection). For graphql, a bare query document is enveloped as `{"query": ...}` and sent as application/json; an envelope you write yourself is sent unchanged. That is the POST transport: with `method` GET the same document is sent as `query`/`operationName`/`variables` query parameters and no body - so use POST for a mutation, and note that a GET is what a request gets by default. For jsonrpc, a bare call object gains `"jsonrpc":"2.0"` - plus `"id":1` when it names no id - and is sent as application/json; a frame already declaring a string `"jsonrpc"` is sent byte for byte, so write the frame yourself to choose your own id or to send a notification (no id). A top-level array is a batch call and is sent unchanged. An xml `body` is sent byte for byte as application/xml, and a text `body` as text/plain; a Content-Type you set yourself wins.'
 				),
 			auth: authInput,
 			httpVersion: z
@@ -271,8 +283,6 @@ export const RUN_REQUEST_TOOLS: McpTool[] = [
 			// An empty `url` names no target, the same as an absent one.
 			const url = str(args, "url") || undefined;
 			const linkId = str(args, "requestId");
-			const target = composeTarget(args, ctx, url, linkId);
-			if (target === undefined) return errorResult(NO_TARGET_ERROR, "input");
 			const sendsSaved = url === undefined;
 
 			// Compose engine-side (pure), gate on the composed URL, then execute
@@ -283,6 +293,8 @@ export const RUN_REQUEST_TOOLS: McpTool[] = [
 			// its refusal is answered below with this gate's remedy.
 			let payload: Record<string, unknown>;
 			try {
+				const target = await composeTarget(args, ctx, url, linkId, signal);
+				if (target === undefined) return errorResult(NO_TARGET_ERROR, "input");
 				const composeBody = {
 					...target,
 					collectionId: str(args, "collectionId"),

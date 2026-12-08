@@ -1192,6 +1192,43 @@ describe("dispatchTool", () => {
 		expect(payload.httpVersion).toBe("http1.1");
 	});
 
+	// A body alone over a saved request keeps the stored mode, and an mcp body
+	// the stored tool (#4223). Mutation check: skip the stored read in
+	// `storedBodyUnder` and the overlay is `text` with no tool.
+	test.each([
+		["a body alone", {}],
+		['bodyType "mcp"', { bodyType: "mcp" }],
+	])("start_load_run: %s over a saved mcp request keeps its mode and tool", async (_c, extra) => {
+		const tool = { name: "search", inputSchema: { type: "object" } };
+		const client = savedRequestClient();
+		vi.mocked(client.getRequest).mockResolvedValue({
+			id: "req_1",
+			body: { mode: "mcp", content: "{}", mcpTool: tool },
+		});
+		const res = await dispatchTool(
+			"start_load_run",
+			{ requestId: "req_1", body: "{}", ...extra, duration: "30s", confirmed: true },
+			ctxWith(client, { allowlist: ["api.example.com"] })
+		);
+
+		expect(res.isError).toBeFalsy();
+		const composeBody = (client.composeRequest as ReturnType<typeof vi.fn>).mock.calls[0][0];
+		expect(composeBody.request.body).toEqual({ mode: "mcp", content: "{}", mcpTool: tool });
+	});
+
+	test("start_load_run: an ad-hoc body alone is still text", async () => {
+		const client = fakeClient();
+		await dispatchTool(
+			"start_load_run",
+			{ url: "https://api.example.com/x", body: "hi", duration: "30s", confirmed: true },
+			ctxWith(client, { allowlist: ["api.example.com"] })
+		);
+
+		const composeBody = (client.composeRequest as ReturnType<typeof vi.fn>).mock.calls[0][0];
+		expect(composeBody.request.body).toEqual({ mode: "text", content: "hi" });
+		expect(client.getRequest).not.toHaveBeenCalled();
+	});
+
 	test("start_load_run checks the allowlist against the saved request's host", async () => {
 		const client = savedRequestClient();
 		const res = await dispatchTool(

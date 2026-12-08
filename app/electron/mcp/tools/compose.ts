@@ -39,7 +39,7 @@ import {
 } from "./kit.js";
 import { ID_KINDS, unknownIdText } from "./failure.js";
 import { boundExecuteResponse } from "./inline-body-bounds.js";
-import { bodyPayload, INLINE_FILE_REFUSAL } from "./request-body.js";
+import { bodyOver, bodyReadsStored, INLINE_FILE_REFUSAL } from "./request-body.js";
 import { selectEnvironment } from "./variable-blobs.js";
 import { REVEAL_SETTING_TOKEN, settingRemedy } from "../remedy.js";
 import {
@@ -91,11 +91,14 @@ function overrideRows(
  * Nothing here resolves `{{variables}}`: composition (interpolation, the `inherit` auth walk) is
  * engine-owned (issue #226) and MCP hands the engine raw strings. The body is emitted in the shape
  * the engine's `deserialize_request` reads: keyed off `mode`, not `type`, with `fields` rather than
- * `content` for the two form modes (see `bodyPayload`).
+ * `content` for the two form modes (see `bodyPayload`). @p storedBody is the saved request's body a
+ * by-id send lays this over ({@link storedBodyUnder}); without one, a `body` with no `bodyType` is
+ * `text`.
  */
 export function readRequestOverrides(
 	args: Record<string, unknown>,
-	ctx: ToolContext
+	ctx: ToolContext,
+	storedBody?: unknown
 ): Record<string, unknown> {
 	const out: Record<string, unknown> = {};
 	// Upper-cased because the engine's `parse_method` matches the verb exactly
@@ -117,10 +120,8 @@ export function readRequestOverrides(
 	if (str(args, "bodyType") === "binary" || args.file !== undefined) {
 		throw new ToolArgError(INLINE_FILE_REFUSAL, "policy");
 	}
-	const bodyContent = str(args, "body");
-	if (bodyContent !== undefined) {
-		out.body = bodyPayload(str(args, "bodyType") ?? "text", bodyContent);
-	}
+	const body = bodyOver(storedBody, args);
+	if (body) out.body = body.body;
 	// httpVersion is an override like any other field: `POST /compose` always emits a stored
 	// request's protocol, so a `start_load_run { requestId, httpVersion }` must lay the agent's
 	// choice over it. Forwarded only when supplied (an absent field on a URL-only call already
@@ -136,6 +137,30 @@ export function readRequestOverrides(
 	if (typeof args.followRedirects === "boolean") out.followRedirects = args.followRedirects;
 	if (typeof args.maxRedirects === "number") out.maxRedirects = args.maxRedirects;
 	return out;
+}
+
+/**
+ * The body stored on saved request @p requestId, read only when the call's `body` takes its mode or
+ * tool from it (`bodyReadsStored`, #4223): one local read per such send. `POST /compose` replaces
+ * the stored body object whole with an overlay's, so the merge happens here, where `bodyPayload`
+ * splits a form mode's `key=value` content. A 404 reads as {@link composeViaEngine}'s does.
+ */
+export async function storedBodyUnder(
+	ctx: ToolContext,
+	requestId: string | undefined,
+	args: Record<string, unknown>,
+	signal?: AbortSignal
+): Promise<unknown> {
+	if (requestId === undefined || !bodyReadsStored(args)) return undefined;
+	try {
+		const row = await ctx.client.getRequest(requestId, signal);
+		return isRecord(row) ? row.body : undefined;
+	} catch (err) {
+		if (err instanceof EngineRequestError && err.status === 404) {
+			throw new ToolArgError(unknownIdText(ID_KINDS.request, requestId), "not_found");
+		}
+		throw err;
+	}
 }
 
 /**
@@ -659,7 +684,8 @@ export async function composeLoadRunRequest(
 ): Promise<{ payload: Record<string, unknown>; droppedPreRequestScripts: number }> {
 	refuseAgentScripts(args, ctx);
 	const savedId = str(args, "requestId");
-	const overrides = readRequestOverrides(args, ctx);
+	const storedBody = await storedBodyUnder(ctx, savedId, args, signal);
+	const overrides = readRequestOverrides(args, ctx, storedBody);
 	const authArg = readAuthArg(args, ctx);
 	if (authArg) overrides.auth = authArg;
 
