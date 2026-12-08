@@ -9,7 +9,6 @@
 
 import type { KeyValueItem } from "@/types";
 import { generateId } from "@/lib/id";
-import { carryIds } from "@/components/shared/KeyValueEditor/key-value";
 import {
 	scanKeyValueLines,
 	unreadLinesOf,
@@ -17,6 +16,7 @@ import {
 	type ScannedLine,
 	type UnreadLine,
 } from "./kv-line";
+import { carryRowMembers } from "./bulk-carry";
 import { queryRowsOf } from "./path-variables";
 import { writesBareKey } from "./url";
 
@@ -54,8 +54,10 @@ export const unreadParamLines = (text: string): UnreadLine[] => unreadLinesOf(sc
  * Bulk Edit text as params: `key=value` per line, `key: value` accepted when the line has no `=`,
  * so a pasted header block parses; a leading `// ` disables the row (#1480). `page` is a
  * `valueless` row (`?page`), `page=` an empty value (`?page=`). A line restating a row of
- * `previous` (same key, value and `=`) keeps its id, each row once: `buildUrlWithParams` reads the
- * id to tell a carried row from an edited one (#1771), so a bulk commit edits only changed lines.
+ * `previous` (same key, value and `=`) is that row, each row once: its id (`buildUrlWithParams`
+ * reads it to tell a carried row from an edited one, #1771) and every member the text cannot spell,
+ * `description` among them (#4237). A line with a previous row's key and a new value keeps only
+ * that row's `description` (`carryRowMembers`).
  *
  * @param text - Params in text format
  * @param previous - The rows the text was formatted from, if any
@@ -79,14 +81,13 @@ export const parseParamsFromText = (
 	}
 
 	// The `//` marker is no part of what a line restates: toggling a row off in text keeps its id.
-	return carryIds(
-		queryRowsOf(previous),
-		params,
-		(p, row) =>
-			p.key === row.key &&
-			p.value === row.value &&
-			writesBareKey(p) === (row.valueless === true)
-	);
+	return carryRowMembers(queryRowsOf(previous), params, {
+		restates: (prev, row) =>
+			prev.key === row.key &&
+			prev.value === row.value &&
+			writesBareKey(prev) === (row.valueless === true),
+		sameKey: (prev, row) => prev.key === row.key,
+	});
 };
 
 /**

@@ -16,6 +16,7 @@
 
 import type { KeyValueItem } from "@/types";
 import { generateId } from "@/lib/id";
+import { carryRowMembers } from "./bulk-carry";
 import {
 	scanKeyValueLines,
 	unreadLinesOf,
@@ -47,13 +48,20 @@ const scanHeaderLines = (text: string): ScannedLine[] => scanKeyValueLines(text,
 
 /**
  * Bulk Edit text as header rows: `Header-Name: value` per line, `Header-Name=value` accepted, a
- * leading `// ` disabling the row (#1480). Every row is rebuilt, so a `source` marker (#1481) does
- * not survive Bulk Edit, matched or not: the text form is the user restating every row by hand.
+ * leading `// ` disabling the row (#1480). A line restating a row of `previous` (same name and
+ * value) is that row: its id and every member the text cannot spell, `description` among them
+ * (#4237). A line with a previous row's name (any case) and a new value keeps only that row's
+ * `description`. A `source` marker (#1481) never survives Bulk Edit, matched or not: the text form
+ * is the user restating every row by hand.
  *
  * @param text - Headers in text format
+ * @param previous - The rows the text was formatted from, if any
  * @returns Array of KeyValueItem
  */
-export const parseHeadersFromText = (text: string): KeyValueItem[] => {
+export const parseHeadersFromText = (
+	text: string,
+	previous: readonly KeyValueItem[] = []
+): KeyValueItem[] => {
 	const headers: KeyValueItem[] = [];
 
 	for (const { parsed, enabled } of scanHeaderLines(text)) {
@@ -66,7 +74,14 @@ export const parseHeadersFromText = (text: string): KeyValueItem[] => {
 		});
 	}
 
-	return headers;
+	return carryRowMembers(
+		previous.map(({ source: _unspelled, ...row }) => row),
+		headers,
+		{
+			restates: (prev, row) => prev.key === row.key && prev.value === row.value,
+			sameKey: (prev, row) => prev.key.toLowerCase() === row.key.toLowerCase(),
+		}
+	);
 };
 
 /**

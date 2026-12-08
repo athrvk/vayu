@@ -250,6 +250,48 @@ describe("isNoOpHeadersEdit", () => {
 	});
 });
 
+describe("a bulk commit keeps what the text cannot spell (#4237)", () => {
+	const row = (id: string, key: string, value: string, extra: Partial<KeyValueItem> = {}) => ({
+		id,
+		key,
+		value,
+		enabled: true,
+		...extra,
+	});
+
+	it("gives a restating line its row's id and description, and drops the source marker", () => {
+		const previous = [row("1", "Accept", "*/*", { description: "d", source: "body-mode" })];
+		const [kept] = parseHeadersFromText("// Accept: */*", previous);
+		expect(kept).toEqual({
+			id: "1",
+			key: "Accept",
+			value: "*/*",
+			enabled: false,
+			description: "d",
+		});
+	});
+
+	it("gives an edited line its row's description by name in any case, with a new id", () => {
+		const [edited] = parseHeadersFromText("accept: text/html", [
+			row("1", "Accept", "*/*", { description: "d" }),
+		]);
+		expect(edited).toMatchObject({ key: "accept", value: "text/html", description: "d" });
+		expect(edited.id).not.toBe("1");
+	});
+
+	it("claims restating lines before edited ones, then the first unclaimed row of the name", () => {
+		const previous = [
+			row("1", "Set-Cookie", "a=1", { description: "first" }),
+			row("2", "Set-Cookie", "b=2", { description: "second" }),
+		];
+		const parsed = parseHeadersFromText("Set-Cookie: z\nSet-Cookie: a=1", previous);
+		expect(parsed.map((h) => [h.id === "1", h.description])).toEqual([
+			[false, "second"],
+			[true, "first"],
+		]);
+	});
+});
+
 describe("unreadHeaderLines (#3694)", () => {
 	it("names a line with no separator and the line it sits on, while the rest still parse", () => {
 		const text = "A: 1\nnocolon\nB: 2";

@@ -79,7 +79,7 @@ export function bulkTextPatch(
 		return queryTablePatch(request, parseParamsFromText(text, request.params));
 	}
 	if (isNoOpHeadersEdit(text, request.headers)) return null;
-	return { headers: withTrailingBlank(parseHeadersFromText(text)) };
+	return { headers: withTrailingBlank(parseHeadersFromText(text, request.headers)) };
 }
 
 /**

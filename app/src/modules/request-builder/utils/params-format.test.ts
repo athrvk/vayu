@@ -230,6 +230,54 @@ describe("a bulk commit keeps the ids of unchanged rows", () => {
 	});
 });
 
+describe("a bulk commit keeps what the text cannot spell (#4237)", () => {
+	const row = (id: string, value: string, extra: Partial<KeyValueItem> = {}): KeyValueItem => ({
+		id,
+		key: "tag",
+		value,
+		enabled: true,
+		...extra,
+	});
+
+	it("gives a restating line the row's members, with the text's own enabled and bareness", () => {
+		const previous = [
+			row("1", "a", { description: "first", source: "body-mode", type: "text" }),
+			{ ...row("2", "", { description: "bare" }), key: "flag", valueless: true as const },
+		];
+		const [kept, notBare] = parseParamsFromText("// tag=a\nflag=", previous);
+		expect(kept).toEqual({ ...previous[0], enabled: false });
+		expect(notBare).toMatchObject({ key: "flag", value: "", description: "bare" });
+		expect(notBare.valueless).toBeUndefined();
+	});
+
+	it("gives an edited line its row's description and a new id", () => {
+		const [edited] = parseParamsFromText("tag=b", [row("1", "a", { description: "first" })]);
+		expect(edited).toMatchObject({ key: "tag", value: "b", description: "first" });
+		expect(edited.id).not.toBe("1");
+	});
+
+	it("leaves a description off a line that matches no key", () => {
+		const [added] = parseParamsFromText("other=b", [row("1", "a", { description: "first" })]);
+		expect(added.description).toBeUndefined();
+	});
+
+	it("claims restating lines before edited ones, then the first unclaimed row of the key", () => {
+		const previous = [
+			row("1", "a", { description: "first" }),
+			row("2", "b", { description: "second" }),
+			row("3", "c", { description: "third" }),
+		];
+		// `tag=z` edits a row, but `tag=a` below restates the first: the edit takes the second.
+		const parsed = parseParamsFromText("tag=z\ntag=a\ntag=y\ntag=x", previous);
+		expect(parsed.map((p) => [p.id === "1", p.description])).toEqual([
+			[false, "second"],
+			[true, "first"],
+			[false, "third"],
+			[false, undefined],
+		]);
+	});
+});
+
 describe("unreadParamLines (#3694)", () => {
 	it("names a line with an empty key and the line it sits on, while the rest still parse", () => {
 		const text = "a=1\n=novalue\nb=2";
