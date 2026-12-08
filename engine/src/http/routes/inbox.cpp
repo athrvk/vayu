@@ -140,6 +140,13 @@ std::string path_of (const std::string& target) {
  * overriding it, and cpp-httplib's own `SSLServer` does the same.
  * `process_request` and the members the override reads are protected.
  *
+ * The override covers the thread-per-connection accept loop only. With
+ * keep-alive parking on (`set_keep_alive_parking`, whose default is the
+ * `CPPHTTPLIB_KEEPALIVE_PARKING` macro), cpp-httplib serves every connection
+ * through the private `new_keep_alive_connection` instead and never calls it,
+ * so this listener leaves parking off;
+ * `RecordsAPathPastTheRegexRouteLimitWithItsBody` fails if it is turned on.
+ *
  * The mirror is copied library code with an exit on record: #1283 tracks
  * upstreaming a public request-setup hook (or a matcher-free default handler),
  * after which this class and its version assert go and the two inbox tests
@@ -222,13 +229,14 @@ class AnyPathServer final : public httplib::Server {
         // expect-100 handler runs outside it, and the task queue calls the job
         // with no catch: the process would terminate, on the one listener that
         // may bind past loopback.
-        static_assert (std::string_view (CPPHTTPLIB_VERSION) == "0.65.0",
+        static_assert (std::string_view (CPPHTTPLIB_VERSION) == "0.70.0",
         "cpp-httplib moved: re-read Server::process_and_close_socket, "
         "confirm this override still mirrors it, then update this assert - "
         "or retire the mirror entirely if the release carries a public "
-        "request-setup hook (issue #1283). As of 0.65.0 it does not: "
+        "request-setup hook (issue #1283). As of 0.70.0 it does not: "
         "`set_pre_request_handler` is a `HandlerWithResponse`, which takes a "
-        "`const Request&` and so cannot rewrite the path either.");
+        "`const Request&` and so cannot rewrite the path either, and "
+        "`set_accept_handler` sees the socket before any request is read.");
 
         std::string remote_addr;
         int remote_port = 0;

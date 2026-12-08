@@ -457,7 +457,7 @@ jobs:
       # job above fails the build if they drift. `SCCACHE_GHA_ENABLED` selects
       # the ref-scoped GHA backend, so the entries this compile produces land in
       # the master scope a tag build reads - the whole point of warming here.
-      VCPKG_COMMIT: 'e529425f2f43d773d0a59517c8d89367d68bb7fd'
+      VCPKG_COMMIT: 'b108317a9117d36182ce050ddd3ffba94dd2b7c6'
       VCPKG_BINARY_SOURCES: 'clear;files,${{ github.workspace }}/.vcpkg-archives,readwrite'
       SCCACHE_GHA_ENABLED: 'true'
 

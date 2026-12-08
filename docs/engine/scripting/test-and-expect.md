@@ -250,13 +250,13 @@ Notes on the edges:
   Both are chai's chainable methods: read without a call they hand the chain on, so `.to.be.an.instanceof(Array)` runs, and called they return it, so `.an('array').that.includes(1)` does too.
 - **`jsonSchema(schema[, options])` is draft-07** and runs on the engine's validator rather than ajv.
   A failure names the first path that broke the schema; a constraint that records no detail (`propertyNames`, a `false` schema) yields one failure at the body root that names the schema path instead.
-  A keyword it cannot evaluate - one from JSON Schema 2019-09 or 2020-12 such as `unevaluatedProperties`, OpenAPI's `nullable`, or a `propertyNames` nested anywhere below the schema's root - fails the assertion in **both** polarities and is named, because ignoring it would make the schema looser (or, under `not`, stricter) and neither verdict could be trusted.
-  A root `propertyNames` is evaluated; a nested one (in `properties`, `items`, an `allOf` member, a `$ref` target, ...) is not, because valijson builds it from its parent's node path and so never runs its own subschema (#2729), where ajv does evaluate it.
+  A keyword it cannot evaluate - one from JSON Schema 2019-09 or 2020-12 such as `unevaluatedProperties`, or OpenAPI's `nullable` - fails the assertion in **both** polarities and is named, because ignoring it would make the schema looser (or, under `not`, stricter) and neither verdict could be trusted.
+  `propertyNames` is evaluated wherever it sits, at the root and in any nested subschema (#2729).
   A schema that refers to itself without describing any value (`A` is `{ "$ref": "#/components/schemas/A" }`, or loops through `allOf`, `anyOf`, `oneOf`, `not` or `if`) is refused: `jsonSchema` throws a `TypeError` that names the loop, as it does for any schema the validator cannot read.
   The validator would otherwise recurse until the engine died.
   A recursive schema that steps into a property or an item (a tree node) is fine.
   `options` is ajv's and is accepted and not read.
-  `format` is checked for `date`, `time`, `date-time`, `ipv4`, `email`, `uri`, `uuid`, `hostname` and `ipv6`; any other name (`uri-reference`, `int64`, ...) is an annotation and passes any string, where ajv would reject some of them.
+  `format` is checked for `date`, `time`, `date-time`, `ipv4`, `ipv6`, `hostname`, `json-pointer`, `relative-json-pointer`, `email`, `uri` and `uuid`; any other name (`uri-reference`, `int64`, `regex`, ...) is an annotation and passes any string, where ajv would reject some of them.
   `require('ajv')` is on [the shelf](require-shelf.md#ajv) and is the real library; `jsonSchema` stays on the engine's validator, and [where the two answer differently](require-shelf.md#ajv) is pinned.
   The declarative [`assert.jsonschema`](../elements.md) element runs on the same validator, so it shares all of the above: the draft-07 limit, the named unevaluated keywords (which fail it rather than pass it), the refused loop and the `format` list.
   It is the choice when the check should be a step's assertion row or run on a load run's cheap path, which a script step is not.

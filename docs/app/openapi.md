@@ -962,14 +962,13 @@ the verdict instead: the chip reads *Schema partly checked* and the Tests tab
 lists which keywords went unread. A body can pass every check that ran while the
 part of its schema that would have rejected it was never looked at, and saying so
 is the only honest way to show a green verdict beside a schema that was half
-read. A `propertyNames` nested below a schema's root - in a property, an
-`items`, an `allOf` member or a `$ref` target - is named the same way even
-though it is draft-07: the validator only evaluates the root one (#2729).
+read.
 
-**`format` is asserted for `date`, `time`, `date-time`, `ipv4`, `email`, `uri`,
-`uuid`, `hostname` and `ipv6`** (the checks are in
-`engine/src/core/schema_format.cpp`). Any other name - `int64`, `binary`,
-`uri-reference` - is an annotation the specification allows a validator to
+**`format` is asserted for `date`, `time`, `date-time`, `ipv4`, `ipv6`,
+`hostname`, `json-pointer`, `relative-json-pointer`, `email`, `uri` and
+`uuid`** (the last three are in `engine/src/core/schema_format.cpp`, the rest
+are the validator's own). Any other name - `int64`, `binary`, `uri-reference`,
+`regex` - is an annotation the specification allows a validator to
 ignore, so it never fails a body and is not counted as an unread keyword.
 
 ## Schema validation under load

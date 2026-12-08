@@ -34,6 +34,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -761,8 +762,8 @@ TEST (SchemaKeywordVerdictTest, AFalseSchemaRejectsWithoutClaimingAKeyword) {
 }
 
 // The message lists every occurrence in the schema's text, not only the one that
-// refused: valijson ignores a `propertyNames` beside a `$ref` or nested in a
-// subschema, so the refusing one cannot be told apart from the rest.
+// refused: valijson records no context for the one that refused, so it cannot be
+// told apart from the rest.
 TEST (SchemaKeywordVerdictTest, ASilentRefusalListsEachPropertyNamesPathOnce) {
     // A property literally called "propertyNames" is a name, not the keyword.
     const char* const schema = R"({
@@ -797,15 +798,17 @@ TEST (SchemaKeywordVerdictTest, ASilentRefusalNamesAtMostThreePaths) {
     << verdict.failures.front ().message;
 }
 
-// ─── A nested `propertyNames` is disclosed, not validated (issue #2729) ─────
+// ─── A nested `propertyNames` is validated (issue #2729) ────────────────────
 
 namespace {
 
-/// The count `collect_unevaluated_keywords` gives `propertyNames` for @p schema
+/// The count `collect_unevaluated_keywords` gives @p keyword for @p schema
 /// (zero when it names none).
-size_t property_names_gaps (const json& schema, const json& ref_roots = json::object ()) {
-    for (const auto& [keyword, count] : collect_unevaluated_keywords (schema, ref_roots)) {
-        if (keyword == "propertyNames") {
+size_t keyword_gaps (const json& schema,
+std::string_view keyword,
+const json& ref_roots = json::object ()) {
+    for (const auto& [name, count] : collect_unevaluated_keywords (schema, ref_roots)) {
+        if (name == keyword) {
             return count;
         }
     }
@@ -814,84 +817,70 @@ size_t property_names_gaps (const json& schema, const json& ref_roots = json::ob
 
 } // namespace
 
-// valijson builds a `propertyNames` subschema from its parent's node path, so a
-// nested one is never the subschema that runs: the body below is refused by
-// ajv and accepted here, and the verdict has to say a keyword went unread.
-TEST (SchemaKeywordVerdictTest, ANestedPropertyNamesIsDisclosedBecauseTheValidatorIgnoresIt) {
+TEST (SchemaKeywordVerdictTest, ANestedPropertyNamesRefusesANameThatFailsItsSchema) {
     const char* const schema =
     R"({"properties": {"o": {"propertyNames": {"pattern": "^[a-z]+$"}}}})";
-    const auto verdict = judge (schema, R"({"o": {"aB": 1}})");
-
-    EXPECT_TRUE (verdict.valid)
-    << "the validator cannot see the nested keyword";
-    ASSERT_EQ (verdict.unevaluated_keywords.size (), 1u);
-    EXPECT_EQ (verdict.unevaluated_keywords.front ().first, "propertyNames");
-    EXPECT_EQ (verdict.unevaluated_keywords.front ().second, 1u);
+    expect_accepted (schema, R"({"o": {"ab": 1}})");
+    expect_rejected (schema, R"({"o": {"aB": 1}})");
+    EXPECT_TRUE (judge (schema, R"({"o": {"aB": 1}})").unevaluated_keywords.empty ());
 }
 
-TEST (SchemaKeywordVerdictTest, APropertyNamesIsDisclosedWhereverItIsNested) {
-    const std::vector<std::pair<std::string, std::string>> positions = {
-        { "properties", R"({"properties": {"o": {"propertyNames": {"maxLength": 1}}}})" },
-        { "patternProperties", R"({"patternProperties": {"^x": {"propertyNames": {"maxLength": 1}}}})" },
-        { "additionalProperties", R"({"additionalProperties": {"propertyNames": {"maxLength": 1}}})" },
-        { "allOf", R"({"allOf": [{"propertyNames": {"maxLength": 1}}]})" },
-        { "anyOf", R"({"anyOf": [{"propertyNames": {"maxLength": 1}}]})" },
-        { "oneOf", R"({"oneOf": [{"propertyNames": {"maxLength": 1}}]})" },
-        { "not", R"({"not": {"propertyNames": {"maxLength": 1}}})" },
-        { "items", R"({"items": {"propertyNames": {"maxLength": 1}}})" },
-        { "tuple items", R"({"items": [{"propertyNames": {"maxLength": 1}}]})" },
-        { "propertyNames", R"({"propertyNames": {"propertyNames": {"maxLength": 1}}})" },
-        { "dependencies", R"({"dependencies": {"a": {"propertyNames": {"maxLength": 1}}}})" },
+TEST (SchemaKeywordVerdictTest, APropertyNamesIsValidatedWhereverItIsNested) {
+    // Each schema nests `propertyNames: {maxLength: 1}`; each body puts a
+    // two-letter name where it applies, or under `not` satisfies it.
+    const std::vector<std::tuple<std::string, std::string, std::string>> positions = {
+        { "properties", R"({"properties": {"o": {"propertyNames": {"maxLength": 1}}}})",
+        R"({"o": {"ab": 1}})" },
+        { "patternProperties", R"({"patternProperties": {"^x": {"propertyNames": {"maxLength": 1}}}})",
+        R"({"x": {"ab": 1}})" },
+        { "additionalProperties", R"({"additionalProperties": {"propertyNames": {"maxLength": 1}}})",
+        R"({"z": {"ab": 1}})" },
+        { "allOf", R"({"allOf": [{"propertyNames": {"maxLength": 1}}]})", R"({"ab": 1})" },
+        { "anyOf", R"({"anyOf": [{"propertyNames": {"maxLength": 1}}]})", R"({"ab": 1})" },
+        { "oneOf", R"({"oneOf": [{"propertyNames": {"maxLength": 1}}]})", R"({"ab": 1})" },
+        { "not", R"({"not": {"propertyNames": {"maxLength": 1}}})", R"({"a": 1})" },
+        { "items", R"({"items": {"propertyNames": {"maxLength": 1}}})", R"([{"ab": 1}])" },
+        { "tuple items", R"({"items": [{"propertyNames": {"maxLength": 1}}]})", R"([{"ab": 1}])" },
+        { "dependencies", R"({"dependencies": {"a": {"propertyNames": {"maxLength": 1}}}})",
+        R"({"a": 1, "bc": 2})" },
+        { "$ref",
+        R"({"properties": {"o": {"$ref": "#/definitions/named"}},
+            "definitions": {"named": {"propertyNames": {"maxLength": 1}}}})",
+        R"({"o": {"ab": 1}})" },
     };
-    for (const auto& [where, schema] : positions) {
-        EXPECT_EQ (property_names_gaps (json::parse (schema)), 1u) << where << ": " << schema;
+    for (const auto& [where, schema, body] : positions) {
+        const auto verdict = judge (schema.c_str (), body.c_str ());
+        EXPECT_FALSE (verdict.valid) << where << ": " << schema << " vs " << body;
+        EXPECT_TRUE (verdict.unevaluated_keywords.empty ()) << where;
     }
 }
 
-TEST (SchemaKeywordVerdictTest, ANestedPropertyNamesBehindARefIsCountedOnce) {
-    // The target is reached once through the ref and once in place; one keyword
-    // is one gap.
-    const auto in_place = json::parse (R"({
-        "properties": {"a": {"$ref": "#/definitions/named"}},
-        "definitions": {"named": {"propertyNames": {"maxLength": 1}}}
-    })");
-    EXPECT_EQ (property_names_gaps (in_place), 1u);
-
-    // Two refs to one target are still one keyword in the schema.
-    const auto twice = json::parse (R"({
-        "properties": {"a": {"$ref": "#/definitions/named"},
-                       "b": {"$ref": "#/definitions/named"}},
-        "definitions": {"named": {"propertyNames": {"maxLength": 1}}}
-    })");
-    EXPECT_EQ (property_names_gaps (twice), 1u);
-
-    // A document-level ref root, where the target is only reachable by the ref.
+TEST (SchemaKeywordVerdictTest, APropertyNamesBehindADocumentRefIsValidated) {
     const auto ref_roots = json::parse (R"({"components": {"schemas": {
         "Named": {"propertyNames": {"maxLength": 1}}}}})");
-    EXPECT_EQ (property_names_gaps (
-               json::parse (R"({"$ref": "#/components/schemas/Named"})"), ref_roots),
-    1u);
+    const auto schema = json::parse (R"({"$ref": "#/components/schemas/Named"})");
+    EXPECT_TRUE (validate_body_against_schema (schema, ref_roots, json::parse (R"({"a": 1})"))
+    .valid);
+    EXPECT_FALSE (validate_body_against_schema (schema, ref_roots, json::parse (R"({"ab": 1})"))
+    .valid);
+    EXPECT_EQ (keyword_gaps (schema, "propertyNames", ref_roots), 0u);
 }
 
-TEST (SchemaKeywordVerdictTest, EachNestedPropertyNamesIsOneGap) {
+TEST (SchemaKeywordVerdictTest, APropertyNamesIsNeverAnUnevaluatedKeyword) {
     const auto schema = json::parse (R"({
-        "properties": {"a": {"propertyNames": {"maxLength": 1}}},
+        "propertyNames": {"minLength": 1},
+        "properties": {"a": {"propertyNames": {"maxLength": 1}}, "b": {"$ref": "#"}},
         "allOf": [{"propertyNames": {"minLength": 1}}],
         "items": {"propertyNames": {"pattern": "^a"}}
     })");
-    EXPECT_EQ (property_names_gaps (schema), 3u);
+    EXPECT_TRUE (collect_unevaluated_keywords (schema, json::object ()).empty ());
 }
 
-TEST (SchemaKeywordVerdictTest, TheRootPropertyNamesStaysValidatedAndUndisclosed) {
+TEST (SchemaKeywordVerdictTest, TheRootPropertyNamesIsValidated) {
     const char* const schema = R"({"propertyNames": {"pattern": "^[a-z]+$"}})";
     expect_rejected (schema, R"({"aB": 1})");
     expect_accepted (schema, R"({"ab": 1})");
     EXPECT_TRUE (judge (schema, R"({"aB": 1})").unevaluated_keywords.empty ());
-
-    // A property literally called "propertyNames" is data, not the keyword.
-    const auto named =
-    json::parse (R"({"properties": {"propertyNames": {"type": "object"}}})");
-    EXPECT_EQ (property_names_gaps (named), 0u);
 }
 
 // draft-07 `dependencies` maps a property name to a subschema, so a keyword
@@ -909,12 +898,11 @@ TEST (SchemaKeywordVerdictTest, AnUnevaluatedKeywordUnderDependenciesIsDisclosed
 // The array form lists property names, not a schema: nothing in it is a keyword,
 // even a name that spells one.
 TEST (SchemaKeywordVerdictTest, TheArrayFormOfDependenciesHoldsNoSubschema) {
-    const char* const schema =
-    R"({"dependencies": {"a": ["propertyNames", "nullable"], "b": []}})";
+    const char* const schema = R"({"dependencies": {"a": ["prefixItems", "nullable"], "b": []}})";
     EXPECT_TRUE (
     collect_unevaluated_keywords (json::parse (schema), json::object ()).empty ());
 
-    const auto verdict = judge (schema, R"({"a": 1, "propertyNames": 2, "nullable": 3})");
+    const auto verdict = judge (schema, R"({"a": 1, "prefixItems": 2, "nullable": 3})");
     EXPECT_TRUE (verdict.valid);
     EXPECT_TRUE (verdict.unevaluated_keywords.empty ());
 
@@ -926,9 +914,9 @@ TEST (SchemaKeywordVerdictTest, TheArrayFormOfDependenciesHoldsNoSubschema) {
 // Both spellings side by side: only the object-valued one is walked.
 TEST (SchemaKeywordVerdictTest, DependenciesMixingBothFormsDisclosesOnlyTheSchema) {
     const auto schema = json::parse (R"({
-        "dependencies": {"a": ["b"], "c": {"propertyNames": {"maxLength": 1}}}
+        "dependencies": {"a": ["b"], "c": {"prefixItems": [{"type": "string"}]}}
     })");
-    EXPECT_EQ (property_names_gaps (schema), 1u);
+    EXPECT_EQ (keyword_gaps (schema, "prefixItems"), 1u);
 }
 
 // A name under `dependencies` is data, and so is a property called
@@ -941,27 +929,23 @@ TEST (SchemaKeywordVerdictTest, ANameCalledDependenciesIsNotTheKeyword) {
     EXPECT_TRUE (collect_unevaluated_keywords (named, json::object ()).empty ());
 
     const auto nested = json::parse (R"({
-        "properties": {"dependencies": {"propertyNames": {"maxLength": 1}}}
+        "properties": {"dependencies": {"prefixItems": [{"type": "string"}]}}
     })");
-    EXPECT_EQ (property_names_gaps (nested), 1u);
+    EXPECT_EQ (keyword_gaps (nested, "prefixItems"), 1u);
 }
 
-// With a `$ref` back to `#` in the schema valijson no longer builds the root
-// keyword's own subschema either, so the root `propertyNames` is as unread as a
-// nested one: neither the root body nor the one below it is refused by it.
-TEST (SchemaKeywordVerdictTest, TheRootPropertyNamesReachedByARefBackToTheRootIsDisclosed) {
+// A `$ref` back to `#` reaches the root keyword from below, and the body there
+// is judged by it as the root body is.
+TEST (SchemaKeywordVerdictTest, TheRootPropertyNamesReachedByARefBackToTheRootIsValidated) {
     const char* const schema = R"({
         "propertyNames": {"pattern": "^[a-z]+$"},
         "properties": {"a": {"$ref": "#"}, "b": {"items": {"$ref": "#"}}}
     })";
-    EXPECT_TRUE (judge (schema, R"({"aB": 1})").valid);
-    const auto verdict = judge (schema, R"({"a": {"aB": 1}})");
-    EXPECT_TRUE (verdict.valid)
-    << "the validator cannot see the keyword below the root";
-    // Two refs reach one keyword: one gap.
-    ASSERT_EQ (verdict.unevaluated_keywords.size (), 1u);
-    EXPECT_EQ (verdict.unevaluated_keywords.front ().first, "propertyNames");
-    EXPECT_EQ (verdict.unevaluated_keywords.front ().second, 1u);
+    expect_rejected (schema, R"({"aB": 1})");
+    expect_rejected (schema, R"({"a": {"aB": 1}})");
+    expect_rejected (schema, R"({"b": [{"aB": 1}]})");
+    expect_accepted (schema, R"({"a": {"b": [{"c": 1}]}})");
+    EXPECT_TRUE (judge (schema, R"({"a": {"aB": 1}})").unevaluated_keywords.empty ());
 }
 
 // ─── `format` (issue #2581) ─────────────────────────────────────────────────
@@ -1071,13 +1055,27 @@ TEST (SchemaFormatTest, AnUnknownFormatStaysAnAnnotation) {
 TEST (SchemaFormatTest, TheFormatsValijsonChecksAreReportedOnce) {
     // The extra constraint must not repeat a name valijson owns, or each
     // failure would be counted twice in `failuresTotal`.
-    const auto date = format_verdict ("date", "2022-13-01");
-    EXPECT_FALSE (date.valid);
-    EXPECT_EQ (date.failures_total, 1u);
-    const auto ipv4 = format_verdict ("ipv4", "999.1.1.1");
-    EXPECT_FALSE (ipv4.valid);
-    EXPECT_EQ (ipv4.failures_total, 1u);
+    const std::vector<std::pair<std::string, std::string>> refused = { { "date", "2022-13-01" },
+        { "ipv4", "999.1.1.1" }, { "hostname", "a_b.com" },
+        { "ipv6", "1.2.3.4" }, { "json-pointer", "no-slash" } };
+    for (const auto& [format, value] : refused) {
+        const auto verdict = format_verdict (format, value);
+        EXPECT_FALSE (verdict.valid) << format;
+        EXPECT_EQ (verdict.failures_total, 1u) << format;
+    }
     EXPECT_TRUE (format_accepts ("ipv4", "10.0.0.1"));
+}
+
+// valijson would compile the string with `std::regex`, whose compiler recurses
+// per character: this value overflows the stack, wherever the format sits.
+TEST (SchemaFormatTest, TheRegexFormatStaysAnAnnotation) {
+    EXPECT_TRUE (format_accepts ("regex", "("));
+    const auto schema = json::parse (R"({"properties": {"a": {"$ref": "#/definitions/r"}},
+        "definitions": {"r": {"type": "string", "format": "regex"}}})");
+    const auto verdict = validate_document_against_schema (
+    schema, json{ { "a", std::string (200000, '(') } });
+    ASSERT_HAS_VALUE (verdict);
+    EXPECT_TRUE (verdict->valid);
 }
 
 TEST (SchemaFormatTest, AFailureNamesTheFieldAndTheFormat) {

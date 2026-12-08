@@ -11,15 +11,17 @@
  * @brief The JSON Schema `format` checkers valijson does not have (issue
  *        #2581).
  *
- * valijson asserts `format` for `date`, `time`, `date-time` and `ipv4` and
- * treats every other name as an annotation, so on its own `{"format": "email"}`
- * passes `"not-an-email"`, and a contract or a `jsonSchema` assertion relying
- * on it reports a clean body. valijson has no checker table to extend; its one
+ * valijson asserts `format` for `date`, `time`, `date-time`, `ipv4`, `ipv6`,
+ * `hostname`, `json-pointer`, `relative-json-pointer` and `regex` and treats
+ * every other name as an annotation, so on its own `{"format": "email"}` passes
+ * `"not-an-email"`, and a contract or a `jsonSchema` assertion relying on it
+ * reports a clean body. valijson has no checker table to extend; its one
  * extension point is a custom constraint, which `schema_validation.cpp` adds
  * beside the built-in one for the names listed here. A name absent from the
  * table stays an annotation, as the specification allows (`int64`, `binary`,
- * `uri-reference`, ...), and the four valijson already checks are deliberately
- * not repeated, so a failure is reported once.
+ * `uri-reference`, ...), and the names valijson checks are deliberately not
+ * repeated, so a failure is reported once. (`regex` is the exception the other
+ * way: `schema_validation.cpp` keeps it from valijson, see there.)
  *
  * Each checker is a plain predicate over the string, written against the RFC
  * its name cites rather than as a regular expression: `std::regex` recurses per

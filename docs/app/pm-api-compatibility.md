@@ -688,9 +688,7 @@ are the answers recorded as different, and the reason for each:
 
 A keyword `jsonSchema` refuses to pass on (2019-09 and later, and OpenAPI's
 `nullable` and `discriminator`) is one ajv 6 ignores, so the same schema passes
-`ajv` with the keyword left out. A `propertyNames` below the schema root is the
-exception: ajv evaluates it, `jsonSchema` does not, so ajv can reject a body
-that `jsonSchema` only discloses.
+`ajv` with the keyword left out.
 
 **`tv4`** is npm's `tv4` package, version 1.3.0, the version Postman's sandbox
 pins, minified (the package ships no minified build). `require('tv4')` and the
@@ -986,15 +984,13 @@ on `pm.response.to.have`, and is checked by the engine's draft-07 validator
 rather than ajv. A failure names the first path that broke the schema
 (`at /items/1/id: ...`). A keyword the validator cannot evaluate - one from JSON Schema
 2019-09 or 2020-12 (`unevaluatedProperties`, `prefixItems`,
-`dependentSchemas`, ...), OpenAPI's own (`nullable`, `discriminator`), or a
-`propertyNames` nested below the schema's root (in `properties`, `items`, an
-`allOf` member or a `$ref` target; ajv evaluates it there and the engine's
-validator cannot, #2729) - fails
+`dependentSchemas`, ...) or OpenAPI's own (`nullable`, `discriminator`) - fails
 the assertion **in both polarities**, naming the keyword, because ignoring it
 makes the schema looser anywhere but inside `not`, where it makes it stricter:
 neither verdict could be trusted, so neither is given. `options` is ajv's and is accepted and not read.
-**`format` is checked for `date`, `time`, `date-time`, `ipv4`, `email`, `uri`,
-`uuid`, `hostname` and `ipv6`**; every other format (`uri-reference`, `regex`,
+**`format` is checked for `date`, `time`, `date-time`, `ipv4`, `ipv6`,
+`hostname`, `json-pointer`, `relative-json-pointer`, `email`, `uri` and
+`uuid`**; every other format (`uri-reference`, `regex`,
 `int64`, ...) is an annotation, as the specification allows, so a schema that
 relies on one of ajv's other formats passes values it would fail in Postman. The
 checks are the engine's own, not ajv's, and are stricter or looser than ajv in

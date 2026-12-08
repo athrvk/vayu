@@ -402,7 +402,7 @@ TEST_F (ResponseAssertionTest, JsonSchemaChecksTheFormatsOfEmailUriUuidHostnameA
     expect_assertion_failure (R"(pm.expect("nope").to.have.jsonSchema({ format: "uuid" }))",
     "String should be a valid UUID");
     expect_assertion_failure (R"(pm.expect("not_a_host").to.have.jsonSchema({ format: "hostname" }))",
-    "String should be a valid hostname");
+    "String should be a valid host name");
     expect_assertion_failure (R"(pm.expect("1.2.3.4").to.have.jsonSchema({ format: "ipv6" }))",
     "String should be a valid IPv6 address");
     expect_pass (R"(pm.expect("::1").to.have.jsonSchema({ format: "ipv6" }))");
