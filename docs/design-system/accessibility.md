@@ -32,11 +32,8 @@ Which tool holds a rule decides what breaking it looks like: a lint error on the
 | A `jsx-a11y` suppression carries a reason and is listed below | `a11y-suppressions.test.ts` |
 
 **A control that becomes unavailable by its own press keeps focus.**
-Chromium moves focus to `<body>` when the focused button gets the `disabled` attribute and does not restore it when the attribute lifts, so Enter and Space then do nothing, a screen reader is left at the document, and F6 starts again at the title bar.
+A button that sets `disabled` on itself while focused loses its focus in Chromium, and the Logs paging bars, the Console's Clear and the other converted controls use `Button`'s `unavailable` instead (the mechanism and when plain `disabled` stays: `docs/app/COMPONENTS/ui-primitives.md`).
 jsdom keeps focus on such a button, so a `document.activeElement` assertion passes either way; the test reads the attribute.
-A paging button that loads, a Clear that empties its own list, a Back at the first step: `Button`'s `unavailable` renders `aria-disabled="true"`, swallows the click and stays in the tab order.
-Plain `disabled` stays for a control gated by something else, which nobody is focused on when it changes; `docs/app/COMPONENTS/ui-primitives.md` has the pair.
-A control that unmounts when it finishes hands focus to a named neighbour by hand, as a closing panel does and the Logs paging bars do (`useFocusHandOff`).
 
 **A panel that closes around focus hands it to its toggle.**
 A closed panel is not in the DOM, so the element holding focus is removed and Chromium falls to `<body>`: the focus ring is gone, a screen reader is left at the document, and the next F6 restarts at the title bar.
