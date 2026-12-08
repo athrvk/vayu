@@ -32,17 +32,25 @@ function openStatSelect() {
 	return { trigger, listbox: within(screen.getByRole("listbox")) };
 }
 
+/**
+ * Mutation checks: drop the `CUSTOM_BUDGET_STAT_READS` description from the `SelectItem` and every
+ * per-stat case fails (the option is the bare stat); drop the `SelectValue` child and the trigger
+ * reads the full option text, so "the trigger stays the bare stat" fails; point a stat at the wrong
+ * type in `CUSTOM_BUDGET_STAT_READS` (`value: "trend total"`) and the type-word cases fail, which a
+ * test that only repeats the constant would not catch.
+ */
 describe("CustomBudgetRows stat options", () => {
 	it.each([
-		["p50", "trend median"],
-		["p95", "trend 95th percentile"],
-		["p99", "trend 99th percentile"],
-		["max", "trend maximum"],
-		["value", "counter total"],
-		["rate", "rate percentage"],
-	] as const)("says what %s reads", (stat, reads) => {
+		["p50", "trend", "median"],
+		["p95", "trend", "95th percentile"],
+		["p99", "trend", "99th percentile"],
+		["max", "trend", "maximum"],
+		["value", "counter", "total"],
+		["rate", "rate", "percentage"],
+	] as const)("says %s reads a %s (%s)", (stat, type, reads) => {
 		const { listbox } = openStatSelect();
-		expect(listbox.getByRole("option", { name: `${stat} ${reads}` })).toBeInTheDocument();
+		const option = listbox.getByRole("option", { name: new RegExp(`^${stat} ${type} `) });
+		expect(option).toHaveTextContent(reads);
 	});
 
 	it("lists every stat once, and the trigger stays the bare stat", () => {
