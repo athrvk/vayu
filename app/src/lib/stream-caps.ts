@@ -6,6 +6,7 @@
  */
 
 import { formatNumber, formatTrimmed } from "@/lib/format-number";
+import { pluralize } from "@/modules/dashboard/utils/format";
 
 /**
  * The stream caps a run states, in the start dialog's units (`20 s`, `250 events`), duration first.
@@ -22,7 +23,7 @@ export function formatStreamCaps(
 	const caps: string[] = [];
 	if (maxStreamDurationMs != null) caps.push(`${formatTrimmed(maxStreamDurationMs / 1000, 3)} s`);
 	if (maxStreamEvents != null) {
-		caps.push(`${formatNumber(maxStreamEvents)} ${maxStreamEvents === 1 ? "event" : "events"}`);
+		caps.push(`${formatNumber(maxStreamEvents)} ${pluralize(maxStreamEvents, "event")}`);
 	}
 	return caps;
 }
