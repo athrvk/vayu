@@ -25,7 +25,10 @@
  * the result fail; drop `exchange.responseBodyPartial` from `McpResult`'s `incomplete` and the
  * partial case fails, `responseBody?.cut` and the cut case fails; drop the `mcp` spread from
  * `maskedExchange` and the cases driven through the builder fail; drop the box's `max-h-64` and
- * "bounds the result in a box that scrolls" fails.
+ * "bounds the result in a box that scrolls" fails. For a streamed reply (#4234): drop `response=`
+ * from `McpResult` and the final-response cases fail, read it whatever the ring's cut says and the
+ * cut-response case fails; pass `requestBody` whatever `requestBodyPartial` or the ring's cut says
+ * and the partial-request cases fail.
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -172,7 +175,7 @@ describe("an MCP reply in a Console row's expansion (#4129)", () => {
 		result: { isError: true, content: [{ type: "text", text: "City not found" }] },
 	});
 	const mcpExchange = (overrides: Partial<ConsoleExchange> = {}) =>
-		exchange({ mcp: true, responseBody: { text: TOOL_RESULT }, ...overrides });
+		exchange({ mcp: {}, responseBody: { text: TOOL_RESULT }, ...overrides });
 
 	const resultView = () => screen.getByLabelText("MCP result");
 
@@ -222,6 +225,50 @@ describe("an MCP reply in a Console row's expansion (#4129)", () => {
 		expect(box).toHaveClass("empty:hidden");
 	});
 
+	describe("a streamed reply (#4234)", () => {
+		const STREAM = `event: message\ndata: ${TOOL_RESULT}\n\n`;
+		const sentWithId = (id: number) => ({
+			text: JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call" }),
+		});
+		const streamed = (overrides: Partial<ConsoleExchange> = {}) =>
+			mcpExchange({ responseBody: { text: STREAM }, ...overrides });
+
+		it("draws the final response the row kept", () => {
+			render(
+				<ExchangeView exchange={streamed({ mcp: { response: { text: TOOL_RESULT } } })} />
+			);
+
+			expect(resultView()).toHaveTextContent("City not found");
+		});
+
+		it("draws no final response the ring cut", () => {
+			const cut = { text: TOOL_RESULT, cut: true as const };
+			render(<ExchangeView exchange={streamed({ mcp: { response: cut } })} />);
+
+			expect(screen.queryByLabelText("MCP result")).toBeNull();
+		});
+
+		it("reads the stream by the request body's id, and draws nothing for another", () => {
+			const { unmount } = render(
+				<ExchangeView exchange={streamed({ requestBody: sentWithId(2) })} />
+			);
+			expect(resultView()).toHaveTextContent("City not found");
+			unmount();
+
+			render(<ExchangeView exchange={streamed({ requestBody: sentWithId(1) })} />);
+			expect(screen.queryByLabelText("MCP result")).toBeNull();
+		});
+
+		it.each([
+			["storage cut", { requestBody: sentWithId(2), requestBodyPartial: true as const }],
+			["the ring cut", { requestBody: { ...sentWithId(2), cut: true as const } }],
+		])("reads no id from a request body %s", (_who, overrides) => {
+			render(<ExchangeView exchange={streamed(overrides)} />);
+
+			expect(screen.queryByLabelText("MCP result")).toBeNull();
+		});
+	});
+
 	describe("as the Console's builder hands it over", () => {
 		const reply = (overrides: Partial<ResponseState> = {}): ResponseState => ({
 			status: 200,
@@ -264,5 +311,20 @@ describe("an MCP reply in a Console row's expansion (#4129)", () => {
 				expect(section("Response body")).toBeInTheDocument();
 			}
 		);
+
+		it("draws a streamed reply's final response with a secret's value masked", () => {
+			const secretReply = TOOL_RESULT.replace("City not found", "key s3cr3t-9");
+			const stream = `event: message\ndata: ${secretReply}\n\n`;
+			const row = sendConsoleRows({
+				method: "POST",
+				url: "https://mcp.test/",
+				response: reply({ body: stream, bodyRaw: stream, mcp: { response: secretReply } }),
+				secrets: ["s3cr3t-9"],
+			})[0] as ConsoleSendRow;
+			render(<ExchangeView exchange={row.exchange} />);
+
+			expect(resultView()).toHaveTextContent("key <redacted>");
+			expect(resultView().textContent).not.toContain("s3cr3t-9");
+		});
 	});
 });

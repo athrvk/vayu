@@ -65,8 +65,16 @@ export interface ConsoleExchange {
 	timing?: ResponseTiming;
 	/** The hops followed before the answer; `timing`'s phases are summed over them and the final request. */
 	redirects?: RedirectHop[];
-	/** The reply is MCP: the response carried the engine's `mcp` node (#4129). */
-	mcp?: true;
+	/**
+	 * The reply is MCP: the response carried the engine's `mcp` node (#4129), with its final
+	 * response when the engine wrote one whole (#4234), masked and cut as a body is.
+	 */
+	mcp?: { response?: ConsoleBody };
+	/**
+	 * The request body is a prefix for a reason the ring does not see: storage cut the recorded
+	 * frame, so the request's JSON-RPC `id` is unknown. The ring's own cut is {@link ConsoleBody.cut}.
+	 */
+	requestBodyPartial?: true;
 	/**
 	 * The response body is a prefix for a reason the ring does not see: the engine capped the read or
 	 * storage truncated it. The ring's own cut is {@link ConsoleBody.cut}.
@@ -218,6 +226,7 @@ function exchangeBytes(exchange: ConsoleExchange): number {
 		headerBytes(exchange.responseHeaders) +
 		textBytes(exchange.requestBody?.text) +
 		textBytes(exchange.responseBody?.text) +
+		textBytes(exchange.mcp?.response?.text) +
 		redirectBytes(exchange.redirects)
 	);
 }
@@ -270,6 +279,7 @@ function withBodiesCut(row: ConsoleRowInput): ConsoleRowInput {
 			...exchange,
 			requestBody: cutBody(exchange.requestBody),
 			responseBody: cutBody(exchange.responseBody),
+			...(exchange.mcp?.response && { mcp: { response: cutBody(exchange.mcp.response) } }),
 		},
 	};
 }

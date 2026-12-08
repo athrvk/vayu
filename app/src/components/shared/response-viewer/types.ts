@@ -8,6 +8,7 @@
 import type { ReactNode } from "react";
 import type { HeaderLine, RunResultStreamEvents } from "@/types/domain";
 import type { HeaderLine as WireHeaderLine } from "./wire-headers";
+import type { McpReplySource } from "./mcp-result";
 import type { ResponseBytes } from "@/modules/request-builder/utils/response-bytes";
 
 // Extended body type to support more response formats
@@ -38,9 +39,11 @@ export interface ResponseData {
 	/**
 	 * The reply is MCP: `ResponseState.mcp` is present, the engine's `mcp` node (#4038). Draws the
 	 * tool result above the body in the Response tab; a caller that cannot say leaves it unset and
-	 * the body keeps the tab alone.
+	 * the body keeps the tab alone. It carries the engine's final response when the node holds one
+	 * whole, and the request body a streamed body's `id` is matched against when the caller knows it
+	 * (#4234).
 	 */
-	mcp?: boolean;
+	mcp?: Pick<McpReplySource, "response" | "requestBody">;
 	/** The body is a prefix (the engine stopped reading it, or storage cut it): no result is read from it. */
 	bodyIncomplete?: boolean;
 	status?: number;

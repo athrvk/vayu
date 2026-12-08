@@ -31,8 +31,10 @@ import {
 } from "@/components/ui";
 import { useRequestBuilderContext } from "../../context";
 import { useMaskedResponseBody } from "../../hooks/useMaskedResponseBody";
+import { useSentRequestMasker } from "../../hooks/useSentRequestMasker";
 import { useShownStreamEvents } from "../../hooks/useShownStreamEvents";
 import { streamTextPathOf } from "../../utils/execute-mapping";
+import type { ResponseBodyFields } from "../../utils/secret-display";
 import { useExecutionEventsStore } from "@/stores";
 import { useTabSelectionStore } from "@/stores/tab-selection-store";
 import { chordKeys } from "@/lib/platform";
@@ -43,6 +45,8 @@ import { useAnnouncement } from "@/hooks/useAnnouncement";
 import {
 	ResponseBody as SharedResponseBody,
 	McpResultView,
+	sentRequestBody,
+	wholeMcpResponse,
 	ElapsedClock,
 	ResponseStatusBar,
 	ResponseActions,
@@ -195,6 +199,29 @@ function useDrawnBody(shown: ResponseState | null, events: StreamEvent[]) {
 		shown?.bodyCapped || shown?.bodyTruncated,
 		shown !== null,
 		shown?.events && { raw: shown.events, masked: events }
+	);
+}
+
+/**
+ * The MCP tool result above the raw reply, from @p body as the pane draws it, the engine's final
+ * response masked the same way (#4234), and the request as sent for the `id` a stream must answer.
+ */
+function ShownMcpResult({ shown, body }: { shown: ResponseState; body: ResponseBodyFields }) {
+	const final = wholeMcpResponse(shown.mcp);
+	const masker = useSentRequestMasker(final !== undefined);
+	const response = useMemo(
+		() => (masker && final !== undefined ? masker.apply(final) : final),
+		[masker, final]
+	);
+	return (
+		<McpResultView
+			body={body.body}
+			bodyRaw={body.bodyRaw}
+			rawBytes={body.rawBytes}
+			incomplete={shown.bodyCapped || shown.bodyTruncated}
+			response={response}
+			requestBody={sentRequestBody(shown)}
+		/>
 	);
 }
 
@@ -817,12 +844,7 @@ export default function ResponseViewer() {
 							 */}
 							{(shown.mcp !== undefined ||
 								(!response && request.bodyMode === "mcp")) && (
-								<McpResultView
-									body={maskedBody.body}
-									bodyRaw={maskedBody.bodyRaw}
-									rawBytes={maskedBody.rawBytes}
-									incomplete={shown.bodyCapped || shown.bodyTruncated}
-								/>
+								<ShownMcpResult shown={shown} body={maskedBody} />
 							)}
 							<div className="flex-1 min-h-0">
 								<SharedResponseBody

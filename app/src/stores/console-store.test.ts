@@ -187,6 +187,10 @@ describe("a row's retained text", () => {
 	});
 });
 
+/**
+ * Mutation checks: drop the `mcp` line from `withBodiesCut` and the final-response cut case fails;
+ * drop its `textBytes` from `exchangeBytes` and the same case fails on the count.
+ */
 describe("a body kept on a row", () => {
 	it("cuts a body past CONSOLE_BODY_MAX_CHARS and flags it", () => {
 		append([send("z".repeat(CONSOLE_BODY_MAX_CHARS + 10))]);
@@ -204,6 +208,30 @@ describe("a body kept on a row", () => {
 		const row = state().rows[0] as ConsoleSendRow;
 		expect(row.exchange.responseBody?.text).toHaveLength(CONSOLE_BODY_MAX_CHARS);
 		expect(row.exchange.responseBody?.cut).toBeUndefined();
+	});
+
+	it("cuts an MCP reply's final response as a body, and counts it (#4234)", () => {
+		const response = "r".repeat(CONSOLE_BODY_MAX_CHARS + 10);
+		const row = send("ok");
+		const withResponse = {
+			...row,
+			exchange: { ...row.exchange, mcp: { response: { text: response } } },
+		};
+		append([withResponse]);
+
+		const kept = (state().rows[0] as ConsoleSendRow).exchange.mcp?.response;
+		expect(kept?.text).toHaveLength(CONSOLE_BODY_MAX_CHARS);
+		expect(kept?.cut).toBe(true);
+		expect(estimateConsoleRowBytes(withResponse) - estimateConsoleRowBytes(row)).toBe(
+			response.length * 2
+		);
+	});
+
+	it("keeps an MCP reply's flag with no final response as it was", () => {
+		const row = send("ok");
+		append([{ ...row, exchange: { ...row.exchange, mcp: {} } }]);
+
+		expect((state().rows[0] as ConsoleSendRow).exchange.mcp).toEqual({});
 	});
 
 	it("never cuts between the two halves of a surrogate pair", () => {

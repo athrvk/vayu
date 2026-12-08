@@ -14,7 +14,9 @@
  * (`ScenarioStepCard.mcp-result.test.tsx`). The node rides the trace, not the captured row, which
  * `GET /runs/:id/samples` joins by result id. A sample without the node (another kind of request,
  * or a run stored without it) shows the raw body alone, and a
- * body storage cut is never read as a result.
+ * body storage cut is never read as a result. A load sample keeps no request and no final
+ * response (#4234), so a streamed reply has no `id` to match and draws no result: the engine's
+ * rule never draws a response it did not match.
  *
  * Mutation checks: drop `mcp:` from the response `SampleRequestCard` hands the viewer and the first
  * case fails; drop `bodyIncomplete:` and the truncated case fails.
@@ -42,10 +44,11 @@ const TOOL_RESULT = JSON.stringify({
 
 interface StoredSample {
 	mcp?: Record<string, never>;
+	body?: string;
 	bodyTruncated?: boolean;
 }
 
-function renderExpanded({ mcp, bodyTruncated }: StoredSample = {}) {
+function renderExpanded({ mcp, body = TOOL_RESULT, bodyTruncated }: StoredSample = {}) {
 	const sample: SampleResult = {
 		id: 7,
 		timestamp: 1_700_000_000_000,
@@ -57,8 +60,8 @@ function renderExpanded({ mcp, bodyTruncated }: StoredSample = {}) {
 		resultId: 7,
 		response: {
 			headers: { "content-type": "application/json" },
-			body: TOOL_RESULT,
-			bodyBytes: TOOL_RESULT.length * (bodyTruncated ? 4 : 1),
+			body,
+			bodyBytes: body.length * (bodyTruncated ? 4 : 1),
 			...(bodyTruncated && { bodyTruncated }),
 		},
 	};
@@ -96,6 +99,13 @@ describe("SampleRequestCard's MCP result", () => {
 		renderExpanded({ mcp: {}, bodyTruncated: true });
 
 		expect(screen.getByText("Body truncated")).toBeInTheDocument();
+		expect(screen.queryByLabelText("MCP result")).toBeNull();
+		expect(screen.getByTestId("code-editor")).toBeInTheDocument();
+	});
+
+	it("draws no result from a streamed sample, which keeps no request id to match", () => {
+		renderExpanded({ mcp: {}, body: `event: message\ndata: ${TOOL_RESULT}\n\n` });
+
 		expect(screen.queryByLabelText("MCP result")).toBeNull();
 		expect(screen.getByTestId("code-editor")).toBeInTheDocument();
 	});

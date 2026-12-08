@@ -730,12 +730,36 @@ describe("a binary response body (#4011)", () => {
 	});
 });
 
+/**
+ * Mutation checks: drop `maskStoredText` from `mcpOf` and the masked-response case fails; read
+ * `mcp.response` whatever `responseTruncated` says and the cut case fails.
+ */
 describe("an MCP reply (#4129)", () => {
 	const exchangeOf = (overrides: Partial<ResponseState>) =>
 		(sendConsoleRows(send({ response: response(overrides) }))[0] as ConsoleSendRow).exchange;
 
 	it("keeps the fact for a response with an mcp node, the healthy empty one included", () => {
-		expect(exchangeOf({ mcp: {} }).mcp).toBe(true);
+		expect(exchangeOf({ mcp: {} }).mcp).toEqual({});
+	});
+
+	it("keeps an event stream's final response, masked as a body is (#4234)", () => {
+		const reply = '{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"k1"}]}}';
+		const rows = sendConsoleRows(
+			send({ response: response({ mcp: { response: reply } }), secrets: ["k1"] })
+		);
+
+		expect((rows[0] as ConsoleSendRow).exchange.mcp).toEqual({
+			response: { text: reply.replace("k1", "<redacted>") },
+		});
+	});
+
+	it("keeps no final response that storage cut, the fact alone", () => {
+		expect(exchangeOf({ mcp: { response: '{"id"', responseTruncated: true } }).mcp).toEqual({});
+	});
+
+	it("marks a request body whose frame storage cut as partial, and no other", () => {
+		expect(exchangeOf({ mcp: {}, rawRequestTruncated: true }).requestBodyPartial).toBe(true);
+		expect("requestBodyPartial" in exchangeOf({ mcp: {} })).toBe(false);
 	});
 
 	it("leaves the fact off for a response without the node", () => {

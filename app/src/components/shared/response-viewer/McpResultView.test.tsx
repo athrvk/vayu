@@ -10,8 +10,13 @@
 
 /**
  * The MCP tool result above the raw reply (#3841): each block kind drawn as
- * what it is, the `isError` banner, `structuredContent` as a JSON body, and the
- * cases where the view steps aside for the raw body alone.
+ * what it is, the `isError` banner, `structuredContent` as a JSON body, the
+ * engine's final response for a streamed reply and a stream body read by the
+ * request's id (#4234), and the cases where the view steps aside for the raw
+ * body alone.
+ *
+ * Mutation check: have `McpResultView` drop `response` (pass `body` alone to
+ * `readMcpResult`) and the two final-response cases fail.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -287,18 +292,46 @@ describe("McpResultView structuredContent", () => {
 });
 
 describe("McpResultView event stream", () => {
-	it("reads the final response from a text/event-stream body", () => {
-		const progress = { jsonrpc: "2.0", method: "notifications/progress", params: {} };
-		const final = {
-			jsonrpc: "2.0",
-			id: 1,
-			result: { content: [{ type: "text", text: "from sse" }] },
-		};
-		const body = `event: message\ndata: ${JSON.stringify(progress)}\n\nevent: message\ndata: ${JSON.stringify(final)}\n\n`;
+	const message = (data: unknown) => `event: message\ndata: ${JSON.stringify(data)}\n\n`;
+	const progress = message({ jsonrpc: "2.0", method: "notifications/progress", params: {} });
+	const answer = (id: unknown, text: string) =>
+		message({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
+	/** A bare call, which the engine stamps `"id":1`. */
+	const bareCall = JSON.stringify({ method: "tools/call", params: { name: "echo" } });
 
-		render(<McpResultView body={body} />);
+	it("draws the engine's final response, not the stream it came in", () => {
+		const response = reply({ content: [{ type: "text", text: "from mcp.response" }] });
+
+		render(<McpResultView body={progress} response={response} />);
+
+		expect(screen.getByText("from mcp.response")).toBeInTheDocument();
+	});
+
+	it("draws the engine's final response under a body the engine capped", () => {
+		const response = reply({ content: [{ type: "text", text: "whole" }] });
+
+		render(<McpResultView body={progress} incomplete response={response} />);
+
+		expect(screen.getByText("whole")).toBeInTheDocument();
+	});
+
+	it("reads a stream with no final response by the request's id", () => {
+		render(<McpResultView body={progress + answer(1, "from sse")} requestBody={bareCall} />);
 
 		expect(screen.getByText("from sse")).toBeInTheDocument();
+	});
+
+	it("draws no tool result from a response that carries another id", () => {
+		render(<McpResultView body={progress + answer("1", "not mine")} requestBody={bareCall} />);
+
+		expect(screen.queryByLabelText("MCP result")).toBeNull();
+		expect(screen.queryByText("not mine")).toBeNull();
+	});
+
+	it("draws nothing from a stream when the request is unknown", () => {
+		render(<McpResultView body={progress + answer(1, "unmatched")} />);
+
+		expect(screen.queryByLabelText("MCP result")).toBeNull();
 	});
 });
 
