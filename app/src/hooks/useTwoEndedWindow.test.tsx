@@ -22,7 +22,9 @@
  * lose the reader's rows; keep the anchor across a new reset key and the
  * replaced-list case stays grown; keep the grown count on a resume and the
  * resume case mounts the cap; drop to one step whenever following, not on the
- * change to it, and the growth made while following is lost.
+ * change to it, and the growth made while following is lost. For `reveal`: drop the `at < start`
+ * branch of `grownTo` and the row above reds; drop the `at >= end` branch and the row below reds;
+ * return true for a row already mounted and the "already mounted" case reds.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -237,5 +239,47 @@ describe("useTwoEndedWindow", () => {
 		expect(view.result.current.start).toBe(0);
 		expect(view.result.current.hasAbove).toBe(false);
 		expect(view.result.current.hasBelow).toBe(false);
+	});
+
+	it("mounts a row above the window, a step towards it, and past the cap gives up the newest rows", () => {
+		const items = rows(0, 300);
+		const view = renderWindow({ items, follow: true, resetKey: 1 });
+		view.rerender({ items, follow: false, resetKey: 1 });
+		expect(span(view.result.current.shown)).toEqual([100, 299]);
+
+		act(() => expect(view.result.current.reveal(items[99])).toBe(true));
+		expect(span(view.result.current.shown)).toEqual([0, 299]);
+
+		const long = rows(0, 1_000);
+		view.rerender({ items: long, follow: false, resetKey: 2 });
+		expect(span(view.result.current.shown)).toEqual([800, 999]);
+		act(() => expect(view.result.current.reveal(long[100])).toBe(true));
+		expect(span(view.result.current.shown)).toEqual([100, 699]);
+	});
+
+	it("mounts a row below the window, and past the cap gives up the oldest rows", () => {
+		const held = rows(0, 300);
+		const view = renderWindow({ items: held, follow: true, resetKey: 1 });
+		view.rerender({ items: held, follow: false, resetKey: 1 });
+		const items = [...held, ...rows(300, 1_000)];
+		view.rerender({ items, follow: false, resetKey: 1 });
+		expect(span(view.result.current.shown)).toEqual([100, 299]);
+
+		act(() => expect(view.result.current.reveal(items[300])).toBe(true));
+		expect(span(view.result.current.shown)).toEqual([100, 499]);
+
+		act(() => expect(view.result.current.reveal(items[900])).toBe(true));
+		expect(span(view.result.current.shown)).toEqual([301, 900]);
+	});
+
+	it("leaves the window alone for a row it already mounts, or that the list does not hold", () => {
+		const items = rows(0, 1_000);
+		const view = renderWindow({ items, follow: false, resetKey: 1 });
+		const before = view.result.current.shown;
+
+		act(() => expect(view.result.current.reveal(items[900])).toBe(false));
+		act(() => expect(view.result.current.reveal({ n: 5_000 })).toBe(false));
+
+		expect(view.result.current.shown).toEqual(before);
 	});
 });

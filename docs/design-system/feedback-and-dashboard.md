@@ -169,6 +169,7 @@ It also pins `ResponseCookies.tsx` to `HeaderValue` or `TimeValue`, because a ti
 
 A gated control that gives no reason reads as a broken one, and the obvious fix does not work: `Button`'s baseline is `disabled:pointer-events-none`, so a `Tooltip` wrapped around a disabled button never receives the pointer events its trigger listens for, and a disabled button is not focusable either.
 Both paths to an explanation close at the moment there is something to explain.
+A button that disables itself on its own press loses focus the same way: it takes `Button`'s `unavailable` instead (`docs/app/COMPONENTS/ui-primitives.md`).
 
 `DisabledHint` (`app/src/components/ui/disabled-hint.tsx`) is the wrapper that keeps them open - a `span` with its own `pointer-events-auto` and its own tab stop, holding the tooltip, with the inert control inside it:
 

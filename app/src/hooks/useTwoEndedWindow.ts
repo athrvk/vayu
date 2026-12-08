@@ -24,6 +24,9 @@
  * it the sentinel stays in view and the window stops at one step. Only that growth moves the
  * scroller; the follow pin, the bottom sentinel and a new `resetKey` do not.
  *
+ * **A caller that must act on a row outside the window** (focus it, scroll to it) asks `reveal` to
+ * mount it, and acts in the commit after.
+ *
  * **Where a window with no first row opens is the caller's**: on the newest step unless `openAt`
  * names a start. While `unsettled` it holds no first row and neither sentinel grows it, so the
  * caller's opener still decides where it lands once the rows it opens on are held.
@@ -69,6 +72,13 @@ export interface TwoEndedWindow<T> {
 	hasBelow: boolean;
 	topSentinelRef: (node: HTMLElement | null) => void;
 	bottomSentinelRef: (node: HTMLElement | null) => void;
+	/**
+	 * Mount @p item, at least a step of rows towards it, so a caller can focus or scroll to it. Reads
+	 * the rows of the render it is called from, so call it from that commit's layout effect. True
+	 * when rows were added, which the next commit mounts; false for a row the list does not hold or
+	 * one already mounted.
+	 */
+	reveal: (item: T) => boolean;
 }
 
 type Placement<T> = Pick<
@@ -137,22 +147,36 @@ function boundsOf<T>(items: readonly T[], anchor: Anchor<T>, placement: Placemen
 	return spanFrom(fromNewest ? length - anchor.count : 0, length, anchor.count);
 }
 
+/**
+ * The window grown to take in the row at @p at, at least a step towards it: up gives the newest
+ * rows up past the cap, down the oldest. A row already inside, or not held, leaves it as it is.
+ */
+function grownTo<T>(
+	items: readonly T[],
+	anchor: Anchor<T>,
+	placement: Placement<T>,
+	at: number
+): Anchor<T> {
+	const { start, end, unsettled } = boundsOf(items, anchor, placement);
+	if (unsettled || at < 0 || at >= items.length || (at >= start && at < end)) return anchor;
+	if (at < start) {
+		const top = Math.max(0, Math.min(at, start - TWO_ENDED_WINDOW_STEP));
+		const count = Math.min(TWO_ENDED_WINDOW_MAX_ROWS, anchor.count + start - top);
+		return { ...anchor, first: items[top], count };
+	}
+	const bottom = Math.min(items.length, Math.max(at + 1, end + TWO_ENDED_WINDOW_STEP));
+	const top = Math.max(start, bottom - TWO_ENDED_WINDOW_MAX_ROWS);
+	return { ...anchor, first: items[top], count: bottom - top };
+}
+
 /** The top sentinel reached: a step older, giving up the newest rows past the cap. */
 function grownUp<T>(items: readonly T[], anchor: Anchor<T>, placement: Placement<T>): Anchor<T> {
-	const { start, unsettled } = boundsOf(items, anchor, placement);
-	if (unsettled || start === 0) return anchor;
-	const top = Math.max(0, start - TWO_ENDED_WINDOW_STEP);
-	const count = Math.min(TWO_ENDED_WINDOW_MAX_ROWS, anchor.count + start - top);
-	return { ...anchor, first: items[top], count };
+	return grownTo(items, anchor, placement, boundsOf(items, anchor, placement).start - 1);
 }
 
 /** The bottom sentinel reached: a step newer, giving up the oldest rows past the cap. */
 function grownDown<T>(items: readonly T[], anchor: Anchor<T>, placement: Placement<T>): Anchor<T> {
-	const { start, end, unsettled } = boundsOf(items, anchor, placement);
-	if (unsettled || end >= items.length) return anchor;
-	const bottom = Math.min(items.length, end + TWO_ENDED_WINDOW_STEP);
-	const top = Math.max(start, bottom - TWO_ENDED_WINDOW_MAX_ROWS);
-	return { ...anchor, first: items[top], count: bottom - top };
+	return grownTo(items, anchor, placement, boundsOf(items, anchor, placement).end);
 }
 
 /**
@@ -207,6 +231,14 @@ export function useTwoEndedWindow<T extends object>(
 	);
 	const topSentinelRef = useSentinel(growUp);
 	const bottomSentinelRef = useSentinel(growDown);
+	// Not through `latest`: that is written by a passive effect, after the layout effect this is
+	// called from, and would answer for the rows before the commit that added the one revealed.
+	const reveal = (item: T) => {
+		const grown = grownTo(items, current, options, items.indexOf(item));
+		if (grown === current) return false;
+		setAnchor(grown);
+		return true;
+	};
 
 	/*
 	 * No observer, no window: jsdom has none, and withholding rows nothing can
@@ -221,6 +253,7 @@ export function useTwoEndedWindow<T extends object>(
 			hasBelow: false,
 			topSentinelRef,
 			bottomSentinelRef,
+			reveal,
 		};
 	}
 
@@ -241,5 +274,6 @@ export function useTwoEndedWindow<T extends object>(
 		hasBelow: end < items.length,
 		topSentinelRef,
 		bottomSentinelRef,
+		reveal,
 	};
 }

@@ -88,6 +88,8 @@ export interface LogWindow {
 	jumpAt: number | null;
 	topSentinelRef: (node: HTMLElement | null) => void;
 	bottomSentinelRef: (node: HTMLElement | null) => void;
+	/** `useTwoEndedWindow`'s: mount a held line that is outside the window. */
+	reveal: (entry: LogEntry) => boolean;
 }
 
 /**
@@ -106,7 +108,7 @@ export function useLogWindow(
 	jumpTarget: string | null = null,
 	jumpPaging = false
 ): LogWindow {
-	const { shown, start, hasAbove, hasBelow, topSentinelRef, bottomSentinelRef } =
+	const { shown, start, hasAbove, hasBelow, topSentinelRef, bottomSentinelRef, reveal } =
 		useTwoEndedWindow(records, {
 			follow,
 			resetKey: generation,
@@ -122,5 +124,6 @@ export function useLogWindow(
 		jumpAt: markerIndex(records, start, shown.length, jumpTarget),
 		topSentinelRef,
 		bottomSentinelRef,
+		reveal,
 	};
 }
