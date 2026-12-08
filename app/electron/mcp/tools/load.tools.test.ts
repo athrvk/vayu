@@ -1229,6 +1229,28 @@ describe("dispatchTool", () => {
 		expect(client.getRequest).not.toHaveBeenCalled();
 	});
 
+	// An ad-hoc mcp load run sends a POST, as run_request does (#4224). Mutation check: restore
+	// `?? "GET"` in `adHocMethod` and the mcp case composes GET.
+	test.each([
+		["an mcp body states none", { bodyType: "mcp", body: "{}" }, "POST"],
+		[
+			"a stated method wins over an mcp body",
+			{ bodyType: "mcp", body: "{}", method: "GET" },
+			"GET",
+		],
+		["a json body states none", { bodyType: "json", body: "{}" }, "GET"],
+	])("start_load_run composes the method when %s", async (_case, args, expected) => {
+		const client = fakeClient();
+		await dispatchTool(
+			"start_load_run",
+			{ url: "https://api.example.com/mcp", ...args, duration: "30s", confirmed: true },
+			ctxWith(client, { allowlist: ["api.example.com"] })
+		);
+
+		const composeBody = (client.composeRequest as ReturnType<typeof vi.fn>).mock.calls[0][0];
+		expect(composeBody.request.method).toBe(expected);
+	});
+
 	test("start_load_run checks the allowlist against the saved request's host", async () => {
 		const client = savedRequestClient();
 		const res = await dispatchTool(

@@ -40,6 +40,7 @@ import { ID_KINDS } from "./failure.js";
 import {
 	bodyOver,
 	bodyReadsStored,
+	defaultMethodFor,
 	fileRefInput,
 	mcpToolInput,
 	shapeBody,
@@ -88,7 +89,10 @@ export const REQUEST_TOOLS: McpTool[] = [
 			collectionId: z.string().describe("Collection to add the request to."),
 			name: z.string().describe("Display name for the saved request."),
 			url: z.string().describe("Request URL (may contain {{variables}})."),
-			method: z.string().optional().describe("HTTP method (default GET)."),
+			method: z
+				.string()
+				.optional()
+				.describe("HTTP method (default GET, POST for an mcp body)."),
 			headers: storedHeadersInput(
 				"Ordered {key, value, enabled?} rows (repeats and disabled rows kept), or a {name: value} map."
 			),
@@ -99,7 +103,7 @@ export const REQUEST_TOOLS: McpTool[] = [
 				.string()
 				.optional()
 				.describe(
-					'Body type: json, text, graphql, jsonrpc, mcp, xml, form-data, x-www-form-urlencoded, binary (default text). For the two form types, write `body` as `key=value&key=value`; it is split into form fields. A graphql, jsonrpc or xml `body` is sent as `run_request` describes: graphql goes as query parameters on GET, so a mutation needs `method` POST, not the GET default. `binary` sends one file as the whole body: pass `file` instead of `body` (`file` alone implies `binary`). Form-data file parts are not supported here; author them in the app. An mcp `body` is one call to an MCP server (`{"method":"tools/call","params":{"name":...,"arguments":{...}}}`); the engine adds `params._meta`, Accept, MCP-Protocol-Version, Mcp-Method and Mcp-Name itself, so set no header by hand (`mcpTool` adds Mcp-Param-*).'
+					'Body type: json, text, graphql, jsonrpc, mcp, xml, form-data, x-www-form-urlencoded, binary (default text). For the two form types, write `body` as `key=value&key=value`; it is split into form fields. A graphql, jsonrpc or xml `body` is sent as `run_request` describes: graphql goes as query parameters on GET, so a mutation needs `method` POST, not the GET default. `binary` sends one file as the whole body: pass `file` instead of `body` (`file` alone implies `binary`). Form-data file parts are not supported here; author them in the app. An mcp `body` is one call to an MCP server (`{"method":"tools/call","params":{"name":...,"arguments":{...}}}`) and `method` defaults to POST; the engine adds `params._meta`, Accept, MCP-Protocol-Version, Mcp-Method and Mcp-Name itself, so set no header by hand (`mcpTool` adds Mcp-Param-*).'
 				),
 			description: z.string().optional(),
 			auth: storedAuthInput(
@@ -118,7 +122,6 @@ export const REQUEST_TOOLS: McpTool[] = [
 				collectionId: requireStr(args, "collectionId"),
 				name: requireStr(args, "name"),
 				url: requireStr(args, "url"),
-				method: str(args, "method") ?? "GET",
 			};
 			const auth = readAuthArg(args, ctx);
 			if (auth) payload.auth = auth;
@@ -139,6 +142,12 @@ export const REQUEST_TOOLS: McpTool[] = [
 				payload.body = shaped.body;
 				payload.bodyType = shaped.bodyType;
 			}
+			// An unstated method is the one the body needs. The marker lets the builder put an
+			// unclaimed `POST` back to `GET` when a person leaves the MCP mode, as for a request
+			// built there; a stated method is the caller's and carries none.
+			const method = str(args, "method");
+			payload.method = method ?? defaultMethodFor(shaped?.bodyType);
+			if (method === undefined && shaped?.bodyType === "mcp") payload.methodSource = "mcp";
 			// Pass-through strings: absent leaves the engine's own default (empty),
 			// so only what the caller actually named is sent.
 			const description = str(args, "description");
@@ -447,14 +456,16 @@ async function writeRequestEdits(
 	signal: AbortSignal | undefined
 ): Promise<ToolResult> {
 	const reveal = ctx.config.revealSecretsToAgents;
+	const echo = echoNotingMcpOnGet(ctx);
 	if (!readsStoredRequest(payload, edits, reveal)) {
 		// No edit left on this path consults the stored row, so an empty one stands in.
 		const { body } = mergeRequestEdits({}, payload, edits, reveal);
-		return callEngine(
+		const written = await callEngine(
 			ctx,
 			() => ctx.client.updateRequest(requestId, body, signal),
-			echoShape(ctx)
+			echo.shape
 		);
+		return withCaveat(written, echo.caveat());
 	}
 	let caveat = "";
 	const result = await mergeAndWrite(ctx, {
@@ -469,9 +480,38 @@ async function writeRequestEdits(
 			return merged.body;
 		},
 		write: (body, ifMatch) => ctx.client.updateRequest(requestId, body, signal, ifMatch),
-		shape: echoShape(ctx),
+		shape: echo.shape,
 	});
-	return result.isError ? result : withCaveat(result, caveat);
+	return result.isError
+		? result
+		: withCaveat(result, [caveat, echo.caveat()].filter(Boolean).join("\n"));
+}
+
+const MCP_ON_GET_CAVEAT =
+	'This request is an MCP call stored on GET, which a server answers with a stream or a 405 rather than the call. Pass method: "POST" to send it.';
+
+/**
+ * {@link echoShape} that also remembers whether the written row is an `mcp` body on `GET`, read
+ * from the engine's echo so the check costs no read. `update_request` never defaults a method, so
+ * this names what the write left rather than changing it.
+ */
+function echoNotingMcpOnGet(ctx: ToolContext): {
+	shape: (row: unknown) => unknown;
+	caveat: () => string;
+} {
+	const shaped = echoShape(ctx);
+	let mcpOnGet = false;
+	return {
+		shape: (row) => {
+			mcpOnGet =
+				isRecord(row) &&
+				row.method === "GET" &&
+				isRecord(row.body) &&
+				row.body.mode === "mcp";
+			return shaped(row);
+		},
+		caveat: () => (mcpOnGet ? MCP_ON_GET_CAVEAT : ""),
+	};
 }
 
 /**

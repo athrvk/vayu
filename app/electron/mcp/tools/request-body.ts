@@ -40,6 +40,17 @@ export function bodyPayload(bodyType: string, content: string): Record<string, u
 }
 
 /**
+ * The method a request takes when the call states none, for a body of @p bodyType. An MCP call over
+ * Streamable HTTP is a `POST`, and a server answers a `GET` on its endpoint with a stream or a
+ * `405`, never the call. This is the request builder's rule for a body mode that needs `POST`
+ * (`body-mode-method.ts`, #4035), stated here because the main process cannot import renderer
+ * code. GraphQL keeps `GET`, a real GraphQL transport, and so does JSON-RPC.
+ */
+export function defaultMethodFor(bodyType: string | undefined): "GET" | "POST" {
+	return bodyType === "mcp" ? "POST" : "GET";
+}
+
+/**
  * The `file` argument of a `binary` body, as the two write tools declare it.
  * No trust member is written: the engine decides from its allowed folders and
  * the files the user picked, which this server can neither read nor add to

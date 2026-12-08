@@ -39,7 +39,12 @@ import {
 } from "./kit.js";
 import { ID_KINDS, unknownIdText } from "./failure.js";
 import { boundExecuteResponse } from "./inline-body-bounds.js";
-import { bodyOver, bodyReadsStored, INLINE_FILE_REFUSAL } from "./request-body.js";
+import {
+	bodyOver,
+	bodyReadsStored,
+	defaultMethodFor,
+	INLINE_FILE_REFUSAL,
+} from "./request-body.js";
 import { selectEnvironment } from "./variable-blobs.js";
 import { REVEAL_SETTING_TOKEN, settingRemedy } from "../remedy.js";
 import {
@@ -137,6 +142,16 @@ export function readRequestOverrides(
 	if (typeof args.followRedirects === "boolean") out.followRedirects = args.followRedirects;
 	if (typeof args.maxRedirects === "number") out.maxRedirects = args.maxRedirects;
 	return out;
+}
+
+/**
+ * The method of an ad-hoc send whose fields are @p fields: the stated one, else the one its body
+ * needs ({@link defaultMethodFor}). A by-id send never asks: it carries the stored method.
+ */
+export function adHocMethod(fields: Record<string, unknown>): string {
+	if (typeof fields.method === "string") return fields.method;
+	const mode = isRecord(fields.body) ? fields.body.mode : undefined;
+	return defaultMethodFor(typeof mode === "string" ? mode : undefined);
 }
 
 /**
@@ -704,7 +719,7 @@ export async function composeLoadRunRequest(
 		}
 		composeBody.request = {
 			...overrides,
-			method: (overrides.method as string | undefined) ?? "GET",
+			method: adHocMethod(overrides),
 			url: requireStr(args, "url"),
 		};
 	} else {
