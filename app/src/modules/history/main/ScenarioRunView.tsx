@@ -76,7 +76,7 @@ import {
 	type StepListSummary,
 } from "./scenario-steps";
 import { useFilteredSteps } from "./useFilteredSteps";
-import type { Run, StepOutcome } from "@/types";
+import type { Run, RunReport, StepOutcome } from "@/types";
 import { STEP_OUTCOMES } from "@/types";
 import { pluralize } from "@/modules/dashboard/utils/format";
 import { StreamEventsCard } from "@/modules/dashboard/components/charts/StreamEventsCard";
@@ -130,6 +130,35 @@ export default function ScenarioRunView({ run }: ScenarioRunViewProps) {
 		<SentRequestScope collectionId={collectionId}>
 			<ScenarioRunBody run={run} runCollectionId={collectionId} />
 		</SentRequestScope>
+	);
+}
+
+/** The whole-run answers that sit above the step list, first the budgets' verdict. */
+function RunVerdictCards({ report, runId }: { report: RunReport | undefined; runId: string }) {
+	return (
+		<>
+			{/* The run's budgets, first of the whole-run answers: a missed one
+		    is what marks the run's row failed in every list, and the row
+		    names no budget, so this card is where it is read (#3539).
+		    Absent for a run that declared none and for a report still in
+		    flight, which holds no verdict. */}
+			<ThresholdVerdict
+				verdict={report?.thresholdValidation}
+				runId={runId}
+				stopped={report ? stoppedRunOf(report) : undefined}
+			/>
+
+			{/* What the run's scripts and metric elements tracked, which no
+		    step card carries: a metric.record step reports "ok" and no
+		    figure. Absent for a run that recorded none. */}
+			<CustomMetricsSummary customMetrics={report?.customMetrics} />
+
+			{/* What a streaming step delivered, over the whole run: a rate
+		    divided by the run's wall clock, think time and scripts
+		    included, which is the figure the Events per second budget
+		    judges. Absent for a run with no streaming step. */}
+			<StreamEventsCard report={report} />
+		</>
 	);
 }
 
@@ -452,27 +481,7 @@ function ScenarioRunBody({
 					dataFileName={dataFileName}
 				/>
 
-				{/* The run's budgets, first of the whole-run answers: a missed one
-				    is what marks the run's row failed in every list, and the row
-				    names no budget, so this card is where it is read (#3539).
-				    Absent for a run that declared none and for a report still in
-				    flight, which holds no verdict. */}
-				<ThresholdVerdict
-					verdict={report?.thresholdValidation}
-					runId={run.id}
-					stopped={report ? stoppedRunOf(report) : undefined}
-				/>
-
-				{/* What the run's scripts and metric elements tracked, which no
-				    step card carries: a metric.record step reports "ok" and no
-				    figure. Absent for a run that recorded none. */}
-				<CustomMetricsSummary customMetrics={report?.customMetrics} />
-
-				{/* What a streaming step delivered, over the whole run: a rate
-				    divided by the run's wall clock, think time and scripts
-				    included, which is the figure the Events per second budget
-				    judges. Absent for a run with no streaming step. */}
-				<StreamEventsCard report={report} />
+				<RunVerdictCards report={report} runId={run.id} />
 
 				{/* Above the steps rather than after them: "which of the contract
 				    did this run exercise" is a whole-run answer, and a reader
