@@ -25,7 +25,7 @@
 import type { RunThresholdBudgets, RunThresholds } from "@/types";
 import { generateId } from "@/lib/id";
 import { formatNumber } from "@/lib/format-number";
-import { THRESHOLD_METRICS } from "@/components/shared/threshold-metrics";
+import { budgetUnitSuffix, THRESHOLD_METRICS } from "@/components/shared/threshold-metrics";
 
 /**
  * The fixed budgets only: `RunThresholdBudgets` is the half of `RunThresholds` that holds them, so
@@ -351,15 +351,9 @@ export function budgetError(
 function rangeMessage(field: BudgetField): string {
 	const name = THRESHOLD_METRICS[field.key].label;
 	const min = formatNumber(field.min);
-	const max = `${formatNumber(field.max)}${unitSuffix(field.unit)}`;
+	const max = `${formatNumber(field.max)}${budgetUnitSuffix(field.unit, "sentence")}`;
 	if (field.minInclusive) return `${name} must be between ${min} and ${max}`;
 	return `${name} must be more than ${min} and at most ${max}`;
-}
-
-/** A unit as it follows a figure: attached for "%", spaced for a word, nothing for a count. */
-function unitSuffix(unit: string): string {
-	if (unit === "") return "";
-	return unit === "%" ? "%" : ` ${unit}`;
 }
 
 /**
@@ -505,7 +499,7 @@ export function buildThresholds(
 /** One fixed budget as it reads in a sentence: "p99 latency at most 200 ms". */
 export function describeFixedBudget(field: BudgetField, raw: string): string {
 	const value = raw.trim();
-	return `${field.label} ${value}${unitSuffix(field.unit)}`;
+	return `${field.label} ${value}${budgetUnitSuffix(field.unit, "sentence")}`;
 }
 
 /** One custom row as it reads in a sentence: "custom.cart.p95 at most 5". */

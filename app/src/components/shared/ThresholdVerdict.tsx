@@ -17,13 +17,13 @@
 
 import { Badge, Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
 import { thresholdReference } from "@/lib/agent-reference";
-import { formatNumber, formatWholeOrTwoDecimals } from "@/lib/format-number";
+import { formatBudgetFigures, formatNumber } from "@/lib/format-number";
 import { cn } from "@/lib/utils";
 import { formatDuration, pluralize } from "@/modules/dashboard/utils/format";
 import type { AssertionPopulation, RunReport } from "@/types/domain";
 import { CopyForAgentButton } from "./CopyForAgentButton";
 import type { StoppedRun } from "./stopped-run";
-import { THRESHOLD_METRICS } from "./threshold-metrics";
+import { budgetUnitSuffix, THRESHOLD_METRICS } from "./threshold-metrics";
 
 /** Prose-sized: "3s", "1m", never "1m 0s". */
 function formatSpan(seconds: number): string {
@@ -160,7 +160,7 @@ export function ThresholdVerdict({
 				<ul className="space-y-1.5">
 					{verdict.checks.map((check) => {
 						const meta = THRESHOLD_METRICS[check.metric];
-						const unit = meta?.unit ?? "";
+						const unit = budgetUnitSuffix(meta?.unit ?? "", "card");
 						// The comparator follows the metric: a throughput floor passes *above* its
 						// limit, and "≤" would describe the opposite budget from the one judged.
 						const comparator = meta?.floor ? "≥" : "≤";
@@ -168,6 +168,7 @@ export function ThresholdVerdict({
 						// engine assumed.
 						const evaluated = check.evaluated !== false;
 						const populations = assertionPopulationsNote(check);
+						const figures = formatBudgetFigures(check.limit, check.actual ?? 0);
 
 						return (
 							<li
@@ -177,7 +178,7 @@ export function ThresholdVerdict({
 								<span className="text-muted-foreground">
 									{meta?.label ?? check.metric}
 									<span className="ml-1.5 text-xs">
-										({comparator} {formatWholeOrTwoDecimals(check.limit)}
+										({comparator} {figures.limit}
 										{unit})
 									</span>
 									{carried.has(check.metric) && (
@@ -203,7 +204,7 @@ export function ThresholdVerdict({
 									>
 										{evaluated ? (
 											<>
-												{formatWholeOrTwoDecimals(check.actual ?? 0)}
+												{figures.actual}
 												{unit}
 											</>
 										) : (

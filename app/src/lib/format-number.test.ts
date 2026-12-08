@@ -25,6 +25,7 @@ const restoreIntl = vi.hoisted(() => {
 afterAll(restoreIntl);
 
 import {
+	formatBudgetFigures,
 	formatByteRateParts,
 	formatBytes,
 	formatLatency,
@@ -144,6 +145,55 @@ describe("formatWholeOrTwoDecimals: a whole number bare, anything else to two de
 
 	it.each(cases)("%s", (input, expected) => {
 		expect(formatWholeOrTwoDecimals(input)).toBe(expected);
+	});
+});
+
+describe("formatBudgetFigures: the limit as declared, the measured value apart from it", () => {
+	// The table shared with the export is read by format-number.budget-figures.test.ts; these are
+	// the cases it cannot hold, which take no engine spelling.
+	const cases: Array<[string, number, number, { limit: string; actual: string }]> = [
+		["a zero limit with a failure under the tier", 0, 0.003, { limit: "0", actual: "0.003" }],
+		["a limit finer than the tier", 0.001, 0.0004, { limit: "0.001", actual: "0.0004" }],
+		[
+			"a positive value that rounds to nothing, beside a limit it can be told from",
+			0.5,
+			0.004,
+			{ limit: "0.5", actual: "0.004" },
+		],
+		[
+			"a value that reads as the limit's tier spelling",
+			1.004,
+			1.001,
+			{ limit: "1.004", actual: "1.001" },
+		],
+		[
+			"a limit that rounds as its tier but a value that does not",
+			12.34,
+			12.4,
+			{ limit: "12.34", actual: "12.40" },
+		],
+		["a whole number beside a fractional limit", 5.001, 5, { limit: "5.001", actual: "5" }],
+		[
+			"an exact zero reading as zero, not as a vanished value",
+			0.5,
+			0,
+			{ limit: "0.5", actual: "0" },
+		],
+		[
+			"a value equal to its limit reads as the limit",
+			0.001,
+			0.001,
+			{ limit: "0.001", actual: "0.001" },
+		],
+		["a difference past the sixth decimal", 200, 200.0000004, { limit: "200", actual: "200" }],
+	];
+
+	it.each(cases)("%s", (_name, limit, actual, expected) => {
+		expect(formatBudgetFigures(limit, actual)).toEqual(expected);
+	});
+
+	it("keeps the measured value at the card's tier when it already differs from the limit", () => {
+		expect(formatBudgetFigures(500, 480.2)).toEqual({ limit: "500", actual: "480.20" });
 	});
 });
 

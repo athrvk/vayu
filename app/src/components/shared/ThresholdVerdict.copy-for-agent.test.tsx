@@ -92,7 +92,7 @@ describe("Copy for agent on a threshold check", () => {
 			expect(line).not.toMatch(/4817|9263/);
 		}
 		// They are on screen, so the absence above is the formatter's doing.
-		expect(screen.getAllByText(/4817\.50/).length).toBeGreaterThan(0);
+		expect(screen.getAllByText(/4817\.5/).length).toBeGreaterThan(0);
 	});
 
 	it("is absent without a run id", () => {

@@ -18,6 +18,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { budgetUnitSuffix } from "@/components/shared/threshold-metrics";
 import { formatNumber } from "@/lib/format-number";
 import {
 	BUDGETS_EXPLAINER,
@@ -29,6 +30,7 @@ import {
 	buildThresholds,
 	customBudgetRowError,
 	customBudgetsError,
+	describeFixedBudget,
 	emptyBudgetDraft,
 	emptyCustomBudgetRow,
 	summariseBudgets,
@@ -455,6 +457,30 @@ describe("stream budgets (issue #3234)", () => {
 		expect(summariseBudgets(streamDraft, [], MCP)).toBe("No budgets");
 		expect(summariseBudgets(draft({ streamEventsPerSecondMin: "200" }), [], STREAMING)).toBe(
 			"1 budget active - Events per second at least 200 events/s"
+		);
+	});
+});
+
+describe("budgetUnitSuffix: one unit join for the card and the dialog (#4241)", () => {
+	// Mutation check: drop the space of the word-unit branch and the throughput rows read `500req/s`.
+	it.each([
+		["%", "card", "%"],
+		["%", "sentence", "%"],
+		["ms", "card", "ms"],
+		["ms", "sentence", " ms"],
+		["req/s", "card", " req/s"],
+		["req/s", "sentence", " req/s"],
+		["events/s", "card", " events/s"],
+		["", "card", ""],
+		["", "sentence", ""],
+	] as const)("%s on the %s reads %j", (unit, surface, expected) => {
+		expect(budgetUnitSuffix(unit, surface)).toBe(expected);
+	});
+
+	it("is what the dialog's sentence spells a fixed budget with", () => {
+		const throughput = BUDGET_FIELDS.find((field) => field.key === "minThroughputRps");
+		expect(throughput && describeFixedBudget(throughput, "500")).toBe(
+			"Throughput at least 500 req/s"
 		);
 	});
 });

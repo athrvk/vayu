@@ -141,7 +141,10 @@ scattered strings land the same way.
   unit in a slot of its own renders both halves from it, never a literal "ms"
   beside `formatMs`: 1234 ms reads `1.23 s` on every tile. `formatLatency` is
   the same pair joined for a surface with no slot of its own (`999ms`, then
-  `1.23s` once it rounds to 1000 ms). A latency a report may lack (a run whose
+  `1.23s` once it rounds to 1000 ms). A unit that is a word is spaced from its
+  number (`500 req/s`, `5 events/s`) and `ms` and `%` are not: the budgets card
+  reads `Throughput (≥ 500 req/s)` and `200.30ms` (`budgetUnitSuffix`, #4241). A
+  latency a report may lack (a run whose
   latency was not recorded carries none, #2938) goes through
   `formatLatencyOrDash` or `formatLatencyPartsOrDash`, which print `-`;
   `formatLatency(undefined)` is `0ms`, which would pass an absent figure off as a
