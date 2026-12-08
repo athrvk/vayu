@@ -510,7 +510,7 @@ describe("dispatchTool", () => {
 		expect(description).toContain("streamFirstContentMarker");
 		expect(description).toContain("streamEventsPerSecondMin");
 		expect(description).toContain("streamErroredStreamsMax");
-		expect(description).toContain("not evaluated and count as failed");
+		expect(description).toContain("unevaluated and count as failed");
 	});
 
 	test("start_load_run still accepts the agent argument name `tests` as the same script", async () => {
