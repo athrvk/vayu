@@ -18,7 +18,8 @@
  * for a scope and the three "shows" cases fail, true for every scope and the three "silent" cases
  * fail; drop the cut flag from the body check and the cut case fails; skip the header values and
  * the header case fails; disable the button while the notice shows, or save the masked body, and
- * the never-blocks case fails.
+ * the never-blocks case fails; read the body by the whole-value rule alone (#4232) and the two
+ * streamed "shows" cases fail while the silent streamed case and the rest pass.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -69,6 +70,21 @@ function renderDialog(
 	});
 }
 
+const FIRST_HALF = SECRET.slice(0, 7);
+const SECOND_HALF = SECRET.slice(7);
+
+/** A streamed response whose two frames carry @p first and @p second, with or without its events. */
+function streamed(first: string, second: string, withEvents: boolean): ResponseState {
+	const body = `data: {"t":"${first}"}\n\ndata: {"t":"${second}"}\n\n`;
+	const event = (text: string) => ({ event: "message", data: `{"t":"${text}"}`, text });
+	return response({
+		headers: { "Content-Type": "text/event-stream" },
+		body,
+		bodyRaw: body,
+		...(withEvents && { events: [event(first), event(second)] }),
+	});
+}
+
 const saveButton = () => screen.getByRole("button", { name: "Save example" }) as HTMLButtonElement;
 
 beforeEach(() => {
@@ -104,6 +120,27 @@ describe("the Save as example notice", () => {
 		const body = `{"token":"${SECRET.slice(0, 7)}`;
 		renderDialog(response({ body, bodyRaw: body }));
 
+		expect(screen.queryByText(NOTICE)).toBeNull();
+	});
+
+	it("shows when a streamed response's frames split the value across its events", () => {
+		renderDialog(streamed(FIRST_HALF, SECOND_HALF, true));
+
+		expect(screen.getByText(NOTICE)).toBeTruthy();
+	});
+
+	it("shows when an event-stream body held with no events splits the value across lines", () => {
+		renderDialog(streamed(FIRST_HALF, SECOND_HALF, false));
+
+		expect(screen.getByText(NOTICE)).toBeTruthy();
+	});
+
+	it("stays silent for a streamed response whose frames hold no secret", () => {
+		renderDialog(streamed(NOT_SECRET, NOT_SECRET, true));
+		expect(screen.queryByText(NOTICE)).toBeNull();
+
+		cleanup();
+		renderDialog(streamed(NOT_SECRET, NOT_SECRET, false));
 		expect(screen.queryByText(NOTICE)).toBeNull();
 	});
 
