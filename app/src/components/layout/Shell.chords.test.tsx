@@ -26,19 +26,74 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, fireEvent, act } from "@testing-library/react";
+import { render, fireEvent, act, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import Shell from "./Shell";
 import { useTabsStore, useLayoutStore, useSaveStore } from "@/stores";
 import { REQUEST_URL_INPUT_ID } from "@/constants/dom-ids";
 import { BOTTOM_PANEL_LABEL } from "@/constants/layout";
-import { REGION_ATTRIBUTE } from "./region-focus";
+import { REGION_ATTRIBUTE, regionProps } from "./region-focus";
+import { BottomPanelButton } from "./BottomPanelButton";
+import { RailButton } from "./RailButton";
+import { TooltipProvider } from "@/components/ui";
 
-vi.mock("./Drawer", () => ({ Drawer: () => <div data-testid="drawer" /> }));
-vi.mock("./Dock", () => ({ Dock: () => <div data-testid="dock" /> }));
-vi.mock("./ActivityRail", () => ({ ActivityRail: () => <div data-testid="activity-rail" /> }));
-vi.mock("./ContextBar", () => ({ ContextBar: () => <div data-testid="context-bar" /> }));
-vi.mock("./ContextRail", () => ({ ContextRail: () => <div data-testid="context-rail" /> }));
+/*
+ * The side panels and their toggles are stand-ins that follow the store the way the real ones do:
+ * a closed panel is not in the DOM, which is what drops focus to `<body>` (#4222). Each carries
+ * the same markers the real one does (`data-app-region`, `data-rail-side`, the Dock button's own
+ * component), so the focus hand-off reads them rather than a test-only hook.
+ */
+function PanelStandIn({ open, region }: { open: boolean; region: "drawer" | "context" }) {
+	if (!open) return null;
+	return (
+		<aside aria-label={`${region} stand-in`} {...regionProps(region)}>
+			<button>{region} control</button>
+		</aside>
+	);
+}
+
+function DrawerStandIn() {
+	return <PanelStandIn open={useLayoutStore((s) => s.drawerOpen)} region="drawer" />;
+}
+
+function ContextBarStandIn() {
+	return <PanelStandIn open={useLayoutStore((s) => s.contextBarOpen)} region="context" />;
+}
+
+function RailStandIn({ side, open }: { side: "left" | "right"; open: boolean }) {
+	return (
+		<RailButton
+			side={side}
+			variant="tile"
+			label={`${side} rail`}
+			active={open}
+			tabIndex={0}
+			onClick={() => {}}
+		>
+			<span />
+		</RailButton>
+	);
+}
+
+function ActivityRailStandIn() {
+	return <RailStandIn side="left" open={useLayoutStore((s) => s.drawerOpen)} />;
+}
+
+function ContextRailStandIn() {
+	return <RailStandIn side="right" open={useLayoutStore((s) => s.contextBarOpen)} />;
+}
+
+vi.mock("./Drawer", () => ({ Drawer: () => <DrawerStandIn /> }));
+vi.mock("./Dock", () => ({
+	Dock: () => (
+		<div data-testid="dock">
+			<BottomPanelButton />
+		</div>
+	),
+}));
+vi.mock("./ActivityRail", () => ({ ActivityRail: () => <ActivityRailStandIn /> }));
+vi.mock("./ContextBar", () => ({ ContextBar: () => <ContextBarStandIn /> }));
+vi.mock("./ContextRail", () => ({ ContextRail: () => <ContextRailStandIn /> }));
 vi.mock("./TabStrip", () => ({ TabStrip: () => <div data-testid="tab-strip" /> }));
 vi.mock("@/modules/palette", () => ({ CommandPalette: () => <div data-testid="palette" /> }));
 vi.mock("@/modules/collections/ImportModal", () => ({
@@ -84,9 +139,11 @@ vi.mock("@/modules/welcome/components/CollectionPicker", () => ({
 
 function renderShell() {
 	return render(
-		<QueryClientProvider client={new QueryClient()}>
-			<Shell />
-		</QueryClientProvider>
+		<TooltipProvider>
+			<QueryClientProvider client={new QueryClient()}>
+				<Shell />
+			</QueryClientProvider>
+		</TooltipProvider>
 	);
 }
 
@@ -333,6 +390,95 @@ describe("mod+1-9 on a shifted-digit layout", () => {
 	});
 });
 
+/*
+ * A chord fires from wherever focus is, and a panel closed from inside it unmounts the element
+ * holding focus: Chromium then falls to `<body>` and the next F6 restarts at the title bar (#4222).
+ * The panel's own toggle is where focus goes, as Escape already does for an overlaying panel.
+ */
+describe("closing a panel from inside it", () => {
+	interface PanelCase {
+		panel: string;
+		key: string;
+		openFlag: "drawerOpen" | "contextBarOpen" | "bottomPanelOpen";
+		inside: (utils: ReturnType<typeof renderShell>) => HTMLElement;
+		toggle: (utils: ReturnType<typeof renderShell>) => HTMLElement;
+	}
+
+	const CASES: PanelCase[] = [
+		{
+			panel: "sidebar",
+			key: "b",
+			openFlag: "drawerOpen",
+			inside: (u) => u.getByRole("button", { name: "drawer control" }),
+			toggle: (u) => u.getByRole("button", { name: "left rail" }),
+		},
+		{
+			panel: "context bar",
+			key: "i",
+			openFlag: "contextBarOpen",
+			inside: (u) => u.getByRole("button", { name: "context control" }),
+			toggle: (u) => u.getByRole("button", { name: "right rail" }),
+		},
+		{
+			panel: "bottom panel",
+			key: "j",
+			openFlag: "bottomPanelOpen",
+			inside: (u) =>
+				within(u.getByRole("region", { name: BOTTOM_PANEL_LABEL })).getAllByRole("tab")[0],
+			toggle: (u) => u.getByRole("button", { name: BOTTOM_PANEL_LABEL }),
+		},
+	];
+
+	beforeEach(() => {
+		useLayoutStore.setState({ drawerOpen: true, contextBarOpen: true, bottomPanelOpen: true });
+	});
+
+	it.each(CASES)("hands focus to the $panel's toggle on its chord", (c) => {
+		const utils = renderShell();
+		c.inside(utils).focus();
+
+		press({ key: c.key });
+
+		expect(useLayoutStore.getState()[c.openFlag]).toBe(false);
+		expect(document.activeElement).toBe(c.toggle(utils));
+		expect(document.activeElement).not.toBe(document.body);
+	});
+
+	it.each(CASES)("leaves focus alone when it is outside the $panel", (c) => {
+		renderShell();
+		const outside = document.createElement("input");
+		document.body.append(outside);
+		outside.focus();
+
+		press({ key: c.key });
+
+		expect(useLayoutStore.getState()[c.openFlag]).toBe(false);
+		expect(document.activeElement).toBe(outside);
+		outside.remove();
+	});
+
+	it.each(CASES)("opens the $panel without taking focus", (c) => {
+		renderShell();
+		// After the render: the Shell reveals the drawer for the active tab as it mounts.
+		act(() =>
+			useLayoutStore.setState({
+				drawerOpen: false,
+				contextBarOpen: false,
+				bottomPanelOpen: false,
+			})
+		);
+		const outside = document.createElement("input");
+		document.body.append(outside);
+		outside.focus();
+
+		press({ key: c.key });
+
+		expect(useLayoutStore.getState()[c.openFlag]).toBe(true);
+		expect(document.activeElement).toBe(outside);
+		outside.remove();
+	});
+});
+
 describe("moving between tabs without counting them", () => {
 	beforeEach(() => {
 		useTabsStore.setState({
@@ -421,6 +567,15 @@ describe("the chords that reach past the store", () => {
 	 */
 	it("cycles focus to the next region on F6, which carries no modifier", () => {
 		renderShell();
+		// Open panels would put their own bands into the cycle. After the render: the Shell reveals
+		// the drawer for the active tab as it mounts.
+		act(() =>
+			useLayoutStore.setState({
+				drawerOpen: false,
+				contextBarOpen: false,
+				bottomPanelOpen: false,
+			})
+		);
 		const [banner, bannerControl] = band("banner", "banner-control");
 		const [context, contextControl] = band("context", "context-control");
 		document.body.prepend(banner);

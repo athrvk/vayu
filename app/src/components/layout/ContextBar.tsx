@@ -28,6 +28,7 @@ import { useLayoutStore, useTabsStore } from "@/stores";
 import { DEFAULT_CONTEXT_BAR_WIDTH, type SidePanelMode } from "@/constants/layout";
 import { Collapsible, TooltipIconButton } from "@/components/ui";
 import { contextBarHasContent } from "./context-bar-content";
+import { closePanelKeepingFocus } from "./panel-focus";
 import { regionProps } from "./region-focus";
 import { useOverlayPanel } from "./useOverlayPanel";
 import { sectionsForTab } from "./context-bar/registry";
@@ -176,7 +177,7 @@ export function ContextBar({ mode = "push", siblingMode = "push" }: ContextBarPr
 							label="Close context bar"
 							icon={<X className="size-icon-sm" />}
 							tooltipSide="bottom"
-							onClick={() => setContextBarOpen(false)}
+							onClick={() => closePanelKeepingFocus("context")}
 						/>
 					</div>
 
