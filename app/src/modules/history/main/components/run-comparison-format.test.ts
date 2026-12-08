@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { formatPercent, formatWholeOrTwoDecimals } from "@/lib/format-number";
+import { formatWholeOrTwoDecimals } from "@/lib/format-number";
 import { formatValue, metricLabel } from "./run-comparison-format";
 
 describe("formatValue", () => {
@@ -20,9 +20,19 @@ describe("formatValue", () => {
 		expect(formatValue({ metric: "latency.p95" }, -300)).toBe("-300ms");
 	});
 
-	it("draws the error rate through formatPercent, one decimal", () => {
-		expect(formatValue({ metric: "summary.errorRate" }, 1)).toBe(`${formatPercent(1)}%`);
+	it("draws the error rate through formatErrorRate, one decimal", () => {
 		expect(formatValue({ metric: "summary.errorRate" }, 1)).toMatch(/^1[.,]0%$/);
+	});
+
+	it("floors a rate that rounds to nothing at <0.1%, and leaves zero as 0.0%", () => {
+		expect(formatValue({ metric: "summary.errorRate" }, 0.03)).toBe("<0.1%");
+		expect(formatValue({ metric: "summary.errorRate" }, 0)).toMatch(/^0[.,]0%$/);
+	});
+
+	it("signs a negative error-rate delta by its magnitude, never -0.0%", () => {
+		expect(formatValue({ metric: "summary.errorRate" }, -0.03)).toBe("-<0.1%");
+		expect(formatValue({ metric: "summary.errorRate" }, -1)).toMatch(/^-1[.,]0%$/);
+		expect(formatValue({ metric: "summary.errorRate" }, -0)).not.toMatch(/^-/);
 	});
 });
 

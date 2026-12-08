@@ -53,6 +53,12 @@ describe("the chart value formatters", () => {
 		expect(fmtRate(12345.6)).toBe("12,346/s");
 		expect(fmtPct(99.94)).toBe("99.9%");
 	});
+
+	it("floor an error rate that rounds to nothing at <0.1%, and leave zero as 0.0% (#4238)", () => {
+		expect(fmtPct(0.03)).toBe("<0.1%");
+		expect(fmtPct(0)).toBe("0.0%");
+		expect(fmtPct(0.1)).toBe("0.1%");
+	});
 });
 
 describe("axisMs", () => {

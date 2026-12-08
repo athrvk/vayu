@@ -14,7 +14,7 @@
 import { sseClient, type SSECloseInfo, type SSETerminalStatus } from "./sse-client";
 import { apiService } from "./api";
 import { queryClient } from "@/lib/query-client";
-import { OUTCOME_TITLE, reportOutcome } from "@/components/shared/run-outcome";
+import { OUTCOME_TITLE, formatErrorRate, reportOutcome } from "@/components/shared/run-outcome";
 import { queryKeys } from "@/queries/keys";
 import {
 	useDashboardStore,
@@ -26,7 +26,7 @@ import { wakeLock, WAKE_LOCK_KEYS } from "./wake-lock";
 import { runProgress, RUN_PROGRESS_KEYS } from "./run-progress";
 import { systemNotify, NOTIFY_KINDS } from "./notify";
 import { osIcon } from "./os-icon";
-import { formatLatency, formatNumber, formatPercent } from "@/lib/format-number";
+import { formatLatency, formatNumber } from "@/lib/format-number";
 import { isRunInProgress } from "@/lib/run-status";
 import type { LoadTestMetrics, MonitorSample, RunReport } from "@/types";
 // Engine emits at 10 Hz (100ms cadence - see engine/src/http/routes/metrics.cpp).
@@ -61,7 +61,7 @@ function runSummaryLine(
 	const requests = report.summary?.totalRequests;
 	const p95 = report.latency?.p95;
 	const errorRate = report.summary?.errorRate;
-	const errors = (rate: number) => (withErrors ? `, ${formatPercent(rate)}% errors` : "");
+	const errors = (rate: number) => (withErrors ? `, ${formatErrorRate(rate)} errors` : "");
 	// A failed run the engine could not fully record (#2895): its counts are not
 	// whole-run totals, and the line must not read as one.
 	if (report.summary?.summaryMissing) return "The run ended before its totals were saved.";
