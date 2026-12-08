@@ -141,7 +141,8 @@ The fields read "MCP tool errors at most" and so on, a count with no unit; `THRE
 **`custom.<name>.<stat>` budgets** (issue #1579) are the only dynamic thing the block can carry: a ceiling on a value the run records itself through a `metric.record` element or a `pm.metrics` call, keyed by the name it was recorded under and one of `p50`, `p95`, `p99`, `max`, `value`, `rate`.
 `RunThresholds` holds them as a *pattern* index signature (`` [key: `custom.${string}`]: number | undefined ``), so the fixed fields keep their own types and `failRun` keeps its `boolean`.
 Both dialogs declare them as free-text rows (`CustomBudgetRows.tsx`) rather than as a picker of recorded names:
-the engine checks the key's shape and the value's sign and does **not** cross-check the name against the run's own `metric.record` elements - an unmatched name is reported `evaluated: false` rather than refused - which is the call MCP's `thresholdsInput` already made for this family (`catchall`).
+the engine checks the key's shape and the value's sign and does **not** cross-check the name against the run's own `metric.record` elements - an unmatched name is reported `evaluated: false` rather than refused, which is the call MCP's `thresholdsInput` already made for this family (`catchall`).
+A stat the recorded metric's type lacks (a counter has `value` and `rate`, a trend `p50`, `p95`, `p99` and `max`) is `evaluated: false` too; each carries an `unevaluatedReason`.
 Like the fixed keys, these are **not** gated by `RunCollectionDialog`'s Load test switch either - `execute_scenario_run` evaluates a design-mode run's custom metrics against the same declared budgets a load run's are judged against.
 
 The engine range-checks this payload before it creates the run row and answers a violation with `400 invalid_run_config` (accepted ranges are tabulated under [POST /runs](../../engine/api-reference/load-runs.md#post-runs)).

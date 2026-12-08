@@ -1050,3 +1050,148 @@ TEST (ThresholdEval, ACustomRateReadsItsPercentageUnderRate) {
     EXPECT_DOUBLE_EQ (check.actual, 30.0);
     EXPECT_TRUE (check.passed);
 }
+
+// --- a stat the metric's type does not carry (issue #4227) ------------------
+
+/// A summary of @p type with every field the collector fills for it set to a
+/// non-zero figure, as `MetricsCollector::custom_metric_summaries` writes one.
+vayu::core::CustomMetricSummary recorded_summary (vayu::core::CustomMetricType type) {
+    vayu::core::CustomMetricSummary summary;
+    summary.type = type;
+    switch (type) {
+    case vayu::core::CustomMetricType::Trend:
+        summary.count = 42;
+        summary.p50   = 10.0;
+        summary.p95   = 40.0;
+        summary.p99   = 47.0;
+        summary.max   = 50.0;
+        break;
+    case vayu::core::CustomMetricType::Counter:
+        summary.count = 4;
+        summary.value = 4096.0;
+        break;
+    case vayu::core::CustomMetricType::Rate:
+        summary.count = 10;
+        summary.value = 30.0;
+        break;
+    }
+    return summary;
+}
+
+struct StatPairing {
+    vayu::core::CustomMetricType type = vayu::core::CustomMetricType::Trend;
+    const char* stat                  = "";
+    /// The figure the stat reads, or nothing for a stat the type lacks.
+    std::optional<double> reads;
+};
+
+// Every type against every stat: a trend is judged on its four distribution
+// stats, a counter and a rate on `value` / `rate`, and every other pairing is
+// unevaluated and failed with the type named, never `actual: 0` and passed.
+// Mutation check: drop the `custom_metric_type_has_stat` test from
+// `custom_metric_unevaluated_reason` and every mismatched row reads evaluated,
+// `actual` 0, passed.
+TEST (ThresholdEval, ACustomStatIsJudgedOnlyAgainstAMetricTypeThatCarriesIt) {
+    using vayu::core::CustomMetricType;
+    const std::array<StatPairing, 18> pairings{ {
+    { CustomMetricType::Trend, "p50", 10.0 },
+    { CustomMetricType::Trend, "p95", 40.0 },
+    { CustomMetricType::Trend, "p99", 47.0 },
+    { CustomMetricType::Trend, "max", 50.0 },
+    { CustomMetricType::Trend, "value", std::nullopt },
+    { CustomMetricType::Trend, "rate", std::nullopt },
+    { CustomMetricType::Counter, "p50", std::nullopt },
+    { CustomMetricType::Counter, "p95", std::nullopt },
+    { CustomMetricType::Counter, "p99", std::nullopt },
+    { CustomMetricType::Counter, "max", std::nullopt },
+    { CustomMetricType::Counter, "value", 4096.0 },
+    { CustomMetricType::Counter, "rate", 4096.0 },
+    { CustomMetricType::Rate, "p50", std::nullopt },
+    { CustomMetricType::Rate, "p95", std::nullopt },
+    { CustomMetricType::Rate, "p99", std::nullopt },
+    { CustomMetricType::Rate, "max", std::nullopt },
+    { CustomMetricType::Rate, "value", 30.0 },
+    { CustomMetricType::Rate, "rate", 30.0 },
+    } };
+    for (const auto& pairing : pairings) {
+        const std::string key = std::string ("custom.m.") + pairing.stat;
+        const std::string label =
+        std::string (vayu::core::custom_metric_type_name (pairing.type)) + " " + key;
+        RunSummaryInputs inputs = measured_run ();
+        inputs.custom_metrics   = { { "m", recorded_summary (pairing.type) } };
+
+        const auto outcome = evaluate_thresholds (config_with ({ { key, 1e9 } }), inputs);
+        const auto check = only_check (outcome);
+        if (const auto& reads = pairing.reads) {
+            EXPECT_TRUE (check.evaluated) << label;
+            EXPECT_DOUBLE_EQ (check.actual, *reads) << label;
+            EXPECT_TRUE (check.passed) << label;
+            EXPECT_FALSE (check.unevaluated_reason.has_value ()) << label;
+            continue;
+        }
+        EXPECT_FALSE (check.evaluated) << label;
+        EXPECT_FALSE (check.passed) << label;
+        ASSERT_HAS_VALUE (outcome);
+        EXPECT_EQ (outcome->failed, 1u) << label;
+        const auto& reason = check.unevaluated_reason;
+        ASSERT_HAS_VALUE (reason) << label;
+        EXPECT_EQ (reason->cause, vayu::core::UnevaluatedCause::StatNotOfType) << label;
+        EXPECT_EQ (reason->metric_type, pairing.type) << label;
+    }
+}
+
+// The issue's first row end to end: a counter recorded through a real
+// collector, budgeted on `p50` (the dialog's default stat), fails the run and
+// says why in the stored shape, rather than reading `actual: 0` and passing.
+// Mutation check: as above, and this reads evaluated with `actual` 0.
+TEST (ThresholdEval, ACounterBudgetedOnAPercentileFailsWithTheTypeNamed) {
+    vayu::core::MetricsCollector collector ("counter-on-p50");
+    collector.record_custom_metric (
+    "failed_logins", vayu::core::CustomMetricType::Counter, 4096.0);
+    RunSummaryInputs inputs = measured_run ();
+    inputs.custom_metrics   = collector.custom_metric_summaries ();
+
+    const auto outcome = evaluate_thresholds (
+    config_with ({ { "custom.failed_logins.p50", 0.0 } }), inputs);
+    ASSERT_HAS_VALUE (outcome);
+    EXPECT_EQ (outcome->passed, 0u);
+    EXPECT_EQ (outcome->failed, 1u);
+
+    const auto payload = build_threshold_outcome_payload (*outcome);
+    ASSERT_EQ (payload["checks"].size (), 1u);
+    const auto& row = payload["checks"][0];
+    EXPECT_EQ (row["evaluated"], false) << row.dump ();
+    EXPECT_EQ (row["passed"], false) << row.dump ();
+    EXPECT_FALSE (row.contains ("actual")) << row.dump ();
+    EXPECT_EQ (row.value ("unevaluatedReason", nlohmann::json ()),
+    (nlohmann::json{ { "code", "stat_not_of_type" }, { "metricType", "counter" } }))
+    << row.dump ();
+}
+
+// The other reason, and where none is written: a never-recorded name says so,
+// while an evaluated custom check and an unevaluated fixed-table one (whose
+// only cause is no samples) carry no `unevaluatedReason`, so every row
+// written before #4227 reads the same.
+TEST (ThresholdEval, OnlyAnUnevaluatedCustomCheckNamesWhyItWasNotJudged) {
+    RunSummaryInputs inputs = run_with_custom_trend ("ttfb2", 47.0, 10);
+    inputs.latency.count    = 0;
+    const auto outcome =
+    evaluate_thresholds (config_with ({ { "latencyP99Ms", 50 },
+                         { "custom.ttfb2.p95", 50.0 }, { "custom.typo.p95", 50.0 } }),
+    inputs);
+    ASSERT_HAS_VALUE (outcome);
+    const auto payload = build_threshold_outcome_payload (*outcome);
+    ASSERT_EQ (payload["checks"].size (), 3u) << payload.dump ();
+
+    std::unordered_map<std::string, nlohmann::json> rows;
+    for (const auto& row : payload["checks"]) {
+        rows[row["metric"].get<std::string> ()] = row;
+    }
+    EXPECT_EQ (rows["latencyP99Ms"]["evaluated"], false);
+    EXPECT_FALSE (rows["latencyP99Ms"].contains ("unevaluatedReason"));
+    EXPECT_EQ (rows["custom.ttfb2.p95"]["evaluated"], true);
+    EXPECT_FALSE (rows["custom.ttfb2.p95"].contains ("unevaluatedReason"));
+    EXPECT_EQ (rows["custom.typo.p95"]["evaluated"], false);
+    EXPECT_EQ (rows["custom.typo.p95"].value ("unevaluatedReason", nlohmann::json ()),
+    (nlohmann::json{ { "code", "not_recorded" } }));
+}

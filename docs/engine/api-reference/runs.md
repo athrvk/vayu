@@ -522,9 +522,11 @@ The response is a **nested** object; conditional sections appear only when relev
   },
   "thresholdValidation": {
     "checks": [
-      { "metric": "latencyP99Ms", "limit": 50, "actual": 47.2, "passed": true, "evaluated": true }
+      { "metric": "latencyP99Ms", "limit": 50, "actual": 47.2, "passed": true, "evaluated": true },
+      { "metric": "custom.bytesOut.p50", "limit": 0, "passed": false, "evaluated": false,
+        "unevaluatedReason": { "code": "stat_not_of_type", "metricType": "counter" } }
     ],
-    "passed": 1, "failed": 0, "verdict": "passed"
+    "passed": 1, "failed": 1, "verdict": "failed"
   },
   "assertions": {
     "exact": { "passed": 0, "failed": 0 }, "sampled": { "passed": 498, "failed": 2 },

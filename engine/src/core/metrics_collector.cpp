@@ -1182,17 +1182,6 @@ MetricsCollector::custom_metric_summaries () const {
     return result;
 }
 
-namespace {
-const char* custom_metric_type_name (CustomMetricType type) {
-    switch (type) {
-    case CustomMetricType::Trend: return "trend";
-    case CustomMetricType::Counter: return "counter";
-    case CustomMetricType::Rate: return "rate";
-    }
-    return "trend"; // Unreachable for a value the enum actually holds.
-}
-} // namespace
-
 nlohmann::json build_custom_metrics_payload (
 const std::map<std::string, CustomMetricSummary>& metrics) {
     nlohmann::json out = nlohmann::json::object ();

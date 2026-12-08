@@ -82,6 +82,7 @@ pm.metrics.rate('cacheHit', pm.response.headers.get('X-Cache') === 'HIT'); // on
 ```
 
 `trend` reports as a distribution (`count`/`p50`/`p95`/`p99`/`max` in the report's `customMetrics.<name>`); `counter` is a running total, added to on every call, reported as `value` beside a `count` of calls (#1937), so a counter only ever given `0` is still recorded and is judged by a `custom.<name>.value` threshold; `rate` is the percentage of calls whose value was true.
+A `custom.<name>.<stat>` threshold judges only a stat the metric's type carries, and any other is reported unevaluated (see [the `thresholds` block](../api-reference/load-runs.md#the-thresholds-block-passfail-budgets)).
 All three share the same 32-distinct-name cap the `metric.record` element does (`api-reference/collection-runs.md`'s `customMetrics` section), across every name either surface records under -
 a script that introduces a 33rd name past what the collection's own `metric.record` elements already declared has that call silently do nothing, since the cap is enforced loudly only where it can be, at `POST /collections` / `POST /requests` validate time for a *declared* `metric.record` name.
 

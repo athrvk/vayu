@@ -85,6 +85,17 @@ describe("BudgetsSection", () => {
 		expect(screen.getByRole("button", { name: /add custom metric budget/i })).toBeEnabled();
 	});
 
+	/**
+	 * Mutation check: reword the pairing in `CustomBudgetHint` (say a trend takes `value`) and this
+	 * goes red; `CustomBudgetRows.stat-types.test.tsx` pins the hint alone, this pins that the section
+	 * the dialogs mount renders it once the card is open.
+	 */
+	it("says which stat reads which metric type above the custom rows", async () => {
+		renderBudgets(false);
+		const hint = await screen.findByText(/A trend takes p50, p95, p99 or max/);
+		expect(hint).toHaveTextContent(/a counter or a rate takes value or rate/);
+	});
+
 	describe("stream budgets (issue #3234)", () => {
 		const remembered = {
 			...emptyBudgetDraft(),

@@ -293,6 +293,11 @@ budgets** list: add `cost_microusd`, the stat `value` and a ceiling, which is
 the threshold `custom.cost_microusd.value`. A run that spent more than the
 ceiling fails that budget.
 
+`value` is the stat a counter has: a counter is a running total with no
+distribution, so `p50`, `p95`, `p99` and `max` have nothing to read. A budget on
+one of those is reported as not evaluated and counts as missed, never as a pass
+(`rate` reads the same total as `value`).
+
 The metric has to be recorded for the budget to judge it: a `metric.record`
 element records on any load run, and a script on a single-request load run
 records only when it runs inline (see [Record cost](#record-cost)).

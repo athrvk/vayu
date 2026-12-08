@@ -35,6 +35,15 @@ pass. Such a check counts toward `failed`, and the summary line grows a
 `evaluated` key at all and renders exactly as before - absence reads as
 measured, the value that engine effectively assumed everywhere.
 
+A `custom.<name>.<stat>` check can also be unevaluated for a metric the run did
+record (#4227): the stat is not one its type carries, such as `p50` on a counter.
+The check's `unevaluatedReason` is then `{ code: "stat_not_of_type", metricType }`
+and the row reads "not a counter stat" (naming the recorded type) where "no samples"
+would deny a metric that has them. A name the run never recorded
+(`not_recorded`), any other unevaluated check, a code this build does not know and
+a report with no reason all keep "no samples". The check counts toward `failed` and
+toward the "not measurable" clause either way.
+
 The assertion-failure budget (`maxAssertionFailureRatePct`) is judged on the
 **worse of two populations** (#2892): the exact inline tally and the sampled
 `pm.test` replay. When an evaluated check carries a non-empty

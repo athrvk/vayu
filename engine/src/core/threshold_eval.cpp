@@ -301,11 +301,24 @@ std::optional<CustomMetricTarget> parse_custom_metric_key (const std::string& ke
     return CustomMetricTarget{ rest.substr (0, last_dot), std::move (stat) };
 }
 
-/// One stat of a recorded custom metric's summary. `"rate"` and `"value"` are
-/// one field under two names, reading naturally against a Rate (already a 0-100
-/// percentage) and a Counter's running total. A budget declared against the
-/// wrong type still evaluates: a distribution's `max` means something for all
-/// three kinds.
+/// Whether a @p type's summary fills @p stat (#4227): a trend is a
+/// distribution, a counter or a rate one running figure. Any other pairing
+/// reads a field the collector never writes, whose default 0 would pass every
+/// ceiling.
+bool custom_metric_type_has_stat (CustomMetricType type, const std::string& stat) {
+    switch (type) {
+    case CustomMetricType::Trend:
+        return stat == "p50" || stat == "p95" || stat == "p99" || stat == "max";
+    case CustomMetricType::Counter:
+    case CustomMetricType::Rate: return stat == "value" || stat == "rate";
+    }
+    return false;
+}
+
+/// One stat of a recorded custom metric's summary, for a stat
+/// `custom_metric_type_has_stat` admits for its type. `"rate"` and `"value"`
+/// are one field under two names, reading naturally against a Rate (already a
+/// 0-100 percentage) and a Counter's running total.
 double custom_metric_stat_value (const CustomMetricSummary& summary, const std::string& stat) {
     if (stat == "p50") {
         return summary.p50;
@@ -474,25 +487,44 @@ const RunSummaryInputs& inputs) {
     return check;
 }
 
+const CustomMetricSummary*
+find_custom_metric (const RunSummaryInputs& inputs, const std::string& name) {
+    if (!inputs.custom_metrics) {
+        return nullptr;
+    }
+    const auto it = inputs.custom_metrics->find (name);
+    return it == inputs.custom_metrics->end () ? nullptr : &it->second;
+}
+
+/// Why @p summary cannot judge @p stat, or nothing when it can.
+std::optional<UnevaluatedReason> custom_metric_unevaluated_reason (
+const CustomMetricSummary* summary,
+const std::string& stat) {
+    if (summary == nullptr || summary->count == 0) {
+        return UnevaluatedReason{ .cause = UnevaluatedCause::NotRecorded };
+    }
+    if (!custom_metric_type_has_stat (summary->type, stat)) {
+        return UnevaluatedReason{ .cause = UnevaluatedCause::StatNotOfType,
+            .metric_type                 = summary->type };
+    }
+    return std::nullopt;
+}
+
 /// One `custom.<name>.<stat>` verdict against what this run's collector
 /// recorded (#1500). A name never recorded (a typo, or a `metric.record` on a
-/// step never reached) reads like a latency percentile with no completions:
-/// `evaluated: false`, a failure rather than a silent pass.
+/// step never reached) and a stat the metric's type does not carry both read
+/// like a latency percentile with no completions: `evaluated: false`, a
+/// failure rather than a silent pass, with the reason on the check.
 ThresholdCheck evaluate_custom_metric_check (const std::string& key,
 double limit,
 const CustomMetricTarget& target,
 const RunSummaryInputs& inputs) {
     ThresholdCheck check;
-    check.metric                       = key;
-    check.limit                        = limit;
-    const CustomMetricSummary* summary = nullptr;
-    if (inputs.custom_metrics) {
-        if (auto it = inputs.custom_metrics->find (target.name);
-        it != inputs.custom_metrics->end ()) {
-            summary = &it->second;
-        }
-    }
-    check.evaluated = summary != nullptr && summary->count > 0;
+    check.metric = key;
+    check.limit  = limit;
+    const CustomMetricSummary* summary = find_custom_metric (inputs, target.name);
+    check.unevaluated_reason = custom_metric_unevaluated_reason (summary, target.stat);
+    check.evaluated = !check.unevaluated_reason.has_value ();
     if (check.evaluated) {
         check.actual = custom_metric_stat_value (*summary, target.stat);
         check.passed = check.actual <= check.limit;
@@ -546,6 +578,16 @@ void append_assertion_populations (nlohmann::json& row, const AssertionPopulatio
     }
 }
 
+/// `{"code": "not_recorded"}` or `{"code": "stat_not_of_type", "metricType":
+/// "counter"}`: snake_case codes, as the report's verdict reasons are.
+nlohmann::json unevaluated_reason_payload (const UnevaluatedReason& reason) {
+    if (reason.cause == UnevaluatedCause::NotRecorded) {
+        return { { "code", "not_recorded" } };
+    }
+    return { { "code", "stat_not_of_type" },
+        { "metricType", custom_metric_type_name (reason.metric_type) } };
+}
+
 } // namespace
 
 std::optional<ThresholdOutcome> evaluate_thresholds (const nlohmann::json& config,
@@ -591,6 +633,9 @@ nlohmann::json build_threshold_outcome_payload (const ThresholdOutcome& outcome)
         // a measurement, not the absence it is.
         if (check.evaluated) {
             row["actual"] = check.actual;
+        } else if (check.unevaluated_reason) {
+            row["unevaluatedReason"] =
+            unevaluated_reason_payload (*check.unevaluated_reason);
         }
         if (check.assertions) {
             append_assertion_populations (row, *check.assertions);
