@@ -15,8 +15,9 @@
  * blob loses its quotes and braces unless every argument is quoted by hand -
  * which is why the exact command line is asserted here rather than "a spawn
  * happened". On POSIX the login shell is what recovers the PATH a GUI launch
- * stripped, but a login shell that does not speak `-lc` reported the CLI as
- * missing rather than falling back.
+ * stripped, asked as the terminal starts it (`-ilc`, which reads `.zshrc` and
+ * `.bashrc`) before the profile-only `-lc`; a login shell that speaks neither
+ * must fall back to `/bin/sh` rather than report the CLI as missing.
  *
  * `process.platform` is stubbed both ways (as `updater.test.ts` does): asserting
  * the host platform would leave whichever branch CI is not running untested.
@@ -211,7 +212,9 @@ describe("connectClient on Windows", () => {
 describe("connectClient on POSIX", () => {
 	beforeEach(() => setPlatform("darwin"));
 
-	it("probes the login shell first, since that is what sources the real PATH", async () => {
+	const LOGIN_PROBE = `printf 'vayu-bin:%s\\n' "$(command -v claude 2>/dev/null)"`;
+
+	it("probes the interactive login shell first, since that is what reads .zshrc", async () => {
 		process.env.SHELL = "/bin/zsh";
 		const { spawnImpl, calls } = recorder((call, child, index) =>
 			freshClaude("vayu-bin:/opt/homebrew/bin/claude\n")(child, index)
@@ -221,42 +224,90 @@ describe("connectClient on POSIX", () => {
 
 		expect(res.ok).toBe(true);
 		expect(calls[0].command).toBe("/bin/zsh");
-		expect(calls[0].args).toEqual([
-			"-lc",
-			`printf 'vayu-bin:%s\\n' "$(command -v claude 2>/dev/null)"`,
-		]);
+		expect(calls[0].args).toEqual(["-ilc", LOGIN_PROBE]);
 		// The JSON/URL is never interpolated into a shell string off Windows.
 		expect(calls[2].command).toBe("/opt/homebrew/bin/claude");
 		expect(calls[2].options.shell).toBeUndefined();
 		expect(calls[2].args).toContain(URL);
 	});
 
-	it("falls back to /bin/sh when the login shell does not speak -lc", async () => {
+	it("uses the login probe when the interactive one prints no answer", async () => {
+		process.env.SHELL = "/bin/bash";
+		const { spawnImpl, calls } = recorder((call, child, index) => {
+			// An interactive startup file that errors out prints no marker; the login probe answers.
+			if (index === 0) finish(child, "startup error\n", 1);
+			else freshClaude("vayu-bin:/usr/bin/claude\n")(child, index - 1);
+		});
+
+		const res = await connectClient("claude", URL, spawnImpl);
+
+		expect(res.ok).toBe(true);
+		expect(calls.slice(0, 2).map((c) => [c.command, c.args[0]])).toEqual([
+			["/bin/bash", "-ilc"],
+			["/bin/bash", "-lc"],
+		]);
+		expect(calls[3].command).toBe("/usr/bin/claude");
+	});
+
+	it("starts the interactive answer and never runs the login probe", async () => {
+		process.env.SHELL = "/bin/bash";
+		// The PATH line sits below .bashrc's interactive guard: only `-ilc` finds claude.
+		const { spawnImpl, calls } = recorder((call, child, index) =>
+			call.args[0] === "-lc"
+				? finish(child, "vayu-bin:\n")
+				: freshClaude("vayu-bin:/home/dev/.nvm/bin/claude\n")(child, index)
+		);
+
+		const res = await connectClient("claude", URL, spawnImpl);
+
+		expect(res.ok).toBe(true);
+		expect(calls[0].args[0]).toBe("-ilc");
+		expect(calls[1].command).toBe("/home/dev/.nvm/bin/claude");
+		expect(calls.some((c) => c.args[0] === "-lc")).toBe(false);
+	});
+
+	it("spawns the probe with no stdin, so a startup prompt reads end-of-file", async () => {
+		process.env.SHELL = "/bin/zsh";
+		const { spawnImpl, calls } = recorder((call, child, index) =>
+			freshClaude("vayu-bin:/opt/homebrew/bin/claude\n")(child, index)
+		);
+
+		await connectClient("claude", URL, spawnImpl);
+
+		expect(calls[0].options.stdio).toEqual(["ignore", "pipe", "ignore"]);
+		expect(calls[0].options.env?.DISABLE_AUTO_UPDATE).toBe("true");
+	});
+
+	it("falls back to /bin/sh when the login shell does not speak -ilc or -lc", async () => {
 		process.env.SHELL = "/usr/local/bin/nu";
 		const { spawnImpl, calls } = recorder((call, child, index) => {
-			// nushell rejects `-lc` outright: nonzero, nothing on stdout.
-			if (index === 0) finish(child, "", 1);
-			else finish(child, index === 1 ? "vayu-bin:/usr/local/bin/code\n" : "Added.");
+			// nushell rejects both outright: nonzero, nothing on stdout.
+			if (index < 2) finish(child, "", 1);
+			else finish(child, index === 2 ? "vayu-bin:/usr/local/bin/code\n" : "Added.");
 		});
 
 		const res = await connectClient("vscode", URL, spawnImpl);
 
 		expect(res.ok).toBe(true);
-		expect(calls.map((c) => c.command)).toEqual([
-			"/usr/local/bin/nu",
-			"/bin/sh",
-			"/usr/local/bin/code",
+		expect(calls.map((c) => [c.command, c.args[0]])).toEqual([
+			["/usr/local/bin/nu", "-ilc"],
+			["/usr/local/bin/nu", "-lc"],
+			["/bin/sh", "-lc"],
+			["/usr/local/bin/code", "--add-mcp"],
 		]);
 	});
 
-	it("does not probe twice when the login shell already is /bin/sh", async () => {
+	it("does not add a second /bin/sh fallback when the login shell already is /bin/sh", async () => {
 		process.env.SHELL = "/bin/sh";
 		const { spawnImpl, calls } = recorder((call, child) => finish(child, "", 1));
 
 		const res = await connectClient("claude", URL, spawnImpl);
 
 		expect(res).toEqual({ ok: false, reason: "cli-not-found" });
-		expect(calls.map((c) => c.command)).toEqual(["/bin/sh"]);
+		expect(calls.map((c) => [c.command, c.args[0]])).toEqual([
+			["/bin/sh", "-ilc"],
+			["/bin/sh", "-lc"],
+		]);
 	});
 
 	it("survives a login shell that is not on disk at all", async () => {
@@ -293,7 +344,7 @@ describe("connectClient on POSIX", () => {
 
 	it("reports cli-not-found, not a spawn error, when only the profile printed", async () => {
 		process.env.SHELL = "/bin/zsh";
-		// Both shells source the same profile; the marker is present but empty.
+		// Every probe sources the same profile; the marker is present but empty.
 		const { spawnImpl, calls } = recorder((call, child) =>
 			finish(child, "Welcome back\nvayu-bin:\n")
 		);
@@ -301,7 +352,7 @@ describe("connectClient on POSIX", () => {
 		const res = await connectClient("claude", URL, spawnImpl);
 
 		expect(res).toEqual({ ok: false, reason: "cli-not-found" });
-		expect(calls.map((c) => c.command)).toEqual(["/bin/zsh", "/bin/sh"]);
+		expect(calls.map((c) => c.command)).toEqual(["/bin/zsh", "/bin/zsh", "/bin/sh"]);
 	});
 
 	it("reports cli-not-found when the answer is a bare name (a shell function)", async () => {
@@ -311,7 +362,7 @@ describe("connectClient on POSIX", () => {
 		const res = await connectClient("claude", URL, spawnImpl);
 
 		expect(res).toEqual({ ok: false, reason: "cli-not-found" });
-		expect(calls.map((c) => c.command)).toEqual(["/bin/zsh", "/bin/sh"]);
+		expect(calls.map((c) => c.command)).toEqual(["/bin/zsh", "/bin/zsh", "/bin/sh"]);
 	});
 
 	it("reports cli-not-found when the answer is an alias line", async () => {
@@ -325,17 +376,17 @@ describe("connectClient on POSIX", () => {
 		expect(res).toEqual({ ok: false, reason: "cli-not-found" });
 	});
 
-	it("tries the next shell when the login shell found nothing", async () => {
+	it("tries /bin/sh when the login shell found nothing either way", async () => {
 		process.env.SHELL = "/bin/zsh";
 		const { spawnImpl, calls } = recorder((call, child, index) => {
-			if (index === 0) finish(child, "Welcome back\nvayu-bin:\n");
-			else freshClaude("vayu-bin:/usr/bin/claude\n")(child, index - 1);
+			if (index < 2) finish(child, "Welcome back\nvayu-bin:\n");
+			else freshClaude("vayu-bin:/usr/bin/claude\n")(child, index - 2);
 		});
 
 		const res = await connectClient("claude", URL, spawnImpl);
 
 		expect(res.ok).toBe(true);
-		expect(calls[1].command).toBe("/bin/sh");
+		expect(calls[2].command).toBe("/bin/sh");
 	});
 });
 
@@ -372,7 +423,7 @@ describe("connectClient for claude is idempotent", () => {
 
 		expect(res).toEqual({ ok: true, alreadyConnected: true });
 		expect(calls.map((c) => c.args)).toEqual([
-			["-lc", `printf 'vayu-bin:%s\\n' "$(command -v claude 2>/dev/null)"`],
+			["-ilc", `printf 'vayu-bin:%s\\n' "$(command -v claude 2>/dev/null)"`],
 			["mcp", "get", "vayu"],
 		]);
 	});
