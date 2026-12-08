@@ -42,6 +42,7 @@ import { memo, useMemo, type ComponentProps, type ReactNode } from "react";
 import { ExternalLink } from "lucide-react";
 
 import { Badge, Button } from "@/components/ui";
+import { sentRequestBody, wholeMcpResponse } from "@/components/shared/response-viewer";
 import {
 	Callout,
 	ExchangeWarnings,
@@ -428,8 +429,11 @@ function ScenarioStepCardBody({
 								bodyRaw: response.bodyRaw,
 								rawBytes: response.rawBytes,
 								// The stored `mcp` node says the reply is MCP; a cut body is no
-								// whole result to read.
-								mcp: response.mcp !== undefined,
+								// whole result to read, and a stream's is matched by the request's id.
+								mcp: response.mcp && {
+									response: wholeMcpResponse(response.mcp),
+									requestBody: sentRequestBody(response),
+								},
 								bodyIncomplete: response.bodyTruncated || response.bodyCapped,
 								headers: response.headers,
 								headerLines: response.headerLines,

@@ -195,8 +195,10 @@ function SampleRequestCardBody({
 								headers: captured.response.headers,
 								status: sample.statusCode,
 								// The trace's `mcp` node says the reply is MCP; a cut body is no
-								// result, so the raw body stays under the notice (#4129).
-								mcp: trace?.mcp !== undefined,
+								// result, so the raw body stays under the notice (#4129). A load
+								// sample keeps no request and no final response, so a streamed
+								// body has no id to match and draws no result (#4234).
+								mcp: trace?.mcp && {},
 								bodyIncomplete: captured.response.bodyTruncated,
 							}}
 							// Present only when this sample streamed, which is what

@@ -49,6 +49,8 @@ import {
 	type ConsoleScriptRequestRow,
 	type ConsoleSendRow,
 } from "@/stores/console-store";
+import { wholeMcpResponse } from "@/components/shared/response-viewer/mcp-result";
+import { rawRequestBody } from "@/components/shared/response-viewer/wire-headers";
 import { receivedRedirects } from "@/lib/header-lines";
 import { isSecretHeaderName } from "@/lib/secret-header-name";
 import { maskSensitiveHeaderValue } from "@/lib/sensitive-headers";
@@ -122,13 +124,6 @@ function bodyOf(body: unknown, encoding?: string): ConsoleBody | undefined {
 	return encoding === "base64" ? { text, base64: true } : { text };
 }
 
-/** The body half of a recorded request frame: what follows the blank line that ends its headers. */
-function rawRequestBody(rawRequest: string | undefined): ConsoleBody | undefined {
-	if (!rawRequest) return undefined;
-	const match = /\r?\n\r?\n/.exec(rawRequest);
-	return match ? bodyOf(rawRequest.slice(match.index + match[0].length)) : undefined;
-}
-
 /**
  * The response body a Send row keeps: the received text. A binary body is kept as a marker with
  * its size and no text (the ring's budget is text; History's trace holds the bytes), so the row
@@ -148,6 +143,17 @@ function sendResponseBody(response: ResponseState, masker: SecretMasker): Consol
 	const stream = storedStreamMasking(masker, response);
 	if (!body || !stream) return secretMaskedBody(body, masker, cut);
 	return { ...body, text: maskResponseBodyFields(masker, { body: body.text }, cut, stream).body };
+}
+
+/**
+ * The row's `mcp`, present for an MCP reply: the engine's final response when it wrote one whole,
+ * masked as the body is, so the row draws the answer the engine matched (#4234).
+ */
+function mcpOf(response: ResponseState, masker: SecretMasker): Pick<ConsoleExchange, "mcp"> {
+	if (response.mcp === undefined) return {};
+	const text = wholeMcpResponse(response.mcp);
+	if (text === undefined) return { mcp: {} };
+	return { mcp: { response: { text: maskStoredText(masker, text, undefined) } } };
 }
 
 /** The header names whose value is a URL the server named (the engine's `is_url_valued_header`, #4052). */
@@ -227,7 +233,7 @@ export function maskedExchange(response: ResponseState, masker: SecretMasker): C
 			masker
 		),
 		requestBody: secretMaskedBody(
-			rawRequestBody(response.rawRequest),
+			bodyOf(rawRequestBody(response.rawRequest)),
 			masker,
 			response.rawRequestTruncated
 		),
@@ -238,7 +244,8 @@ export function maskedExchange(response: ResponseState, masker: SecretMasker): C
 		responseBody: sendResponseBody(response, masker),
 		timing: response.timing,
 		redirects: maskedRedirects(response.redirects, masker, authHeaders, authQueryParam),
-		...(response.mcp !== undefined && { mcp: true as const }),
+		...mcpOf(response, masker),
+		...(response.rawRequestTruncated && { requestBodyPartial: true as const }),
 		...((response.bodyCapped || response.bodyTruncated) && {
 			responseBodyPartial: true as const,
 		}),

@@ -2042,6 +2042,14 @@ export interface McpReplyNode {
 	pages?: number;
 	/** Every page of a paged list the Send asked for (`snapshotList`), or why it was not read whole. */
 	list?: McpWholeList;
+	/**
+	 * An event stream's final JSON-RPC response (#4234), the event's `data` the engine matched by
+	 * the request's `id`; absent on a JSON reply (its body is the response), on a stream with no
+	 * match, and on every load sample.
+	 */
+	response?: string;
+	/** `true` only when a stored trace cut `response` at `maxTraceBodyBytes`: no whole message. */
+	responseTruncated?: boolean;
 }
 
 /** `McpReplyNode.list`: `items` when every page was read, else `error`, a sentence to show as is. */

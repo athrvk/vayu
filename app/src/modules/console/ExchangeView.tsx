@@ -108,8 +108,9 @@ function AbsentResponseBody({ exchange, runId }: { exchange: ConsoleExchange; ru
  * The MCP tool result above the response body band, for an exchange whose reply is MCP (#4129). The
  * view's own `max-h-[50%]` resolves against nothing in this height-less stack, so the box around
  * it bounds the height and scrolls, as `BodyBand`'s editor does; `empty:hidden` drops the box,
- * border and gap included, when the view steps aside. A body that is a prefix (the engine's read
- * cap, a storage cut, or the ring's own) is never read as a result.
+ * border and gap included, when the view steps aside. The engine's final response is drawn when the
+ * row kept it whole (#4234); a body or a request body that is a prefix (the engine's read cap, a
+ * storage cut, or the ring's own) is never read, the request's for the `id` a stream must answer.
  */
 function McpResult({
 	exchange,
@@ -119,6 +120,8 @@ function McpResult({
 	response: ViewedResponse;
 }) {
 	const incomplete = Boolean(exchange.responseBodyPartial || exchange.responseBody?.cut);
+	const final = exchange.mcp?.response;
+	const sent = exchange.requestBody;
 	return (
 		<div className="max-h-64 overflow-auto rounded-md border border-rule empty:hidden [&>section]:border-b-0">
 			<McpResultView
@@ -126,6 +129,8 @@ function McpResult({
 				bodyRaw={response.bodyRaw}
 				rawBytes={response.rawBytes}
 				incomplete={incomplete}
+				response={final?.cut ? undefined : final?.text}
+				requestBody={exchange.requestBodyPartial || sent?.cut ? undefined : sent?.text}
 			/>
 		</div>
 	);

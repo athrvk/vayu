@@ -10,12 +10,14 @@
 
 /**
  * The viewer draws an MCP tool result above the raw body when the response says it is MCP
- * (`ResponseData.mcp`, #4038), from the body alone: a caller that does not flag the reply gets the
- * raw body as before, and a body the caller marks incomplete is never read as a result.
+ * (`ResponseData.mcp`, #4038), from the body: a caller that does not flag the reply gets the raw
+ * body as before, and a body the caller marks incomplete is never read as a result. The flag
+ * carries the engine's final response and the request body a stream is matched by (#4234).
  *
  * Mutation checks: drop the `McpResultView` branch and the flagged case fails; read the flag as
  * always true and the unflagged case fails; drop `incomplete={response.bodyIncomplete}` and the
- * incomplete case fails.
+ * incomplete case fails; drop `response={response.mcp.response}` and the final-response case
+ * fails; drop `requestBody={response.mcp.requestBody}` and the stream case fails.
  */
 
 import { describe, it, expect, vi } from "vitest";
@@ -42,7 +44,7 @@ const response = (overrides: Partial<ResponseData> = {}): ResponseData => ({
 
 describe("UnifiedResponseViewer's MCP result", () => {
 	it("draws the tool result above the raw body for a reply flagged MCP", () => {
-		render(<UnifiedResponseViewer response={response({ mcp: true })} />);
+		render(<UnifiedResponseViewer response={response({ mcp: {} })} />);
 
 		const view = screen.getByLabelText("MCP result");
 		expect(view).toHaveTextContent("Tool reported an error");
@@ -53,7 +55,7 @@ describe("UnifiedResponseViewer's MCP result", () => {
 	});
 
 	it("shares the panel with the raw body instead of adding a second scroller", () => {
-		render(<UnifiedResponseViewer response={response({ mcp: true })} />);
+		render(<UnifiedResponseViewer response={response({ mcp: {} })} />);
 
 		const panel = screen.getByRole("tabpanel");
 		const column = screen.getByLabelText("MCP result").parentElement;
@@ -72,14 +74,33 @@ describe("UnifiedResponseViewer's MCP result", () => {
 	});
 
 	it("shows the raw body alone for a flagged reply whose body is incomplete", () => {
-		render(<UnifiedResponseViewer response={response({ mcp: true, bodyIncomplete: true })} />);
+		render(<UnifiedResponseViewer response={response({ mcp: {}, bodyIncomplete: true })} />);
 
 		expect(screen.queryByLabelText("MCP result")).toBeNull();
 		expect(screen.getByTestId("code-editor")).toBeInTheDocument();
 	});
 
+	it("draws the engine's final response for a streamed reply", () => {
+		const stream = 'event: message\ndata: {"jsonrpc":"2.0","method":"ping"}\n\n';
+		render(
+			<UnifiedResponseViewer response={response({ body: stream, mcp: { response: BODY } })} />
+		);
+
+		expect(screen.getByLabelText("MCP result")).toHaveTextContent("City not found");
+	});
+
+	it("reads a stream body by the request body it is handed", () => {
+		const stream = `event: message\ndata: ${BODY}\n\n`;
+		const requestBody = JSON.stringify({ method: "tools/call" });
+		render(
+			<UnifiedResponseViewer response={response({ body: stream, mcp: { requestBody } })} />
+		);
+
+		expect(screen.getByLabelText("MCP result")).toHaveTextContent("City not found");
+	});
+
 	it("shows the empty body state, not a result view, for a flagged reply with no body", () => {
-		render(<UnifiedResponseViewer response={response({ mcp: true, body: "" })} />);
+		render(<UnifiedResponseViewer response={response({ mcp: {}, body: "" })} />);
 
 		expect(screen.queryByLabelText("MCP result")).toBeNull();
 		expect(screen.getByText("No response body")).toBeInTheDocument();

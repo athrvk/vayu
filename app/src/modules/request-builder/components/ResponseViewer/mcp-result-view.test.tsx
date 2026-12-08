@@ -15,8 +15,15 @@
  * reply stays in its own pane beneath it. The reading and the drawing are
  * `mcp-result.test.ts` and `McpResultView.test.tsx`.
  *
- * Mutation check: key the mount on `request.bodyMode` again and the cases that
- * switch the draft's body type after a Send fail.
+ * A streamed reply draws the engine's final response (`mcp.response`, #4234)
+ * under a capped body, and one without it is read by the `id` of the request
+ * the recorded frame sent, never past a frame storage cut.
+ *
+ * Mutation checks: key the mount on `request.bodyMode` again and the cases that
+ * switch the draft's body type after a Send fail; drop `response=` from
+ * `ShownMcpResult` and the final-response case fails; drop `requestBody=` and
+ * the matching-id case fails; read `mcp.response` whatever `responseTruncated`
+ * says and the cut-response case fails.
  */
 
 import { describe, it, expect, vi } from "vitest";
@@ -138,5 +145,53 @@ describe("MCP result view in the response Body tab", () => {
 
 		expect(screen.queryByLabelText("MCP result")).toBeNull();
 		expect(screen.getByTestId("code-editor")).toBeInTheDocument();
+	});
+
+	describe("a streamed reply", () => {
+		const progress =
+			'event: message\ndata: {"jsonrpc":"2.0","method":"notifications/progress"}\n\n';
+		const STREAM = `${progress}event: message\ndata: ${BODY}\n\n`;
+		const STREAMED: Partial<ResponseState> = {
+			headers: { "content-type": "text/event-stream" },
+			body: STREAM,
+		};
+		const frameWithId = (id: number) =>
+			`POST /mcp HTTP/1.1\r\nHost: x.test\r\n\r\n{"jsonrpc":"2.0","id":${id},"method":"tools/call"}`;
+
+		it("draws the engine's final response under a body the engine capped", () => {
+			show("mcp", { ...STREAMED, body: progress, bodyCapped: true, mcp: { response: BODY } });
+
+			expect(screen.getByLabelText("MCP result")).toHaveTextContent("City not found");
+		});
+
+		it("reads a stream with no final response by the id the frame sent", () => {
+			show("mcp", { ...STREAMED, mcp: {}, rawRequest: frameWithId(1) });
+
+			expect(screen.getByLabelText("MCP result")).toHaveTextContent("City not found");
+		});
+
+		it("draws no result from a stream whose response carries another id", () => {
+			show("mcp", { ...STREAMED, mcp: {}, rawRequest: frameWithId(2) });
+
+			expect(screen.queryByLabelText("MCP result")).toBeNull();
+		});
+
+		it("reads no id from a frame storage cut", () => {
+			show("mcp", {
+				...STREAMED,
+				mcp: {},
+				rawRequest: frameWithId(1),
+				rawRequestTruncated: true,
+			});
+
+			expect(screen.queryByLabelText("MCP result")).toBeNull();
+		});
+
+		it("draws no cut final response, reading the body in its place", () => {
+			const cut = { response: BODY.slice(0, 20), responseTruncated: true };
+			show("mcp", { ...STREAMED, mcp: cut, rawRequest: frameWithId(1) });
+
+			expect(screen.getByLabelText("MCP result")).toHaveTextContent("City not found");
+		});
 	});
 });
