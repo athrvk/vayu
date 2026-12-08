@@ -515,6 +515,14 @@ const quitFlow = createQuitFlow({
 	log: (msg, fields) => appLogger().warn("main", msg, fields),
 });
 
+// A renderer reload flushes on its own and asks here before it discards what did not land (#4221),
+// in the quit's dialog. Registered with the flow it shares that dialog with, not in
+// `setupIpcHandlers`, which is at its size ceiling.
+registerReloadConfirmIpc(ipcMain, {
+	ask: askFlushFailure,
+	log: (msg, fields) => appLogger().warn("ipc", msg, fields),
+});
+
 /**
  * Forward OS theme changes to whichever window is up.
  *
@@ -1259,13 +1267,6 @@ function setupIpcHandlers() {
 
 	// The renderer's answer to the quit flow's flush, tied to it by flush id.
 	registerFlushAckIpc(ipcMain, quitFlow, (msg, fields) => appLogger().warn("ipc", msg, fields));
-
-	// A renderer reload flushes on its own and asks here before it discards what did not land
-	// (#4221); the same dialog as the quit's.
-	registerReloadConfirmIpc(ipcMain, {
-		ask: askFlushFailure,
-		log: (msg, fields) => appLogger().warn("ipc", msg, fields),
-	});
 
 	// Open one of the app's own documentation links in the system browser. Keyed
 	// rather than URL-taking on purpose - see app-links.ts.
