@@ -99,6 +99,7 @@ import { menuAccelerators } from "./menu-accelerators.js";
 import { menuLabels } from "./menu-labels.js";
 import type { FlushFailurePrompt } from "./save-flush.js";
 import { createFlushRequest, createQuitFlow, registerFlushAckIpc } from "./quit-flow.js";
+import { registerReloadConfirmIpc } from "./reload-confirm.js";
 import { createRendererRecovery } from "./renderer-recovery.js";
 import { createQuitShutdown } from "./quit-shutdown.js";
 import { stampInstalledVersion } from "./appimage-stamp.js";
@@ -1258,6 +1259,13 @@ function setupIpcHandlers() {
 
 	// The renderer's answer to the quit flow's flush, tied to it by flush id.
 	registerFlushAckIpc(ipcMain, quitFlow, (msg, fields) => appLogger().warn("ipc", msg, fields));
+
+	// A renderer reload flushes on its own and asks here before it discards what did not land
+	// (#4221); the same dialog as the quit's.
+	registerReloadConfirmIpc(ipcMain, {
+		ask: askFlushFailure,
+		log: (msg, fields) => appLogger().warn("ipc", msg, fields),
+	});
 
 	// Open one of the app's own documentation links in the system browser. Keyed
 	// rather than URL-taking on purpose - see app-links.ts.
