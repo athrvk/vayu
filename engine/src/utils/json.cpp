@@ -28,6 +28,7 @@
 #include "vayu/http/form_body.hpp"
 #include "vayu/http/header_names.hpp"
 #include "vayu/http/mcp_body.hpp"
+#include "vayu/http/mcp_reply.hpp"
 #include "vayu/http/sse_stream.hpp"
 #include "vayu/http/target_policy.hpp"
 #include "vayu/utils/encoding.hpp"
@@ -391,6 +392,34 @@ void cap_node_whole_list (nlohmann::json& node, size_t max_body_bytes) {
     list.value ("method", std::string ("the list")), max_body_bytes);
 }
 
+// Cut a response node's `mcp.response` (#4234) to @p max_body_bytes on a
+// character boundary, as `cap_node_body` cuts a text body, marking the cut
+// `mcp.responseTruncated: true` (absent when not cut, as `rawRequestTruncated`
+// is), so a reader can tell a stored slice from the whole response and mask a
+// secret prefix left at its end. Returns the bytes it keeps, zero when there
+// is none.
+size_t cap_node_mcp_response (nlohmann::json& node, size_t max_body_bytes) {
+    const auto mcp = node.is_object () ? node.find ("mcp") : node.end ();
+    if (mcp == node.end () || !mcp->is_object ()) {
+        return 0;
+    }
+    const auto response = mcp->find ("response");
+    const auto* held =
+    response == mcp->end () ? nullptr : response->get_ptr<const std::string*> ();
+    if (held == nullptr) {
+        return 0;
+    }
+    if (held->size () <= max_body_bytes) {
+        return held->size ();
+    }
+    std::string kept (vayu::utils::without_incomplete_utf8_tail (
+    std::string_view (*held).substr (0, max_body_bytes)));
+    const size_t kept_bytes     = kept.size ();
+    *response                   = std::move (kept);
+    (*mcp)["responseTruncated"] = true;
+    return kept_bytes;
+}
+
 } // namespace
 
 void cap_trace_bodies (nlohmann::json& trace, size_t max_body_bytes) {
@@ -401,6 +430,7 @@ void cap_trace_bodies (nlohmann::json& trace, size_t max_body_bytes) {
     if (trace.contains ("response")) {
         cap_node_body (trace["response"], max_body_bytes);
         cap_node_whole_list (trace["response"], max_body_bytes);
+        cap_node_mcp_response (trace["response"], max_body_bytes);
     }
 }
 
@@ -414,6 +444,7 @@ void cap_trace_bodies_together (std::span<nlohmann::json> traces, size_t budget_
             }
             cap_node_body (*node, left);
             left -= std::min (left, held_body_bytes (*node));
+            left -= std::min (left, cap_node_mcp_response (*node, left));
         }
     }
 }
@@ -1537,8 +1568,11 @@ Json serialize_warnings (const std::vector<ResponseWarning>& warnings) {
     return out;
 }
 
-Json serialize_mcp_reply (const McpReply& reply) {
+Json serialize_mcp_reply (const McpReply& reply, std::optional<std::string_view> body) {
     Json out = Json::object ();
+    if (body && vayu::http::mcp_response_is_not_body (reply, *body)) {
+        out["response"] = reply.response;
+    }
     if (reply.pages > 1) {
         out["pages"] = reply.pages;
     }
@@ -1622,7 +1656,7 @@ Json serialize (const Response& response, bool include_parsed_body) {
     // An `mcp` request's reply as the reply reader judged it (issue #3762),
     // absent for every other mode. `build_result_trace` stores the same node.
     if (response.mcp_reply) {
-        json["mcp"] = serialize_mcp_reply (*response.mcp_reply);
+        json["mcp"] = serialize_mcp_reply (*response.mcp_reply, response.body);
     }
 
     // Decided once, by `response_body_text` (issue #2458): a JSON string holds

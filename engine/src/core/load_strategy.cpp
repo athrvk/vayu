@@ -62,8 +62,9 @@ void annotate (nlohmann::json& record, const ResultAnnotations& annotations) {
 /// present for every such reply (#4129), `{}` for a healthy one, so a reader
 /// keys on presence alone. A failed reply adds its class, code and message
 /// (#3762), a paged list the requests it took (#3824), which is why the
-/// record's `totalMs` holds more than one transfer. A request of any other
-/// body mode has no `mcp_reply` and gets no node.
+/// record's `totalMs` holds more than one transfer. No body is passed, so a
+/// sample keeps no `response` beside the stream that holds it (#4234). A
+/// request of any other body mode has no `mcp_reply` and gets no node.
 void stamp_mcp_reply (nlohmann::json& record, const vayu::Response& response) {
     const auto& reply = response.mcp_reply;
     if (reply) {

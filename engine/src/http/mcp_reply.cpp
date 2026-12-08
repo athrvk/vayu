@@ -324,9 +324,13 @@ void attach_mcp_reply (const Request& request, Response& response) {
     response.mcp_reply = read_mcp_reply (request, response);
 }
 
+bool mcp_response_is_not_body (const McpReply& reply, std::string_view body) {
+    return !reply.response.empty () && reply.response != body;
+}
+
 Response* mcp_element_view (Response& response, std::optional<Response>& storage) {
     const auto& reply = response.mcp_reply;
-    if (!reply || reply->response.empty () || reply->response == response.body) {
+    if (!reply || !mcp_response_is_not_body (*reply, response.body)) {
         return &response;
     }
     storage.emplace (response);

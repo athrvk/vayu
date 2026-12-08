@@ -262,7 +262,8 @@ nlohmann::json response_trace_node (const vayu::Response& response) {
     // The live answer's `mcp` (issue #3762), on the same absent-for-other-modes
     // rule, so a restored response names the failure the live one did.
     if (response.mcp_reply) {
-        node["mcp"] = vayu::json::serialize_mcp_reply (*response.mcp_reply);
+        node["mcp"] =
+        vayu::json::serialize_mcp_reply (*response.mcp_reply, response.body);
     }
     return node;
 }

@@ -178,8 +178,10 @@ const std::vector<vayu::db::Result>& results);
  * A header value can still carry a byte that is not UTF-8, so the caller dumps
  * with `error_handler_t::replace`. A response's `mcp.list` items (every page of
  * a paged list, #3824) are held to the same limit, kept whole or replaced by an
- * `error` naming it, never cut. See docs/engine/db-schema/run-artifacts.md
- * (results.trace_data).
+ * `error` naming it, never cut. A response's `mcp.response` (an event
+ * stream's final response, #4234) is cut like a text body, marked
+ * `mcp.responseTruncated: true` (absent when not cut). See
+ * docs/engine/db-schema/run-artifacts.md (results.trace_data).
  */
 void cap_trace_bodies (nlohmann::json& trace, size_t max_body_bytes);
 
@@ -195,7 +197,8 @@ const std::function<void (const std::string& name, nlohmann::json& value)>& visi
  * Cap the request and response bodies of @p traces as one budget, in place
  * (#3633): in order, each body is cut by `cap_trace_bodies`' rule to what the
  * bodies before it left of @p budget_bytes, so once the budget is spent a body
- * is stored empty with its `bodyTruncated` / `bodyBytes` pair. A body is
+ * is stored empty with its `bodyTruncated` / `bodyBytes` pair. A response's
+ * `mcp.response` draws on the same budget after its body. A body is
  * charged what it keeps, so a second pass over a list that holds one already
  * capped this way leaves that part as it was. For a send's `pm.sendRequest`
  * records (`ScriptResult::script_requests`), which carry no `rawRequest`.
@@ -277,13 +280,19 @@ inline constexpr std::string_view BODY_ENCODING_BASE64 = "base64";
 /// stored trace's top-level `warnings`.
 [[nodiscard]] Json serialize_warnings (const std::vector<ResponseWarning>& warnings);
 
-/// `Response::mcp_reply` as `{pages?, list?, errorClass?, code?, message?}`
-/// (#3762): `{}` for a one-page reply that succeeded, `code` only when the
-/// reply carried a JSON-RPC error code, `pages` only past one, and `list`
-/// (`{method, items}` or `{method, error}`) only for a paged list a Send asked
-/// for (#3824). The one spelling behind `serialize`'s `mcp` and the stored
-/// trace's `response.mcp`.
-[[nodiscard]] Json serialize_mcp_reply (const McpReply& reply);
+/// `Response::mcp_reply` as `{response?, pages?, list?, errorClass?, code?,
+/// message?}` (#3762): `{}` for a one-page reply that succeeded, `code` only
+/// when the reply carried a JSON-RPC error code, `pages` only past one, and
+/// `list` (`{method, items}` or `{method, error}`) only for a paged list a Send
+/// asked for (#3824). The one spelling behind `serialize`'s `mcp` and the
+/// stored trace's `response.mcp`.
+///
+/// `response` is the final response's text (#4234), written only when the
+/// caller passes the @p body it was read from and that body is not already it
+/// (`mcp_response_is_not_body`): an event stream's, never a JSON reply's. A
+/// load sample passes none, so it stores the reply once.
+[[nodiscard]] Json serialize_mcp_reply (const McpReply& reply,
+std::optional<std::string_view> body = std::nullopt);
 
 /**
  * @brief Serialize a Response to JSON

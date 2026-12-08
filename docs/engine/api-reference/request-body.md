@@ -217,6 +217,9 @@ A failed transfer is not given that test, since it already fails its step as an 
 **Where it is reported.**
 An `mcp` request's response carries `mcp`, on the live `POST /execute` answer and on the stored trace's `response` node alike: `{}` for a reply that succeeded, `{ "errorClass", "code"?, "message" }` for one that failed, `code` being the JSON-RPC `error.code` when there was one.
 `pages` is beside them when the list was read past its first page, by an `assert.snapshot` following the list's `nextCursor` or by a `snapshotList` Send: how many requests the step made for the list, its own included, each one's time already in the step's timing ([a paged list](../elements.md#kinds)); it is absent for one page.
+`response` is beside them when the reply was an event stream that held a final response: that event's `data`, the text the elements read, so a reader takes the answer from it rather than reading the stream again (#4234).
+A JSON reply carries none, its body being the response, and so does a stream with no final response, beside its `transport` failure.
+A stored trace keeps it within `maxTraceBodyBytes`, cut on a character boundary and marked `responseTruncated: true` (absent when not cut; [run artifacts](../db-schema/run-artifacts.md#results)).
 `list` is beside them when a buffered Send asked for a list method with [`snapshotList`](execute.md#post-execute) and the reply paged that list: `{ "method", "items" }`, every page's items in page order.
 A list not read to its end is `{ "method", "error" }` (`tools/list was not read to its end: page 2 handed back a cursor already sent, so the list would never end`), never the pages read so far.
 It is read by the same rules and bounds as `assert.snapshot`'s comparison, and once with it: a step carrying both sends each page once.
@@ -229,6 +232,7 @@ Like every completion recorded with an error type, it is bucketed under status `
 A failed reply under a `4xx` or `5xx` is an error by its status already and is counted once, there, with no error record or error type; the cause is named instead on the trace the run keeps for that completion (a status exemplar, a sampled or a slow result), which carries the same `mcp` node, so a `-32022` refusal or a legacy-era `400` still reads as one.
 A kept trace of any `mcp` reply carries the node, so a reader keys on its presence: `{}` for a healthy one-page reply, `{ "pages" }` for a paged list, whose `totalMs` is every page's time.
 A kept trace of a request of any other body mode carries no `mcp` key.
+A load run's kept trace carries no `response`: its body is the stream that holds it, so the node does not store the reply twice.
 
 **Every run counts its failed replies by class** (issue #3828), whatever their status, a failed transfer's `transport` included: the stored summary's `error_classes` and the report's [`summary.errorClasses`](runs.md#get-runsrunidreport), `{ "transport"?, "protocol"?, "tool"?, "protocolCodes"? }`, each class present only when counted and `protocolCodes` a `protocol` failure's `error.code` by code.
 It is therefore a superset of the three `mcp_*` error types: a 4xx or 5xx failure has a class and no error type, and a failed transfer keeps its own error type (`timeout`, `connection_failed`, ...) beside its `transport` class.

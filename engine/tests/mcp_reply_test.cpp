@@ -34,6 +34,7 @@
 
 #include "linear_parse_budget.hpp"
 #include "mcp_fixture_server.hpp"
+#include "mcp_reply_fixture.hpp"
 #include "optional_assert.hpp"
 #include "step_elements_test_helper.hpp"
 #include "temp_database.hpp"
@@ -65,47 +66,17 @@ using nlohmann::json;
 using vayu::tests::McpFixtureServer;
 using vayu::tests::McpReplyOutcome;
 using vayu::tests::McpReplyShape;
-
-const char* const kToolsCall =
-R"({"method":"tools/call","params":{"name":"execute_sql","arguments":{"region":"us-west1","query":"SELECT 1"}}})";
-
-const char* const kResultFrame =
-R"({"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"42 rows"}],"isError":false}})";
-
-Request mcp_request (const std::string& content = kToolsCall) {
-    Request request;
-    request.method       = HttpMethod::POST;
-    request.url          = "http://127.0.0.1:1/mcp";
-    request.body.mode    = BodyMode::Mcp;
-    request.body.content = content;
-    return request;
-}
-
-Response reply (int status, const std::string& content_type, std::string body) {
-    Response response;
-    response.status_code = status;
-    if (!content_type.empty ()) {
-        response.headers["content-type"] = content_type;
-    }
-    response.body      = std::move (body);
-    response.body_size = response.body.size ();
-    return response;
-}
+using vayu::tests::mcp_reply::event;
+using vayu::tests::mcp_reply::kResultFrame;
+using vayu::tests::mcp_reply::kToolsCall;
+using vayu::tests::mcp_reply::mcp_request;
+using vayu::tests::mcp_reply::progress;
+using vayu::tests::mcp_reply::reply;
 
 Response reply_challenged (int status, const std::string& challenge, std::string body = "Forbidden") {
     auto response = reply (status, "text/plain", std::move (body));
     response.headers["www-authenticate"] = challenge;
     return response;
-}
-
-std::string event (const std::string& data) {
-    return "event: message\ndata: " + data + "\n\n";
-}
-
-const std::string& progress () {
-    static const std::string note = event (
-    R"({"jsonrpc":"2.0","method":"notifications/progress","params":{"progressToken":"p","progress":1}})");
-    return note;
 }
 
 /// The element that proves a path read the final response: the tool's text
@@ -617,6 +588,19 @@ TEST (McpReplyLoadTally, AFailureUnderAFailureStatusIsCountedOnceAndNamedOnItsTr
     }
 }
 
+// A load sample stores the reply once (#4234): its `mcp` node carries no
+// `response` beside the stream that holds it. Mutation check: pass the body in
+// `stamp_mcp_reply` and the node gains it.
+TEST (McpReplyLoadTally, AStreamedSampleKeepsNoSecondCopyOfTheResponse) {
+    auto response = reply (200, "text/event-stream", progress () + event (kResultFrame));
+    attach_mcp_reply (mcp_request (), response);
+    const auto context = handled (response);
+    const auto& kept   = context->metrics_collector->exemplar_results ();
+    ASSERT_EQ (kept.size (), 1u);
+    const auto trace = json::parse (kept.front ().trace_data);
+    EXPECT_EQ (trace.value ("mcp", json ()), json::object ()) << trace.dump ();
+}
+
 // A server chooses the code, so it is counted into a fixed slot and never used
 // as a key: the reserved codes and the server band each by code, anything else
 // under `other`, and a code is counted only for the class that carries one.
@@ -936,7 +920,12 @@ TEST_F (McpReplyStreamTest, AStreamedReplysElementsReadTheFinalResponseAndScript
         });
     )JS") }));
 
-    EXPECT_EQ (mcp_node_of (trace), json::object ()) << trace.dump (2);
+    // The final response rides beside the stream it came out of (#4234).
+    const auto final_response =
+    json::parse (mcp_node_of (trace).value ("response", ""), nullptr, false);
+    EXPECT_EQ (mcp_node_of (trace).size (), 1u) << trace.dump (2);
+    ASSERT_TRUE (final_response.is_object ()) << trace.dump (2);
+    EXPECT_EQ (final_response.at ("result").at ("content").at (0).value ("text", ""), "42 rows");
     const auto results = test_results_of (trace);
     ASSERT_EQ (results.size (), 2u) << trace.dump (2);
     for (const auto& test : results) {

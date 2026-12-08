@@ -11,6 +11,7 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 
 #include "vayu/http/sse_parser.hpp"
 #include "vayu/types.hpp"
@@ -113,9 +114,21 @@ const McpReplyStream* live = nullptr);
 void attach_mcp_reply (const Request& request, Response& response);
 
 /**
+ * @brief True when @p reply holds a final response that @p body is not: an
+ *        event stream's final event, never a JSON reply, whose body already is
+ *        the response.
+ *
+ * The one test behind both readers of the response (#4234): the element view
+ * reads it in place of the body, and `serialize_mcp_reply` writes it as
+ * `mcp.response`, so the two agree on which replies carry it.
+ */
+[[nodiscard]] bool mcp_response_is_not_body (const McpReply& reply, std::string_view body);
+
+/**
  * @brief The response the element pipeline reads for @p response: itself, or
- *        for an `mcp` reply whose final response is not already the body, a
- *        copy in @p storage whose body is that final response.
+ *        for an `mcp` reply whose final response is not already the body
+ *        (`mcp_response_is_not_body`), a copy in @p storage whose body is that
+ *        final response.
  *
  * A copy rather than a rewrite, so the body scripts, the trace and a load run's
  * samples keep stays the raw reply.
