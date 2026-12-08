@@ -57,7 +57,7 @@ describe("a Console row as cURL", () => {
 		expect(code).toContain("-H 'Content-Type: application/json'");
 	});
 
-	it("sends the recorded body as written, with the row's method", () => {
+	it("sends the recorded body as written, leaving a POST's method to curl", () => {
 		const code = consoleRowCurl(sendRow());
 		expect(code.startsWith("curl 'https://api.test/orders")).toBe(true);
 		expect(code).toContain(`--data-raw '{"sku":"a-1"}'`);
