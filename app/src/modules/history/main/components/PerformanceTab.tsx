@@ -25,7 +25,7 @@ import {
 	scatterLegend,
 } from "@/modules/dashboard/components/charts/uplot/legend";
 import { PhasePercentiles } from "@/modules/dashboard/components/charts/PhasePercentiles";
-import { StreamMetrics } from "@/modules/dashboard/components/charts/StreamMetrics";
+import { StreamEventsCard } from "@/modules/dashboard/components/charts/StreamEventsCard";
 import { LatencyStat } from "@/modules/dashboard/components/stats/LatencyStat";
 import { TOOLTIPS } from "@/modules/dashboard/components/tooltips";
 import { isPooledReport, pooledTitle } from "@/modules/dashboard/utils/pooledLatency";
@@ -257,23 +257,8 @@ export default function PerformanceTab({
 				</Card>
 			)}
 
-			{/* Streaming runs only. Its first-event row is not the First byte row
-			    above, which ends at the response headers; absent for every run that
-			    did not stream, as the engine omits the section rather than write
-			    zeros. */}
-			{report.stream && (
-				<Card className="enter-fade">
-					<CardHeader>
-						<CardTitle>
-							Stream events
-							<InfoChip tip={TOOLTIPS.streamEvents} />
-						</CardTitle>
-					</CardHeader>
-					<CardContent>
-						<StreamMetrics report={report} />
-					</CardContent>
-				</Card>
-			)}
+			{/* Streaming runs only; the card gates itself on `report.stream`. */}
+			<StreamEventsCard report={report} />
 
 			{/* Rate Control */}
 			{report.rateControl && isRateLimitedRun(derived.mode, derived.targetRps) && (

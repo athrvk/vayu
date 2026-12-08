@@ -231,7 +231,9 @@ consumes it.
   and it stays on the first event: a preamble API reads near zero on it, and
   the first-token figure (`stream.timeToFirstMatch`, #3774) is report-only,
   drawn as `StreamMetrics`' First match row, because a live frame carries no
-  match. The errored-streams figures (`stream.erroredStreams`, `errorEvents`,
+  match. The report card is `StreamEventsCard`, mounted by two hosts: History's
+  Performance tab and a collection run's tab (`ScenarioRunView`, #4229), where
+  events/s divides by the whole run. The errored-streams figures (`stream.erroredStreams`, `errorEvents`,
   #4077) are report-only too: `StreamMetrics` says "N of M streams reported an
   error" above its cap line when the report carries a positive count, and the
   live panel has no such line. The report card's rows share one column template

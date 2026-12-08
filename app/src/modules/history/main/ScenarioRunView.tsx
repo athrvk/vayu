@@ -50,6 +50,7 @@ import {
 	ContractCoverage,
 	EmptyState,
 	Callout,
+	CustomMetricsSummary,
 	SampledSchemaValidation,
 	ScriptLifecycleSummary,
 	StopRunButton,
@@ -78,6 +79,7 @@ import { useFilteredSteps } from "./useFilteredSteps";
 import type { Run, StepOutcome } from "@/types";
 import { STEP_OUTCOMES } from "@/types";
 import { pluralize } from "@/modules/dashboard/utils/format";
+import { StreamEventsCard } from "@/modules/dashboard/components/charts/StreamEventsCard";
 
 interface ScenarioRunViewProps {
 	run: Run;
@@ -460,6 +462,17 @@ function ScenarioRunBody({
 					runId={run.id}
 					stopped={report ? stoppedRunOf(report) : undefined}
 				/>
+
+				{/* What the run's scripts and metric elements tracked, which no
+				    step card carries: a metric.record step reports "ok" and no
+				    figure. Absent for a run that recorded none. */}
+				<CustomMetricsSummary customMetrics={report?.customMetrics} />
+
+				{/* What a streaming step delivered, over the whole run: a rate
+				    divided by the run's wall clock, think time and scripts
+				    included, which is the figure the Events per second budget
+				    judges. Absent for a run with no streaming step. */}
+				<StreamEventsCard report={report} />
 
 				{/* Above the steps rather than after them: "which of the contract
 				    did this run exercise" is a whole-run answer, and a reader

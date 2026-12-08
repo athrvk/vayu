@@ -76,6 +76,19 @@ A run with no declared duration (iterations, ramp, scenarios) drops the "of a
 planned" clause, as does one that reached its plan, and a report with no usable
 elapsed time says only "Run stopped early."
 
+## Custom Metrics Summary (`components/shared/CustomMetricsSummary.tsx`)
+
+A run's custom trends, counters and rates (`RunReport.customMetrics`): what a
+`metric.record` element or a `pm.metrics` call tracked, one row per name, sorted
+by name. A trend reads its p50 / p95 / p99, a counter its total and a rate its
+percentage; each carries how many samples or recordings it holds. Nothing is
+judged: the budget for a metric is a row of `ThresholdVerdict`.
+
+Renders nothing when the run recorded none, as an absent card, not an empty
+one. Two hosts, both under `ThresholdVerdict`: the load detail's Overview tab
+and a collection run's tab (`ScenarioRunView`, #4229), where it is the only
+place the figure shows, since a `metric.record` step reports `ok` and no value.
+
 ## Capacity Summary (`components/shared/CapacitySummary.tsx`)
 
 What a `mode: "capacity"` run's adaptive search found (`RunReport.capacity`):

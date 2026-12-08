@@ -15,8 +15,8 @@
  * engine omits `report.stream` for every run that did not stream, so the card
  * is gated on the section and an ordinary run's tab must not claim "0 events".
  *
- * Mutation-check: drop the card from `PerformanceTab.tsx` and the first case
- * fails; render it without the `report.stream` gate and the absent case fails.
+ * Mutation-check: drop the `StreamEventsCard` mount from `PerformanceTab.tsx` and the first case
+ * fails; render the card without its `report.stream` gate and the absent case fails.
  * The pace rows (#3776) fail the same way when `StreamMetrics` stops reading
  * `maxEventGap` or `eventRate`.
  */

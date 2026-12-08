@@ -10,8 +10,9 @@
  * `.counter` / `.rate` call tracked, under the script's name (#1500). Unlike
  * {@link ThresholdVerdict} nothing is judged: just what the run measured. Silent when the run
  * recorded none (an absent card, not an empty one, for runs that never called `pm.metrics` and
- * reports from engines predating it). Shown by the history Overview, which is also the dashboard's
- * view of a finished run (#2220).
+ * reports from engines predating it). Hosted by the load detail's Overview, which is also the
+ * dashboard's view of a finished run (#2220), and by a collection run's tab (`ScenarioRunView`),
+ * where no step card carries the figure: a `metric.record` step reports `ok` and no value.
  */
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
