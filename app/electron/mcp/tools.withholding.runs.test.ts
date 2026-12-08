@@ -409,6 +409,31 @@ describe("secret withholding", () => {
 		expect(cut.body).not.toContain("col");
 	});
 
+	test("run_request masks a streamed mcp reply's final response unless revealed (#4234)", async () => {
+		const response = '{"jsonrpc":"2.0","id":1,"result":{"content":[{"text":"glob-secret-1"}]}}';
+		const answer = { status: 200, body: null, bodyRaw: "", mcp: { response } };
+		const client = runClient({ executeRequest: vi.fn().mockResolvedValue(answer) });
+		const masked = await sendRequest(client);
+		expect(masked.body.mcp.response).toBe(response.replace("glob-secret-1", "<redacted>"));
+		expect((await sendRequest(client, REVEAL)).body.mcp.response).toBe(response);
+	});
+
+	test("get_run_report masks the tail of a cut mcp response, and cuts after the mask (#4234)", async () => {
+		const engineCut = { response: '{"result":{"text":"glob-sec', responseTruncated: true };
+		const long = "x".repeat(MAX_INLINE_BODY_BYTES - 3) + "col-secret-9";
+		const results = [engineCut, { response: long }].map((mcp) => ({
+			trace: { response: { mcp } },
+		}));
+		const client = runClient({ getRunReport: vi.fn().mockResolvedValue({ results }) });
+		const out = await read("get_run_report", client, undefined, { runId: "run_1" });
+		type Row = { trace: { response: { mcp: { response: string; responseTruncated?: true } } } };
+		const [stored, bounded] = (out.body.results as Row[]).map((row) => row.trace.response.mcp);
+		expect(stored.response).toBe('{"result":{"text":"<redacted>');
+		expect(bounded.responseTruncated).toBe(true);
+		expect(bounded.response.endsWith("<re")).toBe(true);
+		expect(out.text).not.toMatch(/glob-sec|col-sec/);
+	});
+
 	test("get_run_samples masks a sample's Set-Cookie and body unless revealed", async () => {
 		const samples = page([
 			{

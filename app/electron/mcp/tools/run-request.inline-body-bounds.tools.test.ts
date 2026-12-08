@@ -406,6 +406,61 @@ describe("inline body bounds", () => {
 		expect(request.rawRequestTruncated).toBe(true);
 	});
 
+	describe("an mcp stream reply's final response (#4234)", () => {
+		const progress = 'event: message\ndata: {"method":"notifications/progress"}\n\n'.repeat(
+			900
+		);
+		const final = (text: string) => `{"jsonrpc":"2.0","id":1,"result":{"text":"${text}"}}`;
+		const streamed = (response: string, mcp: Record<string, unknown> = {}) =>
+			executeAnswer({
+				bodyRaw: `${progress}data: ${response}\n\n`,
+				mcp: { response, ...mcp },
+			});
+
+		test("comes back whole under the bound, though the cut bodyRaw ends before it", async () => {
+			const out = await runRequest(executed(streamed(final("hi"))));
+			expect(out.bodyTruncated).toBe(true);
+			expect((out.bodyRaw as string).includes('"result"')).toBe(false);
+			expect(out.mcp).toEqual({ response: final("hi") });
+		});
+
+		// Mutation check: drop boundMcpResponse from boundExecuteResponse and this fails.
+		test("is cut on its own past the bound, flagged, with its full size", async () => {
+			const response = final("é".repeat(MAX_INLINE_BODY_BYTES));
+			const out = await runRequest(executed(streamed(response)));
+			const mcp = out.mcp as Record<string, unknown>;
+			expect(Buffer.byteLength(mcp.response as string, "utf8")).toBe(MAX_INLINE_BODY_BYTES);
+			expect(mcp.responseTruncated).toBe(true);
+			expect(mcp.responseBytes).toBe(Buffer.byteLength(response, "utf8"));
+			// A loose node: only the declared member's description names the flag.
+			expect(outputMemberDescription("run_request", "mcp.response")).toMatch(
+				/responseTruncated/
+			);
+		});
+
+		test("on a stored trace is cut the same way, an engine cut keeping its mark and no size", async () => {
+			const response = final("x".repeat(MAX_INLINE_BODY_BYTES));
+			const traced = (mcp: Record<string, unknown>) => ({
+				id: 1,
+				trace: { response: { body: "", mcp: { response, ...mcp } } },
+			});
+			const out = await runReport(
+				reported({ results: [traced({}), traced({ responseTruncated: true })] })
+			);
+			const [ours, engines] = (out.results as Row[]).map(
+				(row) => (row.trace!.response!.mcp ?? {}) as Record<string, unknown>
+			);
+			for (const mcp of [ours, engines]) {
+				expect(Buffer.byteLength(mcp.response as string, "utf8")).toBe(
+					MAX_INLINE_BODY_BYTES
+				);
+				expect(mcp.responseTruncated).toBe(true);
+			}
+			expect(ours.responseBytes).toBe(Buffer.byteLength(response, "utf8"));
+			expect(engines).not.toHaveProperty("responseBytes");
+		});
+	});
+
 	test("a load-mode report passes through untouched", async () => {
 		// A load run's results never go through build_result_trace, so they
 		// carry no trace node - exact equality proves the walk added nothing.
@@ -542,6 +597,8 @@ describe("inline body bounds", () => {
 		const capped = executeAnswer({ bodyRaw: huge, bodySize: huge.length, bodyCapped: true });
 		// An assert.snapshot that followed `nextCursor` (#3824): a success with a page count.
 		const paged = executeAnswer({ mcp: { pages: 3 } });
+		// An event stream's final response (#4234), past the cap so its flags reach the agent.
+		const mcpStream = executeAnswer({ mcp: { response: huge } });
 		const base64 = executeAnswer({ bodyRaw: base64PastCap, bodyEncoding: "base64" });
 		const streamStarted = { runId: "run_s", eventsUrl: "/runs/run_s/events" };
 		const streamRead = { events: [{ event: "tick" }], completed: true, capReached: false };
@@ -560,6 +617,7 @@ describe("inline body bounds", () => {
 			],
 			["body-capped", {}, { executeRequest: vi.fn().mockResolvedValue(capped) }],
 			["paged list", {}, { executeRequest: vi.fn().mockResolvedValue(paged) }],
+			["mcp stream reply", {}, { executeRequest: vi.fn().mockResolvedValue(mcpStream) }],
 			["base64", {}, { executeRequest: vi.fn().mockResolvedValue(base64) }],
 			["non-object", {}, { executeRequest: vi.fn().mockResolvedValue("not an object") }],
 			[

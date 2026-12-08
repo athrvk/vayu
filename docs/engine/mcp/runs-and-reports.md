@@ -39,6 +39,9 @@ description: >-
   **A body that is not UTF-8 text is base64** (issue #2458): the live answer's `bodyEncoding` is always present, `"utf8"` or `"base64"`, and a stored trace's response node carries `bodyEncoding: "base64"` only when it applies (absent is text).
   A base64 body is bounded by the bytes it decodes to, not by its text, and is cut on a whole 4-character group (the engine's `cap_base64_node_body` rule), so the prefix still decodes; `bodySize` and `bodyBytes` count decoded bytes and `bodyEncoding` is kept.
   `run_request`'s description and the `bodyEncoding` member of `get_run_report`'s output schema tell the agent to decode such a body rather than read it as text.
+  **An `mcp` reply's `mcp.response`** (issue #4234), an event stream's final JSON-RPC response ([the mcp reply](../api-reference/request-body.md#the-mcp-reply)), is the stream's last event, so a cut `bodyRaw` can end before it.
+  It is bounded on its own, to the same 32 KB as text, with `responseTruncated: true` and the full size in `responseBytes`, on the live answer and on a trace's `response` node alike.
+  A trace the engine had already cut keeps its `responseTruncated` and gains no `responseBytes`, since the stored slice's size is not the response's; a JSON reply carries no `mcp.response`, its `body` being the response.
   **`bodyCapped` on a `run_request` response is not this** (issue #1157):
   it is the engine's own flag, always present, saying it stopped *reading* the response at `maxDesignResponseBodyBytes`, so `bodySize` is the prefix it read and re-sending returns the same amount - only raising that config entry changes it, where `bodyTruncated` says the stored body is longer, which `read_body` pages out and `diff_bodies` compares with another stored body (both below).
   It is passed through untouched and both can be true of one response.
