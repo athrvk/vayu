@@ -1088,6 +1088,46 @@ TEST (CapTraceBodiesTogether, ASecondPassLeavesAnAlreadyCappedHeadAsItWas) {
 }
 
 // ============================================================================
+// cap_trace_bodies - an `mcp` reply's final response (issue #4234)
+// ============================================================================
+
+// An event stream's final response is cut by the body's rule, on a character
+// boundary, and the cut is marked beside it; one under the cap carries no
+// mark. Mutation check: drop the `cap_node_mcp_response` call in
+// `cap_trace_bodies` and the response is stored whole.
+TEST (CapTraceBodies, AnMcpResponsePastTheCapIsCutAndMarked) {
+    auto trace               = make_trace ("x", "stream");
+    trace["response"]["mcp"] = { { "response", "caf\xC3\xA9 au lait" } };
+    auto under               = trace;
+    under["response"]["mcp"]["response"] = "caf";
+
+    cap_trace_bodies (trace, 4);
+    cap_trace_bodies (under, 4);
+
+    EXPECT_EQ (trace["response"]["mcp"]["response"], "caf");
+    EXPECT_EQ (trace["response"]["mcp"].value ("responseTruncated", false), true);
+    EXPECT_EQ (under["response"]["mcp"], nlohmann::json ({ { "response", "caf" } }));
+}
+
+// The response draws on the budget after its body, as one more body would, so
+// what it keeps is not there for the next record. Mutation check: drop its
+// charge in `cap_trace_bodies_together` and the second body is kept whole.
+TEST (CapTraceBodiesTogether, AnMcpResponseDrawsOnTheBudgetAfterItsBody) {
+    std::vector<nlohmann::json> traces{ make_trace ("", "body"), make_trace ("", "next") };
+    for (auto& trace : traces) {
+        trace["request"].erase ("body");
+    }
+    traces[0]["response"]["mcp"] = { { "response", "answer" } };
+
+    vayu::json::cap_trace_bodies_together (traces, 8);
+
+    EXPECT_EQ (traces[0]["response"]["body"], "body");
+    EXPECT_EQ (traces[0]["response"]["mcp"]["response"], "answ");
+    EXPECT_EQ (traces[0]["response"]["mcp"].value ("responseTruncated", false), true);
+    EXPECT_EQ (traces[1]["response"]["body"], "");
+}
+
+// ============================================================================
 // cap_trace_bodies - rawRequest (issue #348)
 //
 // The stored wire message ends with the same body the node's `body` field

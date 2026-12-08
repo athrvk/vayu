@@ -236,6 +236,7 @@ A text body's cut is on a character boundary (#3423): an incomplete last UTF-8 c
 The stored string stays raw. The marker lets a reader treat the text just before the cut as a possible start of a secret, which no full-value masker would match (#4060, [Security](../architecture.md#security)).
 A header value off the wire can still carry a byte that is not UTF-8, so `record_design_result` dumps the trace with `error_handler_t::replace`, turning it into U+FFFD rather than throwing.
 A response's `mcp.list` (every page of a paged list a Send asked for, [the mcp reply](../api-reference/request-body.md#the-mcp-reply), #3824) is held to the same limit by its items' JSON, and is never cut: past it the stored `list` keeps its `method` and an `error` naming the limit instead of `items`, since part of a list recorded as a baseline is a wrong baseline.
+A response's `mcp.response` (an event stream's final response, [the mcp reply](../api-reference/request-body.md#the-mcp-reply), #4234) is cut like a text body, on a character boundary, and the cut sets `mcp.responseTruncated: true` (absent when not cut).
 The cap is applied by `vayu::json::cap_trace_bodies` (`utils/json.cpp`) to the trace `build_result_trace` (`http/request_exchange.cpp`) produces.
 It applies to the design-mode writer and to the scenario runner, which shares that trace builder - the load-run writers store timing/error envelopes, not bodies.
 
@@ -257,6 +258,7 @@ Every **scenario** load run's row adds **`requestId`**, the stored request its s
 An `mcp` request's trace carries **`mcp`** for every reply (#4129), `{}` when it succeeded in one request, so presence marks the reply as MCP; a request of any other body mode has no such key.
 A paged list (#3824) adds `{ "pages": N }`: its `totalMs` is every page's time, and the node says how many requests that was.
 A failed reply's trace carries the failure class under the same key ([the mcp reply](../api-reference/request-body.md#the-mcp-reply)).
+It carries no `response`, which a design trace adds for an event stream: the sample's body is the stream that holds it.
 
 ### Load run, error in full
 
