@@ -144,7 +144,7 @@ import { SETTINGS_STORAGE_KEYS } from "@/stores";  // localStorage keys reset by
 
 **Start at login is not a field here** (issue #2098).
 The login item lives in the OS - the user can remove it from Task Manager, System Settings or a desktop's startup list without Vayu knowing - so `StartAtLoginCard` reads it through `electronAPI.getLoginItem()` on mount and after each `setLoginItem()`, and nothing joins `SETTINGS_STORAGE_KEYS`.
-`resetAll` is the one place the store touches it: it calls `setLoginItem(false)` before it clears the keys and reloads, so a reset to defaults does not leave Vayu starting at login.
+`resetAll` is the one place the store touches it: once `reloadApp` has flushed the pending saves and any question about an edit that did not save is answered (Keep working leaves every preference and the login item as they were), it calls `setLoginItem(false)` before it clears the keys and reloads, so a reset to defaults does not leave Vayu starting at login.
 
 `keepAwakeDuringRuns` is the user's standing answer to whether a run may ask the OS to stay awake (issue #1357).
 It is **read when a run starts** rather than watched, by `LoadTestService` and `ScenarioRunService`, so the answer that governs a run is the one that was true when it began - flipping the row mid-run does not reach a stream already going.

@@ -29,7 +29,7 @@ A new top-level region mounts one, and the wiring tests (`*.error-boundary.test.
 | The drawer's view (`<view> sidebar`) | `Drawer`, around the views inside the keyed view wrapper | Pane | A view switch remounts the wrapper, the boundary with it |
 | A context bar section (`<title> section`, lowercased unless the title has a capital past its first letter: "GraphQL") | `ContextBar`, around each section's `Component` | Inline strip | `resetKey` is the tab's id, as a section outlives a tab switch. Its strip: [Error text](../../design-system/component-patterns.md#error-text-has-three-levels-and-one-component-each) |
 
-A lazy chunk that fails to load is a cached rejection, so "Try again" re-throws it; the tab boundary is `reloadable`, which adds "Reload app" to its pane fallback.
+A lazy chunk that fails to load is a cached rejection, so "Try again" re-throws it; the tab boundary is `reloadable`, which adds "Reload app" to its pane fallback. Either "Reload app" goes through `reloadApp` (`lib/reload-app.ts`), which saves every pending edit first and asks in the quit's native dialog before reloading over one that did not save.
 A boundary's log record is described in [Engine Logging](../../engine/logging.md).
 
 ## The two chrome rows
