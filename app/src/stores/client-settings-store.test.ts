@@ -11,6 +11,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { useClientSettingsStore, SETTINGS_STORAGE_KEYS } from "./client-settings-store";
 import { STORAGE_KEYS } from "@/constants/storage-keys";
+import { resetSaveStoreForTests, useSaveStore } from "./save-store";
 import {
 	CHART_GRANULARITY_OPTIONS,
 	DEFAULT_CHART_BUCKET_SECONDS,
@@ -278,19 +279,30 @@ describe("client-settings rehydration", () => {
  * The item lives in the OS, so clearing `SETTINGS_STORAGE_KEYS` alone would
  * leave Vayu starting at login after a reset that promised defaults. The
  * request has to go out before the reload tears the renderer down.
+ *
+ * The reset reloads the window, so it flushes the save registry first and asks
+ * when an edit did not land (#4221): refusing leaves every stored setting as it
+ * was.
  */
 describe("client-settings resetAll", () => {
+	beforeEach(() => resetSaveStoreForTests());
+
 	afterEach(() => {
 		vi.unstubAllGlobals();
 		delete (window as unknown as { electronAPI?: unknown }).electronAPI;
 		localStorage.clear();
+		resetSaveStoreForTests();
 	});
 
-	function stubReloadAndBridge(setLoginItem: (on: boolean) => Promise<unknown>) {
+	function stubReloadAndBridge(
+		setLoginItem: (on: boolean) => Promise<unknown>,
+		confirmReload?: (result: unknown) => Promise<boolean>
+	) {
 		const order: string[] = [];
 		const reload = vi.fn(() => order.push("reload"));
 		vi.stubGlobal("location", { reload });
 		(window as unknown as { electronAPI: unknown }).electronAPI = {
+			confirmReload,
 			setLoginItem: vi.fn((on: boolean) => {
 				order.push(
 					`setLoginItem(${on}) while storage ${
@@ -305,11 +317,23 @@ describe("client-settings resetAll", () => {
 		return { order, reload };
 	}
 
-	it("turns the login item off before it clears storage and reloads", () => {
+	function registerDirtyContext(order: string[], save: () => Promise<void>) {
+		useSaveStore.getState().registerContext({
+			id: "collection-1",
+			name: "Collection",
+			hasPendingChanges: true,
+			save: async () => {
+				order.push("save");
+				await save();
+			},
+		});
+	}
+
+	it("turns the login item off before it clears storage and reloads", async () => {
 		localStorage.setItem(STORAGE_KEYS.CLIENT_SETTINGS, "{}");
 		const { order } = stubReloadAndBridge(() => Promise.resolve());
 
-		useClientSettingsStore.getState().resetAll();
+		await useClientSettingsStore.getState().resetAll();
 
 		expect(order).toEqual(["setLoginItem(false) while storage intact", "reload"]);
 		expect(localStorage.getItem(STORAGE_KEYS.CLIENT_SETTINGS)).toBeNull();
@@ -318,18 +342,65 @@ describe("client-settings resetAll", () => {
 	it("still resets and reloads when the item cannot be turned off", async () => {
 		const { reload } = stubReloadAndBridge(() => Promise.reject(new Error("refused")));
 
-		useClientSettingsStore.getState().resetAll();
-		await Promise.resolve();
+		await useClientSettingsStore.getState().resetAll();
 
 		expect(reload).toHaveBeenCalledOnce();
 	});
 
-	it("resets and reloads with no bridge at all", () => {
+	it("resets and reloads with no bridge at all", async () => {
 		const reload = vi.fn();
 		vi.stubGlobal("location", { reload });
 
-		useClientSettingsStore.getState().resetAll();
+		await useClientSettingsStore.getState().resetAll();
 
 		expect(reload).toHaveBeenCalledOnce();
+	});
+
+	it("saves a dirty context before it touches the login item, the keys or the window", async () => {
+		localStorage.setItem(STORAGE_KEYS.CLIENT_SETTINGS, "{}");
+		const { order } = stubReloadAndBridge(() => Promise.resolve());
+		registerDirtyContext(order, () => Promise.resolve());
+
+		await useClientSettingsStore.getState().resetAll();
+
+		expect(order).toEqual(["save", "setLoginItem(false) while storage intact", "reload"]);
+		expect(localStorage.getItem(STORAGE_KEYS.CLIENT_SETTINGS)).toBeNull();
+	});
+
+	it("waits for the answer when a save fails, and resets once it is Reload anyway", async () => {
+		localStorage.setItem(STORAGE_KEYS.CLIENT_SETTINGS, "{}");
+		let answer!: (proceed: boolean) => void;
+		const confirmReload = vi.fn(() => new Promise<boolean>((resolve) => (answer = resolve)));
+		const { order, reload } = stubReloadAndBridge(() => Promise.resolve(), confirmReload);
+		registerDirtyContext(order, () => Promise.reject(new Error("engine down")));
+		vi.spyOn(console, "error").mockImplementation(() => {});
+
+		const done = useClientSettingsStore.getState().resetAll();
+		await vi.waitFor(() => expect(confirmReload).toHaveBeenCalledOnce());
+
+		expect(reload).not.toHaveBeenCalled();
+		expect(localStorage.getItem(STORAGE_KEYS.CLIENT_SETTINGS)).toBe("{}");
+
+		answer(true);
+		await done;
+
+		expect(order).toEqual(["save", "setLoginItem(false) while storage intact", "reload"]);
+		expect(localStorage.getItem(STORAGE_KEYS.CLIENT_SETTINGS)).toBeNull();
+	});
+
+	it("keeps every setting, the login item and the window on Keep working", async () => {
+		localStorage.setItem(STORAGE_KEYS.CLIENT_SETTINGS, "{}");
+		const { order, reload } = stubReloadAndBridge(
+			() => Promise.resolve(),
+			() => Promise.resolve(false)
+		);
+		registerDirtyContext(order, () => Promise.reject(new Error("engine down")));
+		vi.spyOn(console, "error").mockImplementation(() => {});
+
+		await useClientSettingsStore.getState().resetAll();
+
+		expect(order).toEqual(["save"]);
+		expect(reload).not.toHaveBeenCalled();
+		expect(localStorage.getItem(STORAGE_KEYS.CLIENT_SETTINGS)).toBe("{}");
 	});
 });

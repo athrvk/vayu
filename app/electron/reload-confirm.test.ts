@@ -23,7 +23,7 @@ import {
 	registerReloadConfirmIpc,
 	type IpcHandleLike,
 } from "./reload-confirm";
-import { buildFlushFailurePrompt, type FlushFailurePrompt } from "./save-flush";
+import { buildFlushFailurePrompt, type FlushFailurePrompt, type FlushResult } from "./save-flush";
 
 function confirmation(answer: (prompt: FlushFailurePrompt) => Promise<boolean>) {
 	const ask = vi.fn(answer);
@@ -43,7 +43,7 @@ describe("a clean flush reloads without asking", () => {
 });
 
 describe("an edit that did not land is asked about", () => {
-	it.each([
+	it.each<[string, FlushResult]>([
 		["a failed save", { saved: 0, failed: 1, pending: 0 }],
 		["a pending edit", { saved: 1, failed: 0, pending: 1 }],
 		["a disk-full failure", { saved: 0, failed: 1, pending: 0, reason: "disk-full" }],

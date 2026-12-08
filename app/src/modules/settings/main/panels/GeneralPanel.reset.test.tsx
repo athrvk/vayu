@@ -23,9 +23,11 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render as renderBare, screen, fireEvent } from "@testing-library/react";
+import { act, render as renderBare, screen, fireEvent, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { TooltipProvider } from "@/components/ui";
+import { STORAGE_KEYS } from "@/constants/storage-keys";
+import { resetSaveStoreForTests, useSaveStore } from "@/stores/save-store";
 import GeneralPanel from "./GeneralPanel";
 
 /**
@@ -55,10 +57,20 @@ vi.mock("./CookiesCard", () => ({ CookiesCard: () => null }));
 
 let confirmSpy: ReturnType<typeof vi.spyOn>;
 
+let order: string[];
+
 beforeEach(() => {
 	confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+	resetSaveStoreForTests();
+	// Confirming Reset reloads the window; the stub records it against the draft's save (#4221).
+	order = [];
+	vi.stubGlobal("location", { ...window.location, reload: () => order.push("reload") });
 });
-afterEach(() => confirmSpy.mockRestore());
+afterEach(() => {
+	confirmSpy.mockRestore();
+	vi.unstubAllGlobals();
+	resetSaveStoreForTests();
+});
 
 const openReset = () => fireEvent.click(screen.getByRole("button", { name: /reset to defaults/i }));
 
@@ -96,6 +108,58 @@ describe("Reset app settings", () => {
 		openReset();
 		fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 		expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+	});
+});
+
+/**
+ * Reset reloads the window, which would drop a collection's unsaved draft; it saves first and asks
+ * when the save did not land (#4221).
+ */
+describe("Reset app settings and a pending edit", () => {
+	const registerDraft = (save: () => Promise<void>) =>
+		useSaveStore.getState().registerContext({
+			id: "collection-1",
+			name: "Collection",
+			hasPendingChanges: true,
+			save: async () => {
+				order.push("save");
+				await save();
+			},
+		});
+
+	it("saves the draft before the window reloads", async () => {
+		registerDraft(() => Promise.resolve());
+		render(<GeneralPanel />);
+		openReset();
+
+		fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+
+		await waitFor(() => expect(order).toEqual(["save", "reload"]));
+	});
+
+	it("asks before reloading over a save that failed, and keeps the settings on Keep working", async () => {
+		const confirmReload = vi.fn(() => Promise.resolve(false));
+		vi.stubGlobal("electronAPI", {
+			confirmReload,
+			getAppPaths: () => new Promise(() => {}),
+			getLoginItem: () => new Promise(() => {}),
+			setLoginItem: () => Promise.resolve(),
+		});
+		vi.spyOn(console, "error").mockImplementation(() => {});
+		localStorage.setItem(STORAGE_KEYS.CLIENT_SETTINGS, "{}");
+		registerDraft(() => Promise.reject(new Error("engine down")));
+		render(<GeneralPanel />);
+		openReset();
+
+		fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+
+		await waitFor(() => expect(confirmReload).toHaveBeenCalledOnce());
+		// The refusal is the promise `confirmReload` returned; let what waits on it run.
+		await act(async () => {
+			await confirmReload.mock.results[0].value;
+		});
+		expect(order).toEqual(["save"]);
+		expect(localStorage.getItem(STORAGE_KEYS.CLIENT_SETTINGS)).toBe("{}");
 	});
 });
 

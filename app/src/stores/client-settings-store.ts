@@ -115,8 +115,11 @@ interface ClientSettingsState {
 	setLoadTestCeilings: (patch: Partial<LoadTestCeilings>) => void;
 	/** Add an origin to `approvedEndpoints`; one already there leaves the store untouched. */
 	approveEndpoint: (origin: string) => void;
-	/** Clear every renderer preference and reload so defaults re-apply cleanly. */
-	resetAll: () => void;
+	/**
+	 * Clear every renderer preference and reload so defaults re-apply cleanly. Saves first and asks
+	 * when an edit did not land (`reloadApp`); keeping the window leaves every preference as it was.
+	 */
+	resetAll: () => Promise<void>;
 }
 
 /** Resolve the active code-font CSS stack (preset or custom family). */
@@ -245,14 +248,17 @@ export const useClientSettingsStore = create<ClientSettingsState>()(
 						: { approvedEndpoints: [...s.approvedEndpoints, origin] }
 				),
 
-			resetAll: () => {
-				// The login item lives in the OS, not in a stored key, so clearing storage alone
-				// would leave Vayu starting at login after a "reset". Fire-and-forget: a rejection
-				// must not stop the reset it is part of, and the reload below does not wait on it.
-				void window.electronAPI?.setLoginItem(false).catch(() => {});
-				for (const key of SETTINGS_STORAGE_KEYS) localStorage.removeItem(key);
-				// Reload so the pre-paint script and every store re-seed from defaults.
-				window.location.reload();
+			// Reload so the pre-paint script and every store re-seed from defaults. `reloadApp` is imported
+			// when used: it reaches the save store, whose toast store reads this one.
+			resetAll: async () => {
+				const { reloadApp } = await import("@/lib/reload-app");
+				await reloadApp(() => {
+					// The login item lives in the OS, not in a stored key, so clearing storage alone
+					// would leave Vayu starting at login after a "reset". Fire-and-forget: a rejection
+					// must not stop the reset it is part of, and the reload does not wait on it.
+					void window.electronAPI?.setLoginItem(false).catch(() => {});
+					for (const key of SETTINGS_STORAGE_KEYS) localStorage.removeItem(key);
+				});
 			},
 		}),
 		{

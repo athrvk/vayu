@@ -15,6 +15,7 @@ import { Component, ErrorInfo, ReactNode } from "react";
 import { AlertCircle, RefreshCw, Home, Copy, Check } from "lucide-react";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { Button, Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
+import { reloadApp } from "@/lib/reload-app";
 import { logError } from "./error-logger";
 
 /**
@@ -132,7 +133,7 @@ export class ErrorBoundary extends Component<Props, State> {
 	};
 
 	handleReload = () => {
-		window.location.reload();
+		void reloadApp();
 	};
 
 	/** The report "Copy error info" puts on the clipboard. */
