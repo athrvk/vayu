@@ -104,7 +104,7 @@ describe("curl - the body survives quoting", () => {
 	});
 
 	it("uppercases the method and quotes the URL", () => {
-		expect(generateCurl(GET).code).toContain(`curl -X GET 'https://api.example.com/v1/users'`);
+		expect(generateCurl(GET).code).toContain(`curl 'https://api.example.com/v1/users'`);
 	});
 });
 
@@ -165,7 +165,7 @@ describe("an mcp body", () => {
 
 	it("adds no note to an mcp body that sends nothing", () => {
 		const { notes } = generateCurl({ ...mcp, body: { mode: "mcp", content: "" } });
-		expect(notes).toEqual([]);
+		expect(notes.join(" ")).not.toContain("Mcp-Method");
 	});
 });
 

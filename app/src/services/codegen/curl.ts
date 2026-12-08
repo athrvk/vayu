@@ -24,6 +24,7 @@ import {
 	prepareRequest,
 	timeoutSeconds,
 	type PreparedFilePart,
+	type PreparedRequest,
 	type PreparedTextPart,
 } from "./prepare";
 import { autoHeaderToAdd } from "@/modules/request-builder/utils/auto-header";
@@ -77,12 +78,41 @@ function headerArgument(name: string, value: string): string {
 	return `${name};`;
 }
 
+/**
+ * The method flag, written the way curl reads it (#4231). `-X` overrides the method *string* on
+ * every request curl makes, so after a 301, 302 or 303 it repeats the verb where the engine
+ * (and curl, with the method inferred from the data flag) sends GET; and `-X HEAD` waits for a
+ * body the response announces and never gets. Where curl infers the method, or has a flag that
+ * means it, the generator writes that instead. Any other verb keeps `-X`: the engine keeps those
+ * across a redirect too.
+ */
+function curlMethodFlag({ method, body }: PreparedRequest): string {
+	const hasBody = body !== undefined;
+	if (method === "GET" && !hasBody) return "";
+	if (method === "POST" && hasBody) return "";
+	if (method === "HEAD" && !hasBody) return "-I ";
+	return `-X ${method} `;
+}
+
+/**
+ * A POST with no body has no spelling that makes curl switch to GET after a redirect, so it keeps
+ * `-X POST` and the divergence is stated instead.
+ */
+const BODILESS_POST_REDIRECT_NOTE =
+	"After a 301, 302 or 303 curl repeats POST where Vayu sends GET: curl has no flag for a POST without a body that switches method.";
+
+function curlNotes(prepared: PreparedRequest): string[] {
+	const repeatsPost =
+		prepared.method === "POST" && prepared.body === undefined && prepared.followRedirects;
+	return repeatsPost ? [...prepared.notes, BODILESS_POST_REDIRECT_NOTE] : prepared.notes;
+}
+
 export function generateCurl(
 	request: SnippetRequest,
 	options: CodegenOptions = {}
 ): GeneratedSnippet {
 	const prepared = prepareRequest(request, options);
-	const args: string[] = [`curl -X ${prepared.method} ${shellQuote(prepared.url)}`];
+	const args: string[] = [`curl ${curlMethodFlag(prepared)}${shellQuote(prepared.url)}`];
 
 	const isFormData = prepared.body?.kind === "form-data";
 	for (const [name, value] of foldRepeatedCookies(prepared.headers)) {
@@ -167,7 +197,7 @@ export function generateCurl(
 
 	return {
 		code: args.join(" \\\n  "),
-		notes: prepared.notes,
+		notes: curlNotes(prepared),
 		masked: prepared.masked,
 	};
 }

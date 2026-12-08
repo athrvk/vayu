@@ -656,7 +656,7 @@ describe("a Send row", () => {
 
 		await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
 		const code = writeText.mock.calls[0][0];
-		expect(code).toContain("curl -X POST 'https://api.test/orders?access_token=<redacted>'");
+		expect(code).toContain("curl 'https://api.test/orders?access_token=<redacted>'");
 		expect(code).toContain("-H 'Authorization: <redacted>'");
 		expect(code).toContain("-H 'X-Tenant-Key: <redacted>'");
 		expect(code).toContain(`--data-raw '{"sku":"a-1"}'`);
