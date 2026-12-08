@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -29,6 +30,7 @@
 #include <format>
 #include <functional>
 #include <iterator>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -290,6 +292,9 @@ Tone tone_of (std::string_view word, std::string_view good, std::string_view bad
 
 // --- budgets ----------------------------------------------------------------------------------
 
+/// Decimals a measured value may gain to tell itself from its budget's limit.
+constexpr int MAX_BUDGET_DECIMALS = 6;
+
 struct BudgetMetric {
     std::string_view key;
     std::string_view name;
@@ -329,10 +334,114 @@ const ordered& budget_checks (const ordered& document) {
     return at_path (document, { "report", "thresholdValidation", "checks" });
 }
 
-std::string budget_figure (const ordered& check, double value) {
-    const BudgetMetric* meta = find_budget_metric (text_at (check, { "metric" }));
-    return meta == nullptr ? format_run_figure (value) :
-                             with_unit (meta->figure (value), meta->unit);
+/// The display-tier spelling of @p value for @p meta (no unit).
+std::string tier_figure (const BudgetMetric* meta, double value) {
+    return meta == nullptr ? format_run_figure (value) : meta->figure (value);
+}
+
+/// @p text without its thousands commas, and without a fraction's trailing
+/// zeros (`1,000` -> `1000`, `1.0` -> `1`): two spellings of one number
+/// compare equal, and a floor such as `<0.1` stays itself.
+std::string plain_figure (std::string_view text) {
+    std::string plain;
+    std::ranges::copy_if (
+    text, std::back_inserter (plain), [] (char c) { return c != ','; });
+    if (plain.find ('.') == std::string::npos) {
+        return plain;
+    }
+    while (plain.back () == '0') {
+        plain.pop_back ();
+    }
+    if (plain.back () == '.') {
+        plain.pop_back ();
+    }
+    return plain;
+}
+
+/// The shortest decimal that reads back as @p value, in fixed notation (never
+/// an exponent), its integer part grouped like the tiers: `0.05`, `1,234.5`.
+std::string shortest_figure (double value) {
+    std::array<char, 400> buffer{};
+    const auto written = std::to_chars (buffer.data (),
+    std::to_address (buffer.end ()), std::abs (value), std::chars_format::fixed);
+    const std::string_view digits (buffer.data (), written.ptr);
+    const std::size_t point = digits.find ('.');
+    std::string out         = group_thousands (digits.substr (0, point));
+    if (point != std::string_view::npos) {
+        out += digits.substr (point);
+    }
+    return value < 0 ? '-' + out : out;
+}
+
+/// The limit as the caller declared it, no unit: the tier spelling when that
+/// reads back as the same number (`1.0`, `3,000`), else every digit sent
+/// (`0.05`), and never a `<` floor, because a limit is not a measurement.
+std::string declared_figure (const BudgetMetric* meta, double limit) {
+    if (limit == 0) {
+        return "0";
+    }
+    std::string tier = tier_figure (meta, limit);
+    std::string full = shortest_figure (limit);
+    if (!std::isfinite (limit) || plain_figure (tier) == plain_figure (full)) {
+        return tier;
+    }
+    return full;
+}
+
+/// Whether @p tier, the measured value's display spelling, would sit next to
+/// the limit and read as the limit: the same figure as the declared limit or
+/// as the limit's own tier spelling, or a `<` floor beside a limit the tier
+/// cannot show (zero, or itself under the floor).
+bool reads_like_limit (const std::string& tier,
+const std::string& declared,
+const std::string& limit_tier) {
+    const std::string seen = plain_figure (tier);
+    if (seen == plain_figure (declared) || seen == plain_figure (limit_tier)) {
+        return true;
+    }
+    return tier.starts_with ('<') &&
+    (limit_tier.starts_with ('<') || is_zero_text (limit_tier));
+}
+
+/// The measured value, no unit: its tier spelling, or while that reads as the
+/// limit and the numbers differ, one more decimal at a time up to
+/// MAX_BUDGET_DECIMALS.
+std::string measured_figure (const BudgetMetric* meta, double limit, double actual) {
+    std::string tier             = tier_figure (meta, actual);
+    const std::string declared   = declared_figure (meta, limit);
+    const std::string limit_tier = tier_figure (meta, limit);
+    if (actual == limit || !reads_like_limit (tier, declared, limit_tier)) {
+        return tier;
+    }
+    std::string text;
+    for (int decimals = 1; decimals <= MAX_BUDGET_DECIMALS; ++decimals) {
+        text = spell_number (actual, decimals, true);
+        // A positive value rounded to nothing reads as zero, not as itself.
+        const bool vanished = actual != 0 && is_zero_text (text);
+        if (!vanished && !reads_like_limit (text, declared, limit_tier)) {
+            break;
+        }
+    }
+    return text;
+}
+
+const BudgetMetric* check_metric (const ordered& check) {
+    return find_budget_metric (text_at (check, { "metric" }));
+}
+
+std::string unit_of (const BudgetMetric* meta) {
+    return meta == nullptr ? std::string () : std::string (meta->unit);
+}
+
+double check_limit (const ordered& check) {
+    return number_at (check, { "limit" }).value_or (0);
+}
+
+/// The measured value of @p check with its unit, spelled to tell it from the
+/// check's limit.
+std::string budget_actual (const ordered& check, double actual) {
+    const BudgetMetric* meta = check_metric (check);
+    return measured_figure (meta, check_limit (check), actual) + unit_of (meta);
 }
 
 ReportText budget_name (const ordered& check) {
@@ -341,12 +450,11 @@ ReportText budget_name (const ordered& check) {
     return meta == nullptr ? user (key) : words (std::string (meta->name));
 }
 
-/// `<= 30 ms`, or `>= 500 req/s` for a floor.
+/// `<= 30 ms`, or `>= 500 req/s` for a floor: the limit as declared.
 std::string budget_limit (const ordered& check) {
-    const BudgetMetric* meta = find_budget_metric (text_at (check, { "metric" }));
-    const double limit = number_at (check, { "limit" }).value_or (0);
+    const BudgetMetric* meta = check_metric (check);
     return std::string (meta != nullptr && meta->floor ? ">= " : "<= ") +
-    budget_figure (check, limit);
+    declared_figure (meta, check_limit (check)) + unit_of (meta);
 }
 
 bool is_false (const ordered& value) {
@@ -425,7 +533,7 @@ ReportText missed_budgets (const ordered& document) {
         words (' ' + budget_limit (check) + ' ' + budget_status (check));
         if (const auto actual = number_at (check, { "actual" });
         actual && !is_false (member (check, "evaluated"))) {
-            out += words (" (" + budget_figure (check, *actual) + ')');
+            out += words (" (" + budget_actual (check, *actual) + ')');
         }
     }
     return out;

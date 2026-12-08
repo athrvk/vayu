@@ -338,7 +338,7 @@ The tables a plan or a spec feeds (steps, transactions and the contract's operat
 The sections, in order:
 
 1. `# <title>`, then the run's reference line in a code span (the same line `run.reference` holds).
-2. The verdict, from the document's `verdict` and never recomputed: `**Passed** - 3 of 3 budgets met`, `**Failed** - p95 <= 30 ms missed (41 ms)` (every missed budget, or `not evaluated` for one the run could not measure), `**Not judged** - no budgets declared`.
+2. The verdict, from the document's `verdict` and never recomputed: `**Passed** - 3 of 3 budgets met`, `**Failed** - p95 <= 30 ms missed (41 ms)` (every missed budget, or `not evaluated` for one the run could not measure; the limit as declared and the figure to a precision that tells it from the limit, by the budget rule at the end of this section), `**Not judged** - no budgets declared`.
    Met budgets that did not pass, and no budgets, name every failed check of `report.assertions` in this order, after the error rate when requests errored: `150 assertions failed`, `4 assertions failed in the sampled replay` or `150 assertions failed, 4 more in the sampled replay`;
    `3 elements errored`; `1 teardown script failed` (`**Not judged** - 3 of 3 budgets met, but 0.4% of requests errored, 68 assertions failed`, `**Not judged** - no budgets declared; 91 assertions failed in the sampled replay`, #3537).
    A cut drain is its count alone: `**Not judged** - 15 requests were still unanswered when the drain was stopped` (`1 request was`, #3538).
@@ -348,7 +348,7 @@ The sections, in order:
 4. `## Results`: requests, a `Skipped requests` row only when `summary.skippedRequests` is above 0 (`625 requests skipped: the load generator stalled for 2.5 s`, from `skippedRequests` and `stalledMs`, issue #2911; absent or `0` prints no row), requests per second (`avgRps`, labelled as the whole run with the drain included),
    responses per second while sending (`completedWhileSending / sendingDurationSeconds`, issue #2882, only when the report has both), error rate with its split into HTTP errors and no response, bytes in and out, and the throughput and error-rate budgets that judged them.
    The error rate is the report's, never derived from the counts.
-5. `## Latency`: min, p50, p90, p95, p99, p999 and max, with the budget that judged each (`<= 30 ms - missed`).
+5. `## Latency`: min, p50, p90, p95, p99, p999 and max, with the budget that judged each (`<= 30 ms - missed`, the limit as declared). The table's own figures keep their tier.
    A scenario run's table opens with the line `*All steps pooled.*`: it is one histogram over every step, and the per-step figures are the Sequence table's.
    A streaming run's table opens with `*Each stream's full duration.*` (after that line, for a run that is both).
 6. `## Stream`, only for a run whose document has `report.stream`, which a streaming run carries and every other run lacks (#3240).
@@ -395,6 +395,13 @@ All free text (the title, URL, comment, error types, warning text) goes through 
 line breaks and control characters become a space, and `\`, `` ` ``, `|`, `<`, `>`, `[`, `]`, `*`, `~`, an `&` that would write an entity, an `_` that is not inside a word and a leading block marker (`#`, `-`, `+`, `1.`) are backslash-escaped, so a request named `` a | b <script> `` cannot split a table or start a tag. Numbers are spelled the same on every host, whatever its locale:
 `,` groups thousands and `.` marks decimals. A latency or rate has two decimals below 10 (trailing zeros dropped) and none from 10, `<0.01` for a positive value that would round to 0;
 a percentage has one decimal and `<0.1` likewise. The tiers are pinned by `engine/tests/fixtures/run-export-number-tiers.json`.
+
+A budget's pair is the exception to the tiers (#4241), because the engine judges the unrounded numbers and the tier can print a missed budget as equal to its limit.
+The limit prints as declared: its tier spelling when that reads back as the same number (`1.0%`, `3,000 ms`, `200 ms`), else the shortest decimal of the number sent (`0.05%`, `1,234.5 ms`), never a `<` floor, and a zero limit is `0`.
+The measured value prints at its tier unless that reads like the limit (the same figure as the limit, as the limit's own tier spelling, or a `<` floor beside a limit the tier cannot show) while the numbers differ.
+It then gains decimals one at a time, trailing zeros dropped, up to six: `p95 <= 200 ms missed (200.3 ms)`, `error rate <= 0.05% missed (0.07%)`, `error rate <= 0% missed (0.003%)`.
+A difference finer than six decimals still reads alike.
+`engine/tests/fixtures/run-export-budget-figures.json` pins the rule (`run_export_budget_figures_test.cpp`).
 
 `engine/tests/fixtures/run-export/<case>.document.json` and `<case>.golden.md` hold the renderer to its exact bytes for each shape of run (`run_export_markdown_test.cpp`); a deliberate change to the output is regenerated with `VAYU_UPDATE_GOLDEN=1`, never edited by hand.
 

@@ -233,6 +233,7 @@ add_executable(vayu_tests
     response_capture_test.cpp
     retry_after_backoff_test.cpp
     run_config_validation_test.cpp
+    run_export_budget_figures_test.cpp
     run_export_formats_test.cpp
     run_export_html_test.cpp
     run_export_markdown_test.cpp
