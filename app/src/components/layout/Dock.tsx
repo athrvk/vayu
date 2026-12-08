@@ -189,6 +189,10 @@ function EngineStatus() {
  * The engine restart as a warning-toned button, shared by Retry after a start failure and the
  * pending-setting restart so the two cannot drift. Spreads the rest onto the `<button>`:
  * `PendingRestartButton` wraps it in a `TooltipTrigger asChild`, which hands it a ref and handlers.
+ *
+ * While the restart runs it is `aria-disabled`, not `disabled`: the press that started it is on
+ * this button, and `disabled` would drop its keyboard focus to `<body>` (#4226). It stays a tab
+ * stop and a press does nothing.
  */
 function EngineRestartButton({
 	idleLabel,
@@ -204,10 +208,12 @@ function EngineRestartButton({
 	return (
 		<button
 			{...props}
-			onClick={() => void restart()}
-			disabled={isRestarting}
+			onClick={() => {
+				if (!isRestarting) void restart();
+			}}
+			aria-disabled={isRestarting || undefined}
 			className={cn(
-				"group flex items-center gap-1 text-xs text-warning-text rounded-sm hover:underline disabled:no-underline disabled:opacity-70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+				"group flex items-center gap-1 text-xs text-warning-text rounded-sm hover:underline aria-disabled:no-underline aria-disabled:opacity-70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
 				className
 			)}
 		>

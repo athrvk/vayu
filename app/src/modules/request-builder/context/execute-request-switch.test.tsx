@@ -140,6 +140,10 @@ function deferredExecute() {
 /** The URL bar's Send button, whichever label it carries. */
 const sendButton = () => screen.getByRole("button", { name: /^(Send|Sending…)$/ });
 
+// A send in flight is `aria-disabled`, not `disabled`, so the press keeps its focus (#4226).
+const expectSending = () => expect(sendButton()).toHaveAttribute("aria-disabled", "true");
+const expectIdle = () => expect(sendButton()).not.toHaveAttribute("aria-disabled");
+
 describe("execute survives a request switch without leaking", () => {
 	beforeEach(() => {
 		useResponseStore.getState().clearAll();
@@ -223,29 +227,29 @@ describe("the send lifecycle is held per request (#3352)", () => {
 		useResponseStore.getState().clearAll();
 	});
 
-	it("A, B, A during a send keeps A's Send disabled until its response lands", async () => {
+	it("A, B, A during a send keeps A's Send unavailable until its response lands", async () => {
 		const exec = deferredExecute();
 		const { rerender } = render(renderFor("A", exec.fn));
 
 		await act(async () => {
 			fireEvent.click(sendButton());
 		});
-		expect(sendButton()).toBeDisabled();
+		expectSending();
 
 		rerender(renderFor("B", exec.fn));
-		expect(sendButton()).toBeEnabled();
+		expectIdle();
 
 		rerender(renderFor("A", exec.fn));
-		expect(sendButton()).toBeDisabled();
+		expectSending();
 		expect(sendButton()).toHaveAccessibleName("Sending…");
-		// The disabled button is the whole gate: a click on it sends nothing.
+		// The unavailable button is the whole gate: a click on it sends nothing.
 		fireEvent.click(sendButton());
 		expect(exec.fn).toHaveBeenCalledTimes(1);
 
 		await act(async () => {
 			exec.resolve(makeResponse("A-RESULT"));
 		});
-		await waitFor(() => expect(sendButton()).toBeEnabled());
+		await waitFor(expectIdle);
 		expect(ctx().response?.body).toBe("A-RESULT");
 	});
 
@@ -320,7 +324,7 @@ describe("Cancel on a buffered send (#3352)", () => {
 
 		expect(signal?.aborted).toBe(true);
 		expect(ctx().isExecuting).toBe(false);
-		expect(sendButton()).toBeEnabled();
+		expectIdle();
 		expect(screen.queryByRole("button", { name: /^cancel$/i })).toBeNull();
 	});
 

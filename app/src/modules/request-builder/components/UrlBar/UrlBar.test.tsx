@@ -44,11 +44,13 @@ interface CtxOverrides {
 	stopStream?: () => Promise<void>;
 	/** Whether a collection's data file is bound, so Send's row caret renders. */
 	canBindRows?: boolean;
+	executeRequest?: () => Promise<void>;
+	url?: string;
 }
 
 function ctx(canStartLoadTest: boolean, overrides: CtxOverrides = {}): RequestBuilderContextValue {
 	return {
-		request: { ...createDefaultRequestState(), url: "https://example.test/x" },
+		request: { ...createDefaultRequestState(), url: overrides.url ?? "https://example.test/x" },
 		memoryKey: "req_test",
 		setRequest: vi.fn(),
 		updateField: vi.fn(),
@@ -102,7 +104,7 @@ function ctx(canStartLoadTest: boolean, overrides: CtxOverrides = {}): RequestBu
 		},
 		lastRowIndex: null,
 		rememberRowIndex: vi.fn(),
-		executeRequest: vi.fn(async () => {}),
+		executeRequest: overrides.executeRequest ?? vi.fn(async () => {}),
 		saveRequest: vi.fn(async () => {}),
 		startLoadTest: vi.fn(),
 		canStartLoadTest,
@@ -430,11 +432,14 @@ describe("the Send button while a stream is open", () => {
 describe("Cancel while a send is in flight", () => {
 	const cancel = () => screen.queryByRole("button", { name: /^cancel$/i });
 
-	it("shows Cancel beside a disabled Send while a buffered send is in flight", () => {
+	it("shows Cancel beside an unavailable Send while a buffered send is in flight", () => {
 		renderBar(true, { isExecuting: true, canCancelSend: true });
 
 		expect(cancel()).not.toBeNull();
-		expect(screen.getByRole("button", { name: "Sending…" })).toBeDisabled();
+		expect(screen.getByRole("button", { name: "Sending…" })).toHaveAttribute(
+			"aria-disabled",
+			"true"
+		);
 	});
 
 	it("offers no Cancel while a stream's start is in flight", () => {
@@ -454,6 +459,45 @@ describe("Cancel while a send is in flight", () => {
 		fireEvent.click(screen.getByRole("button", { name: /^cancel$/i }));
 
 		expect(cancelSend).toHaveBeenCalledTimes(1);
+	});
+});
+
+/**
+ * Send is the control the user is on when a send starts, so a send in flight must not set
+ * `disabled` on it: that drops its keyboard focus to <body> and Enter cannot send again (#4226).
+ * jsdom keeps focus there, so the attribute is what is read. An empty URL is not that case, and
+ * stays plain `disabled`.
+ */
+describe("Send while a send is in flight", () => {
+	it("is aria-disabled, not disabled, and a press sends nothing", () => {
+		const executeRequest = vi.fn(async () => {});
+		renderBar(true, { isExecuting: true, canCancelSend: true, executeRequest });
+
+		const send = screen.getByRole("button", { name: "Sending…" });
+		expect(send).toHaveAttribute("aria-disabled", "true");
+		expect(send).not.toBeDisabled();
+		expect(send.tabIndex).toBe(0);
+
+		fireEvent.click(send);
+		expect(executeRequest).not.toHaveBeenCalled();
+	});
+
+	it("sends once per press when nothing is in flight", () => {
+		const executeRequest = vi.fn(async () => {});
+		renderBar(true, { executeRequest });
+
+		const send = screen.getByRole("button", { name: "Send" });
+		expect(send).not.toHaveAttribute("aria-disabled");
+		fireEvent.click(send);
+		expect(executeRequest).toHaveBeenCalledTimes(1);
+	});
+
+	it("keeps the plain disabled attribute for an empty URL", () => {
+		renderBar(true, { url: "  " });
+
+		const send = screen.getByRole("button", { name: "Send" });
+		expect(send).toBeDisabled();
+		expect(send).not.toHaveAttribute("aria-disabled");
 	});
 });
 

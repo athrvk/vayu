@@ -314,6 +314,13 @@ describe("clear", () => {
 		expect(state().rows[0].id).toBeGreaterThan(lastId);
 	});
 
+	it("clearing an empty ring writes nothing", () => {
+		state().clear();
+		const before = state();
+		state().clear();
+		expect(state()).toBe(before);
+	});
+
 	it("an empty append writes nothing", () => {
 		const before = state();
 		append([]);

@@ -36,6 +36,16 @@ describe("press feedback", () => {
 		expect(block).toContain("scale 100ms ease-out");
 	});
 
+	it("leaves the press shrink off an unavailable Button, which keeps focus", () => {
+		// `Button`'s `unavailable` state is `aria-disabled`, still focusable, so Space on it would
+		// match `:active` where a `disabled` button never does (#4226).
+		const rule = /:where\(\[data-slot="button"\][^)]*\)\):active\s*\{[^}]*scale: 0\.98/.exec(
+			css
+		)?.[0];
+		expect(rule, "expected the press-shrink rule in index.css").toBeTruthy();
+		expect(rule).toContain(':not([aria-disabled="true"])');
+	});
+
 	it("does not carry transition-colors on the Button primitive", () => {
 		// `@layer utilities` beats the `@layer base` baseline above, so a
 		// `transition-colors` utility here would win the cascade and drop

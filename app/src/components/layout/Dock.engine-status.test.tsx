@@ -256,7 +256,7 @@ describe("an engine that left on its own", () => {
 		renderDock();
 
 		const button = screen.getByRole("button", { name: "Restarting…" });
-		expect((button as HTMLButtonElement).disabled).toBe(true);
+		expect(button).toHaveAttribute("aria-disabled", "true");
 	});
 
 	it("does not wait for the poll: the sidecar's word turns the light, explains and offers Restart", async () => {

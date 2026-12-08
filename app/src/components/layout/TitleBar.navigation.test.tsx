@@ -15,7 +15,9 @@
  * named (an icon-only control with no name is a control a screen reader cannot
  * offer), that they leave the drag region (a `-webkit-app-region: drag` area
  * ignores pointer events, so a control that forgets to opt out is dead), and
- * that each is disabled exactly while its half of the history is empty.
+ * that each is unavailable exactly while its half of the history is empty. Unavailable is
+ * `aria-disabled`, not `disabled`: the press that takes the last step is on the button that goes
+ * quiet, and `disabled` would drop its keyboard focus to <body> (#4226).
  *
  * The platform flags in `TitleBar` are module-level constants read at import
  * time, so the platform is stubbed before the import - the shape
@@ -98,6 +100,16 @@ async function renderWith({ history, index, open = [] }: Visited) {
 const back = () => screen.getByRole("button", { name: "Back" });
 const forward = () => screen.getByRole("button", { name: "Forward" });
 
+function expectUnavailable(button: HTMLElement) {
+	expect(button).toHaveAttribute("aria-disabled", "true");
+	expect(button).not.toBeDisabled();
+}
+
+function expectAvailable(button: HTMLElement) {
+	expect(button).not.toHaveAttribute("aria-disabled");
+	expect(button).toBeEnabled();
+}
+
 const TWO_PLACES: Visited["history"] = [
 	{ type: "request", entityId: "req-1" },
 	{ type: "request", entityId: "req-2" },
@@ -119,10 +131,10 @@ describe("the title row's navigation buttons", () => {
 		expect(effectiveRegion(forward())).toBe("no-drag");
 	});
 
-	it("disables both where the user has not been anywhere", async () => {
+	it("makes both unavailable where the user has not been anywhere", async () => {
 		await renderWith({ history: [], index: -1 });
-		expect(back()).toBeDisabled();
-		expect(forward()).toBeDisabled();
+		expectUnavailable(back());
+		expectUnavailable(forward());
 	});
 
 	it("offers Back once there is somewhere behind, and Forward only after it", async () => {
@@ -131,14 +143,39 @@ describe("the title row's navigation buttons", () => {
 			index: 1,
 			open: ["req-1", "req-2"],
 		});
-		expect(back()).toBeEnabled();
-		expect(forward()).toBeDisabled();
+		expectAvailable(back());
+		expectUnavailable(forward());
 
 		fireEvent.click(back());
 
 		expect(useTabsStore.getState().navIndex).toBe(0);
-		expect(back()).toBeDisabled();
-		expect(forward()).toBeEnabled();
+		expectUnavailable(back());
+		expectAvailable(forward());
+	});
+
+	it("keeps Back focusable on the press that takes the last step, and a second press goes nowhere", async () => {
+		const { useTabsStore } = await renderWith({
+			history: TWO_PLACES,
+			index: 1,
+			open: ["req-1", "req-2"],
+		});
+		back().focus();
+
+		fireEvent.click(back());
+
+		const button = back();
+		expectUnavailable(button);
+		expect(button.tabIndex).toBe(0);
+		expect(useTabsStore.getState().navIndex).toBe(0);
+		const { openTabs, activeTabId } = useTabsStore.getState();
+		const landedOn = openTabs.find((t) => t.id === activeTabId)?.entityId;
+
+		fireEvent.click(button);
+
+		expect(useTabsStore.getState().navIndex).toBe(0);
+		expect(useTabsStore.getState().activeTabId).toBe(
+			openTabs.find((t) => t.entityId === landedOn)?.id
+		);
 	});
 
 	it("shows the request the step lands on", async () => {

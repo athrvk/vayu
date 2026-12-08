@@ -38,7 +38,12 @@
  * and the case where the reveal lands at the end turns Follow back on; reveal the whole row where
  * it is taller than the list (the `isTallerThan` branch of `useRevealOpened`) and "reveals its
  * summary" fails. For the empty table's hint (#4014): drop the `hasFreeText` condition from
- * `EmptyLine` in `LogList.tsx` and the plain-line cases (no search, a field term only) fail.
+ * `EmptyLine` in `LogList.tsx` and the plain-line cases (no search, a field term only) fail. For
+ * the paging bars (#4226): give `PagingBar`'s button `disabled={search.loading}` again and the two
+ * "while its page is read" cases fail on the attribute; drop the `useFocusHandOff` call in
+ * `LogList.tsx` and the hand-off cases fail with focus on `document.body`; drop the `reveal` call
+ * in `useFocusHandOff.ts` and the window case lands on the scroller instead of the row; focus the
+ * row whatever held focus and the "elsewhere" case moves it.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -47,7 +52,7 @@ import { render } from "@/test/render-with-tooltips";
 import { useSettingsStore } from "@/modules/settings/settings-store";
 import { useTabsStore, useToastStore } from "@/stores";
 import { useEngineStore } from "@/stores/engine-store";
-import type { LogEntry, LogFileRecord, SaveFileReply } from "@/types/electron";
+import type { LogEntry, LogFileRecord, LogReadResult, SaveFileReply } from "@/types/electron";
 import { fakeLogsBridge, logCursor, logRecord, type FakeLogsBridge } from "./logs-bridge.testkit";
 import { formatInstant } from "@/lib/time-value";
 import { LogsTab } from "./LogsTab";
@@ -619,6 +624,156 @@ describe("search older", () => {
 
 		expect(screen.getByText("Reached the start of the logs.")).toBeInTheDocument();
 		expect(screen.queryByRole("button", { name: "Search older" })).toBeNull();
+	});
+});
+
+describe("the paging bars", () => {
+	/** The next read, held until the case releases it, then answering @p page. */
+	function holdNextRead(page: Partial<LogReadResult>) {
+		let release = () => {};
+		const held = new Promise<void>((resolve) => (release = resolve));
+		bridge.logs.read.mockImplementationOnce(async () => {
+			await held;
+			return { records: [], cursor: { files: [] }, more: false, scannedTo: null, ...page };
+		});
+		return () => act(async () => release());
+	}
+
+	/** A jump to line 40 over lines 39 and 41, which leaves Search newer below them. */
+	async function jumpedBetween() {
+		await openTab();
+		bridge.answerReads({
+			around: { records: [logRecord(39)], more: true, newer: logCursor(1) },
+			after: { records: [logRecord(41)], more: true, cursor: logCursor(2) },
+		});
+		await act(() => useLogsStore.getState().jumpTo(logRecord(40).ts));
+		await screen.findByText("line 41");
+	}
+
+	/** The row's own button, which is where the bar's hand-off puts focus. */
+	const rowButton = (message: string) =>
+		screen.getByText(message).closest("button") as HTMLButtonElement;
+
+	it("keeps Search older in the tab order and refuses a second press while its page is read", async () => {
+		await openTab([logRecord(10)], true);
+		const release = holdNextRead({ records: [logRecord(4)], more: true, cursor: logCursor(4) });
+		const button = screen.getByRole("button", { name: "Search older" });
+		button.focus();
+
+		fireEvent.click(button);
+		await screen.findByRole("button", { name: "Searching…" });
+
+		// A `disabled` button would be dropped from the tab order, and from Chromium's focus.
+		expect(button).toHaveAttribute("aria-disabled", "true");
+		expect(button).not.toBeDisabled();
+		expect(button).toHaveFocus();
+		fireEvent.click(button);
+		expect(bridge.logs.read).toHaveBeenCalledTimes(2);
+
+		await release();
+		expect(await screen.findByRole("button", { name: "Search older" })).not.toHaveAttribute(
+			"aria-disabled"
+		);
+		expect(bridge.logs.read).toHaveBeenCalledTimes(2);
+	});
+
+	it("keeps Search newer in the tab order and refuses a second press while its page is read", async () => {
+		await jumpedBetween();
+		const release = holdNextRead({
+			records: [logRecord(42)],
+			more: true,
+			cursor: logCursor(3),
+		});
+		const button = screen.getByRole("button", { name: "Search newer" });
+		button.focus();
+		bridge.logs.read.mockClear();
+
+		fireEvent.click(button);
+		await screen.findByRole("button", { name: "Searching…" });
+
+		expect(button).toHaveAttribute("aria-disabled", "true");
+		expect(button).not.toBeDisabled();
+		fireEvent.click(button);
+		expect(bridge.logs.read).toHaveBeenCalledTimes(1);
+
+		await release();
+		expect(await screen.findByRole("button", { name: "Search newer" })).toBe(button);
+	});
+
+	it("hands focus to the newest line of the page when it reaches the start and the button gives way to the status", async () => {
+		await openTab([logRecord(10)], true);
+		const release = holdNextRead({ records: [logRecord(3), logRecord(4)], more: false });
+		screen.getByRole("button", { name: "Search older" }).focus();
+		fireEvent.click(screen.getByRole("button", { name: "Search older" }));
+		await screen.findByRole("button", { name: "Searching…" });
+
+		await release();
+
+		expect(await screen.findByText("Reached the start of the logs.")).toBeInTheDocument();
+		expect(rowButton("line 4")).toHaveFocus();
+	});
+
+	it("hands focus to the newest line of the page when the page sits above the window and the bar goes", async () => {
+		stubSentinelObserver();
+		await openTab(lines(500, 510), true);
+		// A page of more than a step, so the window the hand-off mounts still starts below its top.
+		const release = holdNextRead({
+			records: lines(200, 500),
+			more: true,
+			cursor: logCursor(200),
+		});
+		screen.getByRole("button", { name: "Search older" }).focus();
+		fireEvent.click(screen.getByRole("button", { name: "Search older" }));
+		await screen.findByRole("button", { name: "Searching…" });
+
+		await release();
+
+		await waitFor(() => expect(rowButton("line 499")).toHaveFocus());
+		expect(screen.queryByRole("button", { name: "Search older" })).toBeNull();
+		expect(screen.queryByText("line 299")).toBeNull();
+	});
+
+	it("hands focus to the oldest line of the page when Search newer reaches the end and its bar goes", async () => {
+		await jumpedBetween();
+		const release = holdNextRead({ records: [logRecord(42), logRecord(43)], more: false });
+		screen.getByRole("button", { name: "Search newer" }).focus();
+		fireEvent.click(screen.getByRole("button", { name: "Search newer" }));
+		await screen.findByRole("button", { name: "Searching…" });
+
+		await release();
+
+		await waitFor(() =>
+			expect(screen.queryByRole("button", { name: "Search newer" })).toBeNull()
+		);
+		expect(rowButton("line 42")).toHaveFocus();
+	});
+
+	it("leaves focus on the scroller when the page added no line and none is held to go to", async () => {
+		await openTab([], true);
+		const release = holdNextRead({ records: [], more: false });
+		screen.getByRole("button", { name: "Search older" }).focus();
+		fireEvent.click(screen.getByRole("button", { name: "Search older" }));
+		await screen.findByRole("button", { name: "Searching…" });
+
+		await release();
+
+		const status = await screen.findByText("Reached the start of the logs.");
+		expect(status.parentElement?.parentElement).toHaveFocus();
+		expect(document.body).not.toHaveFocus();
+	});
+
+	it("does not take focus from a control the reader moved to while the page was read", async () => {
+		await openTab([logRecord(10)], true);
+		const release = holdNextRead({ records: [logRecord(4)], more: false });
+		fireEvent.click(screen.getByRole("button", { name: "Search older" }));
+		await screen.findByRole("button", { name: "Searching…" });
+		const elsewhere = screen.getByRole("switch", { name: "Follow" });
+		elsewhere.focus();
+
+		await release();
+
+		await screen.findByText("Reached the start of the logs.");
+		expect(elsewhere).toHaveFocus();
 	});
 });
 

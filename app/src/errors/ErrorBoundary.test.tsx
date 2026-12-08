@@ -14,7 +14,7 @@
  * mount (no `region`) is unchanged.
  */
 
-import { useState } from "react";
+import { createRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { resetSaveStoreForTests, useSaveStore } from "@/stores/save-store";
@@ -185,8 +185,72 @@ describe("ErrorBoundary as a panel boundary", () => {
 
 		fireEvent.click(screen.getByRole("button", { name: "Copy error info" }));
 
-		expect(await screen.findByRole("button", { name: "Copied" })).toBeDisabled();
+		const copied = await screen.findByRole("button", { name: "Copied" });
+		expect(copied).toHaveAttribute("aria-disabled", "true");
 		expect(writeText).toHaveBeenCalledWith(expect.stringContaining("tool fields exploded"));
+	});
+
+	// Copy error info sits on every fallback, in three places: the panel's action slot, the inline
+	// strip's link and the window's card. Each keeps focus while "Copied" shows (#4226), and a
+	// second press while it shows copies nothing.
+	describe.each([
+		["panel", { region: "console" }],
+		["inline strip", { region: "context bar section", variant: "inline" as const }],
+		["window", {}],
+	])("the %s fallback's copy button while Copied shows", (_name, props) => {
+		it("is aria-disabled, not disabled, and a second press copies nothing", async () => {
+			vi.useFakeTimers();
+			const writeText = vi.fn().mockResolvedValue(undefined);
+			Object.defineProperty(navigator, "clipboard", {
+				value: { writeText },
+				configurable: true,
+			});
+			render(
+				<ErrorBoundary {...props}>
+					<Bomb />
+				</ErrorBoundary>
+			);
+
+			await act(async () => {
+				fireEvent.click(screen.getByRole("button", { name: "Copy error info" }));
+			});
+			const copied = screen.getByRole("button", { name: "Copied" });
+			expect(copied).toHaveAttribute("aria-disabled", "true");
+			expect(copied).not.toBeDisabled();
+			expect(copied.tabIndex).toBe(0);
+
+			await act(async () => {
+				fireEvent.click(copied);
+			});
+			expect(writeText).toHaveBeenCalledTimes(1);
+
+			await act(async () => {
+				await vi.runAllTimersAsync();
+			});
+			const idle = screen.getByRole("button", { name: "Copy error info" });
+			expect(idle).not.toHaveAttribute("aria-disabled");
+		});
+	});
+
+	it("copies nothing on a second call while Copied shows, whatever drove it (#4226)", async () => {
+		vi.useFakeTimers();
+		const writeText = vi.fn().mockResolvedValue(undefined);
+		Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+		const boundary = createRef<ErrorBoundary>();
+		render(
+			<ErrorBoundary region="console" ref={boundary}>
+				<Bomb />
+			</ErrorBoundary>
+		);
+
+		await act(async () => {
+			await boundary.current!.handleCopyError();
+		});
+		await act(async () => {
+			await boundary.current!.handleCopyError();
+		});
+
+		expect(writeText).toHaveBeenCalledTimes(1);
 	});
 
 	it("leaves no timer behind when it unmounts while the copied label shows", async () => {

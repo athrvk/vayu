@@ -331,7 +331,7 @@ function withAppended(state: RingState, inputs: readonly ConsoleRowInput[]): Rin
 	};
 }
 
-export const useConsoleStore = create<ConsoleStoreState>((set) => ({
+export const useConsoleStore = create<ConsoleStoreState>((set, get) => ({
 	rows: [],
 	retainedBytes: 0,
 	evictedCount: 0,
@@ -345,7 +345,12 @@ export const useConsoleStore = create<ConsoleStoreState>((set) => ({
 
 	// `nextId` carries on, so a row appended after a clear never reuses a key
 	// a list rendered before it.
-	clear: () => set({ rows: [], retainedBytes: 0, evictedCount: 0, runKeys: new Set() }),
+	clear: () => {
+		// Nothing to drop writes nothing: a fresh `runKeys` set would wake its subscribers for no change.
+		const { rows, evictedCount } = get();
+		if (rows.length === 0 && evictedCount === 0) return;
+		set({ rows: [], retainedBytes: 0, evictedCount: 0, runKeys: new Set() });
+	},
 }));
 
 export const selectConsoleRows = (state: ConsoleStoreState) => state.rows;

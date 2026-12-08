@@ -72,6 +72,7 @@ function OptionSelect<Value extends string>({
 	);
 }
 
+/** `unavailable`, not `disabled`: the press that empties the ring must not drop its own focus (#4226). */
 function ClearButton() {
 	const empty = useConsoleStore((s) => s.rows.length === 0 && s.evictedCount === 0);
 	const clear = useConsoleStore((s) => s.clear);
@@ -79,7 +80,7 @@ function ClearButton() {
 		<Button
 			type="button"
 			variant="outline"
-			disabled={empty}
+			unavailable={empty}
 			className="shrink-0 gap-1.5"
 			onClick={clear}
 		>

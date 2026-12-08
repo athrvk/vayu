@@ -44,7 +44,9 @@
  * case's `false` reds; leave it out of `NOTHING_LOADED` and the replacement
  * case reds. A jump across a filter change (#4013): call `reloadFresh` instead
  * of `jumpTo` in `setControls` and the "reads around the same time again" case
- * reds.
+ * reds. The page a hand-off names (#4226): take `held.records[0]` and `added[0]` for the
+ * other end in `prependOlder` / `appendNewer` and the older and newer edge cases red; leave
+ * `lastPage` out of `NOTHING_LOADED` and the replacement case keeps a page of the old list.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -640,6 +642,36 @@ describe("paging older", () => {
 		expect(state().records).toHaveLength(5);
 	});
 
+	it("names the newest line of the page as its edge, a new object for each page", async () => {
+		bridge.answer({ records: span(10, 2), more: true });
+		await state().start();
+		expect(state().lastPage).toBeNull();
+		bridge.answer({ records: span(0, 3), more: true });
+
+		await state().loadOlder();
+		const first = state().lastPage;
+
+		expect(first?.edge).toBe(state().records[2]);
+		expect(first?.edge).toMatchObject({ msg: "line 2" });
+		bridge.answer({ records: span(0, 1), more: true });
+		await state().loadOlder();
+		expect(state().lastPage).not.toBe(first);
+	});
+
+	it("names the oldest held line as the edge of a page that added none, and nothing with none held", async () => {
+		bridge.answer({ records: span(10, 1), more: true });
+		await state().start();
+		bridge.answer({ records: [], more: true });
+		await state().loadOlder();
+		expect(state().lastPage?.edge).toBe(state().records[0]);
+
+		bridge.answer({ records: [], more: true });
+		await state().reload();
+		expect(state().lastPage).toBeNull();
+		await state().loadOlder();
+		expect(state().lastPage).toEqual({ edge: null });
+	});
+
 	it("moves scannedTo even when the page held no line", async () => {
 		bridge.answer({ records: span(10, 1), more: true, scannedTo: logRecord(10).ts });
 		await state().start();
@@ -885,6 +917,18 @@ describe("paging newer", () => {
 		expect(state()).toMatchObject({ detached: true, newerCursor: logCursor(12) });
 		bridge.push(span(50, 1));
 		expect(state().records).toHaveLength(4);
+	});
+
+	it("names the oldest line of the page as its edge, and the newest held line for a page that added none", async () => {
+		await jumped();
+		bridge.answerReads({ after: { records: span(10, 2), more: true, cursor: logCursor(12) } });
+		await state().loadNewer();
+		expect(state().lastPage?.edge).toBe(state().records[2]);
+		expect(state().lastPage?.edge).toMatchObject({ msg: "line 10" });
+
+		bridge.answerReads({ after: { records: [], more: true, cursor: logCursor(13) } });
+		await state().loadNewer();
+		expect(state().lastPage?.edge).toBe(state().records[3]);
 	});
 
 	it("attaches the tail at the end of the logs, keeping a line it delivered during the page once", async () => {

@@ -43,6 +43,10 @@
  * changes, so the list does not pin to its end as the row grows (the window is anchored on the rows
  * shown, so the clicked row stays mounted), and an opened row is scrolled into view inside this
  * scroller (`useRevealOpened`).
+ *
+ * **A paging bar's button keeps focus while its page is read** (`unavailable`, not `disabled`,
+ * #4226) and hands it to the row nearest the reader when the page removes the bar
+ * (`useFocusHandOff`).
  */
 
 import {
@@ -69,11 +73,9 @@ import { LOG_COLUMNS } from "./log-columns";
 import { LogRow } from "./LogRow";
 import { entryKey } from "./log-entry";
 import { useLogsStore } from "./logs-store";
+import { type FocusHandOff, rowSelector, useFocusHandOff } from "./useFocusHandOff";
 import { useLogWindow } from "./useLogWindow";
 import { parseSearchInput } from "./parse-search";
-
-/** The row's `<li>`, named by `entryKey`. */
-const rowSelector = (key: number) => `[data-log-key="${key}"]`;
 
 /** Exported for the width guard in `log-gutter-width.test.tsx`. */
 export function ColumnHeader() {
@@ -108,19 +110,22 @@ export function ColumnHeader() {
 function PagingBar({
 	children,
 	search,
+	watchFocus,
 }: {
 	children: ReactNode;
 	search?: { label: string; loading: boolean; onSearch: () => void };
+	watchFocus?: FocusHandOff["watchFocus"];
 }) {
 	return (
 		<div className="flex items-center gap-2 px-3 py-1 text-xs text-muted-foreground">
 			{children}
 			{search && (
 				<Button
+					ref={watchFocus}
 					type="button"
 					variant="outline"
 					size="sm"
-					disabled={search.loading}
+					unavailable={search.loading}
 					onClick={search.onSearch}
 				>
 					{search.loading ? "Searching…" : search.label}
@@ -130,8 +135,12 @@ function PagingBar({
 	);
 }
 
+interface BarProps {
+	watchFocus: FocusHandOff["watchFocus"];
+}
+
 /** Where the search has got to, and the way to go further back. */
-function OlderBar() {
+function OlderBar({ watchFocus }: BarProps) {
 	const more = useLogsStore((s) => s.more);
 	const scannedTo = useLogsStore((s) => s.scannedTo);
 	const loadingOlder = useLogsStore((s) => s.loadingOlder);
@@ -146,6 +155,7 @@ function OlderBar() {
 	}
 	return (
 		<PagingBar
+			watchFocus={watchFocus}
 			search={{
 				label: "Search older",
 				loading: loadingOlder,
@@ -162,7 +172,7 @@ function OlderBar() {
 }
 
 /** After a jump: how far forward the search has got, and the way to go further. */
-function NewerBar() {
+function NewerBar({ watchFocus }: BarProps) {
 	const newerCursor = useLogsStore((s) => s.newerCursor);
 	const newerScannedTo = useLogsStore((s) => s.newerScannedTo);
 	const loadingNewer = useLogsStore((s) => s.loadingNewer);
@@ -171,6 +181,7 @@ function NewerBar() {
 
 	return (
 		<PagingBar
+			watchFocus={watchFocus}
 			search={{
 				label: "Search newer",
 				loading: loadingNewer,
@@ -247,6 +258,7 @@ export function LogList() {
 	const jumpTarget = useLogsStore((s) => s.jumpTarget);
 	const jumpPaging = useLogsStore((s) => s.jumpPaging);
 	const status = useLogsStore((s) => s.status);
+	const lastPage = useLogsStore((s) => s.lastPage);
 	const setFollow = useLogsStore((s) => s.setFollow);
 	const scroller = useRef<HTMLDivElement>(null);
 	const marker = useRef<HTMLLIElement>(null);
@@ -255,14 +267,8 @@ export function LogList() {
 	const [opened, setOpened] = useState<ReadonlySet<number>>(new Set());
 	// Before the follow pin below: an effect that pins the newest line must win.
 	const holdPlace = useHoldPlace(scroller);
-	const { shown, hasAbove, hasBelow, jumpAt, topSentinelRef, bottomSentinelRef } = useLogWindow(
-		records,
-		follow,
-		generation,
-		holdPlace,
-		jumpTarget,
-		jumpPaging
-	);
+	const { shown, hasAbove, hasBelow, jumpAt, topSentinelRef, bottomSentinelRef, reveal } =
+		useLogWindow(records, follow, generation, holdPlace, jumpTarget, jumpPaging);
 
 	const { onScroll, listRef, scrollOwn } = useStickToEnd(scroller, {
 		following: follow,
@@ -282,6 +288,7 @@ export function LogList() {
 	});
 
 	const revealOnOpen = useRevealOpened(scroller, opened, scrollOwn, rowSelector);
+	const { watchFocus } = useFocusHandOff(scroller, lastPage, reveal, scrollOwn);
 
 	const toggle = useCallback(
 		(entry: LogEntry) => {
@@ -308,12 +315,14 @@ export function LogList() {
 	return (
 		<div
 			ref={scroller}
+			// Never a tab stop: where focus goes when the row a paging bar hands it to is gone (`useFocusHandOff`).
+			tabIndex={-1}
 			onScroll={onScroll}
 			className={cn("min-h-0 flex-1 overflow-y-auto", status === "loading" && "opacity-70")}
 		>
 			<ColumnHeader />
 			<LoadError />
-			{!hasAbove && <OlderBar />}
+			{!hasAbove && <OlderBar watchFocus={watchFocus} />}
 			{hasAbove && <div ref={topSentinelRef} aria-hidden="true" />}
 			{records.length === 0 ? (
 				<EmptyLine loading={status === "loading"} />
@@ -333,7 +342,7 @@ export function LogList() {
 				</ul>
 			)}
 			{hasBelow && <div ref={bottomSentinelRef} aria-hidden="true" />}
-			<NewerBar />
+			<NewerBar watchFocus={watchFocus} />
 		</div>
 	);
 }

@@ -228,7 +228,9 @@ export function UpdatesCard() {
 							variant="outline"
 							size="sm"
 							onClick={check}
-							disabled={!api || checking}
+							disabled={!api}
+							// Not `disabled`: the press that starts the check is on this button (#4226).
+							unavailable={checking}
 						>
 							{checking ? (
 								<Loader2 className="size-icon animate-spin" />

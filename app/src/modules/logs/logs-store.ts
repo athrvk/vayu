@@ -210,6 +210,21 @@ function placeOf(entry: LogEntry): string | null {
 }
 
 /**
+ * What a page paged in, @p added to the list, leaves in the state besides its lines: the categories
+ * it brought and the page itself, with @p edge the line beside the lines held before it.
+ */
+function landedPage(
+	state: LogsData,
+	added: readonly LogEntry[],
+	edge: LogEntry | undefined
+): Pick<LogsData, "knownCategories" | "lastPage"> {
+	return {
+		knownCategories: withCategories(state.knownCategories, added),
+		lastPage: { edge: edge ?? null },
+	};
+}
+
+/**
  * The lines of @p page, a page older, that @p held does not already hold. By
  * place rather than by text (`withoutRepeats`), since a cursor rebuilt past a
  * held line (`cursorAfterTrim`) returns that very line again, while two lines
@@ -304,6 +319,14 @@ interface LogsData {
 	 * the list waits for the page before it settles on the time (`useLogWindow`).
 	 */
 	jumpPaging: boolean;
+	/**
+	 * The last page paged in, older or newer, since the list was replaced; null before one. Each
+	 * page is a new object, so a reader of it sees every page land once (`useFocusHandOff`). Its
+	 * `edge` is the line beside the lines held before it, where a reader of that page carries on:
+	 * the newest line of a page older, the oldest of a page newer, and for a page that added none
+	 * the held line the bar stood beside. Null only with no line held.
+	 */
+	lastPage: { edge: LogEntry | null } | null;
 }
 
 interface LogsActions {
@@ -339,6 +362,7 @@ const NOTHING_LOADED = {
 	newerScannedTo: null,
 	jumpTarget: null,
 	jumpPaging: false,
+	lastPage: null,
 	status: "idle",
 	loadingOlder: false,
 	loadingNewer: false,
@@ -495,7 +519,7 @@ export const useLogsStore = create<LogsState>()((set, get) => {
 			newerScannedTo: result.scannedTo ?? state.newerScannedTo,
 			loadingNewer: false,
 			jumpPaging: false,
-			knownCategories: withCategories(state.knownCategories, added),
+			...landedPage(state, added, added[0] ?? state.records[state.records.length - 1]),
 		});
 		if (!result.more) overlapping = result.records;
 	}
@@ -556,7 +580,7 @@ export const useLogsStore = create<LogsState>()((set, get) => {
 			more: result.more,
 			scannedTo: result.scannedTo ?? state.scannedTo,
 			loadingOlder: false,
-			knownCategories: withCategories(state.knownCategories, added),
+			...landedPage(state, added, added[added.length - 1] ?? held.records[0]),
 		});
 	}
 
