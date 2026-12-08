@@ -87,6 +87,22 @@ A caller whose icons are not the base's default 16px overrides with `[&_svg]:siz
 
 ---
 
+## A Muted Line Under a Row
+
+A row that sometimes has prose to carry, and mostly does not, draws it as a second line under the row instead of a column of its own (the key/value table's `description`, #4237).
+A column costs width on every row for the sake of the few that use it; the line costs nothing on a row without one.
+
+- **It exists only where there is text**, so a row without one renders exactly what it did before, and nothing reserves its height.
+- **`text-xs text-muted-foreground`, clipped to one line** (`truncate`, `min-w-0`).
+  Never `text-subtle-foreground`: that step is for icons and non-text marks.
+- **The line is a real `<button type="button" aria-expanded>`** holding the text, `rounded-md` so the focus ring follows the Roundedness setting.
+  A click opens the whole text in place; where the surface is editable that is a `Textarea` with an `aria-label` naming the row, and Escape or blur closes it.
+  Where it is not, the same button un-clips and wraps.
+- **It lines up under the first field**, not under the row's own padding, and it dims and tints with the row it belongs to.
+- **Open state is local to the row**; lifting it would repaint every row on a toggle.
+
+---
+
 ## Drawer Panel Frame
 
 **Every drawer view renders inside `DrawerPanel`** (`components/shared`).

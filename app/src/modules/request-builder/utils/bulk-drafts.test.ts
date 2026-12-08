@@ -14,6 +14,9 @@
  * "commits nothing for the headers it was opened on" goes red (the round trip
  * re-enables the disabled row, #1480); the params case is the same for
  * `isNoOpParamsEdit`.
+ *
+ * Mutation check (#4237): make `carryRowMembers` return `{ ...row, id }` for a restating line, or
+ * ignore `sameKey`, and "a commit keeps the descriptions" goes red for both tables.
  */
 
 import { describe, it, expect } from "vitest";
@@ -28,6 +31,9 @@ import {
 	unreadLineNotices,
 	unreadLinesNotice,
 } from "./bulk-drafts";
+
+const formatText = (table: "params" | "headers", rows: KeyValueItem[]) =>
+	table === "params" ? formatParamsToText(rows) : formatHeadersToText(rows);
 
 const headers: KeyValueItem[] = [
 	{ id: "1", key: "Accept", value: "*/*", enabled: true },
@@ -95,6 +101,68 @@ describe("every open draft at once", () => {
 			})
 		).toBeNull();
 	});
+});
+
+describe("a commit keeps the descriptions the text cannot spell (#4237)", () => {
+	const described = (
+		id: string,
+		key: string,
+		value: string,
+		description: string
+	): KeyValueItem => ({
+		id,
+		key,
+		value,
+		enabled: true,
+		description,
+	});
+	const withParams = [
+		described("a", "limit", "10", "Maximum number of items"),
+		described("b", "cursor", "x", "Where the page starts"),
+	];
+	const withHeaders = [
+		described("a", "Accept", "*/*", "What the client reads"),
+		described("b", "X-Trace", "on", "Correlates a request"),
+	];
+	const tables = [
+		{ table: "params", rows: withParams },
+		{ table: "headers", rows: withHeaders },
+	] as const;
+
+	const commit = (table: "params" | "headers", rows: KeyValueItem[], text: string) => {
+		const source = { ...request, params: rows, headers: rows };
+		const patch = bulkTextPatch(source, table, text);
+		const written = (table === "params" ? patch?.params : patch?.headers) ?? [];
+		return Object.fromEntries(written.map((r) => [r.key, r.description]));
+	};
+
+	it.each(tables)("$table: adding a line leaves both rows' descriptions", ({ table, rows }) => {
+		const text = `${formatText(table, rows)}\nnew=1`;
+		expect(commit(table, rows, text)).toMatchObject({
+			[rows[0].key]: rows[0].description,
+			[rows[1].key]: rows[1].description,
+			new: undefined,
+		});
+	});
+
+	it.each(tables)(
+		"$table: changing a value keeps that row's own description",
+		({ table, rows }) => {
+			const text = formatText(table, rows).replace(rows[0].value, "changed");
+			expect(commit(table, rows, text)).toMatchObject({
+				[rows[0].key]: rows[0].description,
+				[rows[1].key]: rows[1].description,
+			});
+		}
+	);
+
+	it.each(tables)(
+		"$table: deleting a line leaves the others' descriptions",
+		({ table, rows }) => {
+			const text = formatText(table, rows).split("\n")[1];
+			expect(commit(table, rows, text)).toEqual({ [rows[1].key]: rows[1].description });
+		}
+	);
 });
 
 describe("unreadLinesNotice (#3694)", () => {

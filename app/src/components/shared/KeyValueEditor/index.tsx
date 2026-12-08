@@ -123,6 +123,9 @@ export default function KeyValueEditor({
 				// A query row's value typed or cleared by hand is a value, so the
 				// row writes `key=` from then on, not a bare `key` (issue #1772).
 				if (field === "value") delete updated.valueless;
+				// A cleared description is no description: the engine's row has the
+				// member only when there is text, and a sync compares it (#4237).
+				if (field === "description" && value === "") delete updated.description;
 				return updated;
 			});
 			onChange(withTrailingBlank(newItems));
@@ -271,6 +274,7 @@ export default function KeyValueEditor({
 						 */
 						canEditKey={canEdit(item, "key")}
 						canEditValue={canEdit(item, "value")}
+						canEditDescription={canEdit(item, "description")}
 						canDisable={canDisable(item)}
 					/>
 				))}
