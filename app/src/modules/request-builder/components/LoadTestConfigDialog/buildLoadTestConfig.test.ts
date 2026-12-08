@@ -14,6 +14,7 @@ import {
 } from "./buildLoadTestConfig";
 import { emptyBudgetDraft } from "./budgets";
 import { emptyMonitorDraft } from "./monitor";
+import { SCENARIO_PROFILE_DEFAULTS, scenarioStreamCaps } from "./scenarioProfile";
 import { judgeRun } from "@/components/shared/run-outcome";
 
 const DRAFT: LoadTestDraft = {
@@ -410,6 +411,31 @@ describe("wireTimings (#3542)", () => {
 			stepDuration: "0s",
 			maxStreamDurationMs: 0,
 		});
+	});
+
+	// The engine takes the cap as an integer; `16.1 * 1000` is 16100.000000000002.
+	it("sends a stream cap the engine accepts as whole milliseconds (#4240)", () => {
+		const cap = (seconds: number) =>
+			wireTimings({ mode: "constant_concurrency", stream_duration_seconds: seconds })
+				.maxStreamDurationMs;
+		expect(cap(16.1)).toBe(16_100);
+		expect(cap(32.2)).toBe(32_200);
+		expect(cap(1.001)).toBe(1001);
+		expect(Number.isInteger(cap(1.0005))).toBe(true);
+	});
+
+	it("sends the same cap as the collection dialog for the same typed seconds (#4240)", () => {
+		for (const seconds of [0.5, 1.0005, 1.001, 16.1, 20, 32.2, 64.4, 600]) {
+			const collection = scenarioStreamCaps({
+				...SCENARIO_PROFILE_DEFAULTS,
+				streamDuration: seconds,
+			}).maxStreamDurationMs;
+			const request = wireTimings({
+				mode: "constant_concurrency",
+				stream_duration_seconds: seconds,
+			}).maxStreamDurationMs;
+			expect(request, `${seconds} s`).toBe(collection);
+		}
 	});
 
 	it("carries a zero duration from the draft to the run request", () => {

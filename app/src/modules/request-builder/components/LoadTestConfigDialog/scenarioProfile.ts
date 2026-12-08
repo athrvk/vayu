@@ -81,9 +81,18 @@ export type ScenarioStreamCaps = Pick<
 	"maxStreamDurationMs" | "maxStreamEvents"
 >;
 
+/**
+ * The stream duration cap as the engine takes it: whole milliseconds. The engine refuses a
+ * fraction (`read_stream_cap`), and `seconds * 1000` is one for 16.1 (16100.000000000002) as much
+ * as for 1.0005, so both dialogs convert here (#4240).
+ */
+export function streamCapMs(seconds: number): number {
+	return Math.round(seconds * 1000);
+}
+
 export function scenarioStreamCaps(profile: ScenarioLoadProfile): ScenarioStreamCaps {
 	return {
-		maxStreamDurationMs: Math.round(profile.streamDuration * 1000),
+		maxStreamDurationMs: streamCapMs(profile.streamDuration),
 		maxStreamEvents: profile.streamMaxEvents,
 	};
 }
