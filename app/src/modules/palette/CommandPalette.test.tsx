@@ -38,6 +38,7 @@ import { useLiveCommandSurfaceStore, type CommandContext } from "@/lib/commands"
 import { CLOSE_TAB_CHORD } from "@/constants/shortcuts";
 import { tabElementId } from "@/components/layout/tab-aria";
 import { BottomPanelButton } from "@/components/layout/BottomPanelButton";
+import { RailButton } from "@/components/layout/RailButton";
 import { regionProps } from "@/components/layout/region-focus";
 import { BOTTOM_PANEL_LABEL } from "@/constants/layout";
 import { formatNumber } from "@/lib/format-number";
@@ -1120,59 +1121,124 @@ describe("closing", () => {
 	 * The palette closes before the command runs and restores focus to where it was, so a panel
 	 * command meets focus back inside the panel it closes (#4222) and hands it to the toggle.
 	 */
-	describe("Show or hide the console", () => {
-		function PanelStandIn() {
-			const open = useLayoutStore((s) => s.bottomPanelOpen);
+	describe("Show or hide a panel", () => {
+		type OpenFlag = "drawerOpen" | "contextBarOpen" | "bottomPanelOpen";
+
+		interface PanelCase {
+			panel: string;
+			title: string;
+			openFlag: OpenFlag;
+			region: "drawer" | "context" | "bottom-panel";
+			/** The accessible name of the control that toggles the panel. */
+			toggleName: string;
+		}
+
+		const CASES: PanelCase[] = [
+			{
+				panel: "sidebar",
+				title: "Show or hide the sidebar",
+				openFlag: "drawerOpen",
+				region: "drawer",
+				toggleName: "left rail",
+			},
+			{
+				panel: "context bar",
+				title: "Show or hide the context bar",
+				openFlag: "contextBarOpen",
+				region: "context",
+				toggleName: "right rail",
+			},
+			{
+				panel: "console",
+				title: `Show or hide the ${BOTTOM_PANEL_LABEL.toLowerCase()}`,
+				openFlag: "bottomPanelOpen",
+				region: "bottom-panel",
+				toggleName: BOTTOM_PANEL_LABEL,
+			},
+		];
+
+		/** The panel's band, present only while its flag is set, as a closed panel is not drawn. */
+		function PanelStandIn({ c }: { c: PanelCase }) {
+			const open = useLayoutStore((s) => s[c.openFlag]);
 			return open ? (
-				<section aria-label="console stand-in" {...regionProps("bottom-panel")}>
+				<section aria-label={`${c.panel} stand-in`} {...regionProps(c.region)}>
 					<button>inside the panel</button>
 				</section>
 			) : null;
 		}
 
-		function renderWithPanel() {
+		/** The real Dock button for the console, a real rail button for the two side panels. */
+		function Toggle({ c }: { c: PanelCase }) {
+			if (c.region === "bottom-panel") return <BottomPanelButton />;
+			return (
+				<RailButton
+					side={c.region === "drawer" ? "left" : "right"}
+					variant="tile"
+					label={c.toggleName}
+					active
+					tabIndex={0}
+					onClick={() => {}}
+				>
+					<span />
+				</RailButton>
+			);
+		}
+
+		function renderWithPanel(c: PanelCase) {
 			return render(
 				<QueryClientProvider client={new QueryClient()}>
 					<input aria-label="outside" />
-					<PanelStandIn />
-					<BottomPanelButton />
+					<PanelStandIn c={c} />
+					<Toggle c={c} />
 					<CommandPalette />
 				</QueryClientProvider>
 			);
 		}
 
-		function pickToggle() {
+		function pickToggle(c: PanelCase) {
 			open();
-			typeQuery("hide the console");
+			typeQuery(c.title);
 			act(() => {
-				screen.getByText(`Show or hide the ${BOTTOM_PANEL_LABEL.toLowerCase()}`).click();
+				screen.getByText(c.title).click();
 			});
 		}
 
-		it("leaves focus on the Dock's button when focus was inside the panel", async () => {
-			useLayoutStore.setState({ bottomPanelOpen: true });
-			renderWithPanel();
-			screen.getByRole("button", { name: "inside the panel" }).focus();
+		function openOnly(flag: OpenFlag) {
+			useLayoutStore.setState({
+				drawerOpen: false,
+				contextBarOpen: false,
+				bottomPanelOpen: false,
+				[flag]: true,
+			});
+		}
 
-			pickToggle();
+		it.each(CASES)(
+			"leaves focus on the $panel's toggle when focus was inside it",
+			async (c) => {
+				openOnly(c.openFlag);
+				renderWithPanel(c);
+				screen.getByRole("button", { name: "inside the panel" }).focus();
 
-			await waitFor(() => expect(useLayoutStore.getState().bottomPanelOpen).toBe(false));
-			await waitFor(() =>
-				expect(document.activeElement).toBe(
-					screen.getByRole("button", { name: BOTTOM_PANEL_LABEL })
-				)
-			);
-		});
+				pickToggle(c);
 
-		it("leaves focus where it was when it was outside the panel", async () => {
-			useLayoutStore.setState({ bottomPanelOpen: true });
-			renderWithPanel();
+				await waitFor(() => expect(useLayoutStore.getState()[c.openFlag]).toBe(false));
+				await waitFor(() =>
+					expect(document.activeElement).toBe(
+						screen.getByRole("button", { name: c.toggleName })
+					)
+				);
+			}
+		);
+
+		it.each(CASES)("leaves focus where it was when it was outside the $panel", async (c) => {
+			openOnly(c.openFlag);
+			renderWithPanel(c);
 			const outside = screen.getByLabelText("outside");
 			outside.focus();
 
-			pickToggle();
+			pickToggle(c);
 
-			await waitFor(() => expect(useLayoutStore.getState().bottomPanelOpen).toBe(false));
+			await waitFor(() => expect(useLayoutStore.getState()[c.openFlag]).toBe(false));
 			await waitFor(() => expect(document.activeElement).toBe(outside));
 		});
 	});

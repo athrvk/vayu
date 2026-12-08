@@ -77,7 +77,7 @@ function isOpen(panel: PanelId): boolean {
 	return panel === "context" ? contextBarOpen : bottomPanelOpen;
 }
 
-function setOpen(panel: PanelId, open: boolean): void {
+export function setPanelOpen(panel: PanelId, open: boolean): void {
 	const { setDrawerOpen, setContextBarOpen, setBottomPanelOpen } = useLayoutStore.getState();
 	if (panel === "drawer") setDrawerOpen(open);
 	else if (panel === "context") setContextBarOpen(open);
@@ -99,11 +99,11 @@ function focusIsInside(panel: PanelId): boolean {
  */
 export function closePanelKeepingFocus(panel: PanelId): void {
 	if (focusIsInside(panel)) returnFocus(panel);
-	setOpen(panel, false);
+	setPanelOpen(panel, false);
 }
 
 /** The keyboard routes' toggle. Opening leaves focus where it is; F6 reaches the panel. */
 export function togglePanel(panel: PanelId): void {
 	if (isOpen(panel)) closePanelKeepingFocus(panel);
-	else setOpen(panel, true);
+	else setPanelOpen(panel, true);
 }

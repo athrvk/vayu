@@ -29,7 +29,7 @@ import { isTextEntryTarget } from "@/lib/keyboard";
 import { useLayoutStore, useTabsStore } from "@/stores";
 import type { SidePanelMode } from "@/constants/layout";
 import { contextBarHasContent } from "./context-bar-content";
-import { railSideSelector, returnFocus } from "./panel-focus";
+import { railSideSelector, returnFocus, setPanelOpen } from "./panel-focus";
 
 export type OverlayPanelId = "drawer" | "context";
 
@@ -51,12 +51,6 @@ function isShowing(panel: OverlayPanelId): boolean {
 
 function isOverlaying(panel: OverlayPanelId, mode: SidePanelMode): boolean {
 	return mode === "overlay" && isShowing(panel);
-}
-
-function closePanel(panel: OverlayPanelId): void {
-	const { setDrawerOpen, setContextBarOpen } = useLayoutStore.getState();
-	if (panel === "drawer") setDrawerOpen(false);
-	else setContextBarOpen(false);
 }
 
 function hasOpenFloatingLayer(): boolean {
@@ -105,12 +99,12 @@ function useOneOverlayAtATime({ panel, mode, siblingMode }: OverlayPanelOptions)
 		const siblingOverlaying = () => isOverlaying(sibling, siblingMode);
 		let was = overlaying();
 		// Neither panel opened, so there is no "most recent": the drawer stays.
-		if (panel === "drawer" && was && siblingOverlaying()) closePanel(sibling);
+		if (panel === "drawer" && was && siblingOverlaying()) setPanelOpen(sibling, false);
 
 		const enforce = () => {
 			const justStarted = overlaying() && !was;
 			was = overlaying();
-			if (justStarted && siblingOverlaying()) closePanel(sibling);
+			if (justStarted && siblingOverlaying()) setPanelOpen(sibling, false);
 		};
 		const stops = [useLayoutStore.subscribe(enforce), useTabsStore.subscribe(enforce)];
 		return () => stops.forEach((stop) => stop());
@@ -134,10 +128,10 @@ export function useOverlayPanel(options: OverlayPanelOptions) {
 			if (!shouldEscapeDismiss(e, panelRef.current)) return;
 			// Focus first: closing unmounts the element that holds it.
 			returnFocus(panel);
-			closePanel(panel);
+			setPanelOpen(panel, false);
 		};
 		const onPointerDown = (e: PointerEvent) => {
-			if (shouldPointerDismiss(e.target, panel, panelRef.current)) closePanel(panel);
+			if (shouldPointerDismiss(e.target, panel, panelRef.current)) setPanelOpen(panel, false);
 		};
 		document.addEventListener("keydown", onKeyDown);
 		document.addEventListener("pointerdown", onPointerDown, true);
