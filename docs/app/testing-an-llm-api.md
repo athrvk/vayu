@@ -164,7 +164,8 @@ marker only timestamps its first byte.
 
 ### Read the stream card
 
-The report's stream card opens with three tiles, **events/s**, **events** and
+A load run's Performance tab and a sequential run's tab both show the report's
+stream card, which opens with three tiles, **events/s**, **events** and
 **streams**, then rows of the percentiles p50, p95, p99 and max across the run's
 streams: **first event**, **first match**, **max gap** (the longest pause
 between two events inside one stream) and **events/s**. A row appears only when
@@ -232,7 +233,8 @@ stream whose JSON data has a match, one value per stream, which is where a
 stream puts its final usage. That is why the chat completion template sets
 `stream_options.include_usage`: without it an OpenAI-compatible stream carries
 no usage at all. The run reports the metric under its name in
-`customMetrics`. The field names are the provider's, so check them against a
+`customMetrics`, and shows it in a **Custom metrics** card: on a load run's
+Overview tab, and on a sequential run's tab above the step list. The field names are the provider's, so check them against a
 real reply. See [`metric.record`](../engine/elements.md#kinds) for the full
 source list.
 

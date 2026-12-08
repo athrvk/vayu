@@ -22,10 +22,14 @@ import { StreamStat } from "./StreamStat";
 const ROW_TEMPLATE = "grid-cols-[84px_repeat(4,1fr)]";
 
 /**
- * What a streaming load run's transfers delivered, from `report.stream` (issue #576). Renders
- * nothing when the section is absent, which is every run that did not stream: the engine omits it
- * rather than writing zeros, as a card reading "0 events/s" would claim it measured one and found
- * none.
+ * What a streaming run's transfers delivered, from `report.stream` (issue #576), drawn inside
+ * `StreamEventsCard` on the load detail's Performance tab and on a collection run's tab.
+ * Renders nothing when the section is absent, which is every run that did not stream: the engine
+ * omits it rather than writing zeros, as a card reading "0 events/s" would claim it measured one
+ * and found none.
+ *
+ * On a sequential collection run `eventsPerSecond` divides by the whole run, think time and scripts
+ * included, so the lead tile reads low; it is the figure the Events per second budget judges.
  *
  * Two rates on purpose: `eventsPerSecond` is the run's throughput and the per-completion
  * distribution its shape, and one long stream and 250 short ones can share a rate while being
