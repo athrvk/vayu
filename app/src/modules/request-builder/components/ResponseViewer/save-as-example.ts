@@ -19,9 +19,16 @@
 
 import type { CreateRequestExampleRequest, KeyValueEntry } from "@/types";
 import { resolveHeaderLines } from "@/lib/header-lines";
+import type { MaskedStreamEvents } from "@/lib/split-secret-mask";
 import type { ResponseState } from "../../types";
-import { receivedBody } from "../../utils/response-bytes";
-import { maskStoredText, type SecretMasker } from "../../utils/secret-display";
+import { contentTypeOf, isEventStreamType, receivedBody } from "../../utils/response-bytes";
+import {
+	maskResponseBodyFields,
+	maskStoredText,
+	STREAM_WITHOUT_EVENTS,
+	storedStreamMasking,
+	type SecretMasker,
+} from "../../utils/secret-display";
 
 /**
  * The starting name: the status line, what a saved response is usually called and unique enough to
@@ -64,12 +71,24 @@ function headerEntries(response: ResponseState): KeyValueEntry[] {
 const isPartialBody = (response: Pick<ResponseState, "bodyTruncated" | "bodyCapped">) =>
 	Boolean(response.bodyTruncated || response.bodyCapped);
 
+/** The stream rule @p response's body is masked by, or undefined for the whole-value rule. */
+function streamMaskingOf(
+	masker: SecretMasker,
+	response: ResponseState
+): MaskedStreamEvents | undefined {
+	if (response.events) return storedStreamMasking(masker, response);
+	return isEventStreamType(contentTypeOf(response.headers)) ? STREAM_WITHOUT_EVENTS : undefined;
+}
+
 /**
  * Whether the example @p response would save holds a secret variable's value (#4167), in its body
  * or in a header value: what {@link exampleFromResponse} stores is the received text, so a value a
  * server echoed is kept whole. Found by the masker changing the text, the way the panes hide it; a
  * cut body also matches a prefix of a value at its tail, which is only part of one. No masker (a
- * render under no scope) holds nothing.
+ * render under no scope) holds nothing. A streamed body is read by the rule the surfaces on either
+ * side of the dialog use (#4232), since a server can split a value across frames: the pane's split
+ * rule when the response kept its events, the Examples tab's runs for an event-stream body held
+ * without them, the whole-value rule for anything else.
  */
 export function responseHoldsSecret(
 	masker: SecretMasker | undefined,
@@ -77,7 +96,13 @@ export function responseHoldsSecret(
 ): boolean {
 	if (!masker) return false;
 	const body = receivedBody(response);
-	if (maskStoredText(masker, body, isPartialBody(response)) !== body) return true;
+	const masked = maskResponseBodyFields(
+		masker,
+		{ body },
+		isPartialBody(response),
+		streamMaskingOf(masker, response)
+	);
+	if (masked.body !== body) return true;
 	return headerEntries(response).some(
 		({ value }) => maskStoredText(masker, value, undefined) !== value
 	);
