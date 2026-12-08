@@ -936,3 +936,42 @@ describe("run_request: a body sent over a saved request (#4223)", () => {
 		expect(client.getRequest).not.toHaveBeenCalled();
 	});
 });
+
+/*
+ * An MCP call over Streamable HTTP is a POST, and a server answers a GET on its endpoint with a
+ * stream or a 405 (#4224). Mutation check: restore `?? "GET"` in `adHocMethod` and the mcp case
+ * composes GET.
+ */
+describe("run_request: the method of an ad-hoc send", () => {
+	const OFF = { allowlist: ["api.example.com"] };
+	const url = "https://api.example.com/mcp";
+	const CALL = '{"method":"tools/list"}';
+	const overlay = (client: EngineClient) =>
+		(client.composeRequest as ReturnType<typeof vi.fn>).mock.calls[0][0].request as Record<
+			string,
+			unknown
+		>;
+
+	test.each([
+		["an mcp body states none", { bodyType: "mcp", body: CALL }, "POST"],
+		[
+			"a stated method wins over an mcp body",
+			{ bodyType: "mcp", body: CALL, method: "get" },
+			"GET",
+		],
+		["a json body states none", { bodyType: "json", body: "{}" }, "GET"],
+		["a graphql body states none", { bodyType: "graphql", body: "{ a }" }, "GET"],
+		["no body is given", {}, "GET"],
+	])("composes the method when %s", async (_case, args, expected) => {
+		const client = fakeClient();
+		await dispatchTool("run_request", { url, ...args }, ctxWith(client, OFF));
+		expect(overlay(client).method).toBe(expected);
+	});
+
+	test("a send by requestId composes no method of its own", async () => {
+		const client = savedRequestClient();
+		await dispatchTool("run_request", { requestId: "req_1" }, ctxWith(client, OFF));
+		const composeBody = (client.composeRequest as ReturnType<typeof vi.fn>).mock.calls[0][0];
+		expect(composeBody.request).toBeUndefined();
+	});
+});

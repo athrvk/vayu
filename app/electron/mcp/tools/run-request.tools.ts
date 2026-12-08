@@ -30,6 +30,7 @@ import { boundExecuteResponse, MAX_INLINE_BODY_BYTES } from "./inline-body-bound
 import { inlineFileInput } from "./request-body.js";
 import { runRequestResultSchema } from "./output-schemas.js";
 import {
+	adHocMethod,
 	agentScriptGateSentence,
 	applyDefaultHeaderOptOuts,
 	composeViaEngine,
@@ -134,7 +135,7 @@ async function composeTarget(
 			request: {
 				...fields,
 				url,
-				method: fields.method ?? "GET",
+				method: adHocMethod(fields),
 				...(elements.length > 0 ? { elements } : {}),
 				...(streamTextPath !== undefined ? { streamTextPath } : {}),
 			},
