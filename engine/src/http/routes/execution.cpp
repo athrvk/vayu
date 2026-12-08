@@ -793,15 +793,14 @@ const vayu::http::SseLimits& defaults) {
  * Records a streaming run's resolved caps (#4235) as the snapshot's top-level
  * `maxStreamDurationMs` and `maxStreamEvents`, so a report states the caps the
  * run measured under, a cap the caller left out included: that one is the
- * `sse*` setting at start, which a later settings change does not rewrite. No
- * @p caps (a run that does not stream) and a non-JSON or non-object snapshot
- * leave the text alone. Non-static for `run_row_seed_test.cpp`.
+ * `sse*` setting at start, which a later settings change does not rewrite. With
+ * no @p caps (a run that does not stream) the two keys are erased instead, so a
+ * collection run that named a cap but has no streaming step states none. A
+ * non-JSON or non-object snapshot is left as it is. Non-static for
+ * `run_row_seed_test.cpp`.
  */
 std::string with_stream_caps_snapshot (const std::string& snapshot,
 const std::optional<vayu::StreamBounds>& caps) {
-    if (!caps) {
-        return snapshot;
-    }
     nlohmann::json parsed;
     try {
         parsed = nlohmann::json::parse (snapshot);
@@ -810,6 +809,11 @@ const std::optional<vayu::StreamBounds>& caps) {
     }
     if (!parsed.is_object ()) {
         return snapshot;
+    }
+    if (!caps) {
+        parsed.erase ("maxStreamDurationMs");
+        parsed.erase ("maxStreamEvents");
+        return parsed.dump ();
     }
     parsed["maxStreamDurationMs"] = caps->max_duration_ms;
     parsed["maxStreamEvents"]     = caps->max_events;

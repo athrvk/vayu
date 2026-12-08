@@ -354,7 +354,7 @@ Written once at `POST /runs` alongside the rest of the snapshot (`with_default_h
 
 **`config_snapshot`'s stream caps** (issue #4235) - a load or collection run whose requests stream also carries, at the snapshot's top level, the caps its streams were bounded by: `maxStreamDurationMs` and `maxStreamEvents`, each the value the run named or, where it named none, the `sseMaxStreamDurationMs` / `sseMaxStreamEvents` setting at start.
 They are stamped over whatever the payload sent, so the snapshot holds what the run measured under and a later settings change does not rewrite it; a collection run's are its streaming steps', which all share them.
-A run that does not stream is not stamped, and a run recorded before this issue holds only the caps its payload named, if any, so a reader treats an absent pair as not stated.
+A run that does not stream carries neither cap, even when its payload named one (a collection run with no streaming step), and a run recorded before this issue holds only the caps its payload named, if any, so a reader treats an absent pair as not stated.
 Written at `POST /runs` (`run_stream_caps` and `with_stream_caps_snapshot`, `http/routes/execution.cpp`).
 
 **Retention** - runs are append-only in normal use (every design-mode click adds a `runs` row, every load run its `metric_ticks`/`results`), so `Database::prune_runs(max_runs, max_age_days, after_selection, max_design_runs)` trims the history.

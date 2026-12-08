@@ -389,4 +389,38 @@ TEST_F (ConfigSnapshotExecuteTest, AStreamingCollectionRunsSnapshotStatesItsReso
     EXPECT_EQ (stored.value ("maxStreamEvents", int64_t{ 0 }), 250) << stored.dump ();
 }
 
+// A collection run that names caps but has no streaming step was bounded by
+// none, so its snapshot keeps neither of the payload's. Mutation check: drop
+// the erase in `with_stream_caps_snapshot` and both keys red.
+TEST_F (ConfigSnapshotExecuteTest, ANonStreamingCollectionRunsSnapshotStatesNoCaps) {
+    const vayu::tests::EchoServer echo;
+
+    vayu::db::Collection collection;
+    collection.id   = "plain_col";
+    collection.name = "Plain";
+    collection.auth = "{}";
+    db_->create_collection (collection);
+    vayu::db::Request request;
+    request.id            = "req_plain";
+    request.collection_id = "plain_col";
+    request.name          = "Get";
+    request.method        = vayu::HttpMethod::GET;
+    request.url           = echo.url ();
+    request.params        = "[]";
+    request.headers       = "[]";
+    request.body          = R"({"mode":"none"})";
+    request.body_type     = "none";
+    request.auth          = R"({"mode":"none"})";
+    db_->save_request (request);
+
+    start_run_and_wait (
+    { { "scenario",
+      { { "source", "collection" }, { "collectionId", "plain_col" }, { "iterations", 1 } } },
+    { "maxStreamDurationMs", 20'000 }, { "maxStreamEvents", 250 } });
+
+    const auto stored = json::parse (stored_snapshot ());
+    EXPECT_FALSE (stored.contains ("maxStreamDurationMs")) << stored.dump ();
+    EXPECT_FALSE (stored.contains ("maxStreamEvents")) << stored.dump ();
+}
+
 } // namespace

@@ -390,10 +390,25 @@ TEST (StreamCapsSnapshot, LeavesARunWithoutCapsAlone) {
     EXPECT_EQ (with_stream_caps_snapshot (sanitized, std::nullopt), sanitized);
 }
 
+// A collection run can name caps and have no streaming step. Mutation check:
+// drop the erase in `with_stream_caps_snapshot` and both keys stay.
+TEST (StreamCapsSnapshot, ARunWithoutCapsDropsTheCapsItsPayloadNamed) {
+    const std::string sanitized = json{ { "url", "https://api.test/" },
+        { "maxStreamDurationMs", 20'000 }, { "maxStreamEvents", 250 } }
+                                  .dump ();
+    const auto stored = json::parse (with_stream_caps_snapshot (sanitized, std::nullopt));
+
+    EXPECT_FALSE (stored.contains ("maxStreamDurationMs")) << stored.dump ();
+    EXPECT_FALSE (stored.contains ("maxStreamEvents")) << stored.dump ();
+    EXPECT_EQ (stored["url"], "https://api.test/");
+}
+
 TEST (StreamCapsSnapshot, LeavesANonObjectSnapshotAlone) {
     const vayu::StreamBounds caps{ 20'000, 250 };
     EXPECT_EQ (with_stream_caps_snapshot ("not json at all", caps), "not json at all");
     EXPECT_EQ (with_stream_caps_snapshot ("[1,2,3]", caps), "[1,2,3]");
+    EXPECT_EQ (with_stream_caps_snapshot ("not json at all", std::nullopt), "not json at all");
+    EXPECT_EQ (with_stream_caps_snapshot ("[1,2,3]", std::nullopt), "[1,2,3]");
 }
 
 } // namespace
