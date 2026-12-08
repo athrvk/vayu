@@ -132,6 +132,7 @@ A query edit rebuilds the URL's query with `buildUrlWithParams`, which keeps the
 The panel passes the rows from before the edit, and only a row carried over unchanged (same id, key, value and `valueless`) may claim a pair by its decoded spelling, the case an older version's decoded row needs; an edited `+` over `%2B` is written `+`.
 A bulk commit keeps the id of every line it restates (`parseParamsFromText`) so those rows still count as carried over, and with it every member the text cannot spell, such as a `description` (see [Bulk edit](#sharedbulkeditortsx)).
 An empty value writes `key=` and a `valueless` row (a URL's `?flag`, a Postman `"value": null`, a bulk line with no `=`) a bare `key`; typing into or clearing a value makes the row an ordinary one (issue #1772).
+A row's `description` shows as a muted line under it in Params, Headers and both Body tables, and is editable in place ([the table's description line](shared-key-value-editor.md)); an OpenAPI query parameter's text is what it reads.
 The table has no control for `valueless`: it shows such a row with an empty value, and only bulk edit (a line with no `=`) or the URL can make one.
 The query ends at the fragment, which is put back after the rebuilt query.
 A path row's key comes from the URL, so that table locks the key and offers no remove; the value, and the enable box, stay the user's.

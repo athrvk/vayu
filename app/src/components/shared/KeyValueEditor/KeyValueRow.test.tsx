@@ -32,7 +32,7 @@
  * appears, and the row's height.
  */
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui";
 import { variableSupportStub } from "@/test/variable-support";
@@ -47,25 +47,31 @@ import KeyValueRow from "./KeyValueRow";
  */
 const scope = variableSupportStub();
 
-function row(overrides: Partial<Parameters<typeof KeyValueRow>[0]> = {}) {
+type RowProps = Parameters<typeof KeyValueRow>[0];
+
+function rowProps(overrides: Partial<RowProps> = {}): RowProps {
+	return {
+		item: { id: "r1", key: "Accept", value: "{{format}}", enabled: true },
+		keyPlaceholder: "Header",
+		valuePlaceholder: "Value",
+		showResolved: true,
+		allowDisable: true,
+		readOnly: false,
+		variables: scope,
+		onUpdate: () => {},
+		onPickFile: () => {},
+		onToggleKind: () => {},
+		onRemove: () => {},
+		...overrides,
+	};
+}
+
+function row(overrides: Partial<RowProps> = {}) {
 	const { container } = render(
 		// The `{{format}}` token renders a variable chip, which hovers to a
 		// tooltip - Radix requires the provider the app mounts at its root.
 		<TooltipProvider>
-			<KeyValueRow
-				item={{ id: "r1", key: "Accept", value: "{{format}}", enabled: true }}
-				keyPlaceholder="Header"
-				valuePlaceholder="Value"
-				showResolved={true}
-				allowDisable={true}
-				readOnly={false}
-				variables={scope}
-				onUpdate={() => {}}
-				onPickFile={() => {}}
-				onToggleKind={() => {}}
-				onRemove={() => {}}
-				{...overrides}
-			/>
+			<KeyValueRow {...rowProps(overrides)} />
 		</TooltipProvider>
 	);
 	return container;
@@ -301,5 +307,99 @@ describe("the remove button", () => {
 			screen.getByRole("button", { name: "Remove row" }),
 			"Remove row"
 		);
+	});
+});
+
+describe("a row's description (#4237)", () => {
+	const described = {
+		id: "r1",
+		key: "limit",
+		value: "10",
+		enabled: true,
+		description: "Maximum number of items to return, 1 to 100",
+	};
+	const line = () => screen.getByRole("button", { name: described.description });
+
+	it("is drawn as a clipped, muted line under the row", () => {
+		row({ item: described });
+		expect(line().className).toMatch(/\btruncate\b/);
+		expect(line().className).toMatch(/\btext-muted-foreground\b/);
+		expect(line().className).toMatch(/\brounded-md\b/);
+		expect(line().getAttribute("aria-expanded")).toBe("false");
+		expect(line().getAttribute("type")).toBe("button");
+	});
+
+	it("adds nothing to a row without one", () => {
+		const bare = row({ item: { id: "r1", key: "limit", value: "10", enabled: true } });
+		expect(bare.children).toHaveLength(1);
+		expect(bare.querySelector("textarea")).toBeNull();
+		expect(screen.queryByRole("button", { name: /Maximum/ })).toBeNull();
+		expect(bare.querySelector("button[aria-expanded]")).toBeNull();
+	});
+
+	it("is not drawn for an empty description", () => {
+		const bare = row({ item: { ...described, description: "" } });
+		expect(bare.children).toHaveLength(1);
+	});
+
+	it("opens into a textarea named for the row, and edits keep the rest of the row", () => {
+		const onUpdate = vi.fn();
+		row({ item: described, onUpdate });
+		fireEvent.click(line());
+		const field = screen.getByRole("textbox", { name: "Description of limit" });
+		expect(field.tagName).toBe("TEXTAREA");
+		expect(field.className).toMatch(/\brounded-md\b/);
+		expect(document.activeElement).toBe(field);
+		fireEvent.change(field, { target: { value: "How many" } });
+		expect(onUpdate).toHaveBeenCalledWith("r1", "description", "How many");
+	});
+
+	it("closes on Escape and hands focus back to the line", () => {
+		row({ item: described });
+		fireEvent.click(line());
+		fireEvent.keyDown(screen.getByRole("textbox", { name: /Description/ }), { key: "Escape" });
+		expect(screen.queryByRole("textbox", { name: /Description/ })).toBeNull();
+		expect(document.activeElement).toBe(line());
+	});
+
+	it("closes on blur without taking focus", () => {
+		row({ item: described });
+		fireEvent.click(line());
+		fireEvent.blur(screen.getByRole("textbox", { name: /Description/ }));
+		expect(screen.queryByRole("textbox", { name: /Description/ })).toBeNull();
+		expect(document.activeElement).not.toBe(line());
+	});
+
+	it("stays open while the text is empty", () => {
+		const { rerender } = render(
+			<TooltipProvider>
+				<KeyValueRow {...rowProps({ item: described })} />
+			</TooltipProvider>
+		);
+		fireEvent.click(line());
+		rerender(
+			<TooltipProvider>
+				<KeyValueRow {...rowProps({ item: { ...described, description: undefined } })} />
+			</TooltipProvider>
+		);
+		expect(screen.getByRole("textbox", { name: "Description of limit" })).toBeTruthy();
+	});
+
+	it.each([
+		["a read-only table", { readOnly: true }],
+		["a row whose description the table locks", { canEditDescription: false }],
+	])("reads but does not edit in %s", (_name, locked) => {
+		row({ item: described, ...locked });
+		fireEvent.click(line());
+		expect(screen.queryByRole("textbox", { name: /Description/ })).toBeNull();
+		expect(line().getAttribute("aria-expanded")).toBe("true");
+		expect(line().className).not.toMatch(/\btruncate\b/);
+		fireEvent.click(line());
+		expect(line().getAttribute("aria-expanded")).toBe("false");
+	});
+
+	it("dims with a disabled row", () => {
+		row({ item: { ...described, enabled: false } });
+		expect(line().parentElement!.className).toMatch(/\bopacity-50\b/);
 	});
 });

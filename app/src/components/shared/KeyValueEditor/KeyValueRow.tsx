@@ -43,6 +43,7 @@ import type { KeyValueItem, KeyValueRowExtra, VariableSupport } from "@/types";
 import VariableInput from "../VariableInput";
 import { TimeMarker } from "../TimeValue";
 import FilePartCell from "./FilePartCell";
+import RowDescription from "./RowDescription";
 import type { PickedFile } from "../file-pick";
 
 interface KeyValueRowProps {
@@ -72,6 +73,7 @@ interface KeyValueRowProps {
 	/** Per field - see the note at the call site in KeyValueEditor. */
 	canEditKey?: boolean;
 	canEditValue?: boolean;
+	canEditDescription?: boolean;
 	canDisable?: boolean;
 }
 
@@ -234,6 +236,7 @@ function KeyValueRow({
 	canRemove = true,
 	canEditKey = true,
 	canEditValue = true,
+	canEditDescription = true,
 	canDisable = true,
 }: KeyValueRowProps) {
 	const resolve = variables && resolverFor(variables.resolveField, fieldContext);
@@ -274,184 +277,200 @@ function KeyValueRow({
 	const isPlaceholderRow = isBlankRow(item);
 
 	return (
-		<div
-			className={cn(
-				"grid gap-2 items-center group px-1 py-0.5 rounded-md",
-				keyValueGrid(allowFiles, renderExtra !== undefined),
-				!item.enabled && "opacity-50",
-				isProtected && "bg-muted/30"
-			)}
-		>
-			{/*
-			 * The trailing spare row has no checkbox at all (#1691).
-			 *
-			 * It used to paint a *checked* accent box, so the row that exists only
-			 * as somewhere to type read as an enabled parameter before anything had
-			 * been typed into it - three enabled-looking params on a request that
-			 * sends one. Rendering it unchecked instead would have been worse: the
-			 * box is bound to `item.enabled`, which is `true`, so clicking it would
-			 * have done nothing visible. The spacer keeps the column's width, so
-			 * nothing shifts when the first character arrives and the real control
-			 * takes its place.
-			 */}
-			{allowDisable && !isPlaceholderRow ? (
-				<Checkbox
-					checked={item.enabled}
-					onChange={(e) => onUpdate(item.id, "enabled", e.target.checked)}
-					// Its own gate, not the key's: a path-variable row (#1764) takes
-					// its key from the URL yet is still the user's to switch off.
-					disabled={readOnly || !canDisable}
-					// Named after the row it governs. Without this it announced as
-					// a bare "checkbox", giving no clue which row it enables - and
-					// there is one per row.
-					aria-label={item.key ? `Enable ${item.key}` : "Enable this row"}
-					// `size-target` (issue #1679), not `size-icon`: this box is its own
-					// hit target, with no separate padding wrapper the way a close
-					// button's icon-in-a-bigger-box is - a native checkbox's rendered
-					// box and its clickable area are the same box, so it takes the
-					// interactive floor directly rather than the icon step.
-					className="size-target"
-				/>
-			) : (
-				<div className="size-target" />
-			)}
+		<>
+			<div
+				className={cn(
+					"grid gap-2 items-center group px-1 py-0.5 rounded-md",
+					keyValueGrid(allowFiles, renderExtra !== undefined),
+					!item.enabled && "opacity-50",
+					isProtected && "bg-muted/30"
+				)}
+			>
+				{/*
+				 * The trailing spare row has no checkbox at all (#1691).
+				 *
+				 * It used to paint a *checked* accent box, so the row that exists only
+				 * as somewhere to type read as an enabled parameter before anything had
+				 * been typed into it - three enabled-looking params on a request that
+				 * sends one. Rendering it unchecked instead would have been worse: the
+				 * box is bound to `item.enabled`, which is `true`, so clicking it would
+				 * have done nothing visible. The spacer keeps the column's width, so
+				 * nothing shifts when the first character arrives and the real control
+				 * takes its place.
+				 */}
+				{allowDisable && !isPlaceholderRow ? (
+					<Checkbox
+						checked={item.enabled}
+						onChange={(e) => onUpdate(item.id, "enabled", e.target.checked)}
+						// Its own gate, not the key's: a path-variable row (#1764) takes
+						// its key from the URL yet is still the user's to switch off.
+						disabled={readOnly || !canDisable}
+						// Named after the row it governs. Without this it announced as
+						// a bare "checkbox", giving no clue which row it enables - and
+						// there is one per row.
+						aria-label={item.key ? `Enable ${item.key}` : "Enable this row"}
+						// `size-target` (issue #1679), not `size-icon`: this box is its own
+						// hit target, with no separate padding wrapper the way a close
+						// button's icon-in-a-bigger-box is - a native checkbox's rendered
+						// box and its clickable area are the same box, so it takes the
+						// interactive floor directly rather than the icon step.
+						className="size-target"
+					/>
+				) : (
+					<div className="size-target" />
+				)}
 
-			<VariableInput
-				value={item.key}
-				onChange={(v) => onUpdate(item.id, "key", v)}
-				placeholder={keyPlaceholder}
-				disabled={keyReadOnly || !item.enabled}
-				suggestions={keySuggestions}
-				variables={variables}
-				size="sm"
-			/>
-
-			{isFileRow ? (
-				<FilePartCell
-					fileName={item.fileName}
-					src={item.src}
-					unresolved={item.unresolved}
-					disabled={valueReadOnly || !item.enabled}
-					onPick={(file) => onPickFile(item.id, file)}
-					partName={item.key}
-					onRename={
-						onReplaceItem &&
-						((name) => onReplaceItem(item.id, withFileName(item, name)))
-					}
-					variables={variables}
-				/>
-			) : (
 				<VariableInput
-					value={item.value}
-					onChange={(v) => onUpdate(item.id, "value", v)}
-					placeholder={valuePlaceholder}
-					disabled={valueReadOnly || !item.enabled}
+					value={item.key}
+					onChange={(v) => onUpdate(item.id, "key", v)}
+					placeholder={keyPlaceholder}
+					disabled={keyReadOnly || !item.enabled}
+					suggestions={keySuggestions}
 					variables={variables}
 					size="sm"
 				/>
-			)}
 
-			{/*
-			 * The kind switch, in its own column so it never takes the resolved
-			 * marker's place - a form-data row can hold `{{vars}}` and want both.
-			 * Only `form-data` gets this column at all (`allowFiles`): headers,
-			 * params and urlencoded have no file form on the wire.
-			 */}
-			{allowFiles && (
-				<div className="flex items-center justify-center">
-					<Tooltip>
-						<TooltipTrigger asChild>
-							<Button
-								size="icon"
-								variant="ghost"
-								onClick={() => onToggleKind(item.id, isFileRow ? "text" : "file")}
-								disabled={valueReadOnly || !item.enabled}
-								aria-label={
-									isFileRow
-										? `Send ${item.key || "this part"} as text`
-										: `Send ${item.key || "this part"} as a file`
-								}
-								className="size-target rounded-md text-subtle-foreground hover:text-primary-text"
-							>
-								<IconSwap
-									state={isFileRow ? "file" : "text"}
-									icons={{
-										text: <Paperclip className="size-icon-sm" />,
-										file: <Type className="size-icon-sm" />,
-									}}
-								/>
-							</Button>
-						</TooltipTrigger>
-						<TooltipContent side="left">
-							{isFileRow ? "Send as text instead" : "Send a file instead"}
-						</TooltipContent>
-					</Tooltip>
-				</div>
-			)}
-
-			{/*
-			 * The caller's control, in the column the table opened for it. Not on
-			 * the trailing spare row: a blank row is dropped on save, so a choice
-			 * made there would be lost, and the cell keeps the column's width the
-			 * way the checkbox's spacer does.
-			 */}
-			{renderExtra && (
-				<div className="flex items-center">
-					{isPlaceholderRow
-						? null
-						: renderExtra(item, {
-								replaceItem: (next) => onReplaceItem?.(item.id, next),
-								disabled: readOnly || !canEditValue || !item.enabled,
-							})}
-				</div>
-			)}
-
-			{/*
-			 * Empty on an ordinary row; the column keeps the grid aligned. A row
-			 * with something to resolve gets the resolved peek; a literal value
-			 * that is a time (`If-Modified-Since`, an `expires` param) gets the
-			 * time card's marker (#1786). A literal time holds no `{{`, so the two
-			 * only meet on a row whose key is a variable, and the peek wins.
-			 */}
-			<div className="flex items-center justify-center">
-				{isFileRow ? null : showResolved && item.enabled && hasVariables ? (
-					<ResolvedPeek
-						label={item.key || "this row"}
-						resolved={resolvedValue ? `${resolvedKey}: ${resolvedValue}` : resolvedKey}
-						refusals={refusals}
-						deferred={deferred}
-						mask={variables?.maskSecrets}
+				{isFileRow ? (
+					<FilePartCell
+						fileName={item.fileName}
+						src={item.src}
+						unresolved={item.unresolved}
+						disabled={valueReadOnly || !item.enabled}
+						onPick={(file) => onPickFile(item.id, file)}
+						partName={item.key}
+						onRename={
+							onReplaceItem &&
+							((name) => onReplaceItem(item.id, withFileName(item, name)))
+						}
+						variables={variables}
 					/>
 				) : (
-					<TimeMarker value={item.value} label={item.key || "This value"} />
+					<VariableInput
+						value={item.value}
+						onChange={(v) => onUpdate(item.id, "value", v)}
+						placeholder={valuePlaceholder}
+						disabled={valueReadOnly || !item.enabled}
+						variables={variables}
+						size="sm"
+					/>
+				)}
+
+				{/*
+				 * The kind switch, in its own column so it never takes the resolved
+				 * marker's place - a form-data row can hold `{{vars}}` and want both.
+				 * Only `form-data` gets this column at all (`allowFiles`): headers,
+				 * params and urlencoded have no file form on the wire.
+				 */}
+				{allowFiles && (
+					<div className="flex items-center justify-center">
+						<Tooltip>
+							<TooltipTrigger asChild>
+								<Button
+									size="icon"
+									variant="ghost"
+									onClick={() =>
+										onToggleKind(item.id, isFileRow ? "text" : "file")
+									}
+									disabled={valueReadOnly || !item.enabled}
+									aria-label={
+										isFileRow
+											? `Send ${item.key || "this part"} as text`
+											: `Send ${item.key || "this part"} as a file`
+									}
+									className="size-target rounded-md text-subtle-foreground hover:text-primary-text"
+								>
+									<IconSwap
+										state={isFileRow ? "file" : "text"}
+										icons={{
+											text: <Paperclip className="size-icon-sm" />,
+											file: <Type className="size-icon-sm" />,
+										}}
+									/>
+								</Button>
+							</TooltipTrigger>
+							<TooltipContent side="left">
+								{isFileRow ? "Send as text instead" : "Send a file instead"}
+							</TooltipContent>
+						</Tooltip>
+					</div>
+				)}
+
+				{/*
+				 * The caller's control, in the column the table opened for it. Not on
+				 * the trailing spare row: a blank row is dropped on save, so a choice
+				 * made there would be lost, and the cell keeps the column's width the
+				 * way the checkbox's spacer does.
+				 */}
+				{renderExtra && (
+					<div className="flex items-center">
+						{isPlaceholderRow
+							? null
+							: renderExtra(item, {
+									replaceItem: (next) => onReplaceItem?.(item.id, next),
+									disabled: readOnly || !canEditValue || !item.enabled,
+								})}
+					</div>
+				)}
+
+				{/*
+				 * Empty on an ordinary row; the column keeps the grid aligned. A row
+				 * with something to resolve gets the resolved peek; a literal value
+				 * that is a time (`If-Modified-Since`, an `expires` param) gets the
+				 * time card's marker (#1786). A literal time holds no `{{`, so the two
+				 * only meet on a row whose key is a variable, and the peek wins.
+				 */}
+				<div className="flex items-center justify-center">
+					{isFileRow ? null : showResolved && item.enabled && hasVariables ? (
+						<ResolvedPeek
+							label={item.key || "this row"}
+							resolved={
+								resolvedValue ? `${resolvedKey}: ${resolvedValue}` : resolvedKey
+							}
+							refusals={refusals}
+							deferred={deferred}
+							mask={variables?.maskSecrets}
+						/>
+					) : (
+						<TimeMarker value={item.value} label={item.key || "This value"} />
+					)}
+				</div>
+
+				{/*
+				 * A row the caller says cannot be removed (a path variable, #1764,
+				 * which goes when its URL segment does) gets no button at all, only
+				 * the column's width. `opacity-0` on a disabled button did not hide
+				 * it: the variant's `disabled:opacity-50` wins, so every such row
+				 * showed a greyed trash can that did nothing.
+				 */}
+				{canRemove ? (
+					<TooltipIconButton
+						variant="rowActionDestructive"
+						onClick={() => onRemove(item.id)}
+						disabled={keyReadOnly}
+						label="Remove row"
+						// `focus-visible:opacity-100` is not decoration. The button was
+						// revealed on hover only, so a keyboard user tabbing through a
+						// headers table landed on a fully transparent control - including
+						// its focus ring - once per row, and Enter there silently deleted
+						// the row they could not see they were on.
+						className="size-target opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+						icon={
+							<Trash2 className="size-icon-sm" data-icon-motion={ICON_MOTION.lid} />
+						}
+					/>
+				) : (
+					<div className="size-target" />
 				)}
 			</div>
-
-			{/*
-			 * A row the caller says cannot be removed (a path variable, #1764,
-			 * which goes when its URL segment does) gets no button at all, only
-			 * the column's width. `opacity-0` on a disabled button did not hide
-			 * it: the variant's `disabled:opacity-50` wins, so every such row
-			 * showed a greyed trash can that did nothing.
-			 */}
-			{canRemove ? (
-				<TooltipIconButton
-					variant="rowActionDestructive"
-					onClick={() => onRemove(item.id)}
-					disabled={keyReadOnly}
-					label="Remove row"
-					// `focus-visible:opacity-100` is not decoration. The button was
-					// revealed on hover only, so a keyboard user tabbing through a
-					// headers table landed on a fully transparent control - including
-					// its focus ring - once per row, and Enter there silently deleted
-					// the row they could not see they were on.
-					className="size-target opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
-					icon={<Trash2 className="size-icon-sm" data-icon-motion={ICON_MOTION.lid} />}
-				/>
-			) : (
-				<div className="size-target" />
-			)}
-		</div>
+			<RowDescription
+				description={item.description}
+				label={item.key}
+				enabled={item.enabled}
+				tinted={isProtected}
+				editable={!readOnly && canEditDescription}
+				onChange={(description) => onUpdate(item.id, "description", description)}
+			/>
+		</>
 	);
 }
 
