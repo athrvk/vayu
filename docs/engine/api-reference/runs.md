@@ -431,7 +431,11 @@ The response is a **nested** object; conditional sections appear only when relev
       "dataFileCastNumbers": true,
       "carriedBudgets": ["latencyP99Ms"],
       "acceptEncoding": true,
-      "expectContinue": false
+      "expectContinue": false,
+      "maxStreamDurationMs": 20000,
+      "maxStreamEvents": 250,
+      "retryAfterBackoff": true,
+      "retryAfterMaxMs": 30000
     },
     "openapi": {
       "specId": "spec_3f2b1c9a-...",

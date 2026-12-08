@@ -429,6 +429,27 @@ TEST (RunReportConfigTest, CarriesTheCarriedBudgetsAndOmitsThemWhenAbsent) {
     EXPECT_FALSE (set_here.contains ("carriedBudgets"));
 }
 
+// A streaming run's caps and the Retry-After back-off (#4235) each change what
+// latency measures, so the comparison needs all four. Mutation check: drop any
+// one from `build_run_report_config`'s key list and this reds.
+TEST (RunReportConfigTest, CarriesTheStreamCapsAndRetryAfterAndOmitsThemWhenAbsent) {
+    const auto config_obj = vayu::http::routes::build_run_report_config (json::parse (
+    R"({"mode":"constant_concurrency","maxStreamDurationMs":20000,)"
+    R"("maxStreamEvents":250,"retryAfterBackoff":true,"retryAfterMaxMs":30000})"));
+    EXPECT_EQ (config_obj.value ("maxStreamDurationMs", 0), 20000) << config_obj.dump ();
+    EXPECT_EQ (config_obj.value ("maxStreamEvents", 0), 250) << config_obj.dump ();
+    EXPECT_EQ (config_obj.value ("retryAfterBackoff", false), true)
+    << config_obj.dump ();
+    EXPECT_EQ (config_obj.value ("retryAfterMaxMs", 0), 30000) << config_obj.dump ();
+
+    const auto unstated = vayu::http::routes::build_run_report_config (
+    json::parse (R"({"mode":"constant_concurrency"})"));
+    for (const char* key : { "maxStreamDurationMs", "maxStreamEvents",
+         "retryAfterBackoff", "retryAfterMaxMs" }) {
+        EXPECT_FALSE (unstated.contains (key)) << key;
+    }
+}
+
 // A collection run's file is in its manifest, not the snapshot's top level, so
 // `metadata.configuration` reaches into `scenario` for it and every report that
 // had a file names it in one place (issue #2051), with how it was read (issue

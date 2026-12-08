@@ -99,7 +99,11 @@
             "dataFileCastNumbers": {"type": "boolean"},
             "carriedBudgets": {"$ref": "#/definitions/names"},
             "stepDuration": {"type": ["string", "number"]},
-            "sloMs": {"type": "number"}
+            "sloMs": {"type": "number"},
+            "maxStreamDurationMs": {"type": "number"},
+            "maxStreamEvents": {"type": "number"},
+            "retryAfterBackoff": {"type": "boolean"},
+            "retryAfterMaxMs": {"type": "number"}
           }
         }
       }
