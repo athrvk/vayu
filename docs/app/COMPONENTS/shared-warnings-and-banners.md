@@ -228,7 +228,7 @@ The floor for `@sigstore/core` is 4.0.2 (through `@sigstore/verify` 4.1.4): 4.0.
 verified the Rekor inclusion promise with no digest, which BoringSSL refuses, so
 every attestation read as unverifiable (`electron/update-attestation.test.ts`,
 "refuses a missing digest"). An install on 0.51.x or 0.52.0 cannot self-update
-and takes 0.53.0 by hand once.
+and takes 0.53.0 or later by hand once.
 
 A download that fails (issue #3338) reads `Couldn't download Vayu X - <cause>`
 with **Retry**, which asks for a new check. The retried download is shown from

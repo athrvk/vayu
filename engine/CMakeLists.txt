@@ -52,7 +52,7 @@ if(NOT DEFINED CMAKE_MSVC_DEBUG_INFORMATION_FORMAT)
 endif()
 
 project(vayu-engine
-    VERSION 0.53.0
+    VERSION 0.53.1
     DESCRIPTION "High-performance API execution engine"
     LANGUAGES C CXX
 )
