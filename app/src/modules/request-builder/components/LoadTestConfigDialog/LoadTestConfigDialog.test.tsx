@@ -1380,7 +1380,7 @@ describe("pass/fail budgets", () => {
 			fireEvent.change(eventRate()!, { target: { value: "0" } });
 			expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
 			expect(
-				screen.getAllByText(/events per second at least must be more than 0/i)
+				screen.getAllByText(/events per second must be more than 0 and at most/i)
 			).not.toHaveLength(0);
 		});
 

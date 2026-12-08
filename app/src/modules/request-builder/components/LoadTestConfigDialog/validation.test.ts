@@ -101,7 +101,7 @@ describe("validateLoadTestDraft", () => {
 	it("checks an MCP error-class budget only for an mcp request (#4034)", () => {
 		const stale = { maxTransportErrors: "-1" };
 		expect(validateBudgets(stale, { isMcpRequest: true }).budgetsError).toMatch(
-			/^MCP transport errors at most must be/
+			/^MCP transport errors must be between 0 and /
 		);
 		expect(validateBudgets(stale, { isMcpRequest: false }).budgetsError).toBeNull();
 	});
