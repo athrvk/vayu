@@ -248,6 +248,28 @@ describe("RunComparisonView", () => {
 		expect(rowCells(/Total requests/).slice(1, 3)).toEqual(["1,500", "2,000"]);
 	});
 
+	it("prints an error rate under 0.05% as <0.1%, and the change from a clean run is not +0.0% (#4238)", async () => {
+		reports.run_pinned = report({ ...basePinned(), errorRate: 0 });
+		render(
+			withQueryClient(
+				<RunComparisonView
+					report={report({ ...basePinned(), errorRate: 0.03 })}
+					runId="run_open"
+					identity={{ requestId: "req_1" }}
+					onClose={vi.fn()}
+				/>
+			)
+		);
+
+		await screen.findByRole("row", { name: /Error rate/ });
+
+		const [, base, target, change] = rowCells(/Error rate/);
+		expect(base).toMatch(/^0[.,]0%$/);
+		expect(target).toBe("<0.1%");
+		expect(change).toContain("+<0.1%");
+		expect(change).not.toMatch(/[+-]0[.,]0%/);
+	});
+
 	it("merges the status codes of both runs into one table", async () => {
 		renderView();
 

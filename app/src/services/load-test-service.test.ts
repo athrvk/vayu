@@ -94,6 +94,8 @@ import { queryClient } from "@/lib/query-client";
 import { queryKeys } from "@/queries/keys";
 import { ApiError } from "./http-client";
 import { OUTCOME_TITLE, reportOutcome } from "@/components/shared/run-outcome";
+import { resultSubtitle } from "@/modules/history/sidebar/result-subtitle";
+import { formatValue } from "@/modules/history/main/components/run-comparison-format";
 
 /**
  * `handleClose` is private; the SSE client is what calls it in production, with
@@ -812,6 +814,45 @@ describe("LoadTestService", () => {
 				body: "12,400 requests, p95 210ms, 0.3% errors",
 				target: { view: "run", runId: "run_8" },
 			});
+		});
+
+		it("floors an error rate that rounds to nothing at <0.1% (#4238)", async () => {
+			dashboard.currentRunId = "run_8b";
+			vi.mocked(apiService.getRunReport).mockResolvedValueOnce({
+				summary: { totalRequests: 12400, errorRate: 0.03 },
+				latency: { p95: 210.4 },
+			} as never);
+			loadTestService.startMonitoring("run_8b");
+
+			await closeStream();
+
+			expect(mockNotifyPost).toHaveBeenCalledWith(
+				expect.objectContaining({ body: "12,400 requests, p95 210ms, <0.1% errors" })
+			);
+		});
+
+		/*
+		 * One stored error rate reads the same digits on the History row, in the Compare cell and in
+		 * the completion notification (#4238). Mutation check: restore `formatPercent` in the notification
+		 * or the Compare cell and this case reddens on `0.0%`.
+		 */
+		it("prints one error rate alike in the History row, the Compare cell and the notification", async () => {
+			const errorRate = 0.03;
+			dashboard.currentRunId = "run_8c";
+			vi.mocked(apiService.getRunReport).mockResolvedValueOnce({
+				summary: { totalRequests: 12400, errorRate },
+				latency: { p95: 210.4 },
+			} as never);
+			loadTestService.startMonitoring("run_8c");
+
+			await closeStream();
+
+			const notification = mockNotifyPost.mock.calls[0]?.[0].body as string;
+			const historyRow = resultSubtitle({ errorRate });
+			const compareCell = formatValue({ metric: "summary.errorRate" }, errorRate);
+			expect(compareCell).toBe("<0.1%");
+			expect(historyRow).toBe(`${compareCell} errors`);
+			expect(notification.endsWith(`${compareCell} errors`)).toBe(true);
 		});
 
 		/*

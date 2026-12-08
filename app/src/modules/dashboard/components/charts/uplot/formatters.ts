@@ -5,13 +5,8 @@
  * LICENSE file in the "app" directory of this source tree.
  */
 
-import {
-	formatFixed,
-	formatLatencyOrDash,
-	formatPercent,
-	formatRate,
-	formatTrimmed,
-} from "@/lib/format-number";
+import { formatFixed, formatLatencyOrDash, formatRate, formatTrimmed } from "@/lib/format-number";
+import { formatErrorPercent } from "@/modules/dashboard/utils/format";
 
 /** Shared value/axis formatters for the centralized charts. */
 
@@ -98,7 +93,7 @@ export const axisCount = (v: number, splits: readonly number[] = [v]): string =>
 	formatTrimmed(v, decimalsFor(tickStep(splits)));
 
 export const fmtPct = (v: number | null | undefined): string =>
-	v == null ? "-" : `${formatPercent(v)}%`;
+	v == null ? "-" : `${formatErrorPercent(v)}%`;
 
 export const axisPct = (v: number): string => `${Math.round(v)}%`;
 

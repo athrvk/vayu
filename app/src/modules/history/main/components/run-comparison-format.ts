@@ -10,10 +10,10 @@
 import {
 	formatLatency,
 	formatNumber,
-	formatPercent,
 	formatRate,
 	formatWholeOrTwoDecimals,
 } from "@/lib/format-number";
+import { formatErrorRate } from "@/components/shared/run-outcome";
 import type { CustomMetricType, MetricDelta } from "@/lib/run-compare";
 
 /**
@@ -69,6 +69,15 @@ function formatSignedLatency(ms: number): string {
 }
 
 /**
+ * An error rate through the app's one rule (`formatErrorRate`: `<0.1%`, never `0.0%` for a rate
+ * above zero). A delta can be negative and `formatErrorRate` reads a negative as zero, so the
+ * magnitude is formatted and the sign put back; an exact zero carries none.
+ */
+function formatSignedErrorRate(percent: number): string {
+	return percent < 0 ? `-${formatErrorRate(-percent)}` : formatErrorRate(percent);
+}
+
+/**
  * A custom figure as the run's Overview prints it (`CustomMetricsSummary`), a rate with its "%": the
  * engine reports a rate as a percentage (0 to 100), so a rate's delta reads in points the same way.
  */
@@ -88,7 +97,7 @@ export function formatValue(row: Pick<MetricDelta, "metric" | "type">, value: nu
 	if (metric === "summary.avgRps" || metric === "summary.throughput") {
 		return `${formatRate(value)} rps`;
 	}
-	if (metric === "summary.errorRate") return `${formatPercent(value)}%`;
+	if (metric === "summary.errorRate") return formatSignedErrorRate(value);
 	if (/^stream\.(timeToFirst|maxEventGap)/.test(metric)) return formatSignedLatency(value);
 	if (metric === "stream.eventRate.p50" || metric === "stream.eventsPerSecond") {
 		return `${formatRate(value)} events/s`;
