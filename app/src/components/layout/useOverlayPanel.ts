@@ -29,12 +29,10 @@ import { isTextEntryTarget } from "@/lib/keyboard";
 import { useLayoutStore, useTabsStore } from "@/stores";
 import type { SidePanelMode } from "@/constants/layout";
 import { contextBarHasContent } from "./context-bar-content";
-import { focusActiveTab } from "./tab-focus";
+import { railSideSelector, returnFocus } from "./panel-focus";
 
 export type OverlayPanelId = "drawer" | "context";
 
-/** Which rail edge toggles each panel; `RailButton` stamps it as `data-rail-side`. */
-const RAIL_SIDE: Record<OverlayPanelId, "left" | "right"> = { drawer: "left", context: "right" };
 const SIBLING: Record<OverlayPanelId, OverlayPanelId> = { drawer: "context", context: "drawer" };
 
 /**
@@ -61,28 +59,6 @@ function closePanel(panel: OverlayPanelId): void {
 	else setContextBarOpen(false);
 }
 
-/**
- * The rail button that toggles `panel`: the lit one, else the rail's roving stop, since the context
- * rail has a button per section and none is "the" opener.
- */
-function railButtonFor(panel: OverlayPanelId): HTMLElement | null {
-	const buttons = Array.from(
-		document.querySelectorAll<HTMLElement>(`[data-rail-side="${RAIL_SIDE[panel]}"]`)
-	);
-	return (
-		buttons.find((b) => b.getAttribute("aria-pressed") === "true") ??
-		buttons.find((b) => b.tabIndex === 0) ??
-		null
-	);
-}
-
-/** To the rail button that toggles the panel; the active tab if the rail is not drawn. */
-function returnFocus(panel: OverlayPanelId): void {
-	const button = railButtonFor(panel);
-	if (button) button.focus();
-	else focusActiveTab();
-}
-
 function hasOpenFloatingLayer(): boolean {
 	const layers = document.querySelectorAll<HTMLElement>(FLOATING_LAYER);
 	return Array.from(layers).some((layer) => layer.getAttribute("data-state") !== "closed");
@@ -107,7 +83,7 @@ function shouldPointerDismiss(
 ): boolean {
 	if (!(target instanceof Element) || !panelEl || panelEl.contains(target)) return false;
 	// The rail's own button toggles the panel on click; closing on the press too would reopen it.
-	if (target.closest(`[data-rail-side="${RAIL_SIDE[panel]}"]`)) return false;
+	if (target.closest(railSideSelector(panel))) return false;
 	if (isModalOpen() || target.closest(FLOATING_LAYER)) return false;
 	// A press that dismisses a menu is the menu's. A modal Radix menu leaves the body unclickable,
 	// so the target can be `<html>`, outside every layer.
