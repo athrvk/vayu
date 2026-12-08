@@ -23,12 +23,14 @@
  */
 
 import type { HttpMethod, SettingsCategory } from "@/types";
-import type { BodyMode, FileRef, KeyValueItem } from "@/types";
+import type { BodyMode, KeyValueItem } from "@/types";
 import type { RequestState } from "@/modules/request-builder/types";
 import { generateId } from "@/lib/id";
 import { fileBaseName } from "@/lib/file-path";
 import { noFile } from "@/lib/file-trust";
-import { paramsFromUrl, safeDecode } from "@/modules/request-builder/utils/url";
+import { paramsFromUrl } from "@/modules/request-builder/utils/url";
+import { encodeQueryComponent } from "@/modules/request-builder/utils/query-encoding";
+import { mediaTypeOf } from "@/modules/request-builder/utils/response-bytes";
 import { autoHeaderToAdd } from "@/modules/request-builder/utils/auto-header";
 import {
 	ACCEPT_HEADER,
@@ -301,8 +303,8 @@ interface Builder {
 	 * `removeHeader`.
 	 */
 	removedHeaders: string[];
-	dataParts: string[]; // -d / --data*
-	urlEncodeParts: string[]; // --data-urlencode
+	/** `-d` / `--data*`, `--data-urlencode` and `--json` text, in the order the command wrote it. */
+	dataPieces: DataPiece[];
 	formParts: FormPart[]; // -F
 	/**
 	 * `-d @path` and its kin, in order: a body the command reads from a file.
@@ -336,6 +338,12 @@ interface Builder {
 	dropped: DroppedFlag[];
 }
 
+/** Which flag a piece of body text came from: each is read, joined and encoded by its own rule. */
+interface DataPiece {
+	kind: "data" | "urlencode" | "json";
+	text: string;
+}
+
 function newBuilder(): Builder {
 	return {
 		url: "",
@@ -343,8 +351,7 @@ function newBuilder(): Builder {
 		method: null,
 		headers: [],
 		removedHeaders: [],
-		dataParts: [],
-		urlEncodeParts: [],
+		dataPieces: [],
 		formParts: [],
 		dataFiles: [],
 		uploadPath: null,
@@ -505,7 +512,12 @@ function addHeader(b: Builder, raw: string): void {
  * `Name:` with nothing after the colon asks curl to leave out a header it would add itself, which
  * imports as a stored opt-out rather than an empty row (#3220, #3194).
  */
-function addCurlHeader(b: Builder, raw: string): void {
+function addCurlHeader(b: Builder, flag: string, raw: string): void {
+	// `-H @file` reads whole header lines from a file, which a paste cannot see.
+	if (raw.startsWith("@")) {
+		recordDropped(b, flag, { what: "read its headers from a file" });
+		return;
+	}
 	const idx = raw.indexOf(":");
 	if (idx === -1) {
 		const name = raw.endsWith(";") ? raw.slice(0, -1).trim() : "";
@@ -571,8 +583,8 @@ interface FormPart {
  * so the editor marks it until the engine answers for it (`lib/file-trust.ts`).
  *
  * `<path` (curl's "read the file as the value" form) is deliberately NOT a file part: the file's
- * *contents* become the field value, a text part whose text this parser cannot read. It stays
- * skipped.
+ * *contents* become the field value, a text part whose text this parser cannot read.
+ * `addFormPart` skips it and says so.
  */
 function formPart(key: string, raw: string): FormPart | null {
 	if (!raw.startsWith("@")) return textPart(key, raw);
@@ -592,6 +604,16 @@ function formPart(key: string, raw: string): FormPart | null {
 	}
 	part.fileName ??= fileBaseName(src);
 	return part;
+}
+
+/** One `-F name=value`: a part for the form, or a ledger entry for a value read from a file. */
+function addFormPart(b: Builder, flag: string, key: string, raw: string): void {
+	if (raw.startsWith("<")) {
+		recordDropped(b, flag, { what: "read a field's value from a file" });
+		return;
+	}
+	const part = formPart(key, raw);
+	if (part) b.formParts.push(part);
 }
 
 /**
@@ -654,8 +676,7 @@ function wholeBodyFile(b: Builder): string | null {
 	if (b.uploadPath !== null) return b.uploadPath || null;
 	const lone =
 		b.dataFiles.length === 1 &&
-		b.dataParts.length === 0 &&
-		b.urlEncodeParts.length === 0 &&
+		b.dataPieces.length === 0 &&
 		!b.jsonShortcut &&
 		!b.forceGet &&
 		b.formParts.length === 0;
@@ -699,23 +720,17 @@ function resolve(b: Builder): ParsedArguments {
 	// --- URL + params -------------------------------------------------------
 	let url = b.url || pickUrl(b);
 	if (b.uploadPath) url = withUploadName(url, b.uploadPath);
-	const dataJoined = b.dataParts.join("&");
 
-	// -G moves data onto the query string as params.
-	if (b.forceGet && dataJoined) {
-		url += (url.includes("?") ? "&" : "?") + dataJoined;
-	}
+	// -G moves every data piece onto the query string as params.
+	const query = b.forceGet ? joinPieces(b.dataPieces) : "";
+	if (query) url += (url.includes("?") ? "&" : "?") + query;
 	// The query, then a path row per `:name` segment (issue #1764) - a URL with
 	// none gets none.
 	const params = paramsFromUrl(url);
 
 	// --- method -------------------------------------------------------------
 	const bodyFile = wholeBodyFile(b);
-	const hasBody =
-		b.dataParts.length > 0 ||
-		b.urlEncodeParts.length > 0 ||
-		b.jsonShortcut ||
-		bodyFile !== null;
+	const hasBody = b.dataPieces.length > 0 || b.jsonShortcut || bodyFile !== null;
 	const hasForm = b.formParts.length > 0;
 	let method: HttpMethod;
 	if (b.method) {
@@ -771,46 +786,8 @@ function resolve(b: Builder): ParsedArguments {
 	}
 
 	// --- body ---------------------------------------------------------------
-	let bodyMode: BodyMode = "none";
-	let body = "";
-	let formData: KeyValueItem[] = [];
-	let urlEncoded: KeyValueItem[] = [];
-	let binaryFile: FileRef = noFile();
-
-	const contentType = (b.jsonShortcut ? "application/json" : findHeader(b, "content-type")) ?? "";
-
-	if (bodyFile !== null) {
-		// The Content-Type a `-H` declared stays a header row, which outranks
-		// anything the file itself could declare, so the file carries none.
-		bodyMode = "binary";
-		binaryFile = { src: bodyFile, fileName: fileBaseName(bodyFile) };
-	} else if (hasForm) {
-		bodyMode = "form-data";
-		formData = toFormItems(b.formParts);
-	} else if (b.urlEncodeParts.length > 0) {
-		bodyMode = "x-www-form-urlencoded";
-		urlEncoded = toItems(parseUrlEncodeParts(b.urlEncodeParts));
-	} else if (!b.forceGet && (b.dataParts.length > 0 || b.jsonShortcut)) {
-		if (contentType.includes("application/x-www-form-urlencoded")) {
-			bodyMode = "x-www-form-urlencoded";
-			urlEncoded = toItems(parseFormPairs(b.dataParts));
-		} else if (contentType.includes("application/json") || b.jsonShortcut) {
-			bodyMode = "json";
-			body = dataJoined;
-		} else if (looksLikeFormData(dataJoined)) {
-			// curl's -d/--data defaults to application/x-www-form-urlencoded on the
-			// wire even without an explicit Content-Type header (curl.1). Match that
-			// when the data is form-shaped (key=value&…), like Postman/Bruno do, so
-			// the fields land as editable rows instead of one opaque text blob.
-			bodyMode = "x-www-form-urlencoded";
-			urlEncoded = toItems(parseFormPairs(b.dataParts));
-		} else {
-			// A raw, non-form payload (e.g. a JSON blob or plain text) with no
-			// Content-Type - keep it verbatim rather than mangling it into rows.
-			bodyMode = "text";
-			body = dataJoined;
-		}
-	}
+	const { fields, curlDefaultType } = resolveBody(b, bodyFile);
+	if (curlDefaultType) headers.push({ key: "Content-Type", value: FORM_MEDIA_TYPE });
 
 	return {
 		request: {
@@ -819,11 +796,7 @@ function resolve(b: Builder): ParsedArguments {
 			params,
 			headers: toItems(headers),
 			disabledSystemHeaders: b.removedHeaders,
-			bodyMode,
-			body,
-			formData,
-			urlEncoded,
-			binaryFile,
+			...fields,
 			auth,
 			stream: b.stream,
 			// `-k` says "do not verify", so the stored field is its inverse. Mapped, not skipped
@@ -837,6 +810,101 @@ function resolve(b: Builder): ParsedArguments {
 		},
 		dropped: b.dropped,
 	};
+}
+
+const FORM_MEDIA_TYPE = "application/x-www-form-urlencoded";
+
+type BodyFields = Pick<
+	ParsedRequest,
+	"bodyMode" | "body" | "formData" | "urlEncoded" | "binaryFile"
+>;
+
+interface ResolvedBody {
+	fields: BodyFields;
+	/**
+	 * curl labels `-d` data it was given no Content-Type for as a form
+	 * (`FORM_MEDIA_TYPE`), whatever the data is. True when the body imports as
+	 * something other than rows and the command declared nothing, so the
+	 * request carries the row curl would have sent.
+	 */
+	curlDefaultType: boolean;
+}
+
+function bodyFields(partial: Partial<BodyFields>): BodyFields {
+	return {
+		bodyMode: "none",
+		body: "",
+		formData: [],
+		urlEncoded: [],
+		binaryFile: noFile(),
+		...partial,
+	};
+}
+
+/** A body held verbatim as one text blob (`json`, `xml` or `text` mode). */
+function verbatimBody(b: Builder, bodyMode: BodyMode, curlDefaultType = false): ResolvedBody {
+	return {
+		fields: bodyFields({ bodyMode, body: joinPieces(b.dataPieces) }),
+		curlDefaultType,
+	};
+}
+
+function formRows(b: Builder): ResolvedBody {
+	const pairs = b.dataPieces.flatMap((piece) =>
+		piece.kind === "urlencode" ? [splitUrlEncodePiece(piece.text)] : parseFormPairs(piece.text)
+	);
+	return {
+		fields: bodyFields({ bodyMode: "x-www-form-urlencoded", urlEncoded: toItems(pairs) }),
+		curlDefaultType: false,
+	};
+}
+
+/** What the command sends as its body: a file, `-F` parts, or the data pieces, in that order of precedence. */
+function resolveBody(b: Builder, bodyFile: string | null): ResolvedBody {
+	if (bodyFile !== null) {
+		// The Content-Type a `-H` declared stays a header row, which outranks
+		// anything the file itself could declare, so the file carries none.
+		const binaryFile = { src: bodyFile, fileName: fileBaseName(bodyFile) };
+		return { fields: bodyFields({ bodyMode: "binary", binaryFile }), curlDefaultType: false };
+	}
+	if (b.formParts.length > 0) {
+		const formData = toFormItems(b.formParts);
+		return { fields: bodyFields({ bodyMode: "form-data", formData }), curlDefaultType: false };
+	}
+	// -G put every piece on the URL, so there is nothing left to send.
+	const noData = b.dataPieces.length === 0 && !b.jsonShortcut;
+	if (b.forceGet || noData) return { fields: bodyFields({}), curlDefaultType: false };
+	return resolveDataBody(b);
+}
+
+/**
+ * The data pieces as a body. curl applies its form default only to a command that declares no
+ * Content-Type, so a declared type decides the mode and the form-shape guess is for the rest.
+ */
+function resolveDataBody(b: Builder): ResolvedBody {
+	const declared = hasHeaderRow(b, "content-type");
+	const media = mediaTypeOf(findHeader(b, "content-type") ?? "");
+	if (b.jsonShortcut || (declared && isJsonType(media))) return verbatimBody(b, "json");
+	if (declared && `${media.type}/${media.subtype}` === FORM_MEDIA_TYPE) return formRows(b);
+	if (declared) return verbatimBody(b, isXmlType(media) ? "xml" : "text");
+	// A command that declares nothing sends the data as a form (curl.1). Form-shaped data lands
+	// as editable rows, like Postman and Bruno do, rather than one opaque blob; anything else
+	// stays text under the form type curl would have labelled it with.
+	const formShaped =
+		b.dataPieces.some((piece) => piece.kind === "urlencode") ||
+		looksLikeFormData(joinPieces(b.dataPieces));
+	if (formShaped) return formRows(b);
+	return verbatimBody(b, "text", !isRemoved(b, "content-type"));
+}
+
+type MediaType = ReturnType<typeof mediaTypeOf>;
+
+function isJsonType({ type, subtype, suffix }: MediaType): boolean {
+	return type === "application" && (subtype === "json" || suffix === "json");
+}
+
+function isXmlType({ name, suffix }: MediaType): boolean {
+	return name === "xml" || suffix === "xml";
 }
 
 /**
@@ -855,48 +923,89 @@ function looksLikeFormData(data: string): boolean {
 }
 
 /**
- * Split `-d`/`--data*` parts into pairs, for the urlencoded bodies these are read as (an explicit
- * Content-Type, or the form-shaped heuristic).
- *
- * curl sends `-d`'s bytes on the wire exactly as written, so a `%20` in one is already the wire's
- * own percent-escape of the logical value. It is decoded here with `safeDecode`, so the stored
- * value matches what every other urlencoded body row in the app holds (decoded; encoded once, at
- * send or codegen time). Query params are the exception: they are kept raw (#1771). Stored
- * undecoded, `-d 'b=x%20y'` would be encoded twice, coming back out through `--data-urlencode` as
- * `x%2520y` (#1445).
+ * The pieces as the wire writes them, in command order: `&` between them, as curl joins `-d`
+ * data, except that two `--json` pieces are one document and meet with nothing between. It is
+ * what `-G` appends to the URL and what a body with a declared non-form type sends.
  */
-function parseFormPairs(parts: string[]): Array<{ key: string; value: string }> {
-	const pairs: Array<{ key: string; value: string }> = [];
-	for (const part of parts) {
-		for (const piece of part.split("&").filter(Boolean)) {
-			const idx = piece.indexOf("=");
-			if (idx === -1) {
-				pairs.push({ key: safeDecode(piece), value: "" });
-			} else {
-				pairs.push({
-					key: safeDecode(piece.slice(0, idx)),
-					value: safeDecode(piece.slice(idx + 1)),
-				});
-			}
-		}
-	}
-	return pairs;
+function joinPieces(pieces: DataPiece[]): string {
+	return pieces.reduce((joined, piece, i) => {
+		const glued = i > 0 && piece.kind === "json" && pieces[i - 1].kind === "json";
+		const text = piece.kind === "urlencode" ? encodeUrlEncodePiece(piece.text) : piece.text;
+		return joined + (i === 0 || glued ? "" : "&") + text;
+	}, "");
 }
 
 /**
- * Split `--data-urlencode` parts into pairs. Each occurrence of the flag is one whole
- * `name=content` pair: its value is not split on `&` the way `-d`'s form-shaped content is, and
- * curl encodes the value itself when the command runs, so what the user typed is the logical
- * (unencoded) value and is kept verbatim (#1445: `--data-urlencode 'q=café au lait & more'` is one
- * field named `q`, not two).
+ * Decode one component of an `application/x-www-form-urlencoded` body: `+` is a space, then the
+ * percent-escapes are decoded (`%2B` is the plus that was meant). The engine reads a form body
+ * the same way (`percent_decode`, `form_body.cpp`), and `decodeURIComponent` alone leaves `+`
+ * alone, which sent `scope=read+write` back out as `read%2Bwrite`. A piece holding a
+ * `{{variable}}` or a malformed escape stays as written.
  */
-function parseUrlEncodeParts(parts: string[]): Array<{ key: string; value: string }> {
-	return parts.map((part) => {
-		const idx = part.indexOf("=");
-		return idx === -1
-			? { key: part, value: "" }
-			: { key: part.slice(0, idx), value: part.slice(idx + 1) };
-	});
+function decodeFormComponent(piece: string): string {
+	if (piece.includes("{{")) return piece;
+	try {
+		return decodeURIComponent(piece.replace(/\+/g, " "));
+	} catch {
+		return piece;
+	}
+}
+
+/**
+ * Split `-d`/`--data*` text into pairs, for the urlencoded bodies these are read as (an explicit
+ * Content-Type, or the form-shaped heuristic).
+ *
+ * curl sends `-d`'s bytes on the wire exactly as written, so a `%20` in one is already the wire's
+ * own percent-escape of the logical value. It is decoded here, so the stored value matches what
+ * every other urlencoded body row in the app holds (decoded; encoded once, at send or codegen
+ * time). Query params are the exception: they are kept raw (#1771). Stored undecoded,
+ * `-d 'b=x%20y'` would be encoded twice, coming back out through `--data-urlencode` as `x%2520y`
+ * (#1445).
+ */
+function parseFormPairs(text: string): Array<{ key: string; value: string }> {
+	return text
+		.split("&")
+		.filter(Boolean)
+		.map((piece) => {
+			const idx = piece.indexOf("=");
+			if (idx === -1) return { key: decodeFormComponent(piece), value: "" };
+			return {
+				key: decodeFormComponent(piece.slice(0, idx)),
+				value: decodeFormComponent(piece.slice(idx + 1)),
+			};
+		});
+}
+
+/**
+ * One `--data-urlencode` occurrence as a pair. It is one whole `name=content` pair: its value is
+ * not split on `&` the way `-d`'s form-shaped content is, and curl encodes the value itself when
+ * the command runs, so what the user typed is the logical (unencoded) value and is kept verbatim
+ * (#1445: `--data-urlencode 'q=café au lait & more'` is one field named `q`, not two).
+ */
+function splitUrlEncodePiece(text: string): { key: string; value: string } {
+	const idx = text.indexOf("=");
+	return idx === -1
+		? { key: text, value: "" }
+		: { key: text.slice(0, idx), value: text.slice(idx + 1) };
+}
+
+/**
+ * A `--data-urlencode` piece as curl writes it on the wire: `name=content` with the content
+ * encoded and the name as written, `=content` and a bare `content` as the encoded content alone.
+ */
+function encodeUrlEncodePiece(text: string): string {
+	const idx = text.indexOf("=");
+	if (idx === -1) return encodeQueryComponent(text, "value");
+	const content = encodeQueryComponent(text.slice(idx + 1), "value");
+	return idx === 0 ? content : `${text.slice(0, idx)}=${content}`;
+}
+
+/**
+ * Is a `--data-urlencode` value a file to read? curl looks for `=` first, so `name=@x` is a field
+ * holding the text `@x`; with no `=`, `@file` and `name@file` both read the file.
+ */
+function isUrlEncodeFileRef(value: string): boolean {
+	return !value.includes("=") && value.includes("@");
 }
 
 // ============================================================================
@@ -1021,7 +1130,7 @@ function parseCurl(argv: string[]): ParsedArguments {
 				break;
 			case "-H":
 			case "--header":
-				addCurlHeader(b, value());
+				addCurlHeader(b, flag, value());
 				break;
 			case "-A":
 			case "--user-agent":
@@ -1065,7 +1174,7 @@ function parseCurl(argv: string[]): ParsedArguments {
 			case "--data-raw":
 				// The one data flag that never reads a file: a leading `@` is
 				// part of the body.
-				b.dataParts.push(value());
+				b.dataPieces.push({ kind: "data", text: value() });
 				break;
 			case "-d":
 			case "--data":
@@ -1074,19 +1183,21 @@ function parseCurl(argv: string[]): ParsedArguments {
 				const v = value();
 				const src = v.slice(1).trim();
 				// `@-` is standard input, which a pasted command cannot supply.
-				if (!isFileRef(v)) b.dataParts.push(v);
+				if (!isFileRef(v)) b.dataPieces.push({ kind: "data", text: v });
 				else if (src && src !== "-") b.dataFiles.push({ flag, src });
 				else recordDropped(b, flag, { what: "read its body from standard input" });
 				break;
 			}
 			case "--data-urlencode": {
 				const v = value();
-				if (!isFileRef(v)) b.urlEncodeParts.push(v);
+				if (!isUrlEncodeFileRef(v)) b.dataPieces.push({ kind: "urlencode", text: v });
+				else recordDropped(b, flag, { what: "read a field's value from a file" });
 				break;
 			}
 			case "--json": {
 				const v = value();
-				if (!isFileRef(v)) b.dataParts.push(v);
+				if (!isFileRef(v)) b.dataPieces.push({ kind: "json", text: v });
+				else recordDropped(b, flag, { what: "read its body from a file" });
 				b.jsonShortcut = true;
 				break;
 			}
@@ -1094,10 +1205,7 @@ function parseCurl(argv: string[]): ParsedArguments {
 			case "--form": {
 				const v = value();
 				const idx = v.indexOf("=");
-				if (idx !== -1) {
-					const part = formPart(v.slice(0, idx), v.slice(idx + 1));
-					if (part) b.formParts.push(part);
-				}
+				if (idx !== -1) addFormPart(b, flag, v.slice(0, idx), v.slice(idx + 1));
 				break;
 			}
 			case "--form-string": {
@@ -1248,8 +1356,7 @@ function parseWget(args: string[]): ParsedArguments {
 				break;
 			case "--body-data":
 			case "--post-data": {
-				const v = value();
-				b.dataParts.push(v);
+				b.dataPieces.push({ kind: "data", text: value() });
 				break;
 			}
 			case "--user":
