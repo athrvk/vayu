@@ -75,7 +75,15 @@ export default function RowDescription({
 		if (e.key !== "Escape") return;
 		// A dialog or the palette around the table must not also close.
 		e.stopPropagation();
-		returnFocus.current = true;
+		// An emptied line no longer renders, so focus goes to the row's own key field.
+		if (description) returnFocus.current = true;
+		else
+			field.current
+				?.closest("div")
+				?.previousElementSibling?.querySelector<HTMLInputElement>(
+					"input:not([type=checkbox])"
+				)
+				?.focus();
 		setOpen(false);
 	};
 

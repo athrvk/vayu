@@ -362,6 +362,23 @@ describe("a row's description (#4237)", () => {
 		expect(document.activeElement).toBe(line());
 	});
 
+	it("hands focus to the key field on Escape once the text is empty", () => {
+		const { rerender } = render(
+			<TooltipProvider>
+				<KeyValueRow {...rowProps({ item: described })} />
+			</TooltipProvider>
+		);
+		fireEvent.click(line());
+		rerender(
+			<TooltipProvider>
+				<KeyValueRow {...rowProps({ item: { ...described, description: undefined } })} />
+			</TooltipProvider>
+		);
+		fireEvent.keyDown(screen.getByRole("textbox", { name: /Description/ }), { key: "Escape" });
+		expect(screen.queryByRole("textbox", { name: /Description/ })).toBeNull();
+		expect(document.activeElement).toBe(screen.getByPlaceholderText("Header"));
+	});
+
 	it("closes on blur without taking focus", () => {
 		row({ item: described });
 		fireEvent.click(line());
