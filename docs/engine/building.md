@@ -290,20 +290,20 @@ and the weekly workflow below points `ASAN_OPTIONS`/`TSAN_OPTIONS` at them. They
 exist for frames this repository cannot fix. Two kinds qualify, and the
 difference is worth keeping straight:
 
-- **An edge TSan cannot see.** The vcpkg dependencies are built
-  uninstrumented, so TSan cannot observe the synchronization inside OpenSSL and
-  reports a happens-before edge that is really there. `tsan.supp`'s
-  `crypto/hashtable/hashtable.c` entry is this kind.
+- **An edge TSan cannot see.** The vcpkg dependencies are built uninstrumented,
+  so TSan cannot see the synchronization inside OpenSSL and reports an edge that
+  is there. OpenSSL's property hashtable, reached through httplib's TLS accept
+  path, was one. Without it (OpenSSL 3.5.10, cpp-httplib 0.70.0, 2026-12-08)
+  the mutual-TLS suite passed 10/10 and a `linux-tsan` run had no such report.
 - **A real race in code that is not ours.** A genuine race with no engine
-  frame anywhere in its stack, so nothing here can fix it. `tsan.supp` carried
-  one, libstdc++'s locale narrowing cache reached through cpp-httplib (#967),
-  until the library stopped reaching it; it carries none today.
+  frame anywhere in its stack, so nothing here can fix it. libstdc++'s locale
+  narrowing cache reached through cpp-httplib (#967) was one, until the library
+  stopped reaching it.
 
 **Never suppress engine code.** A finding in `engine/src` or `engine/include` is
 the thing the run exists to surface. Every entry must carry the report it
 silences, why the frame cannot be fixed here, and the issue tracking its
-removal - the same discipline #897 put on `// NOLINT`. `asan.supp` ships empty
-but present; `tsan.supp` carries the one entry above, with its trace.
+removal - the same discipline #897 put on `// NOLINT`. Both files ship empty.
 
 ### The weekly run, and the issues it files
 
