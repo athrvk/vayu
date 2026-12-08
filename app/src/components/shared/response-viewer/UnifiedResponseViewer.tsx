@@ -147,6 +147,7 @@ export default function UnifiedResponseViewer(props: UnifiedResponseViewerProps)
 								incomplete={response.bodyIncomplete}
 								response={response.mcp.response}
 								requestBody={response.mcp.requestBody}
+								requestId={response.mcp.requestId}
 							/>
 							<div className="min-h-0 flex-1">{bodyPane}</div>
 						</div>

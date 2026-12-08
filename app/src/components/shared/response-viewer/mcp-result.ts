@@ -13,10 +13,11 @@
  * answers `null` for anything not a tool result, so the caller shows the raw JSON alone.
  *
  * A reply with no `mcp.response` is a JSON body, read as it is, or a stream the engine found no
- * response in, or one stored without it (an older trace, or a load sample, which never keeps one).
- * The stream is then read by the engine's own rule, `mcp_request_id` and `McpReplyStream::observe`
- * (`engine/src/http/mcp_reply.cpp`): the last `message` event whose data is a response carrying the
- * request's `id`, so the pane and the engine agree on which response a stream carries.
+ * response in, or one stored without it (an older trace, or a load sample, which keeps the request's
+ * `id` as `mcp.id` instead). The stream is then read by the engine's own rule, `mcp_request_id` and
+ * `McpReplyStream::observe` (`engine/src/http/mcp_reply.cpp`): the last `message` event whose data
+ * is a response carrying the request's `id`, so the pane and the engine agree on which response a
+ * stream carries.
  */
 
 import { LARGE_BODY_BYTES } from "./utils";
@@ -127,7 +128,7 @@ function parseJsonObject(text: string): JsonObject | null {
 }
 
 /** A request's JSON-RPC `id`: any JSON value, `null` included, so it is boxed. */
-interface RequestId {
+export interface McpRequestId {
 	value: unknown;
 }
 
@@ -139,7 +140,7 @@ const DEFAULT_REQUEST_ID = 1;
  * object with no string `jsonrpc`), `1` when it names none or when the body is no object at all,
  * and an envelope's, none when the envelope names none. A request whose body is unknown has none.
  */
-function requestIdOf(requestBody: string | undefined): RequestId | undefined {
+function requestIdOf(requestBody: string | undefined): McpRequestId | undefined {
 	if (requestBody === undefined) return undefined;
 	const call = parseJsonObject(requestBody);
 	if (!call) return { value: DEFAULT_REQUEST_ID };
@@ -160,7 +161,7 @@ function sameId(a: unknown, b: unknown): boolean {
 const isResponse = (reply: JsonObject): boolean => "result" in reply || "error" in reply;
 
 /** Whether @p frame is a response to the request with @p id; a frame with no `id` answers none. */
-function answers(frame: JsonObject, id: RequestId): boolean {
+function answers(frame: JsonObject, id: McpRequestId): boolean {
 	return "id" in frame && sameId(frame.id, id.value) && isResponse(frame);
 }
 
@@ -181,7 +182,7 @@ function readSseLine(event: SseEvent, line: string): void {
 }
 
 /** @p event's data when it is a `message` (the type an event with no `event:` line has) answering @p id. */
-function answeringFrame(event: SseEvent, id: RequestId): JsonObject | null {
+function answeringFrame(event: SseEvent, id: McpRequestId): JsonObject | null {
 	if (event.data.length === 0 || (event.type || "message") !== "message") return null;
 	const frame = parseJsonObject(event.data.join("\n"));
 	return frame && answers(frame, id) ? frame : null;
@@ -191,7 +192,7 @@ function answeringFrame(event: SseEvent, id: RequestId): JsonObject | null {
  * The last `message` event in @p stream that answers @p id, or `null`: none does, or the request
  * has no id, which the engine matches nothing against.
  */
-function streamResponseFor(stream: string, id: RequestId | undefined): JsonObject | null {
+function streamResponseFor(stream: string, id: McpRequestId | undefined): JsonObject | null {
 	if (!id) return null;
 	let final: JsonObject | null = null;
 	let event: SseEvent = { type: "", data: [] };
@@ -240,13 +241,20 @@ export interface McpReplySource {
 	body?: string;
 	/** The request body as sent, whose `id` a streamed body's response must carry; absent when unknown. */
 	requestBody?: string;
+	/**
+	 * The request's `id` as the engine recorded it ({@link recordedRequestId}), for a reply kept with
+	 * no request body; read in place of {@link requestBody}.
+	 */
+	requestId?: McpRequestId;
 }
 
 /** The final response: `mcp.response`, a JSON body, or the stream's event that answers the request. */
-function finalResponse({ response, body, requestBody }: McpReplySource): JsonObject | null {
+function finalResponse(source: McpReplySource): JsonObject | null {
+	const { response, body } = source;
 	if (response !== undefined) return parseJsonObject(response);
 	if (body === undefined || body.length > LARGE_BODY_BYTES) return null;
-	return parseJsonObject(body) ?? streamResponseFor(body, requestIdOf(requestBody));
+	const id = source.requestId ?? requestIdOf(source.requestBody);
+	return parseJsonObject(body) ?? streamResponseFor(body, id);
 }
 
 /**
@@ -265,6 +273,15 @@ export function readMcpResult(source: McpReplySource): McpResult | null {
  */
 export function wholeMcpResponse(node: McpReplyNode | undefined): string | undefined {
 	return node?.responseTruncated ? undefined : node?.response;
+}
+
+/**
+ * A load sample's `mcp.id`, the request's `id` the engine writes where a live node would carry
+ * `response`: absent on a JSON reply, on a stream with no response, and on a sample stored before
+ * the key, so such a stream draws no result.
+ */
+export function recordedRequestId(node: McpReplyNode | undefined): McpRequestId | undefined {
+	return node && "id" in node ? { value: node.id } : undefined;
 }
 
 /**

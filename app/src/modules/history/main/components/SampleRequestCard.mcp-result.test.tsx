@@ -15,11 +15,13 @@
  * `GET /runs/:id/samples` joins by result id. A sample without the node (another kind of request,
  * or a run stored without it) shows the raw body alone, and a
  * body storage cut is never read as a result. A load sample keeps no request and no final
- * response (#4234), so a streamed reply has no `id` to match and draws no result: the engine's
- * rule never draws a response it did not match.
+ * response (#4234), so a streamed reply is matched against the request `id` the engine recorded on
+ * the node (`mcp.id`), by the engine's rule: a response under another `id`, or a sample stored with
+ * none, draws no result.
  *
  * Mutation checks: drop `mcp:` from the response `SampleRequestCard` hands the viewer and the first
- * case fails; drop `bodyIncomplete:` and the truncated case fails.
+ * case fails; drop `bodyIncomplete:` and the truncated case fails; hand `{}` in place of
+ * `recordedRequestId` and the matching streamed case fails.
  */
 
 import { describe, it, expect, afterEach, vi } from "vitest";
@@ -32,7 +34,7 @@ vi.mock("@/components/shared/CodeEditor", () => ({
 
 import SampleRequestCard from "./SampleRequestCard";
 import type { SampleResult } from "../../types";
-import type { RunSample } from "@/types/domain";
+import type { McpReplyNode, RunSample } from "@/types/domain";
 
 afterEach(cleanup);
 
@@ -42,8 +44,10 @@ const TOOL_RESULT = JSON.stringify({
 	result: { isError: true, content: [{ type: "text", text: "City not found" }] },
 });
 
+const STREAMED_RESULT = `event: message\ndata: ${TOOL_RESULT}\n\n`;
+
 interface StoredSample {
-	mcp?: Record<string, never>;
+	mcp?: McpReplyNode;
 	body?: string;
 	bodyTruncated?: boolean;
 }
@@ -103,8 +107,18 @@ describe("SampleRequestCard's MCP result", () => {
 		expect(screen.getByTestId("code-editor")).toBeInTheDocument();
 	});
 
-	it("draws no result from a streamed sample, which keeps no request id to match", () => {
-		renderExpanded({ mcp: {}, body: `event: message\ndata: ${TOOL_RESULT}\n\n` });
+	it("draws a streamed sample's result when it answers the id the node recorded", () => {
+		renderExpanded({ mcp: { id: 2 }, body: STREAMED_RESULT });
+
+		expect(screen.getByLabelText("MCP result")).toHaveTextContent("City not found");
+	});
+
+	it.each<[string, McpReplyNode]>([
+		["another id", { id: 3 }],
+		["the id as a string", { id: "2" }],
+		["no recorded id", {}],
+	])("draws no result from a streamed sample whose node has %s", (_label, mcp) => {
+		renderExpanded({ mcp, body: STREAMED_RESULT });
 
 		expect(screen.queryByLabelText("MCP result")).toBeNull();
 		expect(screen.getByTestId("code-editor")).toBeInTheDocument();

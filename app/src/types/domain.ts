@@ -1304,9 +1304,10 @@ export interface RunResultTrace {
 	/** The load-test writer's failure text (`load_strategy.cpp`). */
 	message?: string;
 	/**
-	 * A load trace's `mcp` node, flat (`stamp_mcp_reply`, `load_strategy.cpp`): `{}` on every kept
-	 * trace and error record of an `mcp` request, so its presence marks the sample's reply as MCP
-	 * (#4129). A design trace nests the same node as `response.mcp`. Absent on a run stored without it.
+	 * A load trace's `mcp` node, flat (`stamp_mcp_reply`, `load_strategy.cpp`): on every kept trace
+	 * and error record of an `mcp` request, so its presence marks the sample's reply as MCP (#4129);
+	 * `id` in place of `response`. A design trace nests the same node as `response.mcp`. Absent on a
+	 * run stored without it.
 	 */
 	mcp?: McpReplyNode;
 	/** The design-mode writer's failure text (`store_result`, execution.cpp). */
@@ -2050,6 +2051,11 @@ export interface McpReplyNode {
 	response?: string;
 	/** `true` only when a stored trace cut `response` at `maxTraceBodyBytes`: no whole message. */
 	responseTruncated?: boolean;
+	/**
+	 * A load sample's JSON-RPC request `id`, any JSON value (`null` included), written where a live
+	 * node would carry {@link response} (#4234): the sample keeps the stream and finds it there.
+	 */
+	id?: unknown;
 }
 
 /** `McpReplyNode.list`: `items` when every page was read, else `error`, a sentence to show as is. */

@@ -20,6 +20,7 @@ import {
 	SampledExchange,
 	CapturedResponseNotice,
 	phasesFromTrace,
+	recordedRequestId,
 } from "@/components/shared/response-viewer";
 import { TimeValue } from "@/components/shared/TimeValue";
 import { CopyForAgentButton } from "@/components/shared/CopyForAgentButton";
@@ -196,9 +197,9 @@ function SampleRequestCardBody({
 								status: sample.statusCode,
 								// The trace's `mcp` node says the reply is MCP; a cut body is no
 								// result, so the raw body stays under the notice (#4129). A load
-								// sample keeps no request and no final response, so a streamed
-								// body has no id to match and draws no result (#4234).
-								mcp: trace?.mcp && {},
+								// sample keeps no request, so a streamed body is matched against
+								// the `id` the engine recorded on the node (#4234).
+								mcp: trace?.mcp && { requestId: recordedRequestId(trace.mcp) },
 								bodyIncomplete: captured.response.bodyTruncated,
 							}}
 							// Present only when this sample streamed, which is what

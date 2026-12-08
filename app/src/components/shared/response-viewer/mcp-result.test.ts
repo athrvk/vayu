@@ -17,7 +17,13 @@
 
 import { describe, expect, it } from "vitest";
 import { LARGE_BODY_BYTES } from "./utils";
-import { base64ByteLength, readMcpResult, sentRequestBody, wholeMcpResponse } from "./mcp-result";
+import {
+	base64ByteLength,
+	readMcpResult,
+	recordedRequestId,
+	sentRequestBody,
+	wholeMcpResponse,
+} from "./mcp-result";
 
 const envelope = (result: unknown) => JSON.stringify({ jsonrpc: "2.0", id: 1, result });
 
@@ -298,6 +304,28 @@ describe("readMcpResult - the engine's final response", () => {
 
 		expect(response.length).toBeGreaterThan(LARGE_BODY_BYTES);
 		expect(readMcpResult({ response })).toMatchObject({ kind: "result" });
+	});
+});
+
+describe("readMcpResult - a load sample's recorded id", () => {
+	it("matches the stream against the recorded id in place of the request body", () => {
+		const stream = message(answer("req-7", "recorded"));
+
+		expect(readMcpResult({ body: stream, requestId: { value: "req-7" } })).toMatchObject({
+			blocks: [{ text: "recorded" }],
+		});
+		expect(
+			readMcpResult({ body: stream, requestId: { value: 7 }, requestBody: BARE_CALL })
+		).toBeNull();
+	});
+});
+
+describe("recordedRequestId", () => {
+	it("boxes the node's id, null included, and is absent when the node names none", () => {
+		expect(recordedRequestId({ id: 2 })).toEqual({ value: 2 });
+		expect(recordedRequestId({ id: null })).toEqual({ value: null });
+		expect(recordedRequestId({})).toBeUndefined();
+		expect(recordedRequestId(undefined)).toBeUndefined();
 	});
 });
 
