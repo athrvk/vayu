@@ -151,6 +151,30 @@ describe("comparability", () => {
 			},
 		},
 		{
+			name: "stream_caps, in seconds and events",
+			base: report({ maxStreamDurationMs: 20000, maxStreamEvents: 250 }),
+			target: report({ maxStreamDurationMs: 60500, maxStreamEvents: 250 }),
+			expected: {
+				code: "stream_caps",
+				message:
+					"Stream caps differ, so latency and events per stream are not directly comparable.",
+				base: "20 s / 250 events",
+				target: "60.5 s / 250 events",
+			},
+		},
+		{
+			name: "retry_after, a run that states no back-off against one that waited",
+			base: report(),
+			target: report({ retryAfterBackoff: true, retryAfterMaxMs: 30000 }),
+			expected: {
+				code: "retry_after",
+				message:
+					"Retry-After back-off differs, so request rate and error figures are not directly comparable.",
+				base: "not waited out",
+				target: "waited out",
+			},
+		},
+		{
 			name: "status",
 			base: report(),
 			target: report({}, { status: "stopped" }),
@@ -285,6 +309,9 @@ describe("comparability", () => {
 				dataFileHash: "aaaaaaaa11112222",
 				acceptEncoding: true,
 				expectContinue: true,
+				maxStreamDurationMs: 20000,
+				maxStreamEvents: 250,
+				retryAfterBackoff: true,
 			},
 			{ requestMethod: "GET", requestUrl: "https://api.test/a" },
 			{ testDuration: 20 }
@@ -393,6 +420,13 @@ describe("comparability", () => {
 			]);
 		});
 
+		test("stream caps stated on one side only, or by halves, say nothing", () => {
+			const caps = { maxStreamDurationMs: 20000, maxStreamEvents: 250 };
+			expect(codes(load(), load(caps))).toEqual([]);
+			expect(codes(load({ maxStreamDurationMs: 20000 }), load(caps))).toEqual([]);
+			expect(codes(load(caps), load({ ...caps }))).toEqual([]);
+		});
+
 		test("runType on one side only keeps the field unknown", () => {
 			expect(codes(report(), load({ mode: "iterations", concurrency: 5 }))).toEqual([]);
 		});
@@ -449,6 +483,8 @@ describe("comparability", () => {
 				mode: "constant_rps",
 				concurrency: 10,
 				targetRps: 100,
+				maxStreamDurationMs: 20000,
+				maxStreamEvents: 250,
 			},
 			{ requestMethod: "GET", runType: "load" },
 			{ testDuration: 20 }
@@ -460,6 +496,9 @@ describe("comparability", () => {
 				targetRps: 400,
 				acceptEncoding: true,
 				expectContinue: true,
+				retryAfterBackoff: true,
+				maxStreamEvents: 500,
+				maxStreamDurationMs: 20000,
 			},
 			{ status: "stopped", requestMethod: "POST", runType: "design" },
 			{ testDuration: 3 }
@@ -470,6 +509,8 @@ describe("comparability", () => {
 			"concurrency",
 			"target_rps",
 			"duration",
+			"stream_caps",
+			"retry_after",
 			"status",
 			"request",
 			"compression",

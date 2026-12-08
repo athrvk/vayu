@@ -662,6 +662,42 @@ TEST_F (RunExportTest, ACapacityRunsConfigurationNamesItsStepDurationAndSlo) {
     EXPECT_FALSE (configuration ("run_ramp").contains ("sloMs"));
 }
 
+// A streaming run's caps and its Retry-After back-off (#4235) ride the export,
+// and a comparison names each that differs. Mutation check: drop a key from
+// `CONFIGURATION_KEYS` and the configuration half reds; drop `stream_caps` or
+// `retry_after_difference` from `DIFFERENCE_RULES` and the comparison half does.
+TEST_F (RunExportTest, StreamCapsAndRetryAfterRideTheExportAndCompare) {
+    const json summary = { { "total_requests", 10 }, { "test_duration", 60.0 } };
+    const auto seed = [&] (const char* id, int64_t duration_ms, bool backoff) {
+        json snapshot = { { "url", "https://x.test/chat" }, { "method", "POST" },
+            { "mode", "constant_concurrency" }, { "stream", true },
+            { "maxStreamDurationMs", duration_ms }, { "maxStreamEvents", 250 } };
+        if (backoff) {
+            snapshot["retryAfterBackoff"] = true;
+            snapshot["retryAfterMaxMs"]   = 30000;
+        }
+        seed_run (id, vayu::RunType::Load, vayu::RunStatus::Completed, snapshot, summary);
+    };
+    seed ("run_short", 20000, false);
+    seed ("run_long", 60000, true);
+
+    const json configuration =
+    export_ok (json{ { "runId", "run_long" } }).second["config"]["configuration"];
+    EXPECT_EQ (configuration.value ("maxStreamDurationMs", 0), 60000)
+    << configuration.dump ();
+    EXPECT_EQ (configuration.value ("maxStreamEvents", 0), 250) << configuration.dump ();
+    EXPECT_EQ (configuration.value ("retryAfterBackoff", false), true)
+    << configuration.dump ();
+    EXPECT_EQ (configuration.value ("retryAfterMaxMs", 0), 30000)
+    << configuration.dump ();
+
+    const json differences =
+    export_ok (json{ { "runId", "run_long" }, { "baseRunId", "run_short" } }).second["comparison"]["differences"];
+    EXPECT_EQ (differences, json::parse (R"([
+        {"field":"stream_caps","base":"20 s / 250 events","target":"60 s / 250 events"},
+        {"field":"retry_after","base":"not waited out","target":"waited out"}])"));
+}
+
 TEST_F (RunExportTest, ABaseRunsCredentialsStayOutOfTheComparison) {
     seed_leak_run ("run_leak");
     seed_run ("run_load", vayu::RunType::Load, vayu::RunStatus::Completed);

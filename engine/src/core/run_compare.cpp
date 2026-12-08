@@ -245,6 +245,31 @@ std::optional<Difference> duration_difference (const json& base, const json& tar
     return Difference{ "duration", duration_label (base, *b), duration_label (target, *t) };
 }
 
+/// A run's stream caps as the app shows them, `20 s / 250 events`, or none
+/// unless the report states both (#4235): a run stored before the engine
+/// stamped them, or one that never streamed, states nothing to compare.
+Text stream_caps (const json& report) {
+    const auto duration_ms = config_number (report, "maxStreamDurationMs");
+    const auto events      = config_number (report, "maxStreamEvents");
+    if (!duration_ms || !events) {
+        return std::nullopt;
+    }
+    return number_text (*duration_ms / 1000) + " s / " + number_text (*events) + " events";
+}
+
+/// An absent `retryAfterBackoff` reads as off, the engine's default.
+std::optional<Difference> retry_after_difference (const json& base, const json& target) {
+    const bool b = flag_at (base, { "metadata", "configuration", "retryAfterBackoff" });
+    const bool t = flag_at (target, { "metadata", "configuration", "retryAfterBackoff" });
+    if (b == t) {
+        return std::nullopt;
+    }
+    const auto show = [] (bool waited) {
+        return std::string (waited ? "waited out" : "not waited out");
+    };
+    return Difference{ "retry_after", show (b), show (t) };
+}
+
 bool data_file_cast (const json& report) {
     return flag_at (report, { "metadata", "configuration", "dataFileCastNumbers" });
 }
@@ -357,7 +382,7 @@ std::optional<Difference> expect_continue_difference (const json& base, const js
 
 /// In `compareReports`' `comparability` order. A collection's load run is
 /// `load` too, so it compares with a single request's without a `run_type`.
-constexpr std::array<Rule, 11> DIFFERENCE_RULES = { {
+constexpr std::array<Rule, 13> DIFFERENCE_RULES = { {
 [] (const json& b, const json& t) {
     return differ ("run_type", run_type (b), run_type (t), run_type_label);
 },
@@ -371,6 +396,10 @@ constexpr std::array<Rule, 11> DIFFERENCE_RULES = { {
     return config_differ ("target_rps", b, t, target_rps);
 },
 duration_difference,
+[] (const json& b, const json& t) {
+    return differ ("stream_caps", stream_caps (b), stream_caps (t));
+},
+retry_after_difference,
 [] (const json& b, const json& t) {
     return differ ("status", text_at (b, { "metadata", "status" }),
     text_at (t, { "metadata", "status" }), capitalized);

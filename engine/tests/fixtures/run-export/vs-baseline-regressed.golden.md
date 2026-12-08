@@ -62,6 +62,8 @@
 The two runs were not set up the same way, so these changes may not be like for like:
 
 - Virtual users: 50 in the base run, 80 in this one
+- Stream caps: 20 s / 250 events in the base run, 60 s / 250 events in this one
+- Retry-After back-off: not waited out in the base run, waited out in this one
 - Request: GET https://api.example.test/orders in the base run, GET https://api.example.test/orders/v2 in this one
 
 ---

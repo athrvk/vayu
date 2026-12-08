@@ -163,11 +163,12 @@ export interface RunComparison {
 	compressionNegotiationDiffers: boolean;
 	/**
 	 * Every way the two runs differ in what they measured, in a fixed order (`run_type`, `mode`,
-	 * `concurrency`, `target_rps`, `duration`, `status`, `http_version`, `data_file`, `request`,
-	 * `compression`, `expect_continue`). Empty for a like-for-like pair. When both reports carry
+	 * `concurrency`, `target_rps`, `duration`, `stream_caps`, `retry_after`, `status`,
+	 * `http_version`, `data_file`, `request`, `compression`, `expect_continue`). Empty for a like-for-like pair. When both reports carry
 	 * `metadata.runType`, a `mode`, `concurrency` or `target_rps` only one of them recorded is a
 	 * difference, its missing side `not recorded`; otherwise a field a report does not carry is
-	 * unknown, not a difference, except a data file, where none against one is a real difference.
+	 * unknown, not a difference, except a data file, where none against one is a real difference,
+	 * and a Retry-After back-off, which is off when absent.
 	 * Read this before the deltas: a short stopped run against a long one always looks like a
 	 * throughput and tail-latency regression.
 	 */
@@ -307,6 +308,33 @@ function durationWarning(base: Report, target: Report): ComparabilityWarning | n
 	};
 }
 
+/**
+ * A run's stream caps as the start dialog words them, `20 s / 250 events`, or `null` unless the
+ * report states both (#4235): a run stored before the engine stamped them, or one that never
+ * streamed, states nothing to compare.
+ */
+function streamCaps(report: Report): string | null {
+	const durationMs = num(report, ...CONFIG, "maxStreamDurationMs");
+	const events = num(report, ...CONFIG, "maxStreamEvents");
+	if (durationMs === null || events === null) return null;
+	return `${durationMs / 1000} s / ${events} events`;
+}
+
+/** An absent `retryAfterBackoff` reads as off, the engine's default. */
+function retryAfterWarning(base: Report, target: Report): ComparabilityWarning | null {
+	const b = bool(base, ...CONFIG, "retryAfterBackoff");
+	const t = bool(target, ...CONFIG, "retryAfterBackoff");
+	if (b === t) return null;
+	const show = (waited: boolean): string => (waited ? "waited out" : "not waited out");
+	return {
+		code: "retry_after",
+		message:
+			"Retry-After back-off differs, so request rate and error figures are not directly comparable.",
+		base: show(b),
+		target: show(t),
+	};
+}
+
 const dataFileHash = (report: Report): string | null => str(report, ...CONFIG, "dataFileHash");
 const dataFileCast = (report: Report): boolean => bool(report, ...CONFIG, "dataFileCastNumbers");
 
@@ -425,6 +453,14 @@ const COMPARABILITY_RULES: ((base: Report, target: Report) => ComparabilityWarni
 			(rps) => `${rps} rps`
 		),
 	durationWarning,
+	(base, target) =>
+		warnIfDiffer(
+			"stream_caps",
+			"Stream caps differ, so latency and events per stream are not directly comparable.",
+			streamCaps(base),
+			streamCaps(target)
+		),
+	retryAfterWarning,
 	(base, target) =>
 		warnIfDiffer(
 			"status",

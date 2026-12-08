@@ -1201,6 +1201,8 @@ std::to_array<std::pair<std::string_view, std::string_view>> ({
 { "concurrency", "Virtual users" },
 { "target_rps", "Target rate" },
 { "duration", "Duration" },
+{ "stream_caps", "Stream caps" },
+{ "retry_after", "Retry-After back-off" },
 { "status", "Status" },
 { "http_version", "HTTP version" },
 { "data_file", "Data file" },

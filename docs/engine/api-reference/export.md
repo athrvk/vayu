@@ -285,7 +285,8 @@ Its members:
 
 - `baseRunId`, and `baseReference`, the base run's line written as `run.reference` is.
 - `differences[]`: `{field, base, target}` for every way the two runs were not the same experiment, in the order `run_type` (`Send`, `Load test` or `Collection run`; the export takes load runs only, so it does not arise here today),
-  `mode`, `concurrency` (virtual users; for a ramp the start level and ramp time too), `target_rps`, `duration` (only past a 2x ratio; an unfinished run's status is appended, `"3 s, stopped"`), `status`,
+  `mode`, `concurrency` (virtual users; for a ramp the start level and ramp time too), `target_rps`, `duration` (only past a 2x ratio; an unfinished run's status is appended, `"3 s, stopped"`),
+  `stream_caps` (#4235; `"20 s / 250 events"`, listed only when both runs state both caps, so a run that never streamed or was stored before the engine stamped them is unknown), `retry_after` (`waited out` against `not waited out`, an absent `retryAfterBackoff` reading as off), `status`,
   `http_version` (`auto` differs from nothing), `data_file` (name and the first 8 characters of its hash, then `, numbers read as numbers` when `dataFileCastNumbers` is set; none against one *is* a difference, and so is one file read both ways, #2540, since the hash is of the bytes),
   `request` (method and URL with the query, fragment and userinfo cut), `compression` and `expect_continue` (#2516; `allowed` against `not allowed`, an absent key reading as `not allowed`).
   The two values are strings formatted as the app shows them.

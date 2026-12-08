@@ -766,7 +766,7 @@
               "pattern": "^Vayu run \""
             },
             "differences": {
-              "description": "Every way the two runs were not the same experiment, in this order. When both reports carry metadata.runType, a mode, concurrency or target_rps only one recorded is a difference, its missing side 'not recorded'; otherwise a field only one report carries is unknown, not a difference (a data file excepted). base and target are formatted as the app shows them.",
+              "description": "Every way the two runs were not the same experiment, in this order. When both reports carry metadata.runType, a mode, concurrency or target_rps only one recorded is a difference, its missing side 'not recorded'; otherwise a field only one report carries is unknown, not a difference (a data file excepted, and an absent retryAfterBackoff reads as off); stream_caps is listed only when both runs state both caps. base and target are formatted as the app shows them.",
               "type": "array",
               "items": {
                 "type": "object",
@@ -775,8 +775,9 @@
                 "properties": {
                   "field": {
                     "enum": [
-                      "run_type", "mode", "concurrency", "target_rps", "duration", "status",
-                      "http_version", "data_file", "request", "compression", "expect_continue"
+                      "run_type", "mode", "concurrency", "target_rps", "duration", "stream_caps",
+                      "retry_after", "status", "http_version", "data_file", "request", "compression",
+                      "expect_continue"
                     ]
                   },
                   "base": {"type": "string"},

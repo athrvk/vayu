@@ -41,7 +41,11 @@
       "followRedirects": true,
       "maxRedirects": 5,
       "httpVersion": "auto",
-      "acceptEncoding": true
+      "acceptEncoding": true,
+      "maxStreamDurationMs": 60000,
+      "maxStreamEvents": 250,
+      "retryAfterBackoff": true,
+      "retryAfterMaxMs": 30000
     }
   },
   "report": {
@@ -122,6 +126,16 @@
         "field": "concurrency",
         "base": "50",
         "target": "80"
+      },
+      {
+        "field": "stream_caps",
+        "base": "20 s / 250 events",
+        "target": "60 s / 250 events"
+      },
+      {
+        "field": "retry_after",
+        "base": "not waited out",
+        "target": "waited out"
       },
       {
         "field": "request",
