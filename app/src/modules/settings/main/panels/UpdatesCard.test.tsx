@@ -182,6 +182,27 @@ describe("UpdatesCard", () => {
 		await waitFor(() => expect(screen.getByText(/boom/)).toBeInTheDocument());
 	});
 
+	it("keeps the button focusable while a check runs, and a second press asks nothing (#4226)", async () => {
+		let release!: () => void;
+		checkForUpdates.mockReturnValue(
+			new Promise((resolve) => {
+				release = () => resolve({ status: "up-to-date", version: "0.9.0" });
+			})
+		);
+		render(<UpdatesCard />);
+		await clickCheck();
+
+		const button = screen.getByRole("button", { name: /check for updates/i });
+		expect(button).toHaveAttribute("aria-disabled", "true");
+		expect(button).not.toBeDisabled();
+		await clickCheck();
+		expect(checkForUpdates).toHaveBeenCalledTimes(1);
+
+		release();
+		expect(await screen.findByText(/up to date/i)).toBeInTheDocument();
+		expect(button).not.toHaveAttribute("aria-disabled");
+	});
+
 	it("says so when running outside the desktop app", async () => {
 		delete (window as unknown as { electronAPI?: unknown }).electronAPI;
 		render(<UpdatesCard />);

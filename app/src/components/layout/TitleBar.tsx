@@ -260,8 +260,9 @@ function AppIcon() {
  * Back and Forward, at the window's leading edge (#1245), where browsers, Finder, Explorer and VS
  * Code put the pair. The title bar, not beside the tab strip: they navigate the whole workspace,
  * and a tab closed three steps ago is somewhere Back can still go, with no row in the strip. Each
- * button is disabled while its half of the history is empty, greyed like a browser's until there is
- * somewhere to go.
+ * button is greyed like a browser's while its half of the history is empty. It is `unavailable`, not
+ * `disabled`: the press that takes the last step is on the button that goes quiet, and `disabled`
+ * would drop its keyboard focus to `<body>` (#4226). `goBack` and `goForward` no-op at the ends.
  */
 function NavigationControls() {
 	const back = useTabsStore(canGoBack);
@@ -280,7 +281,7 @@ function NavigationControls() {
 				tooltipSide="bottom"
 				icon={<ArrowLeft className="size-icon-sm" />}
 				className="size-target"
-				disabled={!back}
+				unavailable={!back}
 				onClick={() => navigateHistory("back", "ui")}
 			/>
 			<TooltipIconButton
@@ -289,7 +290,7 @@ function NavigationControls() {
 				tooltipSide="bottom"
 				icon={<ArrowRight className="size-icon-sm" />}
 				className="size-target"
-				disabled={!forward}
+				unavailable={!forward}
 				onClick={() => navigateHistory("forward", "ui")}
 			/>
 		</div>

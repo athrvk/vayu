@@ -124,7 +124,8 @@ export default function UrlBar() {
 		if (canBindRows) setRowMenuOpen(true);
 	}, [dataRowRequested, request.id, canBindRows, takeNavIntent, rememberRowIndex]);
 
-	const canExecute = !isExecuting && request.url.trim().length > 0;
+	const hasUrl = request.url.trim().length > 0;
+	const canExecute = !isExecuting && hasUrl;
 
 	/*
 	 * Send owns both outer corners when alone in the group. `canStartLoadTest` is false for a
@@ -169,7 +170,7 @@ export default function UrlBar() {
 			</div>
 
 			{/*
-			 * Cancel for a buffered send in flight (#3352), beside the disabled Send, not in its
+			 * Cancel for a buffered send in flight (#3352), beside the unavailable Send, not in its
 			 * place: the pair keeps its position, so a second press aimed at Send cannot hit
 			 * Cancel. Click-only, like Stop. `DialogCancelButton`, the one control that draws the
 			 * word (`dialog-cancel.test.ts`), at the pair's type size.
@@ -214,8 +215,14 @@ export default function UrlBar() {
 				) : (
 					<Hint chord={SEND_CHORD} label="Send request">
 						<button
-							onClick={() => void executeRequest()}
-							disabled={!canExecute}
+							onClick={() => {
+								if (canExecute) void executeRequest();
+							}}
+							// Only an empty URL is plain `disabled`. A send in flight is `aria-disabled`:
+							// the press that started it is on this button, and `disabled` would drop its
+							// keyboard focus to <body> so Enter could not send again (#4226).
+							disabled={!hasUrl}
+							aria-disabled={isExecuting || undefined}
 							// `LabelSwap` renders through a keyed child the icon-button-labels scan
 							// cannot see past, so the button reads name-less to the scan though a
 							// screen reader announces it. The label mirrors the visible text,
@@ -234,6 +241,7 @@ export default function UrlBar() {
 								 */
 								"hover:bg-primary-fill-hover hover:border-primary-fill-hover",
 								"disabled:opacity-50 disabled:hover:bg-primary-fill",
+								"aria-disabled:pointer-events-none aria-disabled:opacity-50 aria-disabled:hover:bg-primary-fill",
 								// Hand-rolled, so without `[data-slot="button"]` it misses the
 								// baseline's `scale` press feedback, added here at the colours'
 								// duration rather than the baseline's 100ms: a separate `scale`

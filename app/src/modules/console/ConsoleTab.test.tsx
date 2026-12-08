@@ -251,7 +251,9 @@ describe("the Console's list", () => {
 	it("says what it will hold while the ring is empty", () => {
 		render(<ConsoleTab />);
 		expect(screen.getByText(/^Nothing sent yet\./)).toBeInTheDocument();
-		expect(screen.getByRole("button", { name: "Clear" })).toBeDisabled();
+		const clear = screen.getByRole("button", { name: "Clear" });
+		expect(clear).toHaveAttribute("aria-disabled", "true");
+		expect(clear).not.toBeDisabled();
 	});
 
 	it("lists the rows oldest first, newest last, and draws a row appended while open", () => {
@@ -538,6 +540,26 @@ describe("Clear and the dropped rows", () => {
 
 		expect(useConsoleStore.getState().rows).toHaveLength(0);
 		expect(screen.getByText(/^Nothing sent yet\./)).toBeInTheDocument();
+	});
+
+	it("stays focusable on the press that empties the ring, and a second press does nothing (#4226)", () => {
+		append([line("hello")]);
+		render(<ConsoleTab />);
+		const clear = screen.getByRole("button", { name: "Clear" });
+		clear.focus();
+		expect(clear).not.toHaveAttribute("aria-disabled");
+
+		fireEvent.click(clear);
+
+		expect(useConsoleStore.getState().rows).toHaveLength(0);
+		expect(clear).toHaveAttribute("aria-disabled", "true");
+		expect(clear).not.toBeDisabled();
+		expect(clear.tabIndex).toBe(0);
+		const emptied = useConsoleStore.getState();
+
+		fireEvent.click(clear);
+
+		expect(useConsoleStore.getState()).toBe(emptied);
 	});
 
 	it("says once, at the top, that older rows were dropped", () => {

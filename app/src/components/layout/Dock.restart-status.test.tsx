@@ -159,6 +159,25 @@ describe("the Dock during a restart the user asked for", () => {
 		expect(screen.getByRole("button", { name: /Restarting…/i })).toBeTruthy();
 	});
 
+	it("keeps the pressed button focusable, and a second press does nothing, while the restart runs (#4226)", async () => {
+		// `disabled` on the button the user just pressed drops its focus to <body> in Chromium,
+		// which jsdom does not reproduce, so the attribute is what is read.
+		getHealth.mockResolvedValue({ status: "ok", version: "1.0.0", workers: 8 });
+		restartEngine.mockReturnValue(new Promise(() => {}));
+		useEngineStore.getState().addRestartRequiredKey("dbCacheSize");
+		renderDock(makeClient());
+
+		fireEvent.click(restartButton());
+		const busy = await screen.findByRole("button", { name: /Restarting…/i });
+		expect(busy).toHaveAttribute("aria-disabled", "true");
+		expect(busy).not.toBeDisabled();
+		expect(busy.tabIndex).toBe(0);
+		await waitFor(() => expect(restartEngine).toHaveBeenCalledTimes(1));
+
+		fireEvent.click(busy);
+		expect(restartEngine).toHaveBeenCalledTimes(1);
+	});
+
 	it("is not talked out of the window by an answer from the engine it just killed", async () => {
 		// The poll can have a question already out when the click lands, and that
 		// answer describes the process the restart is about to kill. Letting it

@@ -192,6 +192,7 @@ export class ErrorBoundary extends Component<Props, State> {
 	};
 
 	handleCopyError = async () => {
+		if (this.state.copied) return;
 		const errorReport = this.generateErrorReport();
 
 		try {
@@ -227,7 +228,7 @@ export class ErrorBoundary extends Component<Props, State> {
 				variant={inline ? "link" : "outline"}
 				size="sm"
 				onClick={this.handleCopyError}
-				disabled={this.state.copied}
+				unavailable={this.state.copied}
 				className={inline ? "h-auto p-0" : undefined}
 			>
 				{this.renderCopyLabel()}
@@ -316,7 +317,7 @@ export class ErrorBoundary extends Component<Props, State> {
 								variant="outline"
 								onClick={this.handleCopyError}
 								className="flex-1"
-								disabled={copied}
+								unavailable={copied}
 							>
 								{this.renderCopyLabel()}
 							</Button>
