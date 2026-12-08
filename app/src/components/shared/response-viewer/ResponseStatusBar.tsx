@@ -97,6 +97,14 @@ export interface ResponseStatusBarProps {
 	 */
 	streaming?: { events: number; sentAt?: number; pressedAt?: number };
 	/**
+	 * The Send press (epoch ms) of a buffered Send in flight over this exchange (#4230); set only
+	 * while it runs. The previous exchange's figures stay, dimmed by the bar itself rather than by
+	 * `className`, since a parent's opacity cannot be lifted from a child, and the age chip's
+	 * slot counts "Sending..." from the press at full opacity. Ignored beside `streaming`, which
+	 * already draws a clock. Absent: `className` carries any dim.
+	 */
+	sendingFrom?: number;
+	/**
 	 * What schema checking found (#628); absent for a collection binding no OpenAPI document, when
 	 * the bar shows nothing.
 	 */
@@ -139,6 +147,7 @@ export function ResponseStatusBar({
 	receivedAt,
 	restoredFrom,
 	streaming,
+	sendingFrom,
 	validation,
 	className,
 }: ResponseStatusBarProps) {
@@ -157,6 +166,13 @@ export function ResponseStatusBar({
 
 	const age = at ? { at, fromRun: !!restoredFrom } : null;
 	const clockFrom = streaming?.pressedAt ?? streaming?.sentAt;
+	const resendFrom = streaming ? undefined : sendingFrom;
+	// The transition stays on the groups across the dim lifting, so the exchange fades back in
+	// rather than snapping, as the root's did.
+	const groupDim = cn(
+		"transition-opacity duration-150",
+		resendFrom !== undefined && "opacity-60"
+	);
 	const restoredRows: TimeRow[] = restoredFrom
 		? [
 				{ label: "Source", value: "Restored from a stored run" },
@@ -192,7 +208,7 @@ export function ResponseStatusBar({
 			<StatusCodeBadge
 				status={status}
 				statusText={statusText}
-				className="h-5 px-1.5 text-micro"
+				className={cn("h-5 px-1.5 text-micro", groupDim)}
 			/>
 
 			{/*
@@ -219,11 +235,19 @@ export function ResponseStatusBar({
 			 * variant="chip" rule).
 			 */}
 			{validation && (
-				<ValidationChip validation={validation} className="shrink-0 whitespace-nowrap" />
+				<ValidationChip
+					validation={validation}
+					className={cn("shrink-0 whitespace-nowrap", groupDim)}
+				/>
 			)}
 
 			{time !== undefined && (
-				<div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground">
+				<div
+					className={cn(
+						"flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground",
+						groupDim
+					)}
+				>
 					<Clock className="size-icon-sm" />
 					<span className="tabular-nums">
 						{clockFrom !== undefined ? (
@@ -248,7 +272,10 @@ export function ResponseStatusBar({
 
 			{size !== undefined && (
 				<div
-					className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground"
+					className={cn(
+						"flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground",
+						groupDim
+					)}
 					title={responseSizeTip(headers)}
 				>
 					<FileText className="size-icon-sm" />
@@ -263,7 +290,7 @@ export function ResponseStatusBar({
 			{httpVersionDowngraded && (
 				<HttpVersionDowngradeNote
 					httpVersion={httpVersion}
-					className="shrink-0 whitespace-nowrap"
+					className={cn("shrink-0 whitespace-nowrap", groupDim)}
 				/>
 			)}
 
@@ -275,7 +302,10 @@ export function ResponseStatusBar({
 			 */}
 			{clientCertificate && (
 				<div
-					className="flex min-w-0 max-w-full items-center gap-1.5 text-xs text-muted-foreground"
+					className={cn(
+						"flex min-w-0 max-w-full items-center gap-1.5 text-xs text-muted-foreground",
+						groupDim
+					)}
 					title={
 						`Client certificate registered for ${clientCertificate} was offered ` +
 						`(Settings › Network & connectivity).`
@@ -292,20 +322,32 @@ export function ResponseStatusBar({
 			 * beside it as it is now, or a version from several edits ago. Labelled apart: "from
 			 * run" carries the run's identity and id in the tooltip; a live one is its age. Text,
 			 * no `bg-`, so no Badge (badge-hover.test.tsx), at the far end rather than among the
-			 * exchange's own figures.
+			 * exchange's own figures. While a buffered Send runs over the exchange (#4230) the slot is
+			 * the Send's clock instead, at full opacity: the age says whether the exchange answers the
+			 * request as it is, and a Send in flight is asking that again. Text, never a live region:
+			 * `ResponseAnnouncer` owns what is announced.
 			 */}
-			{age && (
+			{resendFrom !== undefined ? (
 				<div className="ml-auto flex shrink-0 items-center gap-1.5 whitespace-nowrap text-label text-muted-foreground">
-					{age.fromRun ? (
-						<History className="size-icon-sm" />
-					) : (
-						<Clock className="size-icon-sm" />
-					)}
-					<span>
-						{age.fromRun ? "from run - " : ""}
-						<TimeValue value={age.at} style="relative" extraRows={restoredRows} />
+					<Clock className="size-icon-sm" />
+					<span className="tabular-nums">
+						Sending… <ElapsedClock from={resendFrom} />
 					</span>
 				</div>
+			) : (
+				age && (
+					<div className="ml-auto flex shrink-0 items-center gap-1.5 whitespace-nowrap text-label text-muted-foreground">
+						{age.fromRun ? (
+							<History className="size-icon-sm" />
+						) : (
+							<Clock className="size-icon-sm" />
+						)}
+						<span>
+							{age.fromRun ? "from run - " : ""}
+							<TimeValue value={age.at} style="relative" extraRows={restoredRows} />
+						</span>
+					</div>
+				)
 			)}
 		</div>
 	);

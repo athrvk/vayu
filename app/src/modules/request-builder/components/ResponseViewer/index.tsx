@@ -417,6 +417,12 @@ export default function ResponseViewer() {
 	 */
 	const busy = isExecuting;
 	const staleClass = cn("transition-opacity duration-150", busy && "opacity-60");
+	/*
+	 * A buffered Send's own clock, drawn in the band's trailing slot at full opacity (#4230); the
+	 * band then dims its own groups, since the root's opacity cannot be lifted for one child. A
+	 * request with no id has no press and keeps the root's dim alone.
+	 */
+	const sendingFrom = busy && !isStreaming ? pressedAtByRequest : null;
 
 	/*
 	 * Every tab always renders: a tab set that shrank by response let a tab chosen on one response
@@ -611,7 +617,8 @@ export default function ResponseViewer() {
 			 * instead: 32px (ResponseStatusBar).
 			 */}
 			<ResponseStatusBar
-				className={staleClass}
+				className={sendingFrom === null ? staleClass : undefined}
+				sendingFrom={sendingFrom ?? undefined}
 				status={shown.status}
 				statusText={shown.statusText}
 				// The placeholder's `time` is 0, a stand-in the live clock covers while the stream runs;
