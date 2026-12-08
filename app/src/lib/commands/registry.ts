@@ -73,6 +73,7 @@ import {
 	useTabsStore,
 	type TabType,
 } from "@/stores";
+import { togglePanel } from "@/components/layout/panel-focus";
 import { closeTabFromKeyboard } from "@/components/layout/tab-focus";
 import { APP_SETTINGS_PANELS } from "@/modules/settings/main/app-panels";
 import { ENGINE_SETTINGS_CATEGORIES } from "@/modules/settings/engine-categories";
@@ -353,7 +354,7 @@ const ACTION_COMMANDS: readonly Command[] = [
 		group: "action",
 		icon: PanelLeft,
 		shortcut: TOGGLE_DRAWER_CHORD,
-		perform: () => useLayoutStore.getState().toggleDrawer(),
+		perform: () => togglePanel("drawer"),
 	},
 	{
 		id: "toggle-context-bar",
@@ -362,7 +363,7 @@ const ACTION_COMMANDS: readonly Command[] = [
 		group: "action",
 		icon: PanelRight,
 		shortcut: TOGGLE_CONTEXT_BAR_CHORD,
-		perform: () => useLayoutStore.getState().toggleContextBar(),
+		perform: () => togglePanel("context"),
 	},
 	{
 		id: "toggle-bottom-panel",
@@ -371,7 +372,7 @@ const ACTION_COMMANDS: readonly Command[] = [
 		group: "action",
 		icon: PanelBottomOpen,
 		shortcut: TOGGLE_BOTTOM_PANEL_CHORD,
-		perform: () => useLayoutStore.getState().toggleBottomPanel(),
+		perform: () => togglePanel("bottom"),
 	},
 	{
 		id: "toggle-response-position",

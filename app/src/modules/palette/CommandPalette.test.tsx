@@ -37,6 +37,9 @@ import { useSettingsStore } from "@/modules/settings/settings-store";
 import { useLiveCommandSurfaceStore, type CommandContext } from "@/lib/commands";
 import { CLOSE_TAB_CHORD } from "@/constants/shortcuts";
 import { tabElementId } from "@/components/layout/tab-aria";
+import { BottomPanelButton } from "@/components/layout/BottomPanelButton";
+import { regionProps } from "@/components/layout/region-focus";
+import { BOTTOM_PANEL_LABEL } from "@/constants/layout";
 import { formatNumber } from "@/lib/format-number";
 import { chordKeys, isMac } from "@/lib/platform";
 import { formatInstant } from "@/lib/time-value";
@@ -1110,6 +1113,67 @@ describe("closing", () => {
 			await waitFor(() =>
 				expect(document.activeElement).toBe(screen.getByLabelText("New tab"))
 			);
+		});
+	});
+
+	/*
+	 * The palette closes before the command runs and restores focus to where it was, so a panel
+	 * command meets focus back inside the panel it closes (#4222) and hands it to the toggle.
+	 */
+	describe("Show or hide the console", () => {
+		function PanelStandIn() {
+			const open = useLayoutStore((s) => s.bottomPanelOpen);
+			return open ? (
+				<section aria-label="console stand-in" {...regionProps("bottom-panel")}>
+					<button>inside the panel</button>
+				</section>
+			) : null;
+		}
+
+		function renderWithPanel() {
+			return render(
+				<QueryClientProvider client={new QueryClient()}>
+					<input aria-label="outside" />
+					<PanelStandIn />
+					<BottomPanelButton />
+					<CommandPalette />
+				</QueryClientProvider>
+			);
+		}
+
+		function pickToggle() {
+			open();
+			typeQuery("hide the console");
+			act(() => {
+				screen.getByText(`Show or hide the ${BOTTOM_PANEL_LABEL.toLowerCase()}`).click();
+			});
+		}
+
+		it("leaves focus on the Dock's button when focus was inside the panel", async () => {
+			useLayoutStore.setState({ bottomPanelOpen: true });
+			renderWithPanel();
+			screen.getByRole("button", { name: "inside the panel" }).focus();
+
+			pickToggle();
+
+			await waitFor(() => expect(useLayoutStore.getState().bottomPanelOpen).toBe(false));
+			await waitFor(() =>
+				expect(document.activeElement).toBe(
+					screen.getByRole("button", { name: BOTTOM_PANEL_LABEL })
+				)
+			);
+		});
+
+		it("leaves focus where it was when it was outside the panel", async () => {
+			useLayoutStore.setState({ bottomPanelOpen: true });
+			renderWithPanel();
+			const outside = screen.getByLabelText("outside");
+			outside.focus();
+
+			pickToggle();
+
+			await waitFor(() => expect(useLayoutStore.getState().bottomPanelOpen).toBe(false));
+			await waitFor(() => expect(document.activeElement).toBe(outside));
 		});
 	});
 

@@ -57,6 +57,7 @@ import { RunAnnouncer } from "./RunAnnouncer";
 import { TabStrip } from "./TabStrip";
 import { tabElementId, tabPanelElementId } from "./tab-aria";
 import { closeTabFromKeyboard } from "./tab-focus";
+import { togglePanel } from "./panel-focus";
 import { cycleRegionFocus, focusRequestUrl, regionProps } from "./region-focus";
 import { CommandPalette } from "@/modules/palette";
 import { DetailSkeleton } from "@/components/shared/DetailSkeleton";
@@ -187,10 +188,7 @@ export default function Shell() {
 	 * one dialog's open state), and both reach the same creation path.
 	 */
 	const { newRequest, pickerProps } = useNewRequest();
-	const toggleDrawer = useLayoutStore((s) => s.toggleDrawer);
 	const activateDrawerView = useLayoutStore((s) => s.activateDrawerView);
-	const toggleContextBar = useLayoutStore((s) => s.toggleContextBar);
-	const toggleBottomPanel = useLayoutStore((s) => s.toggleBottomPanel);
 	const toggleResponsePosition = useLayoutStore((s) => s.toggleResponsePosition);
 	const revealDrawerView = useLayoutStore((s) => s.revealDrawerView);
 	const triggerSave = useSaveStore((s) => s.triggerSave);
@@ -306,17 +304,17 @@ export default function Shell() {
 			}
 			if (matchesChord(e, TOGGLE_DRAWER_CHORD)) {
 				e.preventDefault();
-				toggleDrawer();
+				togglePanel("drawer");
 				return;
 			}
 			if (matchesChord(e, TOGGLE_CONTEXT_BAR_CHORD)) {
 				e.preventDefault();
-				toggleContextBar();
+				togglePanel("context");
 				return;
 			}
 			if (matchesChord(e, TOGGLE_BOTTOM_PANEL_CHORD)) {
 				e.preventDefault();
-				toggleBottomPanel();
+				togglePanel("bottom");
 				return;
 			}
 			if (matchesChord(e, TOGGLE_RESPONSE_POSITION_CHORD)) {
@@ -359,9 +357,6 @@ export default function Shell() {
 		return () => window.removeEventListener("keydown", handleKeyDown);
 	}, [
 		triggerSave,
-		toggleDrawer,
-		toggleContextBar,
-		toggleBottomPanel,
 		toggleResponsePosition,
 		activateDrawerView,
 		openTab,

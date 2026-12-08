@@ -21,6 +21,7 @@ Which tool holds a rule decides what breaking it looks like: a lint error on the
 | A control with no visible label of its own (a standalone select, an inline rename field, a popover dialog, an icon-only table header) is named by `aria-label` or `sr-only` text | the covering test per site, e.g. `AuthPanel.test.tsx`, `CollectionTree.rename.test.tsx`, `VariableTableEditor.banner.test.tsx` |
 | A list of ticks is a named group (`fieldset` + `legend`, described by its hint), and a tick that deletes names its action ("Delete search (tool)"); a disabled tick is described by why | `McpReimportDiff.test.tsx`, `SpecSync.test.tsx` |
 | A tree row's accessible name is its own name: `aria-labelledby` on the `role="treeitem"` points at the name element (the method badge first for a request), omitted while the name is a rename field | `CollectionTree.a11y.test.tsx`, `VariablesCategoryTree.keyboard.test.tsx` |
+| A panel that closes around focus hands it to its toggle (the rail button, the Dock's console button), so a keyboard close never leaves focus on `<body>` | `Shell.chords.test.tsx`, `ContextBar.close-focus.test.tsx`, `CommandPalette.test.tsx` |
 | Every region of the window but the tab strip (the main pane's own header, by design) is a stop in the F6 cycle | `region-focus.test.ts`, `region-focus.markers.test.ts` |
 | A tab's main pane has one `h1`, and no heading under it skips a level | `heading-outline.testkit.tsx`'s `expectOneTopHeading`, one case per tab root... [Details](#one-top-heading-per-tab-in-full) |
 | Every `role="img"` carries an `aria-label` on the same element; a chart is one (`UPlotChart`'s required `ariaLabel`) | `role-img-labelled.test.ts`, `UPlotChart.test.tsx`, `chartLabel.test.ts` |
@@ -28,6 +29,11 @@ Which tool holds a rule decides what breaking it looks like: a lint error on the
 | A bar that measures progress is the `Progress` primitive, named | `ProgressCard.test.tsx` |
 | An element that renders text never paints a translucent accent (`bg-primary/<n>`, `bg-status-<name>-fill/<n>`) behind it; the opaque `--primary-tint` family is held to 4.5:1 per scheme instead | `accent-alpha-under-text.test.ts`, `color-scheme-contrast.test.ts` |
 | A `jsx-a11y` suppression carries a reason and is listed below | `a11y-suppressions.test.ts` |
+
+**A panel that closes around focus hands it to its toggle.**
+A closed panel is not in the DOM, so the element holding focus is removed and Chromium falls to `<body>`: the focus ring is gone, a screen reader is left at the document, and the next F6 restarts at the title bar.
+Every keyboard route that closes the sidebar, the context bar or the bottom panel (the chord, the palette row, the context bar's Close button, Escape on an overlaying panel) moves focus first, to the rail button or the Dock's console button, through `togglePanel` in `panel-focus.ts`.
+Opening leaves focus where it was.
 
 **A list of ticks is a group, and a tick's name is its action.**
 A screen reader hears a bare checkbox's name and nothing of the list around it, so the Import dialog's re-import report (`McpReimportDiff`) and the Spec tab's Sync section (`SpecSync`) draw each list as a `fieldset` whose `legend` is the visible title and whose `aria-describedby` is the hint under it (the same `fieldset`/`legend` pair `ImportMcpForm` uses).
