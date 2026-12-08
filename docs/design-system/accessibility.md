@@ -21,6 +21,7 @@ Which tool holds a rule decides what breaking it looks like: a lint error on the
 | A control with no visible label of its own (a standalone select, an inline rename field, a popover dialog, an icon-only table header) is named by `aria-label` or `sr-only` text | the covering test per site, e.g. `AuthPanel.test.tsx`, `CollectionTree.rename.test.tsx`, `VariableTableEditor.banner.test.tsx` |
 | A list of ticks is a named group (`fieldset` + `legend`, described by its hint), and a tick that deletes names its action ("Delete search (tool)"); a disabled tick is described by why | `McpReimportDiff.test.tsx`, `SpecSync.test.tsx` |
 | A tree row's accessible name is its own name: `aria-labelledby` on the `role="treeitem"` points at the name element (the method badge first for a request), omitted while the name is a rename field | `CollectionTree.a11y.test.tsx`, `VariablesCategoryTree.keyboard.test.tsx` |
+| A control that becomes unavailable by its own press keeps focus: it is `Button`'s `unavailable` (`aria-disabled`, still a tab stop), never `disabled` set on the control that holds focus | `button.test.tsx` (the attribute, the tab stop, click, Enter and Space swallowed), `press-feedback.test.ts`, the covering test per converted site |
 | A panel that closes around focus hands it to its toggle (the rail button, the Dock's console button), so a keyboard close never leaves focus on `<body>` | `Shell.chords.test.tsx`, `ContextBar.close-focus.test.tsx`, `CommandPalette.test.tsx` |
 | Every region of the window but the tab strip (the main pane's own header, by design) is a stop in the F6 cycle | `region-focus.test.ts`, `region-focus.markers.test.ts` |
 | A tab's main pane has one `h1`, and no heading under it skips a level | `heading-outline.testkit.tsx`'s `expectOneTopHeading`, one case per tab root... [Details](#one-top-heading-per-tab-in-full) |
@@ -29,6 +30,13 @@ Which tool holds a rule decides what breaking it looks like: a lint error on the
 | A bar that measures progress is the `Progress` primitive, named | `ProgressCard.test.tsx` |
 | An element that renders text never paints a translucent accent (`bg-primary/<n>`, `bg-status-<name>-fill/<n>`) behind it; the opaque `--primary-tint` family is held to 4.5:1 per scheme instead | `accent-alpha-under-text.test.ts`, `color-scheme-contrast.test.ts` |
 | A `jsx-a11y` suppression carries a reason and is listed below | `a11y-suppressions.test.ts` |
+
+**A control that becomes unavailable by its own press keeps focus.**
+Chromium moves focus to `<body>` when the focused button gets the `disabled` attribute and does not restore it when the attribute lifts, so Enter and Space then do nothing, a screen reader is left at the document, and F6 starts again at the title bar.
+jsdom keeps focus on such a button, so a `document.activeElement` assertion passes either way; the test reads the attribute.
+A paging button that loads, a Clear that empties its own list, a Back at the first step: `Button`'s `unavailable` renders `aria-disabled="true"`, swallows the click and stays in the tab order.
+Plain `disabled` stays for a control gated by something else, which nobody is focused on when it changes; `docs/app/COMPONENTS/ui-primitives.md` has the pair.
+A control that unmounts when it finishes hands focus to a named neighbour by hand, as a closing panel does.
 
 **A panel that closes around focus hands it to its toggle.**
 A closed panel is not in the DOM, so the element holding focus is removed and Chromium falls to `<body>`: the focus ring is gone, a screen reader is left at the document, and the next F6 restarts at the title bar.

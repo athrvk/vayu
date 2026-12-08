@@ -40,6 +40,23 @@ input, and puts `id` there too so a `<Label htmlFor>` names the field rather tha
 the wrapper `div`. `size` is the variant, not the native numeric `size`
 attribute, which `Input` omits.
 
+## `button`
+
+`Button` (and `TooltipIconButton`, which spreads its props onto it) has two ways to be off, and the caller picks by what the user is doing at that moment (#4226).
+
+- **`disabled`** is for a control gated by something else: Export with nothing held, Jump with no time typed, a Save while another action runs.
+  Nobody has focus on it when it changes.
+  The browser drops it from the tab order and `pointer-events-none` keeps the pointer off it, so a reason goes through `DisabledHint` (below).
+- **`unavailable`** is for a control that goes quiet *because it was just pressed*: a paging button while the page loads, Clear once the list is empty, Back at the first step, Copy while "Copied" shows.
+  It renders `aria-disabled="true"` and no `disabled` attribute, so the element stays focused and in the tab order, and a screen reader reads it as unavailable.
+  Setting `disabled` on a focused button sends focus to `<body>` in Chromium and does not give it back when the button is enabled again; the user loses their place and F6 restarts at the title bar.
+
+`unavailable` swallows the click, which covers Enter and Space (a native button turns both into a click), and keeps it from reaching an ancestor, as a disabled button's would not.
+It carries the same dimmed, pointer-inert look as `disabled` (`aria-disabled:opacity-50 aria-disabled:pointer-events-none` in `button-variants.ts`), and `index.css`'s press shrink skips it.
+With `asChild`, a handler on the child itself still runs, because Slot calls it before the Button's.
+A control that unmounts when it is done needs the hand-off of focus too, which no primitive can give.
+`button.test.tsx` holds the state; `press-feedback.test.ts` holds the press shrink.
+
 ## `dialog-cancel-button`
 
 `DialogCancelButton` is the only thing that draws a **Cancel** (issue #1693).
@@ -68,6 +85,7 @@ Crossing the gate swaps the child's DOM node, so a test must re-query it. A
 disabled menu item is the exception: `RowAction`'s `disabledReason` draws the
 reason on the item (see Row and tab actions menu above). The rule and the
 wording guidance are in [design-system/index.md](../../design-system/index.md).
+`DisabledHint` is for the `disabled` state, a control that is off for a reason the user can act on. A control that is `unavailable` because of its own press is focused and needs no second tab stop.
 
 ## `dialog`
 

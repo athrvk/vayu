@@ -1133,8 +1133,11 @@
 	 * `scale`, not `transform: scale()` - the standalone property composes with
 	 * any `transform` the element already carries rather than clobbering it
 	 * (same reasoning as the Dialog `translate` comment further down).
+	 *
+	 * Not on `[aria-disabled="true"]`: that is `Button`'s `unavailable` state, which keeps focus,
+	 * so Space on it would otherwise shrink a control that does nothing.
 	 */
-	:where([data-slot="button"]):active {
+	:where([data-slot="button"]:not([aria-disabled="true"])):active {
 		scale: 0.98;
 	}
 

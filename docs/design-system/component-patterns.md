@@ -98,6 +98,7 @@ Three shapes, one rule each, decided once here rather than per module (issue #16
   `Loader2` (`size-icon` or `size-icon-sm`, `animate-spin`) inside the button or row that triggered it - Send, Stop, Save, a per-row purge.
   The spinner is always that glyph: a bordered `div` with a transparent top edge is a further idiom, and `loading-idioms.test.ts` fails on it.
   The control that was clicked is what shows it is working; nothing else on the pane should move.
+  That control is still focused, and still a tab stop: it is `Button`'s `unavailable` while the work runs, never `disabled` (see the accessibility page's "A control that becomes unavailable by its own press keeps focus").
 - **A multi-step job is a progress view.**
   `ImportProgressView` and its kin - several named steps with their own state, not a single spinner standing in for all of them.
 
