@@ -602,6 +602,39 @@ TEST_F (RunExportSchemaTest, AnAssertionBudgetValidatesWithBothPopulations) {
     EXPECT_FALSE (checks[1].contains ("sampleRate"));
 }
 
+// #4227: a custom budget the run could not judge keeps its reason through the
+// allowlist, validates, and still reads `not evaluated` in the text formats.
+// Mutation check: drop the `unevaluatedReason` pick in `threshold_check` and
+// the presence assertions fail; drop the property from the schema and the
+// validation does.
+TEST_F (RunExportSchemaTest, ACustomBudgetsUnevaluatedReasonValidatesAndRenders) {
+    const json mismatch = { { "code", "stat_not_of_type" }, { "metricType", "counter" } };
+    json summary          = healthy_summary ();
+    summary["thresholds"] = {
+        { "checks",
+        json::array ({ { { "metric", "custom.failed_logins.p50" }, { "limit", 0 }, { "passed", false },
+                       { "evaluated", false }, { "unevaluatedReason", mismatch } },
+        { { "metric", "custom.typo.p95" }, { "limit", 50 }, { "passed", false }, { "evaluated", false },
+        { "unevaluatedReason", { { "code", "not_recorded" }, { "unlisted", "dropped" } } } } }) },
+        { "passed", 0 }, { "failed", 2 }
+    };
+    seed ("run_custom_reason", vayu::RunStatus::Completed, summary);
+
+    const json document = expect_valid (json{ { "runId", "run_custom_reason" } });
+    const json& checks = document["report"]["thresholdValidation"]["checks"];
+    ASSERT_EQ (checks.size (), 2u) << document.dump (2);
+    EXPECT_EQ (checks[0].value ("unevaluatedReason", json ()), mismatch);
+    EXPECT_EQ (checks[1].value ("unevaluatedReason", json ()),
+    (json{ { "code", "not_recorded" } }));
+
+    auto [status, envelope] = vayu::http::routes::export_run_report_response (
+    *db_, json{ { "runId", "run_custom_reason" }, { "format", "markdown" } });
+    ASSERT_EQ (status, 200) << envelope.dump ();
+    const std::string text = envelope["text"].get<std::string> ();
+    EXPECT_NE (text.find ("custom.failed_logins.p50"), std::string::npos) << text;
+    EXPECT_NE (text.find ("not evaluated"), std::string::npos) << text;
+}
+
 TEST_F (RunExportSchemaTest, AStoppedRunValidates) {
     seed ("run_stopped", vayu::RunStatus::Stopped,
     json{ { "total_requests", 5 }, { "cancelled", 2 },

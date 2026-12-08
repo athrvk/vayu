@@ -17,7 +17,7 @@
  * `Database`-and-HdrHistogram header, to name three values.
  * `metrics_collector.hpp` includes this one too, so `MetricsCollector`'s own
  * API is the single place the enum's *meaning* is documented; this file only
- * keeps three modules agreeing on its values.
+ * keeps the modules agreeing on its values and their wire names.
  */
 
 #include <cstdint>
@@ -32,5 +32,16 @@ enum class CustomMetricType : std::uint8_t {
     Counter, ///< A running total, incremented by each recorded value.
     Rate,    ///< Share of recorded values that were true, as a percentage.
 };
+
+/// The wire name of @p type: a `metric.record` element's `type`, the report's
+/// `customMetrics.<name>.type` and a threshold check's `unevaluatedReason`.
+constexpr const char* custom_metric_type_name (CustomMetricType type) {
+    switch (type) {
+    case CustomMetricType::Trend: return "trend";
+    case CustomMetricType::Counter: return "counter";
+    case CustomMetricType::Rate: return "rate";
+    }
+    return "trend"; // Unreachable for a value the enum actually holds.
+}
 
 } // namespace vayu::core

@@ -258,6 +258,8 @@ constexpr auto THRESHOLD_KEYS =
 std::to_array<std::string_view> ({ "passed", "failed", "verdict" });
 constexpr auto THRESHOLD_CHECK_KEYS = std::to_array<std::string_view> (
 { "metric", "limit", "actual", "passed", "evaluated", "sampleRate" });
+constexpr auto UNEVALUATED_REASON_KEYS =
+std::to_array<std::string_view> ({ "code", "metricType" });
 constexpr auto ASSERTION_POPULATION_KEYS =
 std::to_array<std::string_view> ({ "passed", "failed" });
 constexpr auto ASSERTION_COUNT_KEYS =
@@ -411,6 +413,9 @@ ordered lifecycle_section (const json& lifecycle) {
 
 ordered threshold_check (const json& check) {
     ordered out = pick (check, THRESHOLD_CHECK_KEYS);
+    if (const json& reason = member (check, "unevaluatedReason"); reason.is_object ()) {
+        out["unevaluatedReason"] = pick (reason, UNEVALUATED_REASON_KEYS);
+    }
     for (const char* population : { "assertionsExact", "assertionsSampled" }) {
         if (const json& totals = member (check, population); totals.is_object ()) {
             out[population] = pick (totals, ASSERTION_POPULATION_KEYS);

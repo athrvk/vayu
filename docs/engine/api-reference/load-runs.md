@@ -287,6 +287,9 @@ Since a script error no longer ends the iteration (issue #2526), the steps after
 
 Unlike the fixed keys, this is a dynamic key family: the route checks the shape (`custom.` prefix, a non-empty name, a stat from the list above) and that the value is a non-negative number, not that `ttfb2` is a name this run's plan actually declares - a `metric.record` on a step the run never reaches, or a plain typo, is not distinguishable from a not-yet-recorded metric at validate time.
 Evaluated the same way an unmeasured latency percentile is: `evaluated: false` when this run's collector never recorded that name, counted toward `failed` rather than a silent pass.
+**The stat must be one the metric's type carries** (#4227): a trend has `p50`, `p95`, `p99` and `max`; a counter and a rate have `value` and `rate`.
+Any other pairing (a counter on `p50`, a trend on `value`) has no figure to judge, so it is `evaluated: false` and counts toward `failed` too, never a `0` that meets the ceiling.
+Either way the check names why in [`unevaluatedReason`](collection-runs.md): `not_recorded`, or `stat_not_of_type` with the type the run recorded.
 The test is the entry's `count` (records, not the total - see [`customMetrics`](runs.md#get-runsrunidreport)), so a counter nothing recorded through is unevaluated while a counter recorded only by zero is evaluated with `actual: 0`, which is what lets `{"custom.failures.value": 0}` pass a run that saw none (#1937).
 A counter never goes negative: `pm.metrics.counter` throws on a negative or non-finite increment, and `metric.record` reports `error` for one and records nothing.
 **Every run mode is judged**, the same rule the fixed keys follow (#1564): `execute_scenario_run` folds `summary.custom_metrics` into the same `RunSummaryInputs` it evaluates thresholds against for a collection (sequential, design-mode) run, not only a load run.

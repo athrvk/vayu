@@ -629,6 +629,16 @@
                   "actual": {"type": "number"},
                   "passed": {"type": "boolean"},
                   "evaluated": {"type": "boolean"},
+                  "unevaluatedReason": {
+                    "description": "custom.<name>.<stat> only, on an unevaluated check: not_recorded when the run recorded no value under the name, stat_not_of_type (with the metric's metricType) when the stat is not one that type carries.",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["code"],
+                    "properties": {
+                      "code": {"enum": ["not_recorded", "stat_not_of_type"]},
+                      "metricType": {"enum": ["trend", "counter", "rate"]}
+                    }
+                  },
                   "assertionsExact": {
                     "description": "maxAssertionFailureRatePct only: assert.* outcomes and inline pm.test calls, counted on every completion.",
                     "$ref": "#/definitions/assertionPopulation"

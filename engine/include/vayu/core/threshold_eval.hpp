@@ -22,10 +22,13 @@
  */
 
 #include <cstddef>
+#include <cstdint>
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
 #include <vector>
+
+#include "vayu/core/custom_metric_type.hpp"
 
 namespace vayu::core {
 
@@ -59,6 +62,18 @@ struct AssertionPopulations {
     size_t sample_rate = 1;
 };
 
+/// Why a `custom.<name>.<stat>` check could not be judged (#4227).
+enum class UnevaluatedCause : std::uint8_t {
+    NotRecorded,   ///< The run recorded no value under the name.
+    StatNotOfType, ///< The stat is not one the metric's type carries.
+};
+
+struct UnevaluatedReason {
+    UnevaluatedCause cause = UnevaluatedCause::NotRecorded;
+    /// The metric's recorded type; meaningful with `StatNotOfType` only.
+    CustomMetricType metric_type = CustomMetricType::Trend;
+};
+
 /// One declared budget and how the run measured against it.
 struct ThresholdCheck {
     /// The wire key the budget was declared under, e.g. "latencyP99Ms".
@@ -72,6 +87,9 @@ struct ThresholdCheck {
     /// check counts toward `failed`: a budget the run could not measure was
     /// not met.
     bool evaluated = true;
+    /// Set on an unevaluated `custom.<name>.<stat>` check only: a fixed-table
+    /// check has one cause, no samples, and names none.
+    std::optional<UnevaluatedReason> unevaluated_reason;
     /// The populations `actual` was judged from, on an evaluated
     /// `maxAssertionFailureRatePct` check only.
     std::optional<AssertionPopulations> assertions;
@@ -140,7 +158,9 @@ evaluate_thresholds (const nlohmann::json& config, const RunSummaryInputs& input
  *
  * A check carrying `assertions` adds `assertionsExact` and `assertionsSampled`
  * (each `{passed, failed}`, both always written), and `sampleRate` only when
- * the sampled population is non-empty.
+ * the sampled population is non-empty. An unevaluated check carrying
+ * `unevaluated_reason` adds `unevaluatedReason`: `{"code": "not_recorded"}`, or
+ * `{"code": "stat_not_of_type", "metricType": "counter"}`.
  */
 [[nodiscard]] nlohmann::json build_threshold_outcome_payload (const ThresholdOutcome& outcome);
 

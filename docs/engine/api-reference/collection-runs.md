@@ -83,6 +83,8 @@ A script failing the same way on every sampled response is one entry with a coun
 **`thresholdValidation`** is one check per declared [budget](load-runs.md#the-thresholds-block-passfail-budgets) with the run's verdict.
 A `maxAssertionFailureRatePct` check also names the two populations it judged (issue #2892): `assertionsSampled` is `testValidation`'s `testsPassed` and `testsFailed`, at `sampleRate`, and `assertionsExact` is the inline assertions counted on every completion that `testValidation` does not see.
 `actual` is the worse of the two failure rates.
+An unevaluated `custom.<name>.<stat>` check names why in `unevaluatedReason` (issue #4227): `{"code": "not_recorded"}` when the run recorded no value under the name, or `{"code": "stat_not_of_type", "metricType": "counter"}` when the stat is not one the metric's [type carries](load-runs.md#the-thresholds-block-passfail-budgets), with the type the run recorded (`trend`, `counter` or `rate`).
+A fixed-key check carries none: its only cause is a run with no samples.
 
 **`assertions`** (issue #3537) is every failed check a load run's verdict reads, in one shape for both load run kinds, judged or not:
 
