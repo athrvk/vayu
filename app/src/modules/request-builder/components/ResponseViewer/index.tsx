@@ -349,7 +349,7 @@ export default function ResponseViewer() {
 	 * erased the status, headers and body the user was reading until the new ones landed. The
 	 * "Loading" rule (docs/design-system/component-patterns.md) puts an in-place action's spinner
 	 * on *that control* (Send relabels itself Sending), and a re-send keeps the previous exchange,
-	 * marked stale (`busy` below). Left here: the first send for a request, and a stream accepted
+	 * marked stale (`isExecuting` below). Left here: the first send for a request, and a stream accepted
 	 * but without headers yet (the send is over, `isExecuting` cleared, no exchange to draw).
 	 */
 	if (!shown && (isExecuting || isStreaming)) {
@@ -415,8 +415,8 @@ export default function ResponseViewer() {
 	 * `isStreaming`: an open stream's pane is being written to, and the band carries its live dot
 	 * and event count.
 	 */
-	const busy = isExecuting;
-	const staleClass = cn("transition-opacity duration-150", busy && "opacity-60");
+	const staleClass = cn("transition-opacity duration-150", isExecuting && "opacity-60");
+	// A buffered Send's clock rides the band's trailing slot (#4230); no press (no id) keeps the root's dim.
 
 	/*
 	 * Every tab always renders: a tab set that shrank by response let a tab chosen on one response
@@ -601,9 +601,9 @@ export default function ResponseViewer() {
 	return (
 		<div
 			className="relative flex-1 flex flex-col surface-card overflow-hidden"
-			aria-busy={busy}
+			aria-busy={isExecuting}
 		>
-			{busy && <SendingWave />}
+			{isExecuting && <SendingWave />}
 			<LiveRegion {...streamAnnouncement} />
 			{/*
 			 * Its own band above the tabs: a response's status is the first thing looked at, and a
@@ -611,7 +611,8 @@ export default function ResponseViewer() {
 			 * instead: 32px (ResponseStatusBar).
 			 */}
 			<ResponseStatusBar
-				className={staleClass}
+				className={isExecuting && pressedAtByRequest !== null ? undefined : staleClass}
+				sendingFrom={isExecuting ? (pressedAtByRequest ?? undefined) : undefined}
 				status={shown.status}
 				statusText={shown.statusText}
 				// The placeholder's `time` is 0, a stand-in the live clock covers while the stream runs;

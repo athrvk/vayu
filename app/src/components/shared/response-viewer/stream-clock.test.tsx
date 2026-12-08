@@ -22,6 +22,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, screen } from "@testing-library/react";
 import { render } from "@/test/render-with-tooltips";
 import { TIMING } from "@/config/timing";
+import { formatBytes } from "@/lib/format-number";
 import { ResponseStatusBar } from "./ResponseStatusBar";
 
 const SENT_AT = 1_700_000_000_000;
@@ -109,5 +110,79 @@ describe("the status bar's time while a stream is open", () => {
 		render(<ResponseStatusBar status={200} time={37} streaming={{ events: 1 }} />);
 
 		expect(screen.getByText("37 ms")).toBeTruthy();
+	});
+});
+
+/**
+ * A buffered Send in flight over the exchange (#4230). The dim is a parent's opacity when it sits
+ * on the root, and a child cannot lift it, so the bar dims its own groups and leaves the clock out.
+ */
+describe("the status bar's trailing slot while a Send is in flight", () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+		vi.setSystemTime(SENT_AT);
+	});
+	afterEach(() => vi.useRealTimers());
+
+	const dimmed = (el: HTMLElement) => el.closest(".opacity-60") !== null;
+	const props = {
+		status: 200,
+		statusText: "OK",
+		time: 1200,
+		size: 2048,
+		receivedAt: new Date(SENT_AT - 60_000).toISOString(),
+	};
+
+	it("counts from the press, at full opacity, in place of the age chip", () => {
+		const { container } = render(<ResponseStatusBar {...props} sendingFrom={SENT_AT - 3200} />);
+
+		// Mutation check: put the dim back on the root (apply it to the outer div) and the
+		// clock sits under it.
+		const clock = screen.getByText(/^Sending… /);
+		expect(clock.textContent).toBe("Sending… 3.20 s");
+		expect(dimmed(clock)).toBe(false);
+		expect(container.querySelector("time")).toBeNull();
+
+		act(() => {
+			vi.advanceTimersByTime(TIMING.STREAM_CLOCK_TICK_MS * 5);
+		});
+		expect(clock.textContent).toBe("Sending… 3.70 s");
+	});
+
+	it("dims the previous exchange's status, time and size, and nothing else", () => {
+		const { container } = render(<ResponseStatusBar {...props} sendingFrom={SENT_AT} />);
+
+		expect(dimmed(screen.getByText(/200/))).toBe(true);
+		expect(dimmed(screen.getByText("1.20 s"))).toBe(true);
+		expect(dimmed(screen.getByText(formatBytes(2048)))).toBe(true);
+		expect((container.firstElementChild as HTMLElement).className).not.toContain("opacity-60");
+	});
+
+	it("is not a live region", () => {
+		const { container } = render(<ResponseStatusBar {...props} sendingFrom={SENT_AT} />);
+
+		expect(container.querySelector("[aria-live], [role=status], [role=alert]")).toBeNull();
+	});
+
+	it("draws one clock when a stream is open as well", () => {
+		render(
+			<ResponseStatusBar
+				{...props}
+				streaming={{ events: 0, pressedAt: SENT_AT - 2000 }}
+				sendingFrom={SENT_AT - 9000}
+			/>
+		);
+
+		expect(screen.queryByText(/^Sending… /)).toBeNull();
+		expect(screen.getByText("2.00 s")).toBeTruthy();
+		expect(screen.queryByText("9.00 s")).toBeNull();
+	});
+
+	it("without the press, draws the age chip and leaves the dim to `className`", () => {
+		const { container } = render(<ResponseStatusBar {...props} className="opacity-60" />);
+
+		expect(screen.queryByText(/^Sending… /)).toBeNull();
+		expect(container.querySelector("time")).not.toBeNull();
+		expect((container.firstElementChild as HTMLElement).className).toContain("opacity-60");
 	});
 });

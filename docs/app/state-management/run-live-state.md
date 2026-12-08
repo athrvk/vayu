@@ -268,7 +268,7 @@ Both the provider and the viewer select against `requestId`, which is what stops
   finalized: boolean            // Claimed by its finalisation: fetching or landed (#3382)
   replacedFeeds: Record<string, { runId; sent; requestName; sentAt; leftOut; finalized }> // Request id -> run whose live feed another request's stream took over
   sendCounts: Record<string, number> // Sends begun per request; a newer one overtakes a late finalisation
-  presses: Record<string, number> // Epoch ms of each request's latest Send press, stamped by `beginSend` (#4007); the response pane reads it for the placeholder clock (#4054)
+  presses: Record<string, number> // Epoch ms of each request's latest Send press, stamped by `beginSend` (#4007); the response pane reads it for the placeholder clock (#4054) and, over a shown response, the band's "Sending…" slot (#4230)
   displaced: { requestId; runId; sent; requestName; sentAt; leftOut } | null // Live feed `handOver` emptied, recorded by the next `startStream`
 }
 ```
@@ -283,6 +283,7 @@ The Events tab treats `""` as no text on both sides, so a path that matched noth
 `pressedAt` and `sentAt` are two zeros for one stream (#4007): the status bar's live clock counts from the press, so the pre-request script is on it, while the Events offsets and the Timing tab's first event count from `sentAt`, when the `202` landed.
 `beginSend` stamps `presses[requestId]` and `startStream` copies it into `pressedAt`, falling back to `sentAt` for a request with no id (an unsaved one never reaches `beginSend`).
 The response pane reads `presses` itself for the placeholder's clock, before any `202` and so before `pressedAt` exists (null until `startStream`, stale across re-sends); an unsaved request has no stamp and the placeholder draws no clock (#4054).
+The same stamp starts the band's clock while a buffered Send runs over the previous exchange (#4230), which the placeholder never covers: `ResponseViewer` passes it as `sendingFrom` only while `isExecuting` and no stream is open.
 The stamps are kept per request rather than in one slot, so another request's Send pressed during a script wait cannot move this stream's zero; they outlive the stream fields, so `handOver` leaves them and `clear` drops them with `sendCounts`.
 `pressedAt` is not in the Send snapshot: the clock runs only while the stream is held, and a displaced or finalised run reads the stored trace.
 
