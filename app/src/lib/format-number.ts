@@ -58,8 +58,9 @@ export function formatTrimmed(value: number, digits: number): string {
 /**
  * A figure a user or a script wrote down (a custom metric, a threshold's budget): a whole number
  * as-is, since trailing zeros are noise on one (12 -> "12"), anything else to exactly two decimals
- * (85.5 -> "85.50", 1234.567 -> "1234.57"). The run's Overview, the Compare view and the threshold
- * verdict all read a custom figure through this, so the three cannot disagree.
+ * (85.5 -> "85.50", 1234.567 -> "1234.57"). The run's Overview and the Compare view read a custom
+ * figure through this, so the two cannot disagree. A budget's figures go through
+ * `formatBudgetFigures`, which starts from this tier.
  */
 export function formatWholeOrTwoDecimals(value: number): string {
 	return Number.isInteger(value) ? String(value) : formatFixed(value, 2);
