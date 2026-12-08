@@ -40,10 +40,10 @@ export interface ResponseData {
 	 * The reply is MCP: `ResponseState.mcp` is present, the engine's `mcp` node (#4038). Draws the
 	 * tool result above the body in the Response tab; a caller that cannot say leaves it unset and
 	 * the body keeps the tab alone. It carries the engine's final response when the node holds one
-	 * whole, and the request body a streamed body's `id` is matched against when the caller knows it
-	 * (#4234).
+	 * whole, and the request body (or, for a load sample, the recorded `id`) a streamed body's `id`
+	 * is matched against when the caller knows it (#4234).
 	 */
-	mcp?: Pick<McpReplySource, "response" | "requestBody">;
+	mcp?: Pick<McpReplySource, "response" | "requestBody" | "requestId">;
 	/** The body is a prefix (the engine stopped reading it, or storage cut it): no result is read from it. */
 	bodyIncomplete?: boolean;
 	status?: number;

@@ -236,9 +236,10 @@ The selected chip is local unless the owner passes `filter` / `onFilterChange`; 
 Each header carries a "Copy for agent" icon button (`runSampleReference`, #2047) in `SampledExchange`'s `actions` slot, outside the toggle.
 An open row also states what its trace carries (`SampleTraceDetails.tsx`, in the `details` slot): "Error type", "Data row: N" (`trace.dataRowIndex`, row 0 included, #449) and the "Failed tests (N)" list of `trace.failures` (#111, masked through `useSentRequestMasker`, #4170); a slow sample gets the "Slow request" `Callout` with its `totalMs` against `thresholdMs`, both through `formatLatency` (the elapsed time is left out when the trace has none, rather than printing a bare unit); each header's latency reads through `formatLatency` too.
 The captured bodies come from `GET /runs/:id/samples`, requested only once a row is open and joined to the row by `sample.id`; a body the engine spells `bodyEncoding: "base64"` is decoded by `capturedBody` (`sample-body.ts`) before the viewer sees it (#3159)
-A sample whose trace carries the engine's flat `mcp` node (`RunResultTrace.mcp`, `{}` on every kept trace of an `mcp` request, #4129) has its tool result drawn above the raw reply by the response viewer, as a step's is.
-The card passes `mcp: trace?.mcp && {}` and `bodyIncomplete` from the capture's `bodyTruncated`, so a cut capture keeps the truncation notice and the raw reply with no result view.
-A load sample keeps neither the request it sent nor a final response (#4234), so a streamed sample has no `id` to match and draws no result; a JSON reply still draws one.
+A sample whose trace carries the engine's flat `mcp` node (`RunResultTrace.mcp`, on every kept trace of an `mcp` request, #4129) has its tool result drawn above the raw reply by the response viewer, as a step's is.
+The card passes `mcp` with the node's recorded `id` (`recordedRequestId`) and `bodyIncomplete` from the capture's `bodyTruncated`, so a cut capture keeps the truncation notice and the raw reply with no result view.
+A load sample keeps neither the request it sent nor a final response (#4234), so a streamed sample is matched by the request `id` the engine wrote on its node (`mcp.id`).
+A response under another `id`, or a sample stored before the key, draws no result; a JSON reply draws one whatever its `id`.
 The node rides the trace the card already holds, not the captured row; a run stored without it for a healthy reply shows the raw reply → `SampleRequestCard.mcp-result.test.tsx`.
 
 ## `ScenarioStepsTab.tsx`

@@ -35,6 +35,7 @@ import {
 	base64ByteLength,
 	readMcpResult,
 	type McpContentBlock,
+	type McpRequestId,
 	type McpResult,
 } from "./mcp-result";
 
@@ -51,6 +52,8 @@ export interface McpResultViewProps {
 	response?: string;
 	/** `McpReplySource.requestBody`: the request as sent, whose `id` a streamed body must answer. */
 	requestBody?: string;
+	/** `McpReplySource.requestId`: the `id` the engine recorded, for a reply kept with no request. */
+	requestId?: McpRequestId;
 }
 
 const JSON_HEADERS = { "content-type": "application/json" };
@@ -62,13 +65,14 @@ export default function McpResultView({
 	incomplete,
 	response,
 	requestBody,
+	requestId,
 }: McpResultViewProps) {
 	const text = bodyRaw || body;
 	const hasNoText = rawBytes ? !rawBytes.isText : false;
 	const whole = !incomplete && !hasNoText;
 	const result = useMemo(
-		() => readMcpResult({ response, body: whole ? text : undefined, requestBody }),
-		[response, whole, text, requestBody]
+		() => readMcpResult({ response, body: whole ? text : undefined, requestBody, requestId }),
+		[response, whole, text, requestBody, requestId]
 	);
 	if (!result) return null;
 

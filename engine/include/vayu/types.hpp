@@ -1079,6 +1079,10 @@ struct McpReply {
     /// Empty when the reply held none. The element pipeline reads this in
     /// place of the body (`mcp_element_view`).
     std::string response;
+    /// The `id` a final response must carry (`mcp_request_id`), so a reader
+    /// that keeps only the stream can find @ref response in it again. Absent
+    /// for a request that names none and for a transfer that failed.
+    std::optional<nlohmann::ordered_json> request_id;
     /// Absent when the call succeeded.
     std::optional<McpErrorClass> error_class;
     /// The JSON-RPC `error.code`, when the reply carried one.
