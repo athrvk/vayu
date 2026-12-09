@@ -479,6 +479,54 @@ describe("closing a panel from inside it", () => {
 	});
 });
 
+/*
+ * The drawer-view chords close the drawer when pressed for the view already showing, a third route
+ * to the same unmount as ⌘B (#4264). A chord that only switches views leaves the drawer mounted.
+ */
+describe("the drawer-view chords and focus", () => {
+	beforeEach(() => {
+		useLayoutStore.setState({ drawerOpen: true, drawerView: "collections" });
+	});
+
+	it("hands focus to the rail button when the chord closes the drawer around it", () => {
+		const utils = renderShell();
+		utils.getByRole("button", { name: "drawer control" }).focus();
+
+		press({ key: "e", shift: true });
+
+		expect(useLayoutStore.getState().drawerOpen).toBe(false);
+		expect(document.activeElement).toBe(utils.getByRole("button", { name: "left rail" }));
+		expect(document.activeElement).not.toBe(document.body);
+	});
+
+	it("leaves focus where it was when the chord closes the drawer from outside it", () => {
+		renderShell();
+		const outside = document.createElement("input");
+		document.body.append(outside);
+		outside.focus();
+
+		press({ key: "e", shift: true });
+
+		expect(useLayoutStore.getState().drawerOpen).toBe(false);
+		expect(document.activeElement).toBe(outside);
+		outside.remove();
+	});
+
+	it("switches views without moving focus when the chord names another view", () => {
+		const utils = renderShell();
+		const inside = utils.getByRole("button", { name: "drawer control" });
+		inside.focus();
+
+		press({ key: "h", shift: true });
+
+		expect(useLayoutStore.getState()).toMatchObject({
+			drawerOpen: true,
+			drawerView: "history",
+		});
+		expect(document.activeElement).toBe(inside);
+	});
+});
+
 describe("moving between tabs without counting them", () => {
 	beforeEach(() => {
 		useTabsStore.setState({
