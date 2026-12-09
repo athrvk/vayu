@@ -155,6 +155,8 @@ export default function GeneralPanel() {
 	const [plan, setPlan] = useState<ClearPlan | null>(null);
 	const [confirmClear, setConfirmClear] = useState(false);
 	const [confirmReset, setConfirmReset] = useState(false);
+	// The reset waits on the save flush and, if an edit did not land, on the user's answer.
+	const [resetting, setResetting] = useState(false);
 	const setSelectedCategory = useSettingsStore((s) => s.setSelectedCategory);
 
 	useEffect(() => {
@@ -229,7 +231,12 @@ export default function GeneralPanel() {
 	 */
 	const resetSettings = async () => {
 		setConfirmReset(false);
-		await resetAll();
+		setResetting(true);
+		try {
+			await resetAll();
+		} finally {
+			setResetting(false);
+		}
 	};
 
 	/** `electronAPI.openLogsFolder` resolves with a non-empty string only on failure. */
@@ -425,6 +432,7 @@ export default function GeneralPanel() {
 						variant="outline"
 						size="sm"
 						onClick={() => setConfirmReset(true)}
+						unavailable={resetting}
 						className="text-destructive-text hover:bg-destructive-text/10 hover:text-destructive-text"
 					>
 						<RotateCcw className="size-icon" data-icon-motion={ICON_MOTION.spinBack} />

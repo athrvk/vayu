@@ -71,6 +71,8 @@ interface State {
 	error: Error | null;
 	errorInfo: ErrorInfo | null;
 	copied: boolean;
+	/** A reload is waiting on its flush or on the user's answer; the pressed button shows it. */
+	reloading: boolean;
 }
 
 export class ErrorBoundary extends Component<Props, State> {
@@ -84,6 +86,7 @@ export class ErrorBoundary extends Component<Props, State> {
 			error: null,
 			errorInfo: null,
 			copied: false,
+			reloading: false,
 		};
 	}
 
@@ -132,8 +135,10 @@ export class ErrorBoundary extends Component<Props, State> {
 		});
 	};
 
-	handleReload = () => {
-		void reloadApp();
+	handleReload = async () => {
+		this.setState({ reloading: true });
+		// A reload that goes ahead replaces the window, so only a refusal has a button to give back.
+		if (!(await reloadApp())) this.setState({ reloading: false });
 	};
 
 	/** The report "Copy error info" puts on the clipboard. */
@@ -249,7 +254,12 @@ export class ErrorBoundary extends Component<Props, State> {
 					<>
 						{this.renderCopyButton(false)}
 						{this.props.reloadable && (
-							<Button variant="outline" size="sm" onClick={this.handleReload}>
+							<Button
+								variant="outline"
+								size="sm"
+								onClick={this.handleReload}
+								unavailable={this.state.reloading}
+							>
 								Reload app
 							</Button>
 						)}
@@ -331,6 +341,7 @@ export class ErrorBoundary extends Component<Props, State> {
 							<Button
 								variant="default"
 								onClick={this.handleReload}
+								unavailable={this.state.reloading}
 								className="flex-1"
 							>
 								<Home className="size-icon" />

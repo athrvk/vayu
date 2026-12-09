@@ -161,6 +161,29 @@ describe("Reset app settings and a pending edit", () => {
 		expect(order).toEqual(["save"]);
 		expect(localStorage.getItem(STORAGE_KEYS.CLIENT_SETTINGS)).toBe("{}");
 	});
+
+	it("shows Reset to defaults working while the question is open, and gives it back on Keep working", async () => {
+		let answer!: (proceed: boolean) => void;
+		const confirmReload = vi.fn(() => new Promise<boolean>((resolve) => (answer = resolve)));
+		vi.stubGlobal("electronAPI", {
+			confirmReload,
+			getAppPaths: () => new Promise(() => {}),
+			getLoginItem: () => new Promise(() => {}),
+			setLoginItem: () => Promise.resolve(),
+		});
+		vi.spyOn(console, "error").mockImplementation(() => {});
+		registerDraft(() => Promise.reject(new Error("engine down")));
+		render(<GeneralPanel />);
+		const resetButton = screen.getByRole("button", { name: /reset to defaults/i });
+		openReset();
+
+		fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+		await waitFor(() => expect(confirmReload).toHaveBeenCalledOnce());
+		expect(resetButton).toHaveAttribute("aria-disabled", "true");
+
+		await act(async () => answer(false));
+		await waitFor(() => expect(resetButton).not.toHaveAttribute("aria-disabled"));
+	});
 });
 
 /**
