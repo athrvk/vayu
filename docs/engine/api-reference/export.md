@@ -349,7 +349,7 @@ The sections, in order:
 4. `## Results`: requests, a `Skipped requests` row only when `summary.skippedRequests` is above 0 (`625 requests skipped: the load generator stalled for 2.5 s`, from `skippedRequests` and `stalledMs`, issue #2911; absent or `0` prints no row), requests per second (`avgRps`, labelled as the whole run with the drain included),
    responses per second while sending (`completedWhileSending / sendingDurationSeconds`, issue #2882, only when the report has both), error rate with its split into HTTP errors and no response, bytes in and out, and the throughput and error-rate budgets that judged them.
    The error rate is the report's, never derived from the counts.
-5. `## Latency`: min, p50, p90, p95, p99, p999 and max, with the budget that judged each (`<= 30 ms - missed`, the limit as declared). The table's own figures keep their tier.
+5. `## Latency`: min, p50, p90, p95, p99, p999 and max, with the budget that judged each (`<= 30 ms - missed`, the limit as declared). The table's own figures keep their tier, except a missed budget's row, whose value is spelled as the verdict line spells it (`200.3`, not `200`; the budget rule at the end of this section).
    A scenario run's table opens with the line `*All steps pooled.*`: it is one histogram over every step, and the per-step figures are the Sequence table's.
    A streaming run's table opens with `*Each stream's full duration.*` (after that line, for a run that is both).
 6. `## Stream`, only for a run whose document has `report.stream`, which a streaming run carries and every other run lacks (#3240).
@@ -397,11 +397,12 @@ line breaks and control characters become a space, and `\`, `` ` ``, `|`, `<`, `
 `,` groups thousands and `.` marks decimals. A latency or rate has two decimals below 10 (trailing zeros dropped) and none from 10, `<0.01` for a positive value that would round to 0;
 a percentage has one decimal and `<0.1` likewise. The tiers are pinned by `engine/tests/fixtures/run-export-number-tiers.json`.
 
-A budget's pair is the exception to the tiers (#4241), because the engine judges the unrounded numbers and the tier can print a missed budget as equal to its limit.
+A budget's pair is the exception to the tiers (#4241, #4274), because the engine judges the unrounded numbers and the tier can print a missed budget as equal to its limit.
 The limit prints as declared: its tier spelling when that reads back as the same number (`1.0%`, `3,000 ms`, `200 ms`), else the shortest decimal of the number sent (`0.05%`, `1,234.5 ms`), never a `<` floor, and a zero limit is `0`.
 The measured value prints at its tier unless that reads like the limit (the same figure as the limit, as the limit's own tier spelling, or a `<` floor beside a limit the tier cannot show) while the numbers differ.
 It then gains decimals one at a time, trailing zeros dropped, up to six: `p95 <= 200 ms missed (200.3 ms)`, `error rate <= 0.05% missed (0.07%)`, `error rate <= 0% missed (0.003%)`.
 A difference finer than six decimals still reads alike.
+The Value cell of a missed budget's row in the Latency and Results tables (p50, p95, p99, requests per second, error rate) prints the same measured value, so it never sits as the limit beside `- missed`; a met, not-evaluated or unbudgeted row keeps its tier.
 `engine/tests/fixtures/run-export-budget-figures.json` pins the rule (`run_export_budget_figures_test.cpp`).
 
 `engine/tests/fixtures/run-export/<case>.document.json` and `<case>.golden.md` hold the renderer to its exact bytes for each shape of run (`run_export_markdown_test.cpp`); a deliberate change to the output is regenerated with `VAYU_UPDATE_GOLDEN=1`, never edited by hand.

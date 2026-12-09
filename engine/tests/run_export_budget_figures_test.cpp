@@ -18,8 +18,10 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <sstream>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
@@ -35,25 +37,30 @@ using vayu::tests::fixtures_dir;
 using vayu::tests::read_bytes;
 using vayu::tests::read_document;
 
-/// What a budget metric prints around its digits.
+/// What a budget metric prints around its digits, and the table row that
+/// judges it (`table_unit` is what that row's Value cell appends: the Latency
+/// table's column header carries the ms).
 struct MetricWords {
     std::string_view name;
     std::string_view unit;
     bool floor;
+    std::string_view row;
+    std::string_view table_unit;
 };
 
 MetricWords words_of (std::string_view metric) {
     if (metric == "latencyP95Ms") {
-        return { "p95", " ms", false };
+        return { "p95", " ms", false, "p95", "" };
     }
     if (metric == "maxErrorRatePct") {
-        return { "error rate", "%", false };
+        return { "error rate", "%", false, "Error rate", "%" };
     }
     if (metric == "minThroughputRps") {
-        return { "throughput", " req/s", true };
+        return { "throughput", " req/s", true,
+            "Requests per second (whole run, drain included)", " req/s" };
     }
     ADD_FAILURE () << "no words for " << metric;
-    return { "", "", false };
+    return { "", "", false, "", "" };
 }
 
 /// The errors-and-budget-failed document with its one budget replaced by a
@@ -71,6 +78,26 @@ document_with_check (std::string_view metric, double limit, double actual, bool 
     document["verdict"]["state"]  = passed ? "passed" : "failed";
     document["verdict"]["reason"] = passed ? "budgets_met" : "budgets_missed";
     return document;
+}
+
+/// The trimmed cells of the first table row whose first cell is @p label.
+std::vector<std::string> row_cells (const std::string& text, std::string_view label) {
+    std::istringstream lines (text);
+    for (std::string line; std::getline (lines, line);) {
+        std::vector<std::string> cells;
+        std::istringstream split (line);
+        for (std::string part; std::getline (split, part, '|');) {
+            const auto first = part.find_first_not_of (' ');
+            const auto last  = part.find_last_not_of (' ');
+            cells.push_back (
+            first == std::string::npos ? "" : part.substr (first, last - first + 1));
+        }
+        if (cells.size () > 3 && cells[1] == label) {
+            return { cells.begin () + 1, cells.end () };
+        }
+    }
+    ADD_FAILURE () << "no table row " << label << "\n" << text;
+    return {};
 }
 
 bool is_met (const json& row) {
@@ -141,6 +168,62 @@ TEST (RunExportBudgetFiguresTest, ANearMissNamesTheDifferenceAndNoLimitPrintsAFl
         }
         EXPECT_EQ (text.find ("<= <"), std::string::npos) << text;
     }
+}
+
+/// The Value cell of a missed budget's row reads as the verdict line does, so
+/// it never sits as the limit beside `- missed`; a met budget's row reads as
+/// the same row with no budget declared.
+TEST (RunExportBudgetFiguresTest, ATableValueBesideAMissedBudgetReadsAsTheVerdictLineDoes) {
+    const json fixture =
+    json::parse (read_bytes (fixtures_dir () / "run-export-budget-figures.json"));
+    int missed_rows = 0;
+    int met_rows    = 0;
+    for (const json& row : fixture.at ("rows")) {
+        const auto metric       = row.at ("metric").get<std::string> ();
+        const MetricWords words = words_of (metric);
+        const bool met          = is_met (row);
+        ordered_json document   = document_with_check (metric,
+        row.at ("limit").get<double> (), row.at ("actual").get<double> (), met);
+        const std::string text  = render_run_export_markdown (document);
+        const auto cells        = row_cells (text, words.row);
+        ASSERT_EQ (cells.size (), 3U) << text;
+        if (!met) {
+            const std::string expected =
+            row.at ("expectedActual").get<std::string> () + std::string (words.table_unit);
+            // The error-rate cell goes on to name the split of the errors.
+            EXPECT_TRUE (cells[1] == expected || cells[1].starts_with (expected + " (HTTP errors"))
+            << row.dump () << "\n"
+            << cells[1];
+            ++missed_rows;
+            continue;
+        }
+        document["report"]["thresholdValidation"]["checks"] = ordered_json::array ();
+        const auto unbudgeted =
+        row_cells (render_run_export_markdown (document), words.row);
+        ASSERT_EQ (unbudgeted.size (), 3U);
+        EXPECT_EQ (cells[1], unbudgeted[1]) << row.dump ();
+        ++met_rows;
+    }
+    EXPECT_GT (missed_rows, 10);
+    EXPECT_GT (met_rows, 0);
+}
+
+/// The issue's two near misses, spelled out: 200.3 ms beside `<= 200 ms`, and
+/// an error rate that the one-decimal tier would print as `<0.1%`.
+TEST (RunExportBudgetFiguresTest, ANearMissIsNotPrintedAsItsLimitInTheTables) {
+    const std::string latency = render_run_export_markdown (
+    document_with_check ("latencyP95Ms", 200, 200.3, false));
+    const auto p95 = row_cells (latency, "p95");
+    ASSERT_EQ (p95.size (), 3U) << latency;
+    EXPECT_EQ (p95[1], "200.3");
+    EXPECT_EQ (p95[2], "<= 200 ms - missed");
+
+    const std::string errors = render_run_export_markdown (
+    document_with_check ("maxErrorRatePct", 0, 0.04, false));
+    const auto rate = row_cells (errors, "Error rate");
+    ASSERT_EQ (rate.size (), 3U) << errors;
+    EXPECT_EQ (rate[1], "0.04% (HTTP errors 1,500, No response 300)");
+    EXPECT_EQ (rate[2], "<= 0% - missed");
 }
 
 } // namespace
