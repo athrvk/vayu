@@ -10,8 +10,8 @@ import { concurrencyUnit } from "@/constants/load-test-modes";
 import { STOP_REASONS, type CapacityResult } from "@/components/shared/capacityStop";
 import { TOOLTIPS } from "../tooltips";
 import { sloLineName, type Breakpoint, type SloSource } from "../../utils/computeBreakpoint";
-import { formatLatency, formatNumber, formatPercent, formatRate } from "@/lib/format-number";
-import { pluralize } from "../../utils/format";
+import { formatLatency, formatNumber, formatRate } from "@/lib/format-number";
+import { formatErrorPercent, pluralize } from "../../utils/format";
 import { Figure, HeroCardShell, Line } from "./HeroCardShell";
 
 /**
@@ -151,7 +151,7 @@ function ErrorsExceeded({ capacity }: { capacity: CapacityResult }) {
 				STOP_REASONS.errors_exceeded.label
 			) : (
 				<>
-					<Figure>{formatPercent(kneeErrorPct)}%</Figure> of requests failed
+					<Figure>{formatErrorPercent(kneeErrorPct)}%</Figure> of requests failed
 				</>
 			)}
 			<AtLevel concurrency={kneeConcurrency} />

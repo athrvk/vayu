@@ -27,6 +27,7 @@
  */
 
 import { formatPercent, formatSeconds } from "@/lib/format-number";
+import { formatErrorPercent } from "./format";
 import type { LoadTestMetrics } from "@/types";
 import {
 	type Anomaly,
@@ -195,8 +196,8 @@ function detectErrorBursts(history: LoadTestMetrics[]): Anomaly[] {
 			completed += counts[i].completed;
 			peak = Math.max(peak, counts[i].failed / counts[i].completed);
 		}
-		const rate = formatPercent((failed / completed) * 100);
-		const worst = formatPercent(peak * 100);
+		const rate = formatErrorPercent((failed / completed) * 100);
+		const worst = formatErrorPercent(peak * 100);
 		return {
 			kind: "error_burst" as const,
 			startSeconds: history[start].elapsed_seconds,
