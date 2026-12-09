@@ -5,7 +5,14 @@
  * LICENSE file in the "app" directory of this source tree.
  */
 
-import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import {
+	useEffect,
+	useRef,
+	useState,
+	type ComponentProps,
+	type ReactNode,
+	type RefObject,
+} from "react";
 import { Info, RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { TIMING } from "@/config/timing";
@@ -37,6 +44,7 @@ import { describeEngineCrash, engineCrashOutput } from "@/lib/engine-crash";
 import { BottomPanelButton } from "./BottomPanelButton";
 import { ResponsePositionButton } from "./ResponsePositionButton";
 import { regionProps } from "./region-focus";
+import { useEngineStatusFocusHandOff } from "./useEngineStatusFocusHandOff";
 import { pluralize } from "@/modules/dashboard/utils/format";
 
 /**
@@ -88,6 +96,9 @@ function engineStatusDetail(
 	return engineError;
 }
 
+const STATUS_FOCUS_RING =
+	"rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
+
 /**
  * The connection light and, when it is out, why. The reason is `engineError`, written on every
  * failed health poll (`queries/health.ts`), so a refused connection, a timeout and a death
@@ -108,7 +119,8 @@ function engineStatusDetail(
  * so a crash the sidecar reported turns it at once, ahead of the health refetch the push asks for
  * (#3493): "Engine connected" never stands beside the Restart a dead engine needs.
  */
-function EngineStatus() {
+function EngineStatus({ statusRef }: { statusRef: RefObject<HTMLSpanElement | null> }) {
+	const { watchFocus } = useEngineStatusFocusHandOff(statusRef);
 	const engineStatus = useEngineStore(selectKnownEngineStatus);
 	const engineError = useEngineStore((s) => s.engineError);
 	const engineStartFailure = useEngineStore((s) => s.engineStartFailure);
@@ -144,12 +156,10 @@ function EngineStatus() {
 		<Tooltip>
 			<TooltipTrigger asChild>
 				<span
+					ref={statusRef}
 					// eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- TooltipTrigger (Radix) wires focus and blur to reveal and dismiss this tooltip, which is the only keyboard path to the engine address and error text
 					tabIndex={0}
-					className={cn(
-						className,
-						"cursor-help rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-					)}
+					className={cn(className, STATUS_FOCUS_RING, "cursor-help")}
 				>
 					{label}
 					{engineStatus === "unreachable" && (
@@ -168,7 +178,10 @@ function EngineStatus() {
 			</TooltipContent>
 		</Tooltip>
 	) : (
-		<span className={className}>{label}</span>
+		// Not a tab stop (nothing to read), but a hand-off can still land here: `tabIndex={-1}`.
+		<span ref={statusRef} tabIndex={-1} className={cn(className, STATUS_FOCUS_RING)}>
+			{label}
+		</span>
 	);
 
 	if (!restartOffered) return status;
@@ -177,9 +190,9 @@ function EngineStatus() {
 		<>
 			{status}
 			{engineStartFailure ? (
-				<EngineRestartButton idleLabel="Retry" busyLabel="Retrying…" />
+				<EngineRestartButton ref={watchFocus} idleLabel="Retry" busyLabel="Retrying…" />
 			) : (
-				<EngineRestartButton idleLabel="Restart" busyLabel="Restarting…" />
+				<EngineRestartButton ref={watchFocus} idleLabel="Restart" busyLabel="Restarting…" />
 			)}
 		</>
 	);
@@ -192,7 +205,8 @@ function EngineStatus() {
  *
  * While the restart runs it is `aria-disabled`, not `disabled`: the press that started it is on
  * this button, and `disabled` would drop its keyboard focus to `<body>` (#4226). It stays a tab
- * stop and a press does nothing.
+ * stop and a press does nothing. When the restart removes the button instead, the caller's `ref`
+ * (`useEngineStatusFocusHandOff`) hands its focus to the status light.
  */
 function EngineRestartButton({
 	idleLabel,
@@ -270,11 +284,13 @@ function EngineVersion() {
  * (`engine-store`, written by `SettingsMain`), not the engine's running values, which the engine
  * does not report. So it does not survive a renderer reload, and it says "saved", not "in effect".
  */
-function PendingRestart() {
+function PendingRestart({ statusRef }: { statusRef: RefObject<HTMLSpanElement | null> }) {
+	// Here, not in the button: the button is what goes, and this is what stays mounted to place focus.
+	const { watchFocus } = useEngineStatusFocusHandOff(statusRef);
 	const pendingRestart = useEngineStore((s) => s.pendingRestart);
 	// The restart and the cache invalidation after it are mounted only while there is a restart to
 	// offer: the ordinary path stops here.
-	return pendingRestart ? <PendingRestartButton /> : null;
+	return pendingRestart ? <PendingRestartButton ref={watchFocus} /> : null;
 }
 
 /**
@@ -480,7 +496,7 @@ function SaveStatusLine() {
 	);
 }
 
-function PendingRestartButton() {
+function PendingRestartButton({ ref }: { ref: ComponentProps<typeof EngineRestartButton>["ref"] }) {
 	return (
 		<Tooltip>
 			<TooltipTrigger asChild>
@@ -493,6 +509,7 @@ function PendingRestartButton() {
 				 * and amber in that family means "4xx client error".
 				 */}
 				<EngineRestartButton
+					ref={ref}
 					idleLabel="Restart pending"
 					busyLabel="Restarting…"
 					className="enter-fade"
@@ -509,6 +526,8 @@ function PendingRestartButton() {
 }
 
 export function Dock() {
+	// The engine status light: where focus goes when a restart button beside it is removed.
+	const engineStatusRef = useRef<HTMLSpanElement>(null);
 	// The type alone, so the strip does not re-render on every tab-store write.
 	const activeTabType = useTabsStore(
 		(s) => s.openTabs.find((t) => t.id === s.activeTabId)?.type ?? null
@@ -544,11 +563,11 @@ export function Dock() {
 
 				{/* Ambient status */}
 				<div className="flex items-center justify-center gap-4">
-					<EngineStatus />
+					<EngineStatus statusRef={engineStatusRef} />
 
 					<RunningServices />
 
-					<PendingRestart />
+					<PendingRestart statusRef={engineStatusRef} />
 
 					{/*
 					 * "Unsaved changes" is the only place in the app that says so. The tab strip
