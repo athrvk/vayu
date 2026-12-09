@@ -117,6 +117,24 @@ describe("RequestBuilderLayout send chord", () => {
 		expect(executeRequest).not.toHaveBeenCalled();
 	});
 
+	it("does not send from the URL field while a stream is open, where focus lands when Send is replaced", () => {
+		context.isStreaming = true;
+		renderLayout();
+		const field = document.createElement("input");
+		document.body.appendChild(field);
+		field.focus();
+		fireEvent.keyDown(field, { key: "Enter", bubbles: true });
+		sendChord(field);
+		expect(executeRequest).not.toHaveBeenCalled();
+
+		context.isStreaming = false;
+		const closed = renderLayout();
+		sendChord(field);
+		expect(executeRequest).toHaveBeenCalledTimes(1);
+		closed.unmount();
+		field.remove();
+	});
+
 	it("still refuses while the request is in flight, and with an empty URL", () => {
 		context.isExecuting = true;
 		const first = renderLayout();
