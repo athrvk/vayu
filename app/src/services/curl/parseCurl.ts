@@ -29,7 +29,8 @@ import { generateId } from "@/lib/id";
 import { fileBaseName } from "@/lib/file-path";
 import { noFile } from "@/lib/file-trust";
 import { paramsFromUrl } from "@/modules/request-builder/utils/url";
-import { encodeQueryComponent } from "@/modules/request-builder/utils/query-encoding";
+import { curlEscape } from "@/services/codegen/wire-body";
+import { mapOutsideTokens } from "@/modules/request-builder/utils/path-variables";
 import { mediaTypeOf } from "@/modules/request-builder/utils/response-bytes";
 import { autoHeaderToAdd } from "@/modules/request-builder/utils/auto-header";
 import {
@@ -885,16 +886,25 @@ function resolveDataBody(b: Builder): ResolvedBody {
 	const declared = hasHeaderRow(b, "content-type");
 	const media = mediaTypeOf(findHeader(b, "content-type") ?? "");
 	if (b.jsonShortcut || (declared && isJsonType(media))) return verbatimBody(b, "json");
-	if (declared && `${media.type}/${media.subtype}` === FORM_MEDIA_TYPE) return formRows(b);
+	if (declared && `${media.type}/${media.subtype}` === FORM_MEDIA_TYPE) {
+		// The header row stays either way; only form-shaped data has rows to offer, and a JSON blob
+		// under the form type would otherwise become one mangled row.
+		return isFormShaped(b) ? formRows(b) : verbatimBody(b, "text");
+	}
 	if (declared) return verbatimBody(b, isXmlType(media) ? "xml" : "text");
 	// A command that declares nothing sends the data as a form (curl.1). Form-shaped data lands
 	// as editable rows, like Postman and Bruno do, rather than one opaque blob; anything else
 	// stays text under the form type curl would have labelled it with.
-	const formShaped =
-		b.dataPieces.some((piece) => piece.kind === "urlencode") ||
-		looksLikeFormData(joinPieces(b.dataPieces));
-	if (formShaped) return formRows(b);
+	if (isFormShaped(b)) return formRows(b);
 	return verbatimBody(b, "text", !isRemoved(b, "content-type"));
+}
+
+/** Data that reads as form fields: any `--data-urlencode` piece, or `key=value` pairs. */
+function isFormShaped(b: Builder): boolean {
+	return (
+		b.dataPieces.some((piece) => piece.kind === "urlencode") ||
+		looksLikeFormData(joinPieces(b.dataPieces))
+	);
 }
 
 type MediaType = ReturnType<typeof mediaTypeOf>;
@@ -990,13 +1000,22 @@ function splitUrlEncodePiece(text: string): { key: string; value: string } {
 }
 
 /**
+ * The escape curl applies to `--data-urlencode` content (`curlEscape`, not the query editor's
+ * `encodeQueryComponent`, which keeps the escapes a user typed). A whole `{{variable}}` token
+ * stays, to be resolved at send time.
+ */
+function escapeOutsideTokens(text: string): string {
+	return mapOutsideTokens(text, curlEscape);
+}
+
+/**
  * A `--data-urlencode` piece as curl writes it on the wire: `name=content` with the content
- * encoded and the name as written, `=content` and a bare `content` as the encoded content alone.
+ * escaped and the name as written, `=content` and a bare `content` as the escaped content alone.
  */
 function encodeUrlEncodePiece(text: string): string {
 	const idx = text.indexOf("=");
-	if (idx === -1) return encodeQueryComponent(text, "value");
-	const content = encodeQueryComponent(text.slice(idx + 1), "value");
+	if (idx === -1) return escapeOutsideTokens(text);
+	const content = escapeOutsideTokens(text.slice(idx + 1));
 	return idx === 0 ? content : `${text.slice(0, idx)}=${content}`;
 }
 

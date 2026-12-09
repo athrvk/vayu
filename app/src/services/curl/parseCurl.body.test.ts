@@ -17,6 +17,7 @@ import {
 	chromeMultipartBody,
 	chromeMultipartCopy,
 } from "./chrome-copy.testkit";
+import { generateCurl } from "@/services/codegen";
 import { importCommand } from "./parseCurl";
 
 const FORM = "application/x-www-form-urlencoded";
@@ -202,6 +203,18 @@ describe("-G puts every data piece on the URL", () => {
 		);
 		expect(request.url).toBe("https://x.test?a%20b&c%20d");
 	});
+
+	test.each([
+		["q=a+b", "?q=a%2Bb"],
+		["q=a%20b", "?q=a%2520b"],
+		["q=café &x", "?q=caf%C3%A9%20%26x"],
+		["q=~-._ok", "?q=~-._ok"],
+		["q={{v}}", "?q={{v}}"],
+		["q={{v}}+{{w}}%", "?q={{v}}%2B{{w}}%25"],
+	])("--data-urlencode '%s' goes on the URL as curl escapes it", (piece, query) => {
+		const { request } = imported(`curl -G --data-urlencode '${piece}' https://x.test`);
+		expect(request.url).toBe(`https://x.test${query}`);
+	});
 });
 
 describe("-d beside --data-urlencode", () => {
@@ -232,6 +245,68 @@ describe("-d beside --data-urlencode", () => {
 		);
 		expect(request.bodyMode).toBe("text");
 		expect(request.body).toBe("a=1&b=x%20y");
+	});
+
+	test("under a declared non-form type + and % are escaped, as curl does", () => {
+		const { request } = imported(
+			`curl https://x.test -H 'Content-Type: text/plain' --data-urlencode 'q=a+b%41'`
+		);
+		expect(request.bodyMode).toBe("text");
+		expect(request.body).toBe("q=a%2Bb%2541");
+	});
+});
+
+describe("a declared form Content-Type reads rows only from form-shaped data", () => {
+	test("a JSON blob stays one text body, with the header row kept", () => {
+		const { request, dropped } = imported(
+			`curl https://x.test -H 'Content-Type: application/x-www-form-urlencoded' -d '{"a":1}'`
+		);
+		expect(request.bodyMode).toBe("text");
+		expect(request.body).toBe(`{"a":1}`);
+		expect(request.urlEncoded).toEqual([]);
+		expect(request.headers).toEqual(kv([{ key: "Content-Type", value: FORM }]));
+		expect(dropped).toEqual([]);
+	});
+
+	test("key=value pairs are still rows", () => {
+		const { request } = imported(
+			`curl https://x.test -H 'Content-Type: application/x-www-form-urlencoded' -d 'a=1&b=2'`
+		);
+		expect(request.bodyMode).toBe("x-www-form-urlencoded");
+		expect(request.urlEncoded).toEqual(
+			kv([
+				{ key: "a", value: "1" },
+				{ key: "b", value: "2" },
+			])
+		);
+	});
+
+	test("a --data-urlencode piece is a row whatever else the data holds", () => {
+		const { request } = imported(
+			`curl https://x.test -H 'Content-Type: application/x-www-form-urlencoded' --data-urlencode 'q=a b'`
+		);
+		expect(request.bodyMode).toBe("x-www-form-urlencoded");
+		expect(request.urlEncoded).toEqual(kv([{ key: "q", value: "a b" }]));
+	});
+});
+
+describe("a bare -d body survives Copy as cURL and a second paste", () => {
+	test('{"a":1} keeps its text, mode and form Content-Type row', () => {
+		const first = imported(`curl -d '{"a":1}' https://x.test`).request;
+		expect(first.bodyMode).toBe("text");
+
+		const copied = generateCurl({
+			method: first.method,
+			url: first.url,
+			headers: first.headers.map(({ key, value }) => ({ name: key, value })),
+			body: { mode: first.bodyMode, content: first.body },
+		}).code;
+		const again = imported(copied.split("\\\n").join(" ")).request;
+
+		expect(again.bodyMode).toBe("text");
+		expect(again.body).toBe(`{"a":1}`);
+		expect(again.urlEncoded).toEqual([]);
+		expect(again.headers).toEqual(kv([{ key: "Content-Type", value: FORM }]));
 	});
 });
 
