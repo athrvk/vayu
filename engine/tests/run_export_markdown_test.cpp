@@ -534,10 +534,10 @@ TEST (RunExportMarkdownTest, ErrorRateIsTheReportsWithItsTwoKindsOfFailure) {
     render_run_export_markdown (read_document ("errors-and-budget-failed"));
     EXPECT_NE (text.find ("15.0% (HTTP errors 1,500, No response 300)"), std::string::npos)
     << text;
-
-    // The renderer reads the rate; it does not derive one from the counts.
+    // The renderer reads the rate, not the counts; no check, so no override.
     ordered_json document = read_document ("errors-and-budget-failed");
     document["report"]["summary"]["errorRate"] = 7.5;
+    document["report"]["thresholdValidation"]["checks"].clear ();
     EXPECT_NE (
     render_run_export_markdown (document).find ("7.5% (HTTP errors 1,500"),
     std::string::npos);

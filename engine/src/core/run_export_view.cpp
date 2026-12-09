@@ -480,6 +480,25 @@ ReportCell budget_cell (const ordered& document, std::string_view key) {
     tone_of (status, "met", "missed"));
 }
 
+/// The Value cell of the row @p key's budget judged, when that budget was
+/// missed: the check's measured value spelled by `measured_figure`, as the
+/// verdict line spells it, with @p unit. A figure at its table tier can read as
+/// the limit beside a `- missed` (p95 `200` for 200.3 against 200), so the
+/// table follows the verdict line. Nothing for a met, unmeasured or absent check.
+std::optional<ReportText>
+missed_figure (const ordered& document, std::string_view key, std::string_view unit) {
+    const ordered& check = find_check (document, key);
+    if (!check.is_object () || budget_status (check) != "missed") {
+        return std::nullopt;
+    }
+    const auto actual = number_at (check, { "actual" });
+    if (!actual) {
+        return std::nullopt;
+    }
+    return words (measured_figure (check_metric (check), check_limit (check), *actual) +
+    std::string (unit));
+}
+
 // --- title and reference ------------------------------------------------------------------------
 
 /// The run's title, read back out of its reference line
@@ -904,11 +923,15 @@ std::string_view unit = {}) {
 }
 
 /// `15.0%`, and when requests errored the two ways they can: an HTTP error
-/// status, or no response at all. The rate is the report's, never recomputed.
+/// status, or no response at all. The rate is the report's, never recomputed;
+/// a missed error-rate budget spells it as the verdict line does.
 ReportText error_rate_text (const ordered& document) {
     const ordered& summary = at_path (document, { "report", "summary" });
     ReportText out =
     figure_text (number_at (summary, { "errorRate" }), format_run_percent, "%");
+    if (auto missed = missed_figure (document, "maxErrorRatePct", "%")) {
+        out = std::move (*missed);
+    }
     const auto http        = number_at (summary, { "httpErrorRequests" });
     const auto no_response = number_at (summary, { "noResponseRequests" });
     if (http.value_or (0) + no_response.value_or (0) <= 0) {
@@ -967,7 +990,8 @@ Table results_table (const ordered& document) {
     }
     table.rows.push_back (
     metric_row ("Requests per second (whole run, drain included)",
-    figure_text (number_at (summary, { "avgRps" }), format_run_figure, " req/s"),
+    missed_figure (document, "minThroughputRps", " req/s")
+    .value_or (figure_text (number_at (summary, { "avgRps" }), format_run_figure, " req/s")),
     budget_cell (document, "minThroughputRps")));
     if (const auto while_sending = responses_per_second_while_sending (summary)) {
         table.rows.push_back (metric_row ("Responses per second while sending",
@@ -1026,9 +1050,15 @@ Table latency_table (const ordered& document) {
     Table table{ { "Measure", "Latency (ms)", "Budget" }, {} };
     table.caption = latency_caption (document);
     for (const LatencyRow& row : LATENCY_ROWS) {
+        const ReportText measured =
+        figure_text (number_at (latency, { row.key }), format_run_figure);
+        if (row.budget.empty ()) {
+            table.rows.push_back (metric_row (row.key, measured, cell (absent ())));
+            continue;
+        }
         table.rows.push_back (metric_row (row.key,
-        figure_text (number_at (latency, { row.key }), format_run_figure),
-        row.budget.empty () ? cell (absent ()) : budget_cell (document, row.budget)));
+        missed_figure (document, row.budget, "").value_or (measured),
+        budget_cell (document, row.budget)));
     }
     return table;
 }
