@@ -13,9 +13,8 @@
  */
 
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
-import { formatPercent } from "@/lib/format-number";
 import { cn } from "@/lib/utils";
-import { formatValue, metricLabel } from "./run-comparison-format";
+import { formatPctChange, formatValue, metricLabel } from "./run-comparison-format";
 import { deltaVerdict, type ComparabilityWarning, type MetricDelta } from "@/lib/run-compare";
 import { NOT_RECORDED } from "./unrecorded-figures";
 
@@ -42,7 +41,7 @@ export function DeltaChange({ metric }: { metric: MetricDelta }) {
 				? metric.delta === null
 					? `baseline ${NOT_RECORDED}`
 					: `${metric.delta > 0 ? "+" : ""}${formatValue(metric, metric.delta)}`
-				: `${metric.pctChange > 0 ? "+" : ""}${formatPercent(metric.pctChange)}%`}
+				: formatPctChange(metric.pctChange)}
 		</span>
 	);
 }

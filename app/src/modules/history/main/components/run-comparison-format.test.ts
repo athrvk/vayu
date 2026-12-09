@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from "vitest";
 import { formatWholeOrTwoDecimals } from "@/lib/format-number";
-import { formatValue, metricLabel } from "./run-comparison-format";
+import { formatPctChange, formatValue, metricLabel } from "./run-comparison-format";
 
 describe("formatValue", () => {
 	it("draws a latency through formatLatency, unit unspaced", () => {
@@ -33,6 +33,20 @@ describe("formatValue", () => {
 		expect(formatValue({ metric: "summary.errorRate" }, -0.03)).toBe("-<0.1%");
 		expect(formatValue({ metric: "summary.errorRate" }, -1)).toMatch(/^-1[.,]0%$/);
 		expect(formatValue({ metric: "summary.errorRate" }, -0)).not.toMatch(/^-/);
+	});
+});
+
+describe("formatPctChange", () => {
+	it("signs a change and floors one that rounds to nothing at <0.1%", () => {
+		expect(formatPctChange(10)).toBe("+10.0%");
+		expect(formatPctChange(-10)).toBe("-10.0%");
+		expect(formatPctChange(0.04)).toBe("+<0.1%");
+		expect(formatPctChange(-0.04)).toBe("-<0.1%");
+	});
+
+	it("reads an exact zero as 0.0% with no sign", () => {
+		expect(formatPctChange(0)).toMatch(/^0[.,]0%$/);
+		expect(formatPctChange(-0)).toMatch(/^0[.,]0%$/);
 	});
 });
 

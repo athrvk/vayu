@@ -18,7 +18,7 @@
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import type { MetricDelta } from "@/lib/run-compare";
-import { DeltaCell } from "./run-comparison-parts";
+import { DeltaCell, DeltaChange } from "./run-comparison-parts";
 
 function metric(base: number | null, target: number | null): MetricDelta {
 	const both = base !== null && target !== null;
@@ -53,5 +53,41 @@ describe("DeltaCell", () => {
 
 		expect(screen.getByText("+100.0%")).toBeInTheDocument();
 		expect(screen.queryByText(/not recorded/)).not.toBeInTheDocument();
+	});
+});
+
+/**
+ * A change under 0.05% rounds to nothing at one decimal, but the arrow and tone still say it moved
+ * (#4262): the figure reads `<0.1%` so the three agree, and only an exact zero reads `0.0%`.
+ */
+describe("DeltaChange", () => {
+	it("reads a regression too small to round as +<0.1% in the regression tone", () => {
+		render(<DeltaChange metric={metric(5000, 5002)} />);
+
+		const change = screen.getByText("+<0.1%");
+		expect(change).toHaveClass("text-status-error-text");
+		expect(change.querySelector(".lucide-arrow-up-right")).not.toBeNull();
+	});
+
+	it("reads an improvement too small to round as -<0.1% in the improvement tone", () => {
+		render(<DeltaChange metric={metric(5002, 5000)} />);
+
+		const change = screen.getByText("-<0.1%");
+		expect(change).toHaveClass("text-status-success-text");
+		expect(change.querySelector(".lucide-arrow-down-right")).not.toBeNull();
+	});
+
+	it("reads equal values as 0.0% with the Minus glyph and no verdict tone", () => {
+		render(<DeltaChange metric={metric(5000, 5000)} />);
+
+		const change = screen.getByText(/^0[.,]0%$/);
+		expect(change).toHaveClass("text-muted-foreground");
+		expect(change.querySelector(".lucide-minus")).not.toBeNull();
+	});
+
+	it("leaves a change of 0.1% and above as before", () => {
+		render(<DeltaChange metric={metric(100, 110)} />);
+
+		expect(screen.getByText("+10.0%")).toHaveClass("text-status-error-text");
 	});
 });
