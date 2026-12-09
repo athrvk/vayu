@@ -78,6 +78,15 @@ function formatSignedErrorRate(percent: number): string {
 }
 
 /**
+ * A metric's relative change: signed, one decimal, and a change that is not zero but rounds to
+ * nothing reads `+<0.1%` / `-<0.1%`, so the figure agrees with the arrow and tone the verdict
+ * draws beside it (#4262). Only an exact zero reads `0.0%`.
+ */
+export function formatPctChange(pct: number): string {
+	return `${pct > 0 ? "+" : ""}${formatSignedErrorRate(pct)}`;
+}
+
+/**
  * A custom figure as the run's Overview prints it (`CustomMetricsSummary`), a rate with its "%": the
  * engine reports a rate as a percentage (0 to 100), so a rate's delta reads in points the same way.
  */
