@@ -44,6 +44,7 @@ import { cn } from "@/lib/utils";
 import MethodSelector from "./MethodSelector";
 import SendWithRowDialog from "./SendWithRowDialog";
 import UrlInput from "./UrlInput";
+import { useSendStopFocusHandOff } from "./useSendStopFocusHandOff";
 
 /**
  * A button plus its shortcut, on hover. A keycap inside the button made it far too wide
@@ -124,6 +125,8 @@ export default function UrlBar() {
 		if (canBindRows) setRowMenuOpen(true);
 	}, [dataRowRequested, request.id, canBindRows, takeNavIntent, rememberRowIndex]);
 
+	const { watchSend, watchStop } = useSendStopFocusHandOff();
+
 	const hasUrl = request.url.trim().length > 0;
 	const canExecute = !isExecuting && hasUrl;
 
@@ -194,9 +197,12 @@ export default function UrlBar() {
 				 * with the load button's live dot (a stream is *live*). The chord follows the
 				 * button (#935): inert while streaming, as `RequestBuilderLayout`'s handler gates
 				 * on `isStreaming`. No `Hint`: Stop is deliberately click-only, being destructive.
+				 * The swap unmounts the focused button, so it hands focus on
+				 * (`useSendStopFocusHandOff`, #4226).
 				 */}
 				{isStreaming ? (
 					<button
+						ref={watchStop}
 						onClick={() => void stopStream()}
 						className={cn(
 							"h-control px-4 inline-flex items-center gap-1.5 shrink-0",
@@ -215,6 +221,7 @@ export default function UrlBar() {
 				) : (
 					<Hint chord={SEND_CHORD} label="Send request">
 						<button
+							ref={watchSend}
 							onClick={() => {
 								if (canExecute) void executeRequest();
 							}}
