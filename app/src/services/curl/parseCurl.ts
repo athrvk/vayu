@@ -29,6 +29,7 @@ import { generateId } from "@/lib/id";
 import { fileBaseName } from "@/lib/file-path";
 import { noFile } from "@/lib/file-trust";
 import { paramsFromUrl } from "@/modules/request-builder/utils/url";
+import { curlEscape } from "@/services/codegen/wire-body";
 import { mapOutsideTokens } from "@/modules/request-builder/utils/path-variables";
 import { mediaTypeOf } from "@/modules/request-builder/utils/response-bytes";
 import { autoHeaderToAdd } from "@/modules/request-builder/utils/auto-header";
@@ -998,23 +999,13 @@ function splitUrlEncodePiece(text: string): { key: string; value: string } {
 		: { key: text.slice(0, idx), value: text.slice(idx + 1) };
 }
 
-const CURL_UNRESERVED_BYTE = /[A-Za-z0-9\-._~]/;
-
-const utf8 = new TextEncoder();
-
-function escapeByte(byte: number): string {
-	const char = String.fromCharCode(byte);
-	if (CURL_UNRESERVED_BYTE.test(char)) return char;
-	return `%${byte.toString(16).toUpperCase().padStart(2, "0")}`;
-}
-
 /**
- * `curl_easy_escape`: every UTF-8 byte outside `A-Z a-z 0-9 - . _ ~` becomes `%XX`, so a `+` is
- * `%2B` and a `%` is `%25`. It is not the query editor's encoder (`encodeQueryComponent`), which
- * keeps the escapes a user typed. A whole `{{variable}}` token stays, to be resolved at send time.
+ * The escape curl applies to `--data-urlencode` content (`curlEscape`, not the query editor's
+ * `encodeQueryComponent`, which keeps the escapes a user typed). A whole `{{variable}}` token
+ * stays, to be resolved at send time.
  */
-function curlEscape(text: string): string {
-	return mapOutsideTokens(text, (plain) => Array.from(utf8.encode(plain), escapeByte).join(""));
+function escapeOutsideTokens(text: string): string {
+	return mapOutsideTokens(text, curlEscape);
 }
 
 /**
@@ -1023,8 +1014,8 @@ function curlEscape(text: string): string {
  */
 function encodeUrlEncodePiece(text: string): string {
 	const idx = text.indexOf("=");
-	if (idx === -1) return curlEscape(text);
-	const content = curlEscape(text.slice(idx + 1));
+	if (idx === -1) return escapeOutsideTokens(text);
+	const content = escapeOutsideTokens(text.slice(idx + 1));
 	return idx === 0 ? content : `${text.slice(0, idx)}=${content}`;
 }
 
