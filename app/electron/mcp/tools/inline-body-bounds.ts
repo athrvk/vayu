@@ -217,8 +217,9 @@ export function boundTraceNode(node: unknown): unknown {
  * request body, a response body and a `rawRequest`, each at the cap), derived from the existing
  * bound rather than invented beside it. A streamed `mcp` row can hold a fourth member
  * (`mcp.response`) and so exceed it; the budget then omits that row's trace unless it is the first.
- * A budget below it would drop rows for being merely as big as one row is allowed to be, and it leaves the whole result an order of magnitude under the 1.3M
- * characters that failed in #767 (or dozens of rows when the bodies are ordinary).
+ * A budget below it would drop rows for being merely as big as one row is allowed to be, and it
+ * leaves the whole result an order of magnitude under the 1.3M characters that failed in #767 (or
+ * dozens of rows when the bodies are ordinary).
  *
  * It bounds the traces, not the report: row scalars (id, status, latency, step identity) are ~200
  * bytes a row, noise beside one body, and are never dropped: the run's shape is the answer even
