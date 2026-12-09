@@ -339,7 +339,11 @@ export default function Shell() {
 			][]) {
 				if (matchesChord(e, chord)) {
 					e.preventDefault();
-					activateDrawerView(view);
+					// The chord for the view already showing closes the drawer, which unmounts
+					// whatever holds focus; `togglePanel` hands focus to the rail button first (#4264).
+					const { drawerOpen, drawerView } = useLayoutStore.getState();
+					if (drawerOpen && drawerView === view) togglePanel("drawer");
+					else activateDrawerView(view);
 					return;
 				}
 			}
