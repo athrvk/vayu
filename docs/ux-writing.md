@@ -135,8 +135,9 @@ scattered strings land the same way.
   event every 250 s did not deliver none, and only an exact 0 prints as `0`
   (#4188). An error rate is the same rule: it goes through `formatErrorRate`, so a rate
   above zero that rounds to nothing reads `<0.1%`, never `0.0%`, in the History row, Compare and the
-  vs-baseline strip, the completion notification and the error-rate chart, and only an exact 0 reads
-  `0.0%` (#4238). Compare's relative-change column follows it for every metric
+  vs-baseline strip, the completion notification, the error-rate chart, the capacity knee and levels
+  table, the Saturation card and the anomaly text, and only an exact 0 reads `0.0%` (#4238, #4273).
+  Compare's relative-change column follows it for every metric
   (`formatPctChange`): a change that is not zero but rounds to nothing reads `+<0.1%` or `-<0.1%`,
   never `+0.0%`, so the figure agrees with the arrow and tone beside it (#4262). `formatLatencyParts` returns the digits and the unit together
   (`{ value: "1.23", unit: "s" }` for 1234 ms), and a stat tile that draws the

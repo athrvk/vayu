@@ -652,6 +652,23 @@ describe("the Saturation card of a capacity run reads the search's stop reason (
 		expect(out).not.toContain("480");
 	});
 
+	it("reads an error share that rounds to nothing as <0.1%, never 0.0% (#4273)", () => {
+		const out = saturation(
+			row({
+				isCompleted: true,
+				failedRequests: 3,
+				capacity: search({
+					stopReason: "errors_exceeded",
+					kneeConcurrency: 30,
+					kneeErrorPct: 0.03,
+					maxHealthyConcurrency: 20,
+				}),
+			})
+		);
+		expect(out).toContain("<0.1% of requests failed at 30 virtual users");
+		expect(out).not.toContain("0.0%");
+	});
+
 	it("reads a plateau as saturated, at the level the engine names", () => {
 		const out = saturation(
 			row({

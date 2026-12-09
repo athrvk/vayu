@@ -21,10 +21,11 @@
 import type { ReactNode } from "react";
 import { Badge, Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
 import { cn } from "@/lib/utils";
-import { formatLatency, formatNumber, formatPercent, formatRate } from "@/lib/format-number";
+import { formatLatency, formatNumber, formatRate } from "@/lib/format-number";
 import { CONCURRENCY_LABEL, concurrencyUnit } from "@/constants/load-test-modes";
 import type { RunReport } from "@/types/domain";
 import { STOP_REASONS, stopDetail, type CapacityResult } from "./capacityStop";
+import { formatErrorRate } from "./run-outcome";
 
 type Capacity = CapacityResult;
 
@@ -38,7 +39,7 @@ function KneeEvidence({ capacity }: { capacity: Capacity }) {
 			<>
 				, where{" "}
 				<span className="font-mono font-medium text-warning-text">
-					{formatPercent(capacity.kneeErrorPct)}%
+					{formatErrorRate(capacity.kneeErrorPct)}
 				</span>{" "}
 				of requests failed
 			</>
@@ -351,7 +352,7 @@ export function CapacitySummary({ capacity, stepDuration, className }: CapacityS
 												>
 													{level.errorPct === undefined
 														? ""
-														: `${formatPercent(level.errorPct)}%`}
+														: formatErrorRate(level.errorPct)}
 												</td>
 											)}
 											{showSamples && (

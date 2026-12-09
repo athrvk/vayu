@@ -58,6 +58,7 @@
  */
 
 import { formatPercent, formatSeconds } from "@/lib/format-number";
+import { formatErrorPercent } from "./format";
 import type { LoadTestMetrics } from "@/types";
 import { secondPercentiles } from "./tickPercentiles";
 
@@ -522,8 +523,8 @@ function createBurstDetector(): RuleDetector {
 
 	/** The window's own rate leads; the worst tick is shown only when it says more. */
 	function labelOf(run: BurstRun, span: string): string {
-		const rate = formatPercent((run.failed / run.completed) * 100);
-		const worst = formatPercent(run.peak * 100);
+		const rate = formatErrorPercent((run.failed / run.completed) * 100);
+		const worst = formatErrorPercent(run.peak * 100);
 		const secondary = worst === rate ? "" : ` (worst second ${worst}%)`;
 		return `errors ${rate}% of requests over ${span}${secondary}`;
 	}

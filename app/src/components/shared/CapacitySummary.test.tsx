@@ -510,6 +510,33 @@ describe("CapacitySummary", () => {
 			cleanup();
 		});
 
+		it("reads a knee error share that rounds to nothing as <0.1%, never 0.0% (#4273)", () => {
+			render(<CapacitySummary capacity={errorsStop({ kneeErrorPct: 0.03 })} />);
+			const knee = screen.getByText(/The limit lies between/).textContent ?? "";
+			expect(knee).toContain("<0.1% of requests failed");
+			expect(knee).not.toContain("0.0%");
+			cleanup();
+		});
+
+		it("reads a level error share that rounds to nothing as <0.1% in the table (#4273)", () => {
+			const { container } = render(
+				<CapacitySummary
+					capacity={errorsStop({
+						levels: [
+							{ concurrency: 16, rps: 9000, p99Ms: 40, errorPct: 0 },
+							{ concurrency: 33, rps: 4000, p99Ms: 80, errorPct: 0.03 },
+						],
+					})}
+				/>
+			);
+			const errorCells = Array.from(container.querySelectorAll("tbody tr")).map(
+				(row) => row.querySelectorAll("td")[3].textContent
+			);
+			// An exact 0 keeps its 0.0%: only a rate that did fail reads <0.1%.
+			expect(errorCells).toEqual(["0.0%", "<0.1%"]);
+			cleanup();
+		});
+
 		it("falls back to generic wording when the report carries no limit", () => {
 			render(<CapacitySummary capacity={errorsStop({ maxErrorPct: undefined })} />);
 			expect(screen.getByText(/More requests failed than the limit allows/)).toBeTruthy();
