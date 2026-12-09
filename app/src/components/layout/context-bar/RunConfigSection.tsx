@@ -16,9 +16,10 @@
  * helpers, so the two cannot word one run differently.
  *
  * A **collection run** states its work in a `scenario` block instead of a mode and a target, with
- * every load-test key above absent from its snapshot: read the load way it shows no rows and says
- * "No configuration was recorded" of a run that recorded plenty. Its rows come from that block, and
- * the step list stays in `ScenarioRunView`: this is what was asked for, not what happened.
+ * every load-test key above absent from its snapshot bar the stream caps: read the load way it shows
+ * no rows and says "No configuration was recorded" of a run that recorded plenty. Its rows come from
+ * that block, and the step list stays in `ScenarioRunView`: this is what was asked for, not what
+ * happened.
  */
 
 import { useRunQuery } from "@/queries";
@@ -34,6 +35,7 @@ import { formatStreamCaps } from "@/lib/stream-caps";
 import { dataFileDisplayName } from "@/lib/run-data-file";
 import { SectionEmpty, SectionLoading } from "./Section";
 import { scenarioFromSnapshot, scenarioOfSnapshot } from "./run-scenario";
+import type { Run } from "@/types";
 import type { ContextBarSectionProps } from "./types";
 import type { ReactNode } from "react";
 
@@ -43,6 +45,21 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 			<span className="text-label text-muted-foreground shrink-0">{label}</span>
 			<span className="text-xs font-mono text-foreground truncate">{children}</span>
 		</div>
+	);
+}
+
+/**
+ * What bounded each stream (#4235), stamped beside every other key of the snapshot, so a collection
+ * run's `scenario` block does not hide it. Absent on a run that did not stream and on one stored
+ * before the engine stamped the resolved caps: the row is left out rather than guessed.
+ */
+function streamCapsRowOf(config: Run["configSnapshot"]): ReactNode {
+	const caps = formatStreamCaps(config?.maxStreamDurationMs, config?.maxStreamEvents);
+	if (caps.length === 0) return null;
+	return (
+		<Row key="stream-caps" label="Stream caps">
+			{caps.join(" / ")}
+		</Row>
 	);
 }
 
@@ -95,6 +112,8 @@ export function RunConfigSection({ tab }: ContextBarSectionProps) {
 				</Row>
 			);
 		}
+		const streamCapsRow = streamCapsRowOf(config);
+		if (streamCapsRow) rows.push(streamCapsRow);
 		return <div className="space-y-1">{rows}</div>;
 	}
 
@@ -172,16 +191,8 @@ export function RunConfigSection({ tab }: ContextBarSectionProps) {
 			</Row>
 		);
 	}
-	// What bounded each stream (#4235). Absent on a run that did not stream and on one stored
-	// before the engine stamped the resolved caps, so the row is left out rather than guessed.
-	const streamCaps = formatStreamCaps(config?.maxStreamDurationMs, config?.maxStreamEvents);
-	if (streamCaps.length > 0) {
-		rows.push(
-			<Row key="stream-caps" label="Stream caps">
-				{streamCaps.join(" / ")}
-			</Row>
-		);
-	}
+	const streamCapsRow = streamCapsRowOf(config);
+	if (streamCapsRow) rows.push(streamCapsRow);
 	// The protocol the run *asked for*. The negotiated one is per exchange and
 	// has no single value across a load run - see `LoadTestDetail`.
 	if (protocol)

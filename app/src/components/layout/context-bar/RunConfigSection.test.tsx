@@ -199,6 +199,23 @@ describe("RunConfigSection", () => {
 		expect(screen.queryByText("Data file")).not.toBeInTheDocument();
 	});
 
+	// Mutation check: drop the stream-caps row from the scenario branch and the first case reddens.
+	it("draws a collection run's Stream caps row, and none without caps (#4235)", () => {
+		run = makeRun("scenario", {
+			scenario: { collectionId: "col_1", steps: [] },
+			maxStreamDurationMs: 20_000,
+			maxStreamEvents: 250,
+		});
+		const { unmount } = render(<RunConfigSection tab={TAB} />);
+		expect(screen.getByText("Stream caps")).toBeInTheDocument();
+		expect(screen.getByText("20 s / 250 events")).toBeInTheDocument();
+		unmount();
+
+		run = makeRun("scenario", { scenario: { collectionId: "col_1", steps: [] } });
+		render(<RunConfigSection tab={TAB} />);
+		expect(screen.queryByText("Stream caps")).not.toBeInTheDocument();
+	});
+
 	// Mutation check: print `scenario.dataFileName` bare again and this fails.
 	it("says when the run read the file's numbers as numbers (#2540)", () => {
 		run = makeRun("scenario", {
