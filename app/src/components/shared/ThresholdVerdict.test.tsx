@@ -88,7 +88,7 @@ describe("ThresholdVerdict", () => {
 				})}
 			/>
 		);
-		expect(screen.getByText(/≥ 1000req\/s/)).toBeInTheDocument();
+		expect(screen.getByText(/≥ 1000 req\/s/)).toBeInTheDocument();
 	});
 
 	it("prints the ceilings with the comparator that matches them", () => {
@@ -143,6 +143,48 @@ describe("ThresholdVerdict", () => {
 			expect(screen.queryByText(metric)).not.toBeInTheDocument();
 			expect(screen.getByText(limit)).toBeInTheDocument();
 			expect(screen.getByText(actual)).toBeInTheDocument();
+		});
+	});
+
+	describe("a figure that reads as its limit (#4241)", () => {
+		const render1 = (check: Check, passed: boolean) =>
+			render(
+				<ThresholdVerdict
+					verdict={verdict({
+						checks: [check],
+						passed: passed ? 1 : 0,
+						failed: passed ? 0 : 1,
+						verdict: passed ? "passed" : "failed",
+					})}
+				/>
+			);
+
+		// Mutation check: print the measured value through `formatWholeOrTwoDecimals` and the first
+		// row reads `0.00%`, the second `0.00%` under a limit of `0.00%`.
+		it.each([
+			["a zero limit, a handful of failures in a large run", 0, 0.003, "(≤ 0%)", "0.003%"],
+			["a limit finer than two decimals", 0.001, 0.0004, "(≤ 0.001%)", "0.0004%"],
+		])("tells a missed %s from its limit", (_name, limit, actual, limitText, actualText) => {
+			render1({ metric: "maxErrorRatePct", limit, actual, passed: false }, false);
+			expect(screen.getByText(limitText)).toBeInTheDocument();
+			expect(screen.getByText(actualText)).toBeInTheDocument();
+			expect(screen.queryByText("0.00%")).not.toBeInTheDocument();
+		});
+
+		// Mutation check: join every unit with no space and the throughput rows read `500req/s`.
+		it.each([
+			["minThroughputRps", "(≥ 500 req/s)", "480.20 req/s"],
+			["streamEventsPerSecondMin", "(≥ 500 events/s)", "480.20 events/s"],
+		])("spaces a word unit, as the dialog does: %s", (metric, limitText, actualText) => {
+			render1({ metric, limit: 500, actual: 480.2, passed: false }, false);
+			expect(screen.getByText(limitText)).toBeInTheDocument();
+			expect(screen.getByText(actualText)).toBeInTheDocument();
+		});
+
+		it("leaves ms and % attached to their number", () => {
+			render1({ metric: "latencyP95Ms", limit: 200, actual: 200.3, passed: false }, false);
+			expect(screen.getByText("(≤ 200ms)")).toBeInTheDocument();
+			expect(screen.getByText("200.30ms")).toBeInTheDocument();
 		});
 	});
 
@@ -248,7 +290,7 @@ describe("ThresholdVerdict", () => {
 				/>
 			);
 			expect(screen.getByText(/Events per second/)).toBeInTheDocument();
-			expect(screen.getByText(/≥ 200events\/s/)).toBeInTheDocument();
+			expect(screen.getByText(/≥ 200 events\/s/)).toBeInTheDocument();
 			expect(screen.getByText("no samples")).toBeInTheDocument();
 		});
 	});

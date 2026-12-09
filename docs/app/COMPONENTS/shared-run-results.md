@@ -26,6 +26,12 @@ The comparator follows the metric (`≥` for the throughput floor, `≤` for the
 ceilings; a count budget such as `maxToolErrors` carries no unit), and a metric key this build has no label for renders under its raw
 name rather than vanishing from a verdict whose counts still include it.
 
+A row's two figures come from `formatBudgetFigures` (#4241), so a missed budget never reads as its own limit. The limit is printed as declared
+(`0`, `0.001`, `4817.5`: no padding, no `<` floor). The measured value keeps the two-decimal tier (`480.20`) unless that reads like the limit or a
+positive value rounds to nothing, and then gains decimals up to six (`0.003%` against `≤ 0%`). The export applies the same rule at its own tier,
+and `engine/tests/fixtures/run-export-budget-figures.json` holds both to one table of digits. The unit joins through `budgetUnitSuffix`: `ms` and `%`
+attach (`200.30ms`), a word unit is spaced (`500 req/s`, `5 events/s`), a count has none; the load-test dialog's sentences use the same join and space `ms`.
+
 A single check can itself carry no measurement (issue #1484): a latency
 ceiling checked against zero completed requests reports `evaluated: false`,
 which the card shows as "no samples" in place of a number rather than the

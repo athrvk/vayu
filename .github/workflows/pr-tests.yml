@@ -360,6 +360,7 @@ jobs:
               - 'engine/tests/fixtures/run-verdict-conformance.json'
               - 'engine/tests/fixtures/run-row-outcome-conformance.json'
               - 'engine/tests/fixtures/run-export-formats.json'
+              - 'engine/tests/fixtures/run-export-budget-figures.json'
             # The files at the repository root that a suite in `app/` reads.
             # Same defect again, by a third route (#1130): each of these holds
             # one half of a value the app cannot share a constant with - the

@@ -58,11 +58,61 @@ export function formatTrimmed(value: number, digits: number): string {
 /**
  * A figure a user or a script wrote down (a custom metric, a threshold's budget): a whole number
  * as-is, since trailing zeros are noise on one (12 -> "12"), anything else to exactly two decimals
- * (85.5 -> "85.50", 1234.567 -> "1234.57"). The run's Overview, the Compare view and the threshold
- * verdict all read a custom figure through this, so the three cannot disagree.
+ * (85.5 -> "85.50", 1234.567 -> "1234.57"). The run's Overview and the Compare view read a custom
+ * figure through this, so the two cannot disagree. A budget's figures go through
+ * `formatBudgetFigures`, which starts from this tier.
  */
 export function formatWholeOrTwoDecimals(value: number): string {
 	return Number.isInteger(value) ? String(value) : formatFixed(value, 2);
+}
+
+/** How many decimals a budget's measured value may gain to tell itself from the limit. */
+const MAX_BUDGET_DECIMALS = 6;
+
+/** A limit is every digit its caller sent; the most that a double round-trips through. */
+const LIMIT_DECIMALS = 20;
+
+/** The decimals `formatWholeOrTwoDecimals` prints for `value`. */
+function tierDecimals(value: number): number {
+	return Number.isInteger(value) ? 0 : 2;
+}
+
+/**
+ * A budget's limit and the measured value that was judged against it, spelled so that a missed
+ * budget never prints a measured value that reads as its limit (#4241). The engine judges the
+ * unrounded numbers, and the card's two-decimal tier can print 0.003 as "0.00" beside a limit of 0.
+ *
+ * The limit is printed as declared: the shortest decimal that reads back as the number sent, no
+ * floor and no padding (0.05, 0, 1). The measured value keeps the card's tier
+ * (`formatWholeOrTwoDecimals`) unless that reads like the limit while the numbers differ, or a
+ * positive value rounds to nothing; it then gains decimals one at a time, trailing zeros dropped, up
+ * to six. A difference finer than that still reads alike. This is the export's rule
+ * (`run_export_view.cpp`, `measured_figure`) at the card's tier and ungrouped, so a row whose
+ * figures already differ keeps today's spelling (`480.20`); both are held to one table,
+ * `engine/tests/fixtures/run-export-budget-figures.json`.
+ */
+export function formatBudgetFigures(
+	limit: number,
+	actual: number
+): { limit: string; actual: string } {
+	const declared = formatTrimmed(limit, LIMIT_DECIMALS);
+	const tier = formatWholeOrTwoDecimals(actual);
+	// Equal numbers read alike, which is the truth; the tier would print 0.001 as "0.00".
+	if (actual === limit) return { limit: declared, actual: declared };
+	const limitAtTier = formatTrimmed(limit, tierDecimals(limit));
+	// A positive value that rounds to nothing reads as zero, not as itself.
+	const nothing = actual === 0 ? undefined : formatTrimmed(0, 0);
+	const readsAlike = (text: string) =>
+		text === nothing || text === declared || text === limitAtTier;
+	if (!readsAlike(formatTrimmed(actual, tierDecimals(actual)))) {
+		return { limit: declared, actual: tier };
+	}
+	let text = tier;
+	for (let decimals = tierDecimals(actual) + 1; decimals <= MAX_BUDGET_DECIMALS; decimals += 1) {
+		text = formatTrimmed(actual, decimals);
+		if (!readsAlike(text)) break;
+	}
+	return { limit: declared, actual: text };
 }
 
 function isMissing(num: number | undefined | null): num is undefined | null {

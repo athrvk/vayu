@@ -77,3 +77,18 @@ export const THRESHOLD_METRICS: Record<string, ThresholdMetricMeta> = {
 export function budgetName(metric: string): string {
 	return THRESHOLD_METRICS[metric]?.short ?? metric;
 }
+
+/** Where a budget's figure is drawn: the card's compact row, or a sentence of prose. */
+export type BudgetUnitSurface = "card" | "sentence";
+
+/**
+ * A budget's unit as it follows a figure, one rule for every surface that draws one (#4241): "%"
+ * is attached, a unit that is a word is spaced ("500 req/s", "5 events/s"), a count has none. "ms"
+ * is attached on the card, where a p99 reads `2.27ms` like every other latency figure there
+ * (`docs/ux-writing.md`), and spaced in a sentence ("p99 latency at most 200 ms").
+ */
+export function budgetUnitSuffix(unit: string, surface: BudgetUnitSurface): string {
+	if (unit === "") return "";
+	if (unit === "%" || (unit === "ms" && surface === "card")) return unit;
+	return ` ${unit}`;
+}

@@ -582,6 +582,14 @@ export const ENGINE_READING_GUARDS = {
 		reader: "app/electron/mcp/run-export-formats.test.ts",
 		paths: ["engine/tests/fixtures/run-export-formats.json"],
 	},
+	/*
+	 * How a budget row spells its limit and its measured value (#4241): the
+	 * export's rule in the engine and the budgets card's, one table of digits.
+	 */
+	budgetFigures: {
+		reader: "app/src/lib/format-number.budget-figures.test.ts",
+		paths: ["engine/tests/fixtures/run-export-budget-figures.json"],
+	},
 } as const satisfies Record<string, ReadingGuard>;
 
 /**
