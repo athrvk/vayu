@@ -15,11 +15,12 @@
  * Mutation checks: put a bare `window.location.reload()` before the flush and the order case
  * reddens; drop the `landedCleanly` gate and the clean case asks; reload without the answer and the
  * refusal and rejection cases redden; run `beforeReload` ahead of the answer and the refusal case
- * reddens.
+ * reddens. A reload that waits on a flush that never settles (#4265) reddens the hung-flush case
+ * when `RELOAD_FLUSH_TIMEOUT_MS`'s race is removed.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { reloadApp } from "./reload-app";
+import { reloadApp, RELOAD_FLUSH_TIMEOUT_MS } from "./reload-app";
 import { resetSaveStoreForTests, useSaveStore } from "@/stores/save-store";
 
 type Order = string[];
@@ -146,5 +147,59 @@ describe("reloadApp with an edit that did not land", () => {
 		await expect(reloadApp()).resolves.toBe(true);
 
 		expect(order).toEqual(["save", "reload"]);
+	});
+});
+
+describe("reloadApp with a flush that does not settle", () => {
+	// A save against a stopped engine waits out the HTTP client's own 30 s default.
+	const hangingFlush = () =>
+		vi.spyOn(useSaveStore.getState(), "flushAll").mockReturnValue(new Promise(() => {}));
+
+	beforeEach(() => vi.useFakeTimers());
+	afterEach(() => vi.useRealTimers());
+
+	it("asks at the bound with the flush counted as pending, and reloads on consent", async () => {
+		const confirmReload = vi.fn(() => Promise.resolve(true));
+		stubBridge(confirmReload);
+		hangingFlush();
+
+		const done = reloadApp();
+		await vi.advanceTimersByTimeAsync(RELOAD_FLUSH_TIMEOUT_MS - 1);
+
+		expect(confirmReload).not.toHaveBeenCalled();
+		expect(reload).not.toHaveBeenCalled();
+
+		await vi.advanceTimersByTimeAsync(1);
+
+		expect(confirmReload).toHaveBeenCalledWith({ saved: 0, failed: 0, pending: 1 });
+		await expect(done).resolves.toBe(true);
+		expect(reload).toHaveBeenCalledOnce();
+	});
+
+	it("leaves the window and beforeReload alone on Keep working", async () => {
+		stubBridge(() => Promise.resolve(false));
+		hangingFlush();
+		const beforeReload = vi.fn();
+
+		const done = reloadApp(beforeReload);
+		await vi.advanceTimersByTimeAsync(RELOAD_FLUSH_TIMEOUT_MS);
+
+		await expect(done).resolves.toBe(false);
+		expect(reload).not.toHaveBeenCalled();
+		expect(beforeReload).not.toHaveBeenCalled();
+	});
+
+	it("reloads at once, and the bound never fires after, when the flush settles in time", async () => {
+		const confirmReload = vi.fn(() => Promise.resolve(false));
+		stubBridge(confirmReload);
+		registerDirty(() => Promise.resolve());
+
+		await expect(reloadApp()).resolves.toBe(true);
+
+		expect(order).toEqual(["save", "reload"]);
+		expect(confirmReload).not.toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(RELOAD_FLUSH_TIMEOUT_MS);
+		expect(confirmReload).not.toHaveBeenCalled();
+		expect(reload).toHaveBeenCalledOnce();
 	});
 });

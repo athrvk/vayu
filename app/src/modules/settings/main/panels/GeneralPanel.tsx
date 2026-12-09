@@ -38,6 +38,7 @@ import { OptionButtons, ToggleRow } from "./SettingControls";
 import { UpdatesCard } from "./UpdatesCard";
 import { StartAtLoginCard } from "./StartAtLoginCard";
 import { CookiesCard } from "./CookiesCard";
+import { useResetSettings } from "./useResetSettings";
 import { WorkspaceBackupCard } from "./WorkspaceBackupCard";
 import { useSettingsStore } from "@/modules/settings/settings-store";
 import type { EngineSettingsCategory, RunListParams } from "@/types";
@@ -140,7 +141,6 @@ export default function GeneralPanel() {
 	const [appPaths, setAppPaths] = useState<AppPaths | null>(null);
 	const autoSave = useClientSettingsStore((s) => s.autoSave);
 	const setAutoSave = useClientSettingsStore((s) => s.setAutoSave);
-	const resetAll = useClientSettingsStore((s) => s.resetAll);
 
 	// A count, not the history: the panel only needs how many runs there are
 	// until the user asks to clear them (#2979).
@@ -155,6 +155,7 @@ export default function GeneralPanel() {
 	const [plan, setPlan] = useState<ClearPlan | null>(null);
 	const [confirmClear, setConfirmClear] = useState(false);
 	const [confirmReset, setConfirmReset] = useState(false);
+	const [resetting, resetSettings] = useResetSettings(() => setConfirmReset(false));
 	const setSelectedCategory = useSettingsStore((s) => s.setSelectedCategory);
 
 	useEffect(() => {
@@ -218,18 +219,6 @@ export default function GeneralPanel() {
 			invalidateRuns();
 			setPhase("idle");
 		}
-	};
-
-	/*
-	 * The in-app dialog, for Clear run history's reasons (native `window.confirm` ignores the
-	 * theme, accent and roundedness this panel configures, and blocks the renderer thread); Cancel
-	 * is focused first, so a reflexive Enter does not reset. `confirmVariant="default"`, not
-	 * destructive: irreversible, but it removes nothing, and a red button would overstate it next
-	 * to the one that really deletes run history.
-	 */
-	const resetSettings = async () => {
-		setConfirmReset(false);
-		await resetAll();
 	};
 
 	/** `electronAPI.openLogsFolder` resolves with a non-empty string only on failure. */
@@ -425,6 +414,7 @@ export default function GeneralPanel() {
 						variant="outline"
 						size="sm"
 						onClick={() => setConfirmReset(true)}
+						unavailable={resetting}
 						className="text-destructive-text hover:bg-destructive-text/10 hover:text-destructive-text"
 					>
 						<RotateCcw className="size-icon" data-icon-motion={ICON_MOTION.spinBack} />
@@ -433,6 +423,13 @@ export default function GeneralPanel() {
 				</CardContent>
 			</Card>
 
+			{/*
+			 * The in-app dialog, for Clear run history's reasons (native `window.confirm` ignores the
+			 * theme, accent and roundedness this panel configures, and blocks the renderer thread);
+			 * Cancel is focused first, so a reflexive Enter does not reset. `confirmVariant="default"`,
+			 * not destructive: irreversible, but it removes nothing, and a red button would overstate
+			 * it next to the one that really deletes run history.
+			 */}
 			<DeleteConfirmDialog
 				open={confirmReset}
 				onOpenChange={setConfirmReset}

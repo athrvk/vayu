@@ -339,6 +339,29 @@ describe("ErrorBoundary as a panel boundary", () => {
 		await waitFor(() => expect(order).toEqual(["save", "reload"]));
 	});
 
+	it("shows Reload app working while the question is open, and gives it back on Keep working", async () => {
+		let answer!: (proceed: boolean) => void;
+		const confirmReload = vi.fn(() => new Promise<boolean>((resolve) => (answer = resolve)));
+		vi.stubGlobal("electronAPI", { log, confirmReload });
+		stubReloadWithDirtyContext(() => Promise.reject(new Error("engine down")));
+		render(
+			<ErrorBoundary region="tab" reloadable>
+				<Bomb />
+			</ErrorBoundary>
+		);
+		const button = screen.getByRole("button", { name: "Reload app" });
+
+		fireEvent.click(button);
+		await waitFor(() => expect(confirmReload).toHaveBeenCalledOnce());
+		expect(button).toHaveAttribute("aria-disabled", "true");
+
+		fireEvent.click(button);
+		expect(confirmReload).toHaveBeenCalledOnce();
+
+		await act(async () => answer(false));
+		await waitFor(() => expect(button).not.toHaveAttribute("aria-disabled"));
+	});
+
 	it("offers no Reload app on a pane that is not reloadable", () => {
 		render(
 			<ErrorBoundary region="console">

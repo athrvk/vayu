@@ -124,6 +124,9 @@ Every registered context is safe to flush here, unlike the quit flush's urgency:
 
 **A reload flushes first and asks before it discards** (#4221).
 A reload empties this registry and `entity-draft-store`, which are module state, so `reloadApp` (`lib/reload-app.ts`) is the renderer's only `window.location.reload()`: it awaits `flushAll()`, reloads when nothing failed or stayed pending, and otherwise asks through `electronAPI.confirmReload`, answered by the main process with the quit's dialog worded for a reload.
+The wait is at most `RELOAD_FLUSH_TIMEOUT_MS`, 2 s, the quit's `FLUSH_TIMEOUT_MS` mirrored and held equal by `electron/reload-app.parity.test.ts`.
+A flush still running at the bound is counted as one pending edit and asked about: a save against a stopped engine would otherwise hold the reload for the HTTP client's 30 s default, and an unanswered save is never discarded silently.
+The pressed control (`ErrorBoundary`'s Reload app, General's Reset to defaults) is `unavailable` from the press until the reload starts or the user keeps working.
 It works with the React tree gone, which is the window-sized crash fallback's case, because the registry and a detached draft's context are not in the tree.
 Reload app (`ErrorBoundary`) and Settings › General › Reset to defaults (`resetAll`, which clears the settings keys only once the reload is going ahead) both go through it; outside Electron there is no bridge, so it flushes and reloads.
 
