@@ -283,7 +283,8 @@ A run still going reads "Running" rather than an outcome, and a run stored befor
 The Stream caps row (`20 s / 250 events`, #4235) is drawn when the snapshot names either cap, worded by `formatStreamCaps` (`lib/stream-caps.ts`, which the stream card's cap sentences share); a run that does not stream, or was stored before the engine stamped the resolved caps, has none. A collection run draws it too: the caps sit beside its `scenario` block in the snapshot.
 Words come from `loadTestModeLabel` / `formatConcurrency` ("64 virtual users"; the one spelling of the unit is `constants/load-test-modes.ts`).
 A design run has no `mode` key and reads as "Single send".
-A **collection run** has none of the load keys above (the stream caps apart) - it reads its `scenario` block instead (`run-scenario.ts`) and shows "Collection run", the plan's step count, iterations, whether sub-folders were included, and a **Data file** row naming the file the run's rows came from (issue #2051; the display name, never a path, read through `lib/run-data-file.ts`'s one reader of the name/hash pair).
+A **collection run** has none of the load keys above (the stream caps apart) - it reads its `scenario` block instead (`run-scenario.ts`) and shows "Collection run", the plan's step count, iterations, whether sub-folders were included,.
+It also shows a **Data file** row naming the file the run's rows came from (issue #2051; the display name, never a path, read through `lib/run-data-file.ts`'s one reader of the name/hash pair).
 
 #### Source (`run-source`)
 
