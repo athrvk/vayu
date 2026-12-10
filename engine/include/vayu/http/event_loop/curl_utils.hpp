@@ -580,10 +580,10 @@ void add_phase_times (CurlPhaseTimes& total, const CurlPhaseTimes& hop);
  * @brief How long libcurl held the transfer waiting for a connection slot, in
  *        seconds: `CURLINFO_QUEUE_TIME_T`, bounded by PRETRANSFER and TOTAL.
  *
- * curl 8.23 overstates the raw reading: every retry out of the pending state
+ * curl 8.24 overstates the raw reading: every retry out of the pending state
  * adds the whole wait so far again (`TIMER_POSTQUEUE` in lib/progress.c), so a
  * transfer passed over more than once can report more queue than its total -
- * measured, 6006ms on a 2027ms transfer. The wait ends before PRETRANSFER,
+ * measured on 8.23, 6006ms on a 2027ms transfer. The wait ends before PRETRANSFER,
  * which is stamped once, so that bounds it. The bound's cost: a slot that
  * opens a fresh connection after a retried wait counts its DNS, connect and
  * TLS as queue. A transfer that never reached PRETRANSFER is bounded by TOTAL

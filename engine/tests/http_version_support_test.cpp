@@ -105,38 +105,18 @@ bool os_at_least (DWORD major, DWORD minor, bool use_rtl) {
 } // namespace
 
 /**
- * On Windows, HTTP/2 can live or die by this process's *reported* OS version,
- * and this is what keeps that from silently happening.
+ * Asserts that this process is not lied to about its OS version: the shimmed
+ * (VerifyVersionInfoW) and unshimmed (RtlVerifyVersionInfo) answers agree,
+ * which holds only while engine/res/vayu-windows.manifest is embedded.
  *
- * curl's Schannel backend enables ALPN only when the OS is at least Windows 8.1
- * (`s_win_has_alpn`, lib/vtls/schannel.c:2620), and without ALPN a TLS
- * connection can never be anything but HTTP/1.1. That check prefers ntdll's
- * RtlVerifyVersionInfo, but resolves the pointer to it in Curl_win32_init(),
- * which libcurl's global_init() runs *after* Curl_ssl_init() - and
- * `s_win_has_alpn` is assigned inside schannel_init(), i.e. from within
- * Curl_ssl_init(). So the one call that decides ALPN for the process falls back
- * to VerifyVersionInfoW, which reports Windows 8 (6.2) to any unmanifested
- * process. 6.2 < 6.3, ALPN off, HTTP/2 gone - silently, with a 200 and an
- * httpVersion of "HTTP/1.1" (issue #215).
- *
- * So the invariant is not "the OS is new enough" but "this process is not being
- * lied to about it": the shimmed and unshimmed answers must agree. That holds
- * only while engine/res/vayu-windows.manifest is embedded in the binary, which
- * is what this actually guards.
- *
- * **Why it still matters after #851 put every leg on OpenSSL** (whose ALPN is
- * not gated on an OS version at all), which is the question #856 asked and
- * this is the answer to: Schannel is still compiled into the shipped libcurl.
- * The curl port's `http2` feature depends on `curl[ssl]`, which resolves to
- * Schannel on Windows, so the build is MultiSSL and getting it to one backend
- * is #858. This process runs on OpenSSL only because pin_tls_backend() names it
- * through curl_global_sslset before curl_global_init, and Curl_ssl_init() then
- * calls init() on the selected backend alone - so schannel_init() does not run.
- * That selection is a runtime call whose failure is deliberately non-fatal, so
- * the chain above is dormant rather than absent. **When #858 removes Schannel
- * from the build, this test, the manifest and check-windows-deps.py's manifest
- * check retire together** - that is the deletion condition, and it is not
- * satisfied yet.
+ * With curl 8.21.0 an unmanifested process lost HTTP/2 on Schannel: the ALPN
+ * gate read VerifyVersionInfoW, which reports Windows 8 (6.2) against a 6.3
+ * floor, silently, with a 200 and an httpVersion of "HTTP/1.1" (issue #215).
+ * The pinned curl 8.24.0 resolves ntdll's RtlVerifyVersionInfo before
+ * Curl_ssl_init(), so that gate reads the true OS and the manifest has no
+ * dependent left: this test, the manifest and check-windows-deps.py's manifest
+ * check retire together. The chain, and the 8.24.0 reading behind it, is the
+ * manifest file's comment.
  *
  * Both supportedOS ids the manifest ships are probed, because
  * check-windows-deps.py requires both on the shipped binary and a guard that
@@ -163,11 +143,9 @@ TEST (HttpVersionSupport, WindowsOsVersionIsNotShimmed) {
     << "This process is being version-shimmed: Windows tells it the OS is 6.2 "
        "while ntdll reports 6.3+.\n"
        "That means the supportedOS compatibility manifest is missing from this "
-       "executable. Schannel is still in this build (MultiSSL - see #858), and "
-       "anything that puts the process on it gets ALPN silently disabled: "
-       "every "
-       "HTTPS request would be HTTP/1.1 no matter what httpVersion asks for "
-       "(issue #215).\n"
+       "executable. With curl 8.21.0 that silently disabled ALPN, and with it "
+       "HTTP/2, on Schannel (issue #215); engine/res/vayu-windows.manifest "
+       "says why the pinned curl reads the true OS instead.\n"
        "Fix: engine/res/vayu-windows.manifest must reach this target via "
        "vayu_embed_windows_manifest() in engine/tests/CMakeLists.txt.";
 

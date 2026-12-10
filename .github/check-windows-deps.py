@@ -25,22 +25,19 @@ and it would ship broken. Allowlisting the OS rather than denylisting the CRT
 is deliberate: it catches dependencies nobody has thought of yet.
 
 2. The `supportedOS` compatibility manifest. Without it Windows reports itself
-as 6.2 to the process, curl's Schannel backend concludes the OS predates ALPN,
-and every HTTPS request goes out as HTTP/1.1 however loudly the user asks for
+as 6.2 to the process; with curl 8.21.0 Schannel's ALPN gate read that answer
+and every HTTPS request went out as HTTP/1.1 however loudly the user asked for
 h2 - a 200, no error, no warning (issue #215). v0.11.0 through v0.14.0 shipped
 with HTTP/2 dead on Windows for exactly this reason. `engine/CMakeLists.txt`
 embeds it via `vayu_embed_windows_manifest()`, and `vayu_tests` asserts its own
 copy in `HttpVersionSupport.WindowsOsVersionIsNotShimmed` - but a gtest can only
 vouch for the binary it is running in, and the binary users get is this one.
 
-That chain is dormant rather than gone, which is what #856 established. Since
-#851 the engine verifies with OpenSSL, whose ALPN is not gated on an OS version
-- but Schannel is still *compiled into* this binary (the curl port's `http2`
-feature depends on `curl[ssl]`, which resolves to Schannel on Windows, so the
-build is MultiSSL; #858 is the move to one backend). The process runs on
-OpenSSL because `pin_tls_backend()` selects it at startup, and that call is
-deliberately non-fatal if it fails. So the manifest still guards a reachable
-path, and it retires when #858 removes Schannel from the build - not before.
+The pinned curl 8.24.0 resolves ntdll's RtlVerifyVersionInfo before it starts
+TLS, so the gate reads the true OS whatever the manifest says, and the engine
+selects OpenSSL at startup besides (#851). The manifest has no dependent left,
+and this check retires with it and the gtest; engine/res/vayu-windows.manifest
+has the chain and the reading behind that.
 
 Usage:
     python .github/check-windows-deps.py <path-to-exe-or-dll>
@@ -84,18 +81,18 @@ REDIST_PREFIXES = ("msvcp", "vcruntime", "concrt", "msvcr")
 # HTTP/2 switched off.
 RT_MANIFEST = 24
 
-# supportedOS ids that must appear in it. The 8.1 id is the one HTTP/2 hangs
-# on: curl's Schannel ALPN gate asks for >= 6.3, and an unmanifested process is
-# told 6.2. The 10/11 id is what makes the reported version the real one on a
-# modern box - #856 found no live reader of a shimmed version above 6.3 (every
-# other libcurl version gate runs after Curl_win32_init() and so reads ntdll's
-# true answer), so it is the invariant that is asserted rather than a specific
-# caller, and vayu_tests probes for the same two ids.
+# supportedOS ids that must appear in it. The 8.1 id is the one curl 8.21.0's
+# Schannel ALPN gate hung on: it asked for >= 6.3, and an unmanifested process
+# is told 6.2. The 10/11 id is what makes the reported version the real one on
+# a modern box - #856 found no live reader of a shimmed version above 6.3 (every
+# other libcurl version gate runs after global_init() resolved ntdll's pointer
+# and so reads its true answer), so it is the invariant that is asserted rather
+# than a specific caller, and vayu_tests probes for the same two ids.
 REQUIRED_SUPPORTED_OS = {
     "{1f676c76-80e1-4239-95bb-83d0f6d0da78}": (
-        "Windows 8.1 - clears curl's Schannel ALPN gate. Schannel is still in "
-        "this build (MultiSSL, #858); on any path that selects it, every HTTPS "
-        "request would be HTTP/1.1, silently."
+        "Windows 8.1 - the id curl 8.21.0's Schannel ALPN gate needed; "
+        "without it every HTTPS request on Schannel was HTTP/1.1, silently "
+        "(#215). See engine/res/vayu-windows.manifest."
     ),
     "{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}": (
         "Windows 10/11 - makes the OS version reported to the process the "
