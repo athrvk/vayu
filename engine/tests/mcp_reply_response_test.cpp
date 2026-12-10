@@ -9,7 +9,8 @@
  * @file mcp_reply_response_test.cpp
  * @brief The final response on the `mcp` node (#4234): written beside an event
  *        stream on the live answer and the design trace, never for a JSON
- *        reply, whose body already is it, and never for a load sample.
+ *        reply, whose body already is it, and never for a load sample, which
+ *        names the request's `id` instead.
  *
  * Its own file because `mcp_reply_test.cpp` sits at the test-size cap; the
  * replies are the hand-built ones that file's reader cases use.
@@ -90,13 +91,48 @@ TEST (McpReplyResponse, AStreamWithNoMatchingResponseCarriesNoneBesideItsFailure
     EXPECT_EQ (trace, live);
 }
 
-// The form a load sample is stamped with: no body to compare against, so no
-// response, though the reply holds one.
+// The form with no body to compare against writes no response, though the
+// reply holds one.
 TEST (McpReplyResponse, TheFormWithNoBodyCarriesNone) {
     const auto response =
     read (reply (200, "text/event-stream", progress () + event (kResultFrame)));
     ASSERT_HAS_VALUE (response.mcp_reply);
     EXPECT_EQ (vayu::json::serialize_mcp_reply (*response.mcp_reply), json::object ());
+}
+
+/// @p response's node as a load sample keeps it, beside the body it stores.
+json sample_node_of (const Response& response) {
+    const auto& reply = response.mcp_reply;
+    return reply ? vayu::json::serialize_mcp_sample_reply (*reply, response.body) :
+                   json ();
+}
+
+// A load sample keeps the stream, so its node names the request's `id`, the
+// request's own and not a constant, where the live node writes `response`.
+// Mutation check: drop the `id` member in `serialize_mcp_sample_reply` and
+// both cases lose it.
+TEST (McpReplyResponse, AStreamedSampleCarriesTheRequestsIdInPlaceOfTheResponse) {
+    const auto stream = progress () + event (kResultFrame);
+    EXPECT_EQ (sample_node_of (read (reply (200, "text/event-stream", stream))),
+    json ({ { "id", 1 } }));
+
+    auto named = reply (200, "text/event-stream",
+    event (R"({"jsonrpc":"2.0","id":"req-7","result":{"content":[]}})"));
+    attach_mcp_reply (
+    mcp_request (R"({"jsonrpc":"2.0","id":"req-7","method":"tools/call","params":{}})"), named);
+    EXPECT_EQ (sample_node_of (named), json ({ { "id", "req-7" } }));
+}
+
+// Where the live node writes no `response`, the sample's names no `id`: a JSON
+// reply is its own answer, and a stream with none has nothing to find.
+TEST (McpReplyResponse, ASampleWithNoResponseOutsideItsBodyCarriesNoId) {
+    EXPECT_EQ (sample_node_of (read (reply (200, "application/json", kResultFrame))),
+    json::object ());
+
+    const auto unanswered = sample_node_of (read (reply (200, "text/event-stream",
+    progress () + event (R"({"jsonrpc":"2.0","id":"1","result":{"content":[]}})"))));
+    EXPECT_EQ (unanswered.value ("errorClass", ""), "transport") << unanswered.dump ();
+    EXPECT_FALSE (unanswered.contains ("id")) << unanswered.dump ();
 }
 
 } // namespace

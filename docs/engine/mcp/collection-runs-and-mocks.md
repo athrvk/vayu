@@ -17,7 +17,9 @@ description: >-
   <errorMessage>"` (issue #3552), the field a thrown send already uses, masked
   with the rest of the row; an answer with no `errorCode` leaves it unset.
   A stored `mcp` request is runnable here as it is by `run_request` with its `requestId`, and its own failure rides the row as `mcp` `{errorClass, code?, message}` (issue #3809): `tool` is the call that answered HTTP 200 with `isError: true`, `protocol` carries the JSON-RPC `code`, `transport` is a reply that never came as a JSON-RPC answer.
-  A reply that succeeded, a request that is not `mcp`, and an exchange the engine could not complete (already `error`) carry no `mcp`; `message` is masked with the rest of the row.
+  A JSON reply that succeeded, a request that is not `mcp`, and an exchange the engine could not complete (already `error`) carry no `mcp`; `message` is masked with the rest of the row.
+  A reply that came as an event stream adds its final JSON-RPC response as `mcp.response` (issue #4234), masked like `message` and cut as `run_request` cuts it ([runs and reports](runs-and-reports.md)).
+  The page's responses together are held to the 96 KB trace budget in run order: a row past what is left keeps what fits, down to `""`, flagged `responseTruncated` with the full size in `responseBytes`.
   For a collection **bound to an OpenAPI document** each row also carries a `schema` verdict (issue #681) and folds it into `ok` the way `testResults` folds: a response the document declares a schema for and that does not match it fails the request, with the failing JSON Pointers listed so an agent need not re-run to learn where.
   `failOnSchemaError: false` unfolds it (issue #720): the verdict still rides every row, it just stops deciding `ok` - useful against a document known to lag its API.
   It defaults to **true** here, where the same-named flag on `POST /runs` defaults to false, because this tool has folded since #681 and an agent reading its matrix would otherwise start seeing contract failures pass.

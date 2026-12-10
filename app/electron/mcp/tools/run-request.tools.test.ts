@@ -48,6 +48,36 @@ describe("dispatchTool", () => {
 		});
 	});
 
+	// #4234: the engine writes `mcp.response` only for an event-stream reply,
+	// and the tool hands the node on as it came, a JSON reply's result in `body`.
+	test.each([
+		["an event stream", "text/event-stream", true],
+		["one JSON object", "application/json", false],
+	])("run_request returns an mcp reply sent as %s", async (_name, contentType, streamed) => {
+		const response = '{"jsonrpc":"2.0","id":1,"result":{"content":[{"text":"hi"}]}}';
+		const answer = streamed
+			? { status: 200, body: null, bodyRaw: `event: message\ndata: ${response}\n\n` }
+			: { status: 200, body: JSON.parse(response), bodyRaw: response };
+		const mcp = streamed ? { response } : {};
+		const res = await dispatchTool(
+			"run_request",
+			{ url: "https://api.example.com/mcp" },
+			ctxWith(
+				fakeClient({
+					executeRequest: vi.fn().mockResolvedValue({
+						...answer,
+						headers: { "content-type": contentType },
+						mcp,
+					}),
+				}),
+				{ allowlist: ["api.example.com"] }
+			)
+		);
+		const out = res.structuredContent as Record<string, unknown>;
+		expect(out.mcp).toEqual(mcp);
+		expect(out.body).toEqual(streamed ? null : JSON.parse(response));
+	});
+
 	/**
 	 * `stream: true` (issue #575). `tools/call` is request/response, so an agent
 	 * is never handed a stream - it is handed what the stream produced inside

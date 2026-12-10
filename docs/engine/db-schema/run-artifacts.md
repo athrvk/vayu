@@ -255,10 +255,11 @@ On a load run's error row, the time until the transfer gave up (#2412); `0` for 
 The two have separate retention budgets - `max_success_results` and `max_slow_results` - and an outlier never consumes a sampling slot.
 A **scenario** load run started with `scenario.data` adds **`dataRowIndex`**, the row that iteration bound - the only per-result record of it, since a scenario load run stores no per-step rows.
 Every **scenario** load run's row adds **`requestId`**, the stored request its step sent (#4178), which History masks the sample against; it carries none of the sequential runner's other step keys (`iteration`, `stepIndex`), so it never reads as a step row. Absent on a single-request run's row and on a row stored before the key.
-An `mcp` request's trace carries **`mcp`** for every reply (#4129), `{}` when it succeeded in one request, so presence marks the reply as MCP; a request of any other body mode has no such key.
+An `mcp` request's trace carries **`mcp`** for every reply (#4129), `{}` when a JSON reply succeeded in one request, so presence marks the reply as MCP; a request of any other body mode has no such key.
 A paged list (#3824) adds `{ "pages": N }`: its `totalMs` is every page's time, and the node says how many requests that was.
 A failed reply's trace carries the failure class under the same key ([the mcp reply](../api-reference/request-body.md#the-mcp-reply)).
 It carries no `response`, which a design trace adds for an event stream: the sample's body is the stream that holds it.
+In its place it carries **`id`**, the request's JSON-RPC id, which finds that response in the stored stream (#4234); absent for a JSON reply and a stream with no final response.
 
 ### Load run, error in full
 

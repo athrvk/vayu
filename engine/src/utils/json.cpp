@@ -1596,6 +1596,15 @@ Json serialize_mcp_reply (const McpReply& reply, std::optional<std::string_view>
     return out;
 }
 
+Json serialize_mcp_sample_reply (const McpReply& reply, std::string_view body) {
+    Json out       = serialize_mcp_reply (reply);
+    const auto& id = reply.request_id;
+    if (id && vayu::http::mcp_response_is_not_body (reply, body)) {
+        out["id"] = *id;
+    }
+    return out;
+}
+
 namespace {
 
 /// `serialize`'s `body` for a text body: its parse, or `null` when the caller

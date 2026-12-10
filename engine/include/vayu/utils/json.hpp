@@ -290,9 +290,17 @@ inline constexpr std::string_view BODY_ENCODING_BASE64 = "base64";
 /// `response` is the final response's text (#4234), written only when the
 /// caller passes the @p body it was read from and that body is not already it
 /// (`mcp_response_is_not_body`): an event stream's, never a JSON reply's. A
-/// load sample passes none, so it stores the reply once.
+/// load sample's node is `serialize_mcp_sample_reply`'s, which stores the reply
+/// once.
 [[nodiscard]] Json serialize_mcp_reply (const McpReply& reply,
 std::optional<std::string_view> body = std::nullopt);
+
+/// The `mcp` node a load run's kept trace and error record carry:
+/// `serialize_mcp_reply`'s with no `response`, and `id`, the request's
+/// JSON-RPC id, wherever that one would have written `response` (#4234). The
+/// sample keeps the stream @p body, so the id is what lets a reader find the
+/// final response in it by the engine's own rule, at a few bytes a sample.
+[[nodiscard]] Json serialize_mcp_sample_reply (const McpReply& reply, std::string_view body);
 
 /**
  * @brief Serialize a Response to JSON

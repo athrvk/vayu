@@ -326,9 +326,10 @@ export interface ResponseState {
 	/**
 	 * What the engine's `mcp` node says about the reply (#4038): present, as `{}` for a healthy
 	 * single-page one, exactly when the request was `mcp`, so it is what marks the reply as MCP;
-	 * its members are the list pages the step read and the whole of a paged list the Send asked for
-	 * (#3824). Both funnels build it with `mcpReplyOf`. Read by the result view (presence), the
-	 * Elements section (the page count) and the snapshot baseline action (the list).
+	 * its members are the list pages the step read, the whole of a paged list the Send asked for
+	 * (#3824) and an event stream's final response (#4234). Both funnels build it with
+	 * `mcpReplyOf`. Read by the result view (presence and the response), the Elements section (the
+	 * page count) and the snapshot baseline action (the list).
 	 */
 	mcp?: McpReplyNode;
 	/**

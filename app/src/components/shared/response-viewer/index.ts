@@ -12,6 +12,9 @@ export { default as ResponseBody } from "./ResponseBody";
 // builder's Body tab draws it, and `UnifiedResponseViewer` does for History's step cards (#4038).
 export { default as McpResultView } from "./McpResultView";
 export type { McpResultViewProps } from "./McpResultView";
+// What a caller hands it beside the body (#4234): the engine's final response when stored whole,
+// and the request body (or a load sample's recorded `id`) a streamed reply's `id` is matched against.
+export { recordedRequestId, sentRequestBody, wholeMcpResponse } from "./mcp-result";
 // Three variants: the collapsible table, the compact slab, and the Headers *tab* stacking two
 // tables with an empty state.
 export {

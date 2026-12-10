@@ -7,10 +7,10 @@
 
 /**
  * `UnifiedResponseViewer` for a stored exchange of a run, with a secret variable's value hidden in
- * the header values it lists, request and response alike (#4016), and in the response body
- * (#4147): `body` and `bodyRaw` as text, `rawBytes` by bytes, cut by `bodyIncomplete` (the caller's
- * "this body is a prefix": the engine's read cap or storage's cut) so a secret's prefix at its end
- * is hidden too. A streamed exchange's event rows and joined reply are masked too (#4166,
+ * the header values it lists, request and response alike (#4016), in an MCP reply's final
+ * response (#4234), and in the response body (#4147): `body` and `bodyRaw` as text, `rawBytes` by
+ * bytes, cut by `bodyIncomplete` (the caller's "this body is a prefix": the engine's read cap or
+ * storage's cut) so a secret's prefix at its end is hidden too. A streamed exchange's event rows and joined reply are masked too (#4166,
  * `maskStreamEvents`), by the split rule the MCP server reads with, the list cut when it is a prefix
  * (`eventsTruncated`) or the body it is parsed from is, and that body by the same rule with the
  * rows' masking (#4174). The values come from the `SentRequestScope` above
@@ -46,6 +46,13 @@ export default function MaskedExchangeViewer({
 	const responseHeaderLines = response?.headerLines;
 	const requestHeaders = request?.headers;
 	const { body, bodyRaw, rawBytes, bodyIncomplete } = response ?? {};
+
+	const mcp = response?.mcp;
+	const mcpResponse = mcp?.response;
+	const maskedMcpResponse = useMemo(
+		() => (masker && mcpResponse !== undefined ? masker.apply(mcpResponse) : mcpResponse),
+		[masker, mcpResponse]
+	);
 
 	// Keyed on the headers, not the props: a caller builds `response` and `request` inline.
 	const masked = useMemo(() => {
@@ -85,7 +92,14 @@ export default function MaskedExchangeViewer({
 					? { ...events, items: maskedEvents.events, streamText: maskedEvents.streamText }
 					: events
 			}
-			response={response && { ...response, ...masked?.received, ...maskedBody }}
+			response={
+				response && {
+					...response,
+					...masked?.received,
+					...maskedBody,
+					...(mcp && { mcp: { ...mcp, response: maskedMcpResponse } }),
+				}
+			}
 			request={
 				request && masked?.requestHeaders
 					? { ...request, headers: masked.requestHeaders }

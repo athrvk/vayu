@@ -589,8 +589,9 @@ TEST (McpReplyLoadTally, AFailureUnderAFailureStatusIsCountedOnceAndNamedOnItsTr
 }
 
 // A load sample stores the reply once (#4234): its `mcp` node carries no
-// `response` beside the stream that holds it. Mutation check: pass the body in
-// `stamp_mcp_reply` and the node gains it.
+// `response` beside the stream that holds it, only the request's `id` that
+// finds it there. Mutation check: stamp `serialize_mcp_reply (*reply, body)`
+// in `stamp_mcp_reply` and the node gains `response` and loses `id`.
 TEST (McpReplyLoadTally, AStreamedSampleKeepsNoSecondCopyOfTheResponse) {
     auto response = reply (200, "text/event-stream", progress () + event (kResultFrame));
     attach_mcp_reply (mcp_request (), response);
@@ -598,7 +599,7 @@ TEST (McpReplyLoadTally, AStreamedSampleKeepsNoSecondCopyOfTheResponse) {
     const auto& kept   = context->metrics_collector->exemplar_results ();
     ASSERT_EQ (kept.size (), 1u);
     const auto trace = json::parse (kept.front ().trace_data);
-    EXPECT_EQ (trace.value ("mcp", json ()), json::object ()) << trace.dump ();
+    EXPECT_EQ (trace.value ("mcp", json ()), json ({ { "id", 1 } })) << trace.dump ();
 }
 
 // A server chooses the code, so it is counted into a fixed slot and never used

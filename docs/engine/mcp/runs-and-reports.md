@@ -39,6 +39,9 @@ description: >-
   **A body that is not UTF-8 text is base64** (issue #2458): the live answer's `bodyEncoding` is always present, `"utf8"` or `"base64"`, and a stored trace's response node carries `bodyEncoding: "base64"` only when it applies (absent is text).
   A base64 body is bounded by the bytes it decodes to, not by its text, and is cut on a whole 4-character group (the engine's `cap_base64_node_body` rule), so the prefix still decodes; `bodySize` and `bodyBytes` count decoded bytes and `bodyEncoding` is kept.
   `run_request`'s description and the `bodyEncoding` member of `get_run_report`'s output schema tell the agent to decode such a body rather than read it as text.
+  **An `mcp` reply's `mcp.response`** (issue #4234), an event stream's final JSON-RPC response ([the mcp reply](../api-reference/request-body.md#the-mcp-reply)), is the stream's last event, so a cut `bodyRaw` can end before it.
+  It is bounded on its own, to the same 32 KB as text, with `responseTruncated: true` and the full size in `responseBytes`, on the live answer and on a trace's `response` node alike.
+  A trace the engine had already cut keeps its `responseTruncated` and gains no `responseBytes`, since the stored slice's size is not the response's; a JSON reply carries no `mcp.response`, its `body` being the response.
   **`bodyCapped` on a `run_request` response is not this** (issue #1157):
   it is the engine's own flag, always present, saying it stopped *reading* the response at `maxDesignResponseBodyBytes`, so `bodySize` is the prefix it read and re-sending returns the same amount - only raising that config entry changes it, where `bodyTruncated` says the stored body is longer, which `read_body` pages out and `diff_bodies` compares with another stored body (both below).
   It is passed through untouched and both can be true of one response.
@@ -46,7 +49,7 @@ description: >-
 - **The traces are bounded as a set, not only one at a time** (issue #769).
   Capping each node does not cap the report: `/runs/:id/report` returns up to 100 rows for a single-request run (every stored step for a scenario run, bounded by `maxScenarioStoredSteps`) and each may keep 32 KB on each of three nodes, so a 100-step scenario measured **3.3 M characters** with every node honestly flagged as truncated - 2.5x the size that failed in #767.
   At that row count truncation is no longer the binding constraint: 100 steps of an 8 KB body, under the per-node cap and so never touched, still totalled 845 K.
-  So `get_run_report` also holds the traces to **96 KB in total** - `MAX_INLINE_BODY_BYTES * 3`, the largest single row the per-node bound can produce, rather than a new number beside it.
+  So `get_run_report` also holds the traces to **96 KB in total** - `MAX_INLINE_BODY_BYTES * 3`, the largest row of three capped nodes, rather than a new number beside it. A streamed MCP row with a fourth member (`mcp.response`) can exceed it and is then omitted unless it is the first.
   Rows past the budget keep every scalar (id, status, latency, step identity) and carry `traceOmitted: true` in place of their trace, with `tracesOmitted` and `traceBudgetBytes` on the report; `read_body` reads an omitted row's bodies by `runId` and the row's `id`.
   **Non-passing steps spend the budget first**, matching `ScenarioStepStore::add`'s own rule for `stepsStored`, so the two do not disagree about which steps matter - and the rows come back in run order regardless, since the budget decides what a row carries, never where it sits.
   The first trace is always embedded whatever it costs, so a design run's single-row report never comes back empty.

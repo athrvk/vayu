@@ -14,10 +14,14 @@
  * (`ScenarioStepCard.mcp-result.test.tsx`). The node rides the trace, not the captured row, which
  * `GET /runs/:id/samples` joins by result id. A sample without the node (another kind of request,
  * or a run stored without it) shows the raw body alone, and a
- * body storage cut is never read as a result.
+ * body storage cut is never read as a result. A load sample keeps no request and no final
+ * response (#4234), so a streamed reply is matched against the request `id` the engine recorded on
+ * the node (`mcp.id`), by the engine's rule: a response under another `id`, or a sample stored with
+ * none, draws no result.
  *
  * Mutation checks: drop `mcp:` from the response `SampleRequestCard` hands the viewer and the first
- * case fails; drop `bodyIncomplete:` and the truncated case fails.
+ * case fails; drop `bodyIncomplete:` and the truncated case fails; hand `{}` in place of
+ * `recordedRequestId` and the matching streamed case fails.
  */
 
 import { describe, it, expect, afterEach, vi } from "vitest";
@@ -30,7 +34,7 @@ vi.mock("@/components/shared/CodeEditor", () => ({
 
 import SampleRequestCard from "./SampleRequestCard";
 import type { SampleResult } from "../../types";
-import type { RunSample } from "@/types/domain";
+import type { McpReplyNode, RunSample } from "@/types/domain";
 
 afterEach(cleanup);
 
@@ -40,12 +44,15 @@ const TOOL_RESULT = JSON.stringify({
 	result: { isError: true, content: [{ type: "text", text: "City not found" }] },
 });
 
+const STREAMED_RESULT = `event: message\ndata: ${TOOL_RESULT}\n\n`;
+
 interface StoredSample {
-	mcp?: Record<string, never>;
+	mcp?: McpReplyNode;
+	body?: string;
 	bodyTruncated?: boolean;
 }
 
-function renderExpanded({ mcp, bodyTruncated }: StoredSample = {}) {
+function renderExpanded({ mcp, body = TOOL_RESULT, bodyTruncated }: StoredSample = {}) {
 	const sample: SampleResult = {
 		id: 7,
 		timestamp: 1_700_000_000_000,
@@ -57,8 +64,8 @@ function renderExpanded({ mcp, bodyTruncated }: StoredSample = {}) {
 		resultId: 7,
 		response: {
 			headers: { "content-type": "application/json" },
-			body: TOOL_RESULT,
-			bodyBytes: TOOL_RESULT.length * (bodyTruncated ? 4 : 1),
+			body,
+			bodyBytes: body.length * (bodyTruncated ? 4 : 1),
 			...(bodyTruncated && { bodyTruncated }),
 		},
 	};
@@ -96,6 +103,23 @@ describe("SampleRequestCard's MCP result", () => {
 		renderExpanded({ mcp: {}, bodyTruncated: true });
 
 		expect(screen.getByText("Body truncated")).toBeInTheDocument();
+		expect(screen.queryByLabelText("MCP result")).toBeNull();
+		expect(screen.getByTestId("code-editor")).toBeInTheDocument();
+	});
+
+	it("draws a streamed sample's result when it answers the id the node recorded", () => {
+		renderExpanded({ mcp: { id: 2 }, body: STREAMED_RESULT });
+
+		expect(screen.getByLabelText("MCP result")).toHaveTextContent("City not found");
+	});
+
+	it.each<[string, McpReplyNode]>([
+		["another id", { id: 3 }],
+		["the id as a string", { id: "2" }],
+		["no recorded id", {}],
+	])("draws no result from a streamed sample whose node has %s", (_label, mcp) => {
+		renderExpanded({ mcp, body: STREAMED_RESULT });
+
 		expect(screen.queryByLabelText("MCP result")).toBeNull();
 		expect(screen.getByTestId("code-editor")).toBeInTheDocument();
 	});

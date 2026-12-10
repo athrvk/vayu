@@ -44,6 +44,16 @@ export function parseWireHeaders(rawRequest: string | undefined): HeaderLine[] {
 }
 
 /**
+ * The body half of a recorded request frame: what follows the blank line that ends its headers,
+ * `""` for a frame with none, and absent for no frame or one with no blank line.
+ */
+export function rawRequestBody(rawRequest: string | undefined): string | undefined {
+	if (!rawRequest) return undefined;
+	const match = /\r?\n\r?\n/.exec(rawRequest);
+	return match ? rawRequest.slice(match.index + match[0].length) : undefined;
+}
+
+/**
  * `ResponseState.wireRequestHeaders` for one exchange, a spread so an empty list stays an absent
  * key and both funnels agree. `received` is false for a failed send: the engine writes a
  * synthesized frame when nothing was sent (a refused connection, a DNS failure), whose `Host` and

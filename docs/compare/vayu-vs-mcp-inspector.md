@@ -105,7 +105,8 @@ extracted state rather than writing into a shared one. Detail: the element
 
 The assertions run on the reply the server meant, not on the raw event stream.
 `assert.jsonpath` addresses `$.result.content[0].text` whether the reply came as one JSON
-object or as a stream of notifications ending in the response. `assert.jsonschema` holds
+object or as a stream of notifications ending in the response, and `run_request` hands an
+agent that same response as `mcp.response`, beside the raw stream. `assert.jsonschema` holds
 `$.result.structuredContent` to a schema, and `assert.snapshot` holds the answer to
 `tools/list`, `resources/list` or `prompts/list` to a recorded baseline, matched by name, so
 a renamed or dropped tool fails the step. One limit to know before you rely on the schema

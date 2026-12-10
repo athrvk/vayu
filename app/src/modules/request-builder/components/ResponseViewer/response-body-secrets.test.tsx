@@ -24,7 +24,7 @@
  * Mutation checks (each run, each failed, each restored): hand the Body tab `shown.body` and
  * `shown.bodyRaw` (not the masked fields) and the Pretty, Raw-mode, preview and MCP cases fail; hand
  * it `shown.rawBytes` and the image case fails; hand `McpResultView` the unmasked fields and its
- * case fails; hand `MaskedRawRequestResponse` `response={shown}` and every Raw-tab case fails; pass
+ * case fails; hand it `mcp.response` unmasked (`ShownMcpResult`) and the final-response case fails; hand `MaskedRawRequestResponse` `response={shown}` and every Raw-tab case fails; pass
  * `cut` as always false and the cut cases fail, as always true and the uncut case fails; slice the
  * fields the pane masks to `LARGE_BODY_BYTES` before the mask and the straddling cases fail; collect
  * every variable's value in `collectSecrets` and the not-marked case fails.
@@ -164,6 +164,28 @@ describe("the Body tab's body, with a secret variable in scope", () => {
 		expect(view).toHaveTextContent(`key is ${SECRET_UI_MASK}`);
 		expect(view.textContent).not.toContain(SECRET);
 		expect(editorText().join("\n")).not.toContain(SECRET);
+	});
+
+	it("hides the value in an event stream's final response, drawn from mcp.response", () => {
+		const reply = JSON.stringify({
+			jsonrpc: "2.0",
+			id: 1,
+			result: { content: [{ type: "text", text: `key is ${SECRET}` }] },
+		});
+		const stream = `event: message\ndata: ${reply}\n\n`;
+		state.request = { id: "req-1", bodyMode: "mcp" };
+		renderPane(
+			textResponse({
+				headers: { "content-type": "text/event-stream" },
+				body: stream,
+				bodyRaw: stream,
+				mcp: { response: reply },
+			})
+		);
+
+		const view = screen.getByLabelText("MCP result");
+		expect(view).toHaveTextContent(`key is ${SECRET_UI_MASK}`);
+		expect(view.textContent).not.toContain(SECRET);
 	});
 });
 

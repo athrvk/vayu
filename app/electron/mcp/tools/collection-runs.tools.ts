@@ -30,6 +30,7 @@ import {
 	withCaveat,
 } from "./kit.js";
 import { ID_KINDS } from "./failure.js";
+import { boundSmokeResponses } from "./inline-body-bounds.js";
 import { asMcpSend, composeViaEngine, resolveEnvironmentId, setStreamFlag } from "./compose.js";
 import {
 	elementsTimersInput,
@@ -84,26 +85,33 @@ function engineErrorOf(resp: Record<string, unknown>): { error: string } | undef
 	return { error: message ? `${code}: ${message}` : code };
 }
 
+/** An `mcp` node's failure (`{errorClass, code?, message}`), or nothing when it names no class. */
+function mcpFailureOf(node: Record<string, unknown>): Record<string, unknown> {
+	if (typeof node.errorClass !== "string") return {};
+	return {
+		errorClass: node.errorClass,
+		...(typeof node.code === "number" ? { code: node.code } : {}),
+		message: typeof node.message === "string" ? node.message : "",
+	};
+}
+
 /**
- * An `mcp` request's failure as the engine reports it (`mcp: {errorClass, code?, message}`, `{}` on
- * success), as a row's `mcp` (#3809). Absent when the node names no class (every success and every
- * non-`mcp` request) and when the exchange itself failed: `engineErrorOf` already says so, and the
- * engine files that under `transport` too. `message` is server-controlled text, masked with the
- * row's other strings by the projection `runOutputShape` returns.
+ * An `mcp` request's reply as a row's `mcp`: its failure as the engine reports it (#3809) and an
+ * event stream's final `response` (#4234), each only when the engine wrote it. Absent when it wrote
+ * neither (a JSON reply that succeeded, every non-`mcp` request) and when the exchange itself
+ * failed: `engineErrorOf` already says so, and the engine files that under `transport` too. Both
+ * are server-controlled text, masked with the row's other strings by the projection
+ * `runOutputShape` returns, and `response` is bounded after it (`boundSmokeResponses`).
  */
-function mcpFailureOf(
-	resp: Record<string, unknown>
-): { mcp: { errorClass: string; code?: number; message: string } } | undefined {
+function mcpReplyOf(resp: Record<string, unknown>): { mcp: Record<string, unknown> } | undefined {
 	if (engineErrorOf(resp) !== undefined) return undefined;
 	const node = resp.mcp;
-	if (!isRecord(node) || typeof node.errorClass !== "string") return undefined;
-	return {
-		mcp: {
-			errorClass: node.errorClass,
-			...(typeof node.code === "number" ? { code: node.code } : {}),
-			message: typeof node.message === "string" ? node.message : "",
-		},
+	if (!isRecord(node)) return undefined;
+	const reply = {
+		...mcpFailureOf(node),
+		...(typeof node.response === "string" ? { response: node.response } : {}),
 	};
+	return Object.keys(reply).length > 0 ? { mcp: reply } : undefined;
 }
 
 /**
@@ -355,7 +363,7 @@ export const COLLECTION_RUN_TOOLS: McpTool[] = [
 						ok,
 						statusCode: code,
 						...engineErrorOf(resp),
-						...mcpFailureOf(resp),
+						...mcpReplyOf(resp),
 						...(schema ? { schema } : {}),
 						...(tests ? { tests } : {}),
 					});
@@ -400,7 +408,7 @@ export const COLLECTION_RUN_TOOLS: McpTool[] = [
 						planned: list.length,
 						cancelled,
 					}),
-					results: withhold(results),
+					results: boundSmokeResponses(withhold(results)),
 				}),
 				smokeScopeCaveat(children)
 			);

@@ -292,6 +292,7 @@ const McpReplyStream* live) {
         return failed (std::move (reply), McpErrorClass::Transport, response.error_message);
     }
     const auto request_id = mcp_request_id (request);
+    reply.request_id      = request_id;
     const bool streamed   = is_event_stream (response);
     bool saw_cut_event    = false;
     if (streamed) {

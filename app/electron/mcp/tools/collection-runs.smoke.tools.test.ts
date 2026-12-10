@@ -7,7 +7,14 @@
 
 import { describe, expect, test, vi } from "vitest";
 import { z } from "zod";
-import { dispatchTool, TOOLS, type ToolContext, type ToolResult } from "../tools.js";
+import {
+	dispatchTool,
+	MAX_INLINE_BODY_BYTES,
+	MAX_REPORT_TRACE_BYTES,
+	TOOLS,
+	type ToolContext,
+	type ToolResult,
+} from "../tools.js";
 import { argumentsSchema } from "./kit.js";
 import { EngineRequestError, type EngineClient } from "../engine-client.js";
 import { REDACTED_MARKER } from "../withhold.js";
@@ -123,7 +130,24 @@ describe("run_collection_smoke", () => {
 			});
 		});
 
-		test("a success carries no mcp member, the engine's empty node included", async () => {
+		// #4234. Mutation check: build the row from the failure alone again and the
+		// streamed success loses its member.
+		test("an event stream's final response rides the row, beside a failure or alone", async () => {
+			const response = '{"jsonrpc":"2.0","id":1,"result":{"isError":true}}';
+			const failure = { errorClass: "tool", message: "quota exceeded" };
+			for (const mcp of [{ response }, { ...failure, response }]) {
+				const res = await smokeWith({ status: 200, testResults: [], mcp });
+				expect(rowOf(res).mcp).toEqual(mcp);
+				const parsed = TOOLS.find(
+					(t) => t.name === "run_collection_smoke"
+				)!.outputSchema!.parse(res.structuredContent) as {
+					results: Array<Record<string, unknown>>;
+				};
+				expect(parsed.results[0].mcp).toEqual(mcp);
+			}
+		});
+
+		test("a JSON reply's success carries no mcp member, the engine's empty node included", async () => {
 			expect(
 				rowOf(await smokeWith({ status: 200, testResults: [], mcp: {} }))
 			).not.toHaveProperty("mcp");
@@ -145,7 +169,7 @@ describe("run_collection_smoke", () => {
 			expect(row).not.toHaveProperty("mcp");
 		});
 
-		test("the message is masked like the row's other server text", async () => {
+		test("the message and the response are masked like the row's other server text", async () => {
 			const getGlobals = vi.fn().mockResolvedValue({
 				id: "globals",
 				variables: { api_key: { value: "SECRETVALUE", secret: true, enabled: true } },
@@ -155,12 +179,49 @@ describe("run_collection_smoke", () => {
 					{
 						status: 200,
 						testResults: failedTest,
-						mcp: { errorClass: "tool", message: "bad key SECRETVALUE" },
+						mcp: {
+							errorClass: "tool",
+							message: "bad key SECRETVALUE",
+							response: '{"text":"bad key SECRETVALUE"}',
+						},
 					},
 					{ getGlobals }
 				)
 			);
-			expect((row.mcp as { message: string }).message).toBe(`bad key ${REDACTED_MARKER}`);
+			expect(row.mcp).toMatchObject({
+				message: `bad key ${REDACTED_MARKER}`,
+				response: `{"text":"bad key ${REDACTED_MARKER}"}`,
+			});
+		});
+
+		// Mutation check: drop boundSmokeResponses from the handler and every
+		// response comes back whole, past the page's budget.
+		test("each response is cut as run_request's, and the page's together to one budget", async () => {
+			const response = "x".repeat(MAX_INLINE_BODY_BYTES + 1_000);
+			const rows = Math.ceil(MAX_REPORT_TRACE_BYTES / MAX_INLINE_BODY_BYTES) + 1;
+			const res = await smokeWith(
+				{ status: 200, testResults: [], mcp: { response } },
+				{
+					listRequests: vi
+						.fn()
+						.mockResolvedValue(
+							Array.from({ length: rows }, (_, i) => ({ id: `r${i}`, name: `r${i}` }))
+						),
+				}
+			);
+			const nodes = (
+				res.structuredContent as { results: Array<{ mcp: Record<string, unknown> }> }
+			).results.map((row) => row.mcp);
+			const kept = nodes.map((mcp) => Buffer.byteLength(mcp.response as string, "utf8"));
+			expect(kept.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(MAX_REPORT_TRACE_BYTES);
+			expect(kept[0]).toBe(MAX_INLINE_BODY_BYTES);
+			expect(kept[kept.length - 1]).toBe(0);
+			for (const mcp of nodes) {
+				expect(mcp).toMatchObject({
+					responseTruncated: true,
+					responseBytes: response.length,
+				});
+			}
 		});
 	});
 

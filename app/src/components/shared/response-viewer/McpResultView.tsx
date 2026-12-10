@@ -9,7 +9,8 @@
  * The MCP tool result above the raw reply, in the request builder's Body tab and in
  * `UnifiedResponseViewer`'s Response tab, wherever the reply carries the engine's `mcp` node
  * (#3841, #4038): `content[]` blocks as what they are, `structuredContent` as a JSON body, `isError` as a banner.
- * `readMcpResult` reads; this draws. It renders nothing for a reply the pane cannot read whole (one
+ * `readMcpResult` reads; this draws. The engine's `mcp.response` is read when the caller passes it,
+ * whatever the body's state; otherwise it renders nothing for a body the pane cannot read whole (one
  * the engine capped or storage truncated, or one without a text view), as a half-read envelope
  * would show a result the server did not send; the raw body is always below. Every string is the
  * server's: text is never markup, an image is an `<img>` over its bytes and only for `image/*`, a
@@ -34,6 +35,7 @@ import {
 	base64ByteLength,
 	readMcpResult,
 	type McpContentBlock,
+	type McpRequestId,
 	type McpResult,
 } from "./mcp-result";
 
@@ -43,16 +45,34 @@ export interface McpResultViewProps {
 	rawBytes?: ResponseBytes;
 	/** The body is a prefix: the engine stopped reading it, or storage cut it. */
 	incomplete?: boolean;
+	/**
+	 * The engine's final response (`wholeMcpResponse`), masked as the body is: an event stream's
+	 * answer, drawn in place of reading the body (#4234).
+	 */
+	response?: string;
+	/** `McpReplySource.requestBody`: the request as sent, whose `id` a streamed body must answer. */
+	requestBody?: string;
+	/** `McpReplySource.requestId`: the `id` the engine recorded, for a reply kept with no request. */
+	requestId?: McpRequestId;
 }
 
 const JSON_HEADERS = { "content-type": "application/json" };
 
-export default function McpResultView({ body, bodyRaw, rawBytes, incomplete }: McpResultViewProps) {
+export default function McpResultView({
+	body,
+	bodyRaw,
+	rawBytes,
+	incomplete,
+	response,
+	requestBody,
+	requestId,
+}: McpResultViewProps) {
 	const text = bodyRaw || body;
 	const hasNoText = rawBytes ? !rawBytes.isText : false;
+	const whole = !incomplete && !hasNoText;
 	const result = useMemo(
-		() => (incomplete || hasNoText ? null : readMcpResult(text)),
-		[incomplete, hasNoText, text]
+		() => readMcpResult({ response, body: whole ? text : undefined, requestBody, requestId }),
+		[response, whole, text, requestBody, requestId]
 	);
 	if (!result) return null;
 

@@ -33,7 +33,8 @@
  * pass; set `dataCut` false and the per-event cap cases fail, stored and live; drop the sibling
  * `response` read from `eventsCut` and the trace and streamText cases fail while the sample ones
  * pass; leave the last item unmasked and the trace, sample and item `text` cases fail; mask
- * `streamText` by whole values only and the streamText cases fail.
+ * `streamText` by whole values only and the streamText cases fail. Drop the `response` branch of
+ * `maskCutMember` and the cut mcp response cases (#4234) fail while the uncut and sibling ones pass.
  */
 
 import { describe, expect, test } from "vitest";
@@ -310,6 +311,49 @@ describe("each marker covers its own field (#4142)", () => {
 	test("bodyCapped leaves the sibling rawRequest's last character", () => {
 		const node = { rawRequest: `${FRAME_HEAD}{"k":"s`, body: "tag=s3c", bodyCapped: true };
 		expect(withholdRunOutput(node, rule)).toEqual({ ...node, body: `tag=${R}` });
+	});
+});
+
+describe("an mcp reply's final response cut through a secret (#4234)", () => {
+	const RESULT_HEAD = '{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"';
+	/** A trace's `response` node whose `mcp.response` ends in @p tail, @p mcp beside it. */
+	const responseOf = (tail: string, mcp: Record<string, unknown>, node = {}) =>
+		(
+			withholdRunOutput(
+				{ response: { ...node, mcp: { response: RESULT_HEAD + tail, ...mcp } } },
+				rule
+			) as { response: { mcp: { response: string } } }
+		).response.mcp.response;
+
+	test.each([
+		["one character", "key s"],
+		["mid-value", "key s3cret-"],
+		["one short of whole", "key s3cret-valu"],
+	])("masks the prefix responseTruncated marks: %s", (_name, tail) => {
+		expect(responseOf(tail, { responseTruncated: true })).toBe(`${RESULT_HEAD}key ${R}`);
+	});
+
+	test("masks a whole value and the tail after it", () => {
+		expect(responseOf(`${SECRET} and s3c`, { responseTruncated: true })).toBe(
+			`${RESULT_HEAD}${R} and ${R}`
+		);
+	});
+
+	test("leaves an uncut response's last character, and masks a whole value in it", () => {
+		expect(responseOf(`${SECRET} tag s`, {})).toBe(`${RESULT_HEAD}${R} tag s`);
+	});
+
+	test("the response node's body markers leave mcp.response's last character", () => {
+		const node = { body: "ok", bodyTruncated: true, bodyCapped: true };
+		expect(responseOf("tag s", {}, node)).toBe(`${RESULT_HEAD}tag s`);
+	});
+
+	test("responseTruncated leaves the sibling message's last character", () => {
+		const masked = withholdRunOutput(
+			{ mcp: { response: "{}", responseTruncated: true, message: "tag s" } },
+			rule
+		) as { mcp: { message: string } };
+		expect(masked.mcp.message).toBe("tag s");
 	});
 });
 
