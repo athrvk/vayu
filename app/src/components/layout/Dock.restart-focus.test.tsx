@@ -18,7 +18,9 @@
  * (`useEngineStatusFocusHandOff`): it must be the engine status indicator beside the button.
  *
  * Mutation-check: drop the `ref={watchFocus}` from the button (or the hook's layout effect) and each
- * case fails with focus on `<body>`.
+ * hand-off case fails with focus on `<body>`. The two status-walk cases hold the focused node and
+ * follow it through `starting` and `connected`: a second element type for the indicator (a bare
+ * span while starting) fails both with focus on `<body>`, one step after the hand-off.
  */
 
 import { describe, it, expect, beforeEach, vi } from "vitest";
@@ -65,10 +67,16 @@ function renderDock() {
 /** The status indicator, by the three words it can say. */
 const STATUS_WORDS = /^(Starting…|Engine connected|Engine disconnected)$/;
 
-function expectFocusOnStatusIndicator() {
+function expectFocusOnStatusIndicator(): Element | null {
 	const focused = document.activeElement;
 	expect(focused).not.toBe(document.body);
 	expect(focused).toHaveTextContent(STATUS_WORDS);
+	return focused;
+}
+
+/** The poll's verdict, which the store takes from `queries/health.ts`. */
+function pollSays(status: "starting" | "connected") {
+	act(() => useEngineStore.getState().setEngineStatus(status));
 }
 
 /** Focus the button the way Tab does, then press it. */
@@ -149,6 +157,62 @@ describe("the Dock's restart button leaving the strip with focus on it (#4226)",
 
 		await waitFor(() => expect(screen.queryByRole("button", { name: /Restart/i })).toBeNull());
 		expectFocusOnStatusIndicator();
+	});
+
+	it("keeps focus on one status node through every status the restart walks (#4226)", async () => {
+		restartEngine.mockReturnValue(new Promise(() => {}));
+		// The state the app draws: `adoptEngineStartFailure` forces `unreachable` beside a failure.
+		useEngineStore.setState({ engineStatus: "unreachable", engineError: "Connection refused" });
+		useEngineStore.getState().setEngineStartFailure("Every engine port is in use.");
+		renderDock();
+
+		focusAndPress(screen.getByRole("button", { name: "Retry" }));
+		await waitFor(() => expect(screen.queryByRole("button", { name: /Retry/i })).toBeNull());
+		const indicator = expectFocusOnStatusIndicator();
+
+		pollSays("starting");
+		expect(document.activeElement).toBe(indicator);
+		pollSays("connected");
+		expect(document.activeElement).toBe(indicator);
+		expect(indicator).toHaveTextContent("Engine connected");
+	});
+
+	it("keeps focus on one status node when the crash Restart's ready beats the poll (#4226)", async () => {
+		restartEngine.mockReturnValue(new Promise(() => {}));
+		renderDock();
+		await waitFor(() => expect(lifecycleListener).not.toBeNull());
+		act(() =>
+			lifecycleListener?.({
+				kind: "crashed",
+				code: null,
+				signal: "SIGKILL",
+				stderrTail: [],
+				error: null,
+			})
+		);
+
+		focusAndPress(await screen.findByRole("button", { name: "Restart" }));
+		await waitFor(() => expect(restartEngine).toHaveBeenCalledTimes(1));
+		pollSays("starting");
+		act(() => lifecycleListener?.({ kind: "ready" }));
+		await waitFor(() => expect(screen.queryByRole("button", { name: /Restart/i })).toBeNull());
+		const indicator = expectFocusOnStatusIndicator();
+		expect(indicator).toHaveTextContent("Starting…");
+
+		pollSays("connected");
+		expect(document.activeElement).toBe(indicator);
+		expect(indicator).toHaveTextContent("Engine connected");
+	});
+
+	it("names the status in every state and offers a tab stop only with something to read", () => {
+		renderDock();
+		const status = screen.getByRole("status", { name: "Engine connected" });
+		expect(status).toHaveAttribute("tabindex", "0");
+
+		pollSays("starting");
+		const starting = screen.getByRole("status", { name: "Starting…" });
+		expect(starting).toBe(status);
+		expect(starting).toHaveAttribute("tabindex", "-1");
 	});
 
 	it("leaves focus alone when the removed button did not hold it", async () => {
