@@ -10,10 +10,12 @@
 import {
 	formatLatency,
 	formatNumber,
+	formatPercent,
 	formatRate,
 	formatWholeOrTwoDecimals,
 } from "@/lib/format-number";
 import { formatErrorRate } from "@/components/shared/run-outcome";
+import { roundsToNothing } from "@/modules/dashboard/utils/format";
 import type { CustomMetricType, MetricDelta } from "@/lib/run-compare";
 
 /**
@@ -78,12 +80,19 @@ function formatSignedErrorRate(percent: number): string {
 }
 
 /**
- * A metric's relative change: signed, one decimal, and a change that is not zero but rounds to
- * nothing reads `+<0.1%` / `-<0.1%`, so the figure agrees with the arrow and tone the verdict
- * draws beside it (#4262). Only an exact zero reads `0.0%`.
+ * A metric's relative change: signed, one decimal, grouped like every other figure beside it, and
+ * a change that is not zero but rounds to nothing reads `+<0.1%` / `-<0.1%`, so the figure agrees
+ * with the arrow and tone the verdict draws beside it (#4262). Only an exact zero reads `0.0%`.
+ * Only the floor goes through `formatErrorRate`: a relative change passes 100 and its digits are
+ * ungrouped, so every other magnitude reads through `formatPercent`.
  */
 export function formatPctChange(pct: number): string {
-	return `${pct > 0 ? "+" : ""}${formatSignedErrorRate(pct)}`;
+	const magnitude = Math.abs(pct);
+	const sign = pct > 0 ? "+" : pct < 0 ? "-" : "";
+	const figure = roundsToNothing(magnitude)
+		? formatErrorRate(magnitude)
+		: `${formatPercent(magnitude)}%`;
+	return `${sign}${figure}`;
 }
 
 /**

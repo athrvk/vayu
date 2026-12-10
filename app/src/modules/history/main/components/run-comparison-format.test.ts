@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { formatWholeOrTwoDecimals } from "@/lib/format-number";
+import { formatPercent, formatWholeOrTwoDecimals } from "@/lib/format-number";
 import { formatPctChange, formatValue, metricLabel } from "./run-comparison-format";
 
 describe("formatValue", () => {
@@ -42,6 +42,12 @@ describe("formatPctChange", () => {
 		expect(formatPctChange(-10)).toBe("-10.0%");
 		expect(formatPctChange(0.04)).toBe("+<0.1%");
 		expect(formatPctChange(-0.04)).toBe("-<0.1%");
+	});
+
+	// Mutation check: route the magnitude through `formatErrorRate` and this fails, printing +1900.0%.
+	it("keeps the thousands separator on a change of 1,000% or more (#4262)", () => {
+		expect(formatPctChange(1900)).toBe(`+${formatPercent(1900)}%`);
+		expect(formatPctChange(-1900)).toBe(`-${formatPercent(1900)}%`);
 	});
 
 	it("reads an exact zero as 0.0% with no sign", () => {

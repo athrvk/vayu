@@ -96,13 +96,20 @@ export function formatClock(ms: number): string {
 }
 
 /**
+ * Whether a percentage above zero rounds to nothing at `digits` decimals, so the one threshold
+ * under every "<0.1" floor is written once. Zero is not above zero: it stays the neutral `0.0`.
+ */
+export function roundsToNothing(percent: number, digits = 1): boolean {
+	// The raw rounded figure, not the locale string: "0,1" does not parse back.
+	return percent > 0 && Math.round(percent * 10 ** digits) <= 0;
+}
+
+/**
  * An error rate in percent as digits, never `0.0` for a rate above zero: one that rounds to nothing
  * at `digits` reads `<0.1` (or `<0.01`), so the number and the colour it is drawn in cannot
  * disagree about whether errors happened. Zero stays `0.0`, the one neutral value.
  */
 export function formatErrorPercent(percent: number, digits = 1): string {
-	const fixed = formatFixed(percent, digits);
-	// The raw rounded figure, not the locale string: "0,1" does not parse back.
-	if (percent <= 0 || Math.round(percent * 10 ** digits) > 0) return fixed;
+	if (!roundsToNothing(percent, digits)) return formatFixed(percent, digits);
 	return `<${formatFixed(10 ** -digits, digits)}`;
 }
