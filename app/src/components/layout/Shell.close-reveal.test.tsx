@@ -17,14 +17,61 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, act } from "@testing-library/react";
+import { render, act, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { TooltipProvider } from "@/components/ui";
 import Shell from "./Shell";
 import { useTabsStore, useLayoutStore } from "@/stores";
 
 // Every surface Shell can mount, stubbed - the strip is the one real thing
 // here. Same list as Shell.chords.test.tsx, minus the TabStrip stub.
-vi.mock("./Drawer", () => ({ Drawer: () => <div data-testid="drawer" /> }));
+vi.mock("@/queries", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("@/queries")>();
+	const page = {
+		data: [
+			{
+				id: "run-1",
+				type: "load",
+				status: "completed",
+				startTime: 1,
+				summary: { url: "http://x.test/" },
+			},
+		],
+		pagination: { total: 1, limit: 50, offset: 0, hasMore: false, returned: 1 },
+	};
+	return {
+		...actual,
+		useRunsQuery: () => ({
+			data: { pages: [page], pageParams: [0] },
+			isLoading: false,
+			isError: false,
+			error: null,
+			refetch: vi.fn(),
+			fetchNextPage: vi.fn(),
+			hasNextPage: false,
+			isFetchingNextPage: false,
+		}),
+		useDeleteRunMutation: () => ({
+			mutateAsync: vi.fn().mockResolvedValue(undefined),
+			isPending: false,
+		}),
+		useSetRunBaselineMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+	};
+});
+vi.mock("@/modules/history/sidebar/RunItem", () => ({
+	default: ({
+		run,
+		onDelete,
+	}: {
+		run: { id: string };
+		onDelete: (id: string, e: React.MouseEvent) => void;
+	}) => (
+		<div>
+			<button onClick={(e) => onDelete(run.id, e)}>delete-{run.id}</button>
+			<button aria-label={`open-${run.id}`} data-history-activate tabIndex={-1} />
+		</div>
+	),
+}));
 vi.mock("./Dock", () => ({ Dock: () => <div data-testid="dock" /> }));
 vi.mock("./ActivityRail", () => ({ ActivityRail: () => <div data-testid="activity-rail" /> }));
 vi.mock("./ContextBar", () => ({ ContextBar: () => <div data-testid="context-bar" /> }));
@@ -59,7 +106,9 @@ function renderShell() {
 		<QueryClientProvider
 			client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
 		>
-			<Shell />
+			<TooltipProvider>
+				<Shell />
+			</TooltipProvider>
 		</QueryClientProvider>
 	);
 }
@@ -107,5 +156,20 @@ describe("the drawer reveal effect", () => {
 		act(() => useTabsStore.getState().focusTab("t1"));
 
 		expect(view()).toBe("collections");
+	});
+
+	it("keeps the real History list mounted and focused after deleting the open run", async () => {
+		renderShell();
+		screen.getByRole("button", { name: "delete-run-1" }).click();
+		await waitFor(() => expect(screen.getByText("Delete run?")).toBeInTheDocument());
+		const confirm = screen
+			.getAllByRole("button")
+			.find((b) => /^delete run$/i.test(b.textContent?.trim() ?? ""));
+		confirm!.click();
+
+		await waitFor(() => expect(useTabsStore.getState().activeTabId).toBe("t1"));
+		expect(view()).toBe("history");
+		expect(useLayoutStore.getState().drawerOpen).toBe(true);
+		await waitFor(() => expect(document.activeElement).not.toBe(document.body));
 	});
 });
