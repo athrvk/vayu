@@ -479,7 +479,7 @@ Dependencies are managed via vcpkg and specified in `engine/vcpkg.json`:
 
 | Library | Purpose |
 |---------|---------|
-| curl | HTTP client library - built with `default-features: false` and an explicit `openssl` (plus `http2`), so every platform *verifies* with OpenSSL ([#851](https://github.com/athrvk/vayu/issues/851)). It does not make Windows a single-backend build: the port's `http2` feature itself depends on `curl[ssl]`, which resolves to Schannel there, so the Windows libcurl is MultiSSL and the engine names its backend at startup instead (`pin_tls_backend()`). Keep the explicit `openssl` regardless - without it there is no OpenSSL to name. See [#858](https://github.com/athrvk/vayu/issues/858). libcurl links every protocol the port builds by default (`file`, `ftp(s)`, `gopher(s)`, `dict`, `imap(s)`, `pop3(s)`, `smtp(s)`, `telnet`, `tftp`, `rtsp`, `mqtt(s)`): curl 8.23 has no `HTTP_ONLY` build for the port's `non-http` feature to select, so the build does not back the engine's http/https scheme rule ([#2321](https://github.com/athrvk/vayu/issues/2321)). The rule is enforced per handle - `apply_transport_policy` sets `CURLOPT_PROTOCOLS_STR` to `http,https` on every transfer handle (a redirect's `Location` is refused by the engine's own redirect chain, not by libcurl) - and by the URL check before a send ([URL schemes](api-reference/compose.md#url-schemes)). `UrlSchemeHandle.TheApplierAloneRefusesEveryOtherProtocolLibcurlSpeaks`, `UrlSchemeRedirect.TheTransportApplierAloneRefusesAFileUrl` and `UrlSchemeRedirect.ARedirectToFtpIsRefusedOnBothDrivers` pin the handle option, and `UrlSchemeGuard.EveryFileThatCreatesAHandleAppliesTheTransportPolicy` fails when a source file creates a handle without calling the applier. WebSocket support would be the port's `websockets` feature |
+| curl | HTTP client library - built with `default-features: false` and an explicit `openssl` (plus `http2`), so every platform *verifies* with OpenSSL ([#851](https://github.com/athrvk/vayu/issues/851)). It does not make Windows a single-backend build: the port's `http2` feature itself depends on `curl[ssl]`, which resolves to Schannel there, so the Windows libcurl is MultiSSL and the engine names its backend at startup instead (`pin_tls_backend()`). Keep the explicit `openssl` regardless - without it there is no OpenSSL to name. See [#858](https://github.com/athrvk/vayu/issues/858). libcurl links every protocol the port builds by default (`file`, `ftp(s)`, `gopher(s)`, `dict`, `imap(s)`, `pop3(s)`, `smtp(s)`, `telnet`, `tftp`, `rtsp`, `mqtt(s)`): curl 8.24 has no `HTTP_ONLY` build for a port `non-http` feature to select, so the build does not back the engine's http/https scheme rule ([#2321](https://github.com/athrvk/vayu/issues/2321)). The rule is enforced per handle - `apply_transport_policy` sets `CURLOPT_PROTOCOLS_STR` to `http,https` on every transfer handle (a redirect's `Location` is refused by the engine's own redirect chain, not by libcurl) - and by the URL check before a send ([URL schemes](api-reference/compose.md#url-schemes)). `UrlSchemeHandle.TheApplierAloneRefusesEveryOtherProtocolLibcurlSpeaks`, `UrlSchemeRedirect.TheTransportApplierAloneRefusesAFileUrl` and `UrlSchemeRedirect.ARedirectToFtpIsRefusedOnBothDrivers` pin the handle option, and `UrlSchemeGuard.EveryFileThatCreatesAHandleAppliesTheTransportPolicy` fails when a source file creates a handle without calling the applier. WebSocket support would be the port's `websockets` feature |
 | libsodium | SHA-256, HMAC-SHA256, base64 and hex (PKCE, Basic/OAuth credentials, `pm.crypto`), and the CSPRNG behind the script sandbox's `require('uuid')` (`randombytes_buf`, [#2650](https://github.com/athrvk/vayu/issues/2650)) |
 | OpenSSL (libcrypto) | MD5, SHA-1 and the SHA-2 digests and HMACs behind the script sandbox's `crypto-js` shim (`utils/digest.hpp`, [#2578](https://github.com/athrvk/vayu/issues/2578)), and the RS256 and ES256 signatures of the `jwt_bearer` OAuth 2.0 grant's assertion (`utils/jwt.cpp`, [#3632](https://github.com/athrvk/vayu/issues/3632)). Not a new dependency: it is libcurl's TLS backend, and `vayu_core` links `OpenSSL::Crypto` directly |
 | nlohmann-json | JSON parsing/serialization |
@@ -983,7 +983,7 @@ and `vayu_tests` by `vayu_embed_windows_manifest()` in
 `engine/CMakeLists.txt`, and both guards below assert it.
 
 The chain it was added for, written out because no part of it is guessable from
-the flag (line numbers are curl 8.21.0, the pinned version):
+the flag (as read in curl 8.21.0, whose line numbers these are):
 
 1. libcurl's Schannel backend reaches HTTP/2 over TLS only through ALPN.
 2. It enables ALPN only when the OS is at least Windows 8.1 (`s_win_has_alpn`,
@@ -1009,30 +1009,30 @@ asserts that the test binary is not being version-lied to (both ids, since
 *shipped* `vayu-engine.exe` for the same ids, since a gtest can only vouch for
 the process it runs in.
 
-##### Why it is still here, and when it goes
+##### Why it has no dependent left, and when it goes
 
-[#851](https://github.com/athrvk/vayu/issues/851) put every leg on OpenSSL,
-whose ALPN is not gated on an OS version at all, which reads like step 2 no
-longer running. [#856](https://github.com/athrvk/vayu/issues/856) asked what
-still depends on the manifest, and the answer is: **the chain is dormant, not
-gone, because Schannel is still compiled into this binary.**
+**Step 3 does not hold in the pinned curl 8.24.0** (line numbers from that tag).
+From 8.22.0 on, `global_init()` resolves the ntdll pointer before it starts TLS
+(`curlx_verify_windows_init()` at `lib/easy.c:146`, `Curl_ssl_init()` at
+`:175`), so `schannel_init()` sets `s_win_has_alpn` (`lib/vtls/schannel.c:2708`,
+through `Curl_platform_supports(SUPPORTS_ALPN)` at `:183`) from
+`RtlVerifyVersionInfo` (`lib/curlx/version_win32.c:207-208`), which the shim
+does not touch: the ALPN gate reads the true OS with or without the manifest.
 
-The curl port's `http2` feature depends on `curl[ssl]`, which resolves to
-Schannel on Windows, so the shipped libcurl is MultiSSL - getting the build down
-to one backend is [#858](https://github.com/athrvk/vayu/issues/858). The process
-runs on OpenSSL because `pin_tls_backend()` names it through
-`curl_global_sslset` before `curl_global_init`, and on a MultiSSL build
-`Curl_ssl_init()` calls `init()` on the selected backend alone
-(`lib/vtls/vtls.c:595-601`), so `schannel_init()` never runs and step 2 is never
-evaluated. That is a runtime selection whose failure path is deliberately
-non-fatal - `pin_tls_backend()` logs and continues - so a process that reaches
-`curl_global_init` first lands on libcurl's own choice, which reads
-`CURL_SSL_BACKEND` from the environment before falling back.
+The gate is also off the engine's path. [#851](https://github.com/athrvk/vayu/issues/851)
+put every leg on OpenSSL; the Windows libcurl is MultiSSL (the port's `http2`
+feature depends on `curl[ssl]`, which resolves to Schannel there,
+[#858](https://github.com/athrvk/vayu/issues/858)), and `pin_tls_backend()`
+names OpenSSL through `curl_global_sslset` before `curl_global_init`, so
+`Curl_ssl_init()` calls `init()` on that backend alone (`lib/vtls/vtls.c:569-575`).
+That selection's failure path is non-fatal - `pin_tls_backend()` logs and
+continues, and libcurl then reads `CURL_SSL_BACKEND` - which is why
+[#856](https://github.com/athrvk/vayu/issues/856) kept the manifest while
+Schannel stayed in the binary. With step 3 gone, neither path reads a shim.
 
-**So the retirement condition is #858, not a date.** When the Windows build is
-genuinely single-backend, `schannel_init()` leaves the binary, the manifest's
-last dependent goes with it, and the manifest, the gtest and the
-`check-windows-deps.py` manifest check are deleted together.
+**So the retirement condition is met.** The manifest, the gtest and the
+`check-windows-deps.py` manifest check are deleted together, once a Windows run
+shows a Schannel-selected process offering `h2` without the manifest ([#4286](https://github.com/athrvk/vayu/issues/4286)).
 
 ##### What else reads a shimmed OS version: nothing
 
@@ -1045,10 +1045,10 @@ those - so only the `kernel32` family matters:
 | Where | Reads a shimmed version? |
 |-------|--------------------------|
 | Vayu's own sources (`engine/src`, `engine/include`, `engine/vendor`) | No - none read an OS version at all |
-| libcurl `lib/vtls/schannel.c:2620` (`s_win_has_alpn`) | **Yes** - the one dependent, and only when `schannel_init()` runs |
-| libcurl's nine other version gates: `lib/cf-socket.c:193` (the `TCP_KEEP*` `setsockopt` gate, which is backend-independent), five more in `schannel.c`, three in `schannel_verify.c` | No - all evaluated at connect, handshake or verify time, after `Curl_win32_init()` resolved the ntdll pointer, so they read the true OS whatever the manifest says |
+| libcurl `lib/vtls/schannel.c:2708` (`s_win_has_alpn`) | No - `curlx_verify_windows_init()` has resolved the ntdll pointer before `schannel_init()` runs (curl 8.22.0 and later) |
+| libcurl's ten other version gates: `lib/cf-socket.c:213` and `:1248` (the `TCP_KEEP*` and initial-RTO socket gates, which are backend-independent), five more in `schannel.c`, three in `schannel_verify.c` | No - all evaluated at connect, handshake or verify time, after `global_init()` resolved the ntdll pointer, so they read the true OS whatever the manifest says |
 | OpenSSL 3.5.10 | No - calls neither API |
-| SQLite (`sqlite3_win32_is_nt()`) | No - it calls `GetVersionEx[AW]`, but reads only `dwPlatformId` (NT vs Win9x), which the shim does not change; and the call compiles out entirely on this SDK target (`NTDDI_VERSION >= NTDDI_WINBLUE`), leaving `osIsNT()` a constant |
+| SQLite 3.55.0 | No - its `os_win.c` calls no OS-version API (`GetVersionEx`, `VerifyVersionInfo` or `Rtl*`) |
 | nghttp2, cpp-httplib, libsodium, zlib, sqlite-orm, GoogleTest, rapidyaml/c4core, valijson, ada-url, re2/abseil, quickjs-ng, HdrHistogram | No |
 
 The file itself is only the `supportedOS` ids - no `requestedExecutionLevel`

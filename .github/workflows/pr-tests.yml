@@ -977,7 +977,7 @@ jobs:
     # headroom is for that shape of change; nothing routine goes near it.
     timeout-minutes: 90
     env: &engine-env
-      VCPKG_COMMIT: 'b108317a9117d36182ce050ddd3ffba94dd2b7c6'
+      VCPKG_COMMIT: '392104581496c1c7017466656d15120091226a37'
       VCPKG_BINARY_SOURCES: 'clear;files,${{ github.workspace }}/.vcpkg-archives,readwrite'
       SCCACHE_GHA_ENABLED: 'true'
 

@@ -805,7 +805,7 @@ A streaming send answers the same codes as a `400` before its stream opens.
 
 **`wireMs` and `queueWaitMs` split `totalMs` at the wire** ([#2394](https://github.com/athrvk/vayu/issues/2394)).
 `totalMs` is perceived: submission to completion.
-`wireMs` is libcurl's `CURLINFO_TOTAL_TIME` less the time libcurl held the transfer waiting for a connection slot (`CURLINFO_QUEUE_TIME_T`, bounded by `PRETRANSFER_TIME` because curl 8.23 counts a wait again each time the transfer is passed over), and `queueWaitMs = totalMs - wireMs` is everything before the wire: the generator's own queue and that slot wait.
+`wireMs` is libcurl's `CURLINFO_TOTAL_TIME` less the time libcurl held the transfer waiting for a connection slot (`CURLINFO_QUEUE_TIME_T`, bounded by `PRETRANSFER_TIME` because curl 8.24 counts a wait again each time the transfer is passed over), and `queueWaitMs = totalMs - wireMs` is everything before the wire: the generator's own queue and that slot wait.
 The phases are measured after the slot wait too, so `firstByteMs` is the target's own.
 A design send has no slot to wait for, so its `queueWaitMs` stays a sliver.
 Over a followed redirect chain the phase fields accumulate: every hop's libcurl timers are summed (`add_phase_times`), so `firstByteMs` is then the sum of each hop's wait, not one server's, and `dnsMs`, `connectMs`, `tlsMs` and `downloadMs` are sums the same way.

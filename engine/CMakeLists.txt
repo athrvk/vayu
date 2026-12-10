@@ -483,15 +483,13 @@ endif()
 
 # Embed engine/res/vayu-windows.manifest into an executable.
 #
-# Every executable that links libcurl needs this, and the reason is not
-# discoverable from the flag: without the manifest's `supportedOS` ids,
-# `VerifyVersionInfoW` reports Windows 8 to the process, curl's Schannel
-# backend concludes the OS is too old for ALPN, and HTTP/2 can never be
-# negotiated - silently, with a 200 and an `httpVersion` of "HTTP/1.1"
-# (issue #215). The engine selects OpenSSL at startup, so that path is dormant
-# rather than gone: Schannel is still compiled into this build (MultiSSL) and
-# leaves it with #858, which is when this function and both its guards retire.
-# The full chain and the enumeration behind that decision (#856) are written
+# Every executable that links libcurl gets this. Without the manifest's
+# `supportedOS` ids `VerifyVersionInfoW` reports Windows 8 to the process, and
+# with curl 8.21.0 Schannel's ALPN gate read that answer and switched HTTP/2
+# off, silently (issue #215). The pinned curl 8.24.0 resolves ntdll's
+# `RtlVerifyVersionInfo` before it starts TLS, so the gate reads the true OS and
+# the manifest has no dependent left: this function and both its guards retire
+# together. The full chain and the enumeration behind that (#856) are written
 # out in the manifest file itself; read that before removing any of this.
 #
 # The mechanism is a plain `.manifest` source, not a linker flag. CMake feeds

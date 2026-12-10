@@ -8,7 +8,7 @@
   #215, and it took a libcurl source read to explain, so the whole chain is
   written down here rather than in a commit message.
 
-  The chain (line numbers are curl 8.21.0, the pinned version):
+  The chain, as read in curl 8.21.0 (whose line numbers these are):
 
   1. libcurl's Schannel backend reaches HTTP/2 over TLS only through ALPN, and
      gates ALPN on the OS being at least Windows 8.1: `s_win_has_alpn =
@@ -35,39 +35,41 @@
   libcurl, with and only with this manifest, goes from no ALPN line at all to
   "ALPN: server accepted h2".
 
-  WHY IT IS STILL HERE, given that the engine verifies with OpenSSL (#851),
-  whose ALPN is not gated on an OS version at all - answered by #856:
+  WHY IT HAS NO DEPENDENT LEFT (curl 8.24.0, the pinned version; line
+  numbers from that tag): step 2 does not hold. From curl 8.22.0 on,
+  `global_init()` resolves the ntdll pointer before it starts TLS
+  (`curlx_verify_windows_init()` at lib/easy.c:146, `Curl_ssl_init()` at
+  :175), so `schannel_init()` sets `s_win_has_alpn` (lib/vtls/schannel.c:2708,
+  through `Curl_platform_supports(SUPPORTS_ALPN)` at :183) from
+  `RtlVerifyVersionInfo` (lib/curlx/version_win32.c:207-208), which the shim
+  does not touch. The ALPN gate reads the true OS with or without this file.
 
-  Because Schannel is still *in this binary*. The curl port's `http2` feature
-  depends on `curl[ssl]`, which resolves to Schannel on Windows, so the shipped
-  libcurl is MultiSSL; getting the build down to one backend is #858. The
-  process runs on OpenSSL because `pin_tls_backend()` (engine/src/http/
-  client.cpp) names it through `curl_global_sslset` before `curl_global_init`,
-  and on a MultiSSL build `Curl_ssl_init()` calls `init()` on the selected
-  backend alone (lib/vtls/vtls.c:595-601) - so `schannel_init()` does not run
-  and step 1 is never evaluated. That is a runtime selection, and its failure
-  path is deliberately non-fatal: `pin_tls_backend()` logs and continues, and
-  anything that reaches `curl_global_init` before it lands on libcurl's own
-  choice, which reads `CURL_SSL_BACKEND` from the environment first.
+  The gate is also off the engine's path. The engine verifies with OpenSSL
+  (#851); the Windows libcurl is MultiSSL, because the curl port's `http2`
+  feature depends on `curl[ssl]`, which resolves to Schannel there (#858);
+  `pin_tls_backend()` (engine/src/http/client.cpp) names OpenSSL through
+  `curl_global_sslset` before `curl_global_init`, and `Curl_ssl_init()` calls
+  `init()` on the selected backend alone (lib/vtls/vtls.c:569-575). That
+  selection's failure path is non-fatal, which is why #856 kept this file while
+  Schannel stayed in the binary; with step 2 gone, neither path reads a shim.
 
-  So the dependent is real and reachable, not hypothetical. **When #858 makes
-  the Windows build single-backend, `schannel_init()` leaves the binary, this
-  file's last dependent goes with it, and the manifest and both its guards can
-  be deleted.** That is the retirement condition; until then, keep them.
+  **The retirement condition is met**: this file,
+  `vayu_embed_windows_manifest()` and both its guards are deleted together,
+  once a Windows run shows a Schannel-selected process offering h2 without it
+  (#4286).
 
   Nothing else reads a shimmed OS version. #856 enumerated the alternatives:
-  Vayu's own sources read none; libcurl's other nine version gates
-  (lib/cf-socket.c:193's TCP_KEEP* setsockopt gate, five more in schannel.c,
-  three in schannel_verify.c) all run at connect or handshake time, after
-  `Curl_win32_init()` resolved the ntdll pointer, so they read the true OS
-  whatever this file says; OpenSSL 3.5.10 calls neither API; and SQLite's
-  `sqlite3_win32_is_nt()` reads only `dwPlatformId`, which the shim does not
-  touch, and compiles out entirely on this SDK target. See
+  Vayu's own sources read none; libcurl's other ten version gates
+  (lib/cf-socket.c:213 and :1248, the TCP_KEEP* and initial-RTO socket gates,
+  five more in schannel.c, three in schannel_verify.c) all run at connect or
+  handshake time, after `global_init()` resolved the ntdll pointer, so they
+  read the true OS whatever this file says; OpenSSL 3.5.10 calls neither API;
+  and SQLite 3.55.0's os_win.c calls no OS-version API at all. See
   docs/engine/building.md.
 
-  Consequences of deleting this file today: none until something puts the
-  process on Schannel, and then a user measuring HTTP/2 throughput gets
-  HTTP/1.1 numbers labelled HTTP/2. Because that failure is invisible it is
+  Consequences of deleting this file with curl 8.21.0 or older: once something
+  put the process on Schannel, a user measuring HTTP/2 throughput got HTTP/1.1
+  numbers labelled HTTP/2. Because that failure is invisible it is
   guarded twice - `HttpVersionSupport.WindowsOsVersionIsNotShimmed` in
   engine/tests/http_version_support_test.cpp for the test binary, and
   .github/check-windows-deps.py for the shipped one.

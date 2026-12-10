@@ -120,7 +120,7 @@ jobs:
       contents: read
       actions: read
     env:
-      VCPKG_COMMIT: 'b108317a9117d36182ce050ddd3ffba94dd2b7c6'
+      VCPKG_COMMIT: '392104581496c1c7017466656d15120091226a37'
       VCPKG_BINARY_SOURCES: 'clear;files,${{ github.workspace }}/.vcpkg-archives,readwrite'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
