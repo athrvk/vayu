@@ -152,14 +152,24 @@ function EngineStatus({ statusRef }: { statusRef: RefObject<HTMLSpanElement | nu
 	);
 
 	const detail = engineStatusDetail(engineStatus, engineStartFailure, engineCrash, engineError);
-	const status = detail ? (
-		<Tooltip>
+	/*
+	 * One span in every state: a restart walks `connected`/`unreachable` -> `starting` -> `connected`,
+	 * and a second element type in the slot would be unmounted on each step, dropping the focus the
+	 * restart button's hand-off just gave it to `<body>` (#4226). Only the tooltip comes and goes:
+	 * `open={false}` holds it shut while there is nothing to read, and `undefined` hands it back to
+	 * Radix's own hover and focus.
+	 */
+	const status = (
+		<Tooltip open={detail ? undefined : false}>
 			<TooltipTrigger asChild>
 				<span
 					ref={statusRef}
+					role="status"
+					aria-label={ENGINE_STATUS_LABEL[engineStatus]}
+					// A tab stop only with a reason to read; `-1` while starting still takes a hand-off.
 					// eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- TooltipTrigger (Radix) wires focus and blur to reveal and dismiss this tooltip, which is the only keyboard path to the engine address and error text
-					tabIndex={0}
-					className={cn(className, STATUS_FOCUS_RING, "cursor-help")}
+					tabIndex={detail ? 0 : -1}
+					className={cn(className, STATUS_FOCUS_RING, detail && "cursor-help")}
 				>
 					{label}
 					{engineStatus === "unreachable" && (
@@ -167,21 +177,18 @@ function EngineStatus({ statusRef }: { statusRef: RefObject<HTMLSpanElement | nu
 					)}
 				</span>
 			</TooltipTrigger>
-			{/*
-			 * Wraps rather than truncates: an engine message names a port, a path or a TLS failure,
-			 * and the tail is the part that identifies it. `max-w-3xs` (16rem, Tailwind's container
-			 * scale), not `max-w-64`, which rides `--spacing` and narrows the column at the Default
-			 * density: this bounds a wrap width, not chrome rhythm.
-			 */}
-			<TooltipContent side="top">
-				<p className="max-w-3xs whitespace-normal break-words">{detail}</p>
-			</TooltipContent>
+			{detail && (
+				/*
+				 * Wraps rather than truncates: an engine message names a port, a path or a TLS failure,
+				 * and the tail is the part that identifies it. `max-w-3xs` (16rem, Tailwind's container
+				 * scale), not `max-w-64`, which rides `--spacing` and narrows the column at the Default
+				 * density: this bounds a wrap width, not chrome rhythm.
+				 */
+				<TooltipContent side="top">
+					<p className="max-w-3xs whitespace-normal break-words">{detail}</p>
+				</TooltipContent>
+			)}
 		</Tooltip>
-	) : (
-		// Not a tab stop (nothing to read), but a hand-off can still land here: `tabIndex={-1}`.
-		<span ref={statusRef} tabIndex={-1} className={cn(className, STATUS_FOCUS_RING)}>
-			{label}
-		</span>
 	);
 
 	if (!restartOffered) return status;
