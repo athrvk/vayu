@@ -24,7 +24,7 @@
     "app/src/modules/history/main/LoadTestDetail.tsx::LoadTestDetail": 293,
     "app/src/modules/history/main/ScenarioRunView.tsx::ScenarioRunBody": 268,
     "app/src/modules/history/main/components/PerformanceTab.tsx::PerformanceTab": 249,
-    "app/src/modules/history/sidebar/HistoryList.tsx::HistoryList": 426,
+    "app/src/modules/history/sidebar/HistoryList.tsx::HistoryList": 425,
     "app/src/modules/history/sidebar/RunItem.tsx::RunItem": 355,
     "app/src/modules/inbox/index.tsx::InboxView": 322,
     "app/src/modules/logs/logs-store.ts::useLogsStore": 238,

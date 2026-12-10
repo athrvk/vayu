@@ -26,7 +26,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TooltipProvider } from "@/components/ui";
 import { ApiError } from "@/services";
-import { useTabsStore } from "@/stores";
+import { useLayoutStore, useTabsStore } from "@/stores";
 import HistoryList from "./HistoryList";
 
 const showToast = vi.fn();
@@ -78,7 +78,8 @@ vi.mock("@/queries", () => ({
 	useCollectionsQuery: () => ({ data: [] }),
 }));
 
-// The row only has to offer the delete affordance the dialog hangs off.
+// The row only has to offer the delete affordance the dialog hangs off, and the activator the
+// list moves focus between (`RunItem` renders the same attribute).
 vi.mock("./RunItem", () => ({
 	default: ({
 		run,
@@ -86,7 +87,12 @@ vi.mock("./RunItem", () => ({
 	}: {
 		run: { id: string };
 		onDelete: (id: string, e: React.MouseEvent) => void;
-	}) => <button onClick={(e) => onDelete(run.id, e)}>delete-{run.id}</button>,
+	}) => (
+		<div>
+			<button onClick={(e) => onDelete(run.id, e)}>delete-{run.id}</button>
+			<button aria-label={`open-${run.id}`} data-history-activate tabIndex={-1} />
+		</div>
+	),
 }));
 
 vi.mock("@/stores", async (importOriginal) => {
@@ -249,5 +255,68 @@ describe("HistoryList closing the deleted run's tab", () => {
 
 		await waitFor(() => expect(showToast).toHaveBeenCalled());
 		expect(useTabsStore.getState().openTabs.map((t) => t.entityId)).toEqual(["r1"]);
+	});
+});
+
+/**
+ * The list is mounted only while the drawer is open on History, so a delete that toggled the
+ * drawer (`activateDrawerView`) would close the list it was run from and drop focus on `<body>`
+ * (#4278). Deleting a run removes its row, as the mutation's cache patch does in the app.
+ */
+describe("HistoryList deleting the open run", () => {
+	const listEl = () => screen.getByRole("group", { name: "Run history" });
+
+	beforeEach(() => {
+		useTabsStore.setState({ openTabs: [], activeTabId: null });
+		useTabsStore.getState().openTab({ type: "run", entityId: "r1" });
+		useLayoutStore.setState({ drawerOpen: true, drawerView: "history" });
+		mutateAsync.mockImplementation(async (id: string) => {
+			queryState.rows = queryState.rows.filter((r) => (r as { id: string }).id !== id);
+		});
+	});
+
+	it("keeps the sidebar open on History", async () => {
+		await openDeleteDialog();
+		await confirmDelete();
+
+		await waitFor(() => expect(useTabsStore.getState().openTabs).toHaveLength(0));
+		expect(useLayoutStore.getState().drawerOpen).toBe(true);
+		expect(useLayoutStore.getState().drawerView).toBe("history");
+	});
+
+	it("moves focus to the next row", async () => {
+		queryState.rows = [run({ id: "r1" }), run({ id: "r2" }), run({ id: "r3" })];
+		await openDeleteDialog();
+		await confirmDelete();
+
+		await waitFor(() => expect(screen.getByRole("button", { name: "open-r2" })).toHaveFocus());
+		expect(screen.queryByRole("button", { name: "delete-r1" })).not.toBeInTheDocument();
+	});
+
+	it("moves focus to the row before when the deleted one was last", async () => {
+		queryState.rows = [run({ id: "r0" }), run({ id: "r1" })];
+		await openDeleteDialog();
+		await confirmDelete();
+
+		await waitFor(() => expect(screen.getByRole("button", { name: "open-r0" })).toHaveFocus());
+	});
+
+	it("moves focus to the list itself when no row is left", async () => {
+		await openDeleteDialog();
+		await confirmDelete();
+
+		await waitFor(() => expect(listEl()).toHaveFocus());
+		expect(document.body).not.toHaveFocus();
+	});
+
+	it("leaves focus on the row when the delete is refused, as it is still there", async () => {
+		mutateAsync.mockRejectedValue(new ApiError(409, "UNKNOWN_ERROR", "HTTP 409: Conflict", {}));
+		queryState.rows = [run({ id: "r1" }), run({ id: "r2" })];
+		await openDeleteDialog();
+		await confirmDelete();
+
+		await waitFor(() => expect(showToast).toHaveBeenCalled());
+		expect(screen.getByRole("button", { name: "open-r1" })).toHaveFocus();
+		expect(useLayoutStore.getState().drawerOpen).toBe(true);
 	});
 });

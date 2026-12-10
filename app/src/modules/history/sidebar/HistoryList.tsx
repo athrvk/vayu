@@ -54,6 +54,7 @@ import {
 import RunItem from "./RunItem";
 import { groupRunsByDay } from "./group-runs-by-day";
 import { useHistoryListFocus } from "./useHistoryListFocus";
+import { useHistoryDeleteRefocus } from "./useHistoryDeleteRefocus";
 import type { Run } from "@/types";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { pluralize } from "@/modules/dashboard/utils/format";
@@ -170,13 +171,29 @@ function deleteRunErrorMessage(error: unknown): string {
 	return error instanceof Error ? `Couldn't delete run: ${error.message}` : "Couldn't delete run";
 }
 
+/**
+ * Naming the run deletes it even pinned, unlike Clear run history, which keeps baselines - so the
+ * dialog says what the pin is about to lose.
+ */
+function deleteConfirmText(stopsRun: boolean, pinned: boolean | undefined): string {
+	return [
+		stopsRun
+			? "This run is still in progress - deleting it stops it first, then removes it permanently."
+			: "This run is removed permanently.",
+		pinned && "This run is pinned as a baseline.",
+		"This can't be undone.",
+	]
+		.filter(Boolean)
+		.join(" ");
+}
+
 export default function HistoryList() {
 	const openTab = useTabsStore((s) => s.openTab);
 	const openRunComparison = useTabsStore((s) => s.openRunComparison);
 	const openTabs = useTabsStore((s) => s.openTabs);
 	const activeTabId = useTabsStore((s) => s.activeTabId);
 	const closeTabsForEntities = useTabsStore((s) => s.closeTabsForEntities);
-	const activateDrawerView = useLayoutStore((s) => s.activateDrawerView);
+	const revealDrawerView = useLayoutStore((s) => s.revealDrawerView);
 	const searchQuery = useHistoryStore((s) => s.searchQuery);
 	const setSearchQuery = useHistoryStore((s) => s.setSearchQuery);
 	const filterType = useHistoryStore((s) => s.filterType);
@@ -207,7 +224,9 @@ export default function HistoryList() {
 		},
 		[openTab, onItemOpened]
 	);
-	const navigateToHistory = () => activateDrawerView("history");
+	// `revealDrawerView`, not `activateDrawerView`: this list is mounted only while the drawer is on
+	// History, so the toggle would close the list the user is deleting from.
+	const navigateToHistory = () => revealDrawerView("history");
 
 	// Debounce the search box into the server-side `q` param so a search covers
 	// all runs (not just loaded pages) without a request per keystroke.
@@ -370,17 +389,12 @@ export default function HistoryList() {
 	// permanently" does not cover ending a test still generating load.
 	const deleteConfirmStopsRun = useRunLiveness(runToDelete?.id, runToDelete?.status);
 
-	// Naming the run deletes it even pinned, unlike Clear run history, which
-	// keeps baselines - so the dialog says what the pin is about to lose.
-	const deleteConfirmDescription = [
-		deleteConfirmStopsRun
-			? "This run is still in progress - deleting it stops it first, then removes it permanently."
-			: "This run is removed permanently.",
-		runToDelete?.baseline && "This run is pinned as a baseline.",
-		"This can't be undone.",
-	]
-		.filter(Boolean)
-		.join(" ");
+	const deleteConfirmDescription = deleteConfirmText(
+		deleteConfirmStopsRun,
+		runToDelete?.baseline
+	);
+
+	const { onCloseAutoFocus } = useHistoryDeleteRefocus(listRef, deleteConfirmRunId, runGroups);
 
 	const handleDeleteClick = useCallback((runId: string, event?: React.MouseEvent) => {
 		// Absent when the row's menu is what asked: a menu selection is not a
@@ -558,6 +572,9 @@ export default function HistoryList() {
 						aria-label="Run history"
 						onKeyDown={onListKeyDown}
 						onFocus={onListFocus}
+						// Not a tab stop in front of the rows: a target focus can be put on when the
+						// last row is deleted.
+						tabIndex={-1}
 						className="h-full space-y-1 overflow-y-auto"
 					>
 						{isLoading && (
@@ -642,6 +659,7 @@ export default function HistoryList() {
 										// height is remembered once seen.
 										<div
 											key={run.id}
+											data-history-run-id={run.id}
 											className="skip-offscreen [--skip-offscreen-size:3.5rem]"
 										>
 											<RunItem
@@ -709,6 +727,7 @@ export default function HistoryList() {
 						</>
 					}
 					onConfirm={handleConfirmDelete}
+					onCloseAutoFocus={onCloseAutoFocus}
 					isDeleting={!!deletingId}
 				/>
 			</div>
