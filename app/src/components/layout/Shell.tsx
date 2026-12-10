@@ -47,6 +47,7 @@ import {
 } from "@/constants/layout";
 import { ImportModal } from "@/modules/collections/ImportModal";
 import { CollectionPicker } from "@/modules/welcome/components/CollectionPicker";
+import { useDrawerViewSync } from "./useDrawerViewSync";
 import { Drawer } from "./Drawer";
 import { BottomPanel } from "./BottomPanel";
 import { Dock } from "./Dock";
@@ -190,7 +191,6 @@ export default function Shell() {
 	const { newRequest, pickerProps } = useNewRequest();
 	const activateDrawerView = useLayoutStore((s) => s.activateDrawerView);
 	const toggleResponsePosition = useLayoutStore((s) => s.toggleResponsePosition);
-	const revealDrawerView = useLayoutStore((s) => s.revealDrawerView);
 	const triggerSave = useSaveStore((s) => s.triggerSave);
 	const windowWidth = useWindowWidth();
 	const drawerMode = sidePanelMode(windowWidth, DRAWER_PUSH_MIN_WIDTH);
@@ -198,39 +198,7 @@ export default function Shell() {
 
 	const activeTab = openTabs.find((t) => t.id === activeTabId) ?? null;
 
-	// Auto-open the matching drawer view when navigating to a tab whose entity
-	// lives in a drawer (collections tree for requests/collections, variables list).
-	useEffect(() => {
-		if (activeTab?.type === "variables") {
-			revealDrawerView("variables");
-		} else if (activeTab?.type === "settings") {
-			revealDrawerView("settings");
-		} else if (activeTab?.type === "collection" || activeTab?.type === "request") {
-			revealDrawerView("collections");
-		} else if (activeTab?.type === "run") {
-			/*
-			 * A run's list is History, so a run tab belongs with it, with the drawer open. Opening
-			 * a run must not throw the user out of the History list, and revealing History is what
-			 * keeps them in it.
-			 */
-			revealDrawerView("history");
-		} else if (activeTab?.type === "dashboard") {
-			/*
-			 * Deliberately nothing, written out rather than left to fall off the end: a missing
-			 * branch reads the same as one nobody considered (how the `run` case was a bug), and
-			 * invites one added for completeness.
-			 *
-			 * The dashboard is a detour from a request, not a list item: only the request builder
-			 * opens it, when a load test starts, with `entityId: null`, and its back button returns
-			 * to `sourceRequestId` rather than closing. The drawer is already on Collections with
-			 * that request revealed, where the user came from and where Back sends them; switching
-			 * to History would discard that context twice per round trip. A judgement call: a
-			 * running test does appear in History (`listRuns` applies no status filter, and the
-			 * sidebar offers a "Running" filter), so History would be contrary to the flow, not
-			 * nonsensical.
-			 */
-		}
-	}, [activeTab?.type, revealDrawerView]);
+	useDrawerViewSync(openTabs, activeTab, activeTabId);
 
 	useEffect(() => {
 		/*

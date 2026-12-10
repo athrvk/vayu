@@ -1,7 +1,7 @@
 {
   "functions": {
     "app/electron/main.ts::setupIpcHandlers": 263,
-    "app/src/components/layout/Shell.tsx::Shell": 227,
+    "app/src/components/layout/Shell.tsx::Shell": 211,
     "app/src/components/shared/EditorVariableTokens/useEditorVariableTokens.ts::useEditorVariableTokens": 253,
     "app/src/components/shared/ElementList/index.tsx::ElementRow": 257,
     "app/src/components/shared/OAuth2Form/OAuth2Form.tsx::OAuth2Form": 340,
