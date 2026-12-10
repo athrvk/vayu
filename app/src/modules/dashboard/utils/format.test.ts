@@ -11,7 +11,13 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { formatClock, formatDuration, formatErrorPercent, pickByCount } from "./format";
+import {
+	formatClock,
+	formatDuration,
+	formatErrorPercent,
+	pickByCount,
+	roundsToNothing,
+} from "./format";
 
 describe("pickByCount", () => {
 	const forms = { one: "1 request is", other: "N requests are" };
@@ -67,5 +73,19 @@ describe("formatErrorPercent", () => {
 	it("never prints a nonzero rate as zero: it reads below the last place", () => {
 		expect(formatErrorPercent(0.04)).toBe("<0.1");
 		expect(formatErrorPercent(0.001, 2)).toBe("<0.01");
+	});
+});
+
+describe("roundsToNothing", () => {
+	it("is true only for a figure above zero that rounds to nothing at the digits asked", () => {
+		expect(roundsToNothing(0.04)).toBe(true);
+		expect(roundsToNothing(0.001, 2)).toBe(true);
+		expect(roundsToNothing(0.05)).toBe(false);
+		expect(roundsToNothing(0.014, 2)).toBe(false);
+	});
+
+	it("is false for zero and a negative, which are not a rate that exists", () => {
+		expect(roundsToNothing(0)).toBe(false);
+		expect(roundsToNothing(-0.04)).toBe(false);
 	});
 });
