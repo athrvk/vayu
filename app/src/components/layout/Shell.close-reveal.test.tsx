@@ -13,7 +13,8 @@
  *
  * Deleting the open run from History closes its tab; `closeTabs` activates the request tab
  * behind it, and a reveal keyed on the active type moved the drawer to Collections, unmounting
- * the list the user was deleting from (#4278).
+ * the list the user was deleting from (#4278). A close's skipped replacement does not consume the
+ * type transition: the user's next activation of another type still reveals (#4283).
  */
 
 import { describe, it, expect, beforeEach, vi } from "vitest";
@@ -171,5 +172,93 @@ describe("the drawer reveal effect", () => {
 		expect(view()).toBe("history");
 		expect(useLayoutStore.getState().drawerOpen).toBe(true);
 		await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+	});
+});
+
+describe("the reveal after a skipped close", () => {
+	// Request A and B, run X active, drawer on History; closing X leaves B active and the
+	// drawer where it was.
+	function closeRunLeavingRequests() {
+		useTabsStore.setState({
+			openTabs: [
+				{ id: "tA", type: "request", entityId: "req-a" },
+				{ id: "tB", type: "request", entityId: "req-b" },
+				{ id: "tX", type: "run", entityId: "run-1" },
+			],
+			activeTabId: "tX",
+		});
+		renderShell();
+		act(() => useTabsStore.getState().closeTabsForEntities(["run-1"], "run"));
+		expect(useTabsStore.getState().activeTabId).toBe("tB");
+		expect(view()).toBe("history");
+	}
+
+	it("reveals Collections when the user switches to a request tab after the close", () => {
+		closeRunLeavingRequests();
+
+		act(() => useTabsStore.getState().focusTab("tA"));
+
+		expect(view()).toBe("collections");
+	});
+
+	it("reveals Collections when the user opens a new request after the close", () => {
+		closeRunLeavingRequests();
+
+		act(() => useTabsStore.getState().openTab({ type: "request", entityId: "req-c" }));
+
+		expect(view()).toBe("collections");
+	});
+
+	it("reveals Collections when request tabs are switched after the Settings tab closes", () => {
+		useLayoutStore.setState({ drawerView: "settings", drawerOpen: true });
+		useTabsStore.setState({
+			openTabs: [
+				{ id: "tA", type: "request", entityId: "req-a" },
+				{ id: "tB", type: "request", entityId: "req-b" },
+				{ id: "tS", type: "settings", entityId: null },
+			],
+			activeTabId: "tS",
+		});
+		renderShell();
+		act(() => useTabsStore.getState().closeTab("tS"));
+		expect(useTabsStore.getState().activeTabId).not.toBe("tS");
+		expect(view()).toBe("settings");
+
+		const other = useTabsStore.getState().activeTabId === "tA" ? "tB" : "tA";
+		act(() => useTabsStore.getState().focusTab(other));
+
+		expect(view()).toBe("collections");
+	});
+
+	it("leaves a drawer the user closed alone when two request tabs are switched (#1863)", () => {
+		useTabsStore.setState({
+			openTabs: [
+				{ id: "tA", type: "request", entityId: "req-a" },
+				{ id: "tB", type: "request", entityId: "req-b" },
+			],
+			activeTabId: "tA",
+		});
+		renderShell();
+		// Mounting reveals the first tab's view; the user closes it after that.
+		act(() => useLayoutStore.setState({ drawerView: "collections", drawerOpen: false }));
+
+		act(() => useTabsStore.getState().focusTab("tB"));
+
+		expect(useLayoutStore.getState().drawerOpen).toBe(false);
+	});
+
+	it("reveals for the first request opened after the last tab closed", () => {
+		useLayoutStore.setState({ drawerView: "history", drawerOpen: true });
+		useTabsStore.setState({
+			openTabs: [{ id: "tA", type: "request", entityId: "req-a" }],
+			activeTabId: "tA",
+		});
+		renderShell();
+		act(() => useTabsStore.getState().closeTab("tA"));
+		useLayoutStore.setState({ drawerView: "history" });
+
+		act(() => useTabsStore.getState().openTab({ type: "request", entityId: "req-b" }));
+
+		expect(view()).toBe("collections");
 	});
 });
