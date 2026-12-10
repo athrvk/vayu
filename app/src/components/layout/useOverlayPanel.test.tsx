@@ -277,6 +277,70 @@ describe("one overlay at a time", () => {
 	});
 });
 
+// The loser's close unmounts the element holding focus, so focus has to reach its rail button
+// before the flag flips (#4278), as it does for every close the user asks for.
+describe("one overlay at a time hands focus off", () => {
+	it("puts focus on the drawer's rail button when the context bar opens over focus in the drawer", () => {
+		layout().setDrawerOpen(true);
+		renderPanels("overlay", "overlay");
+		screen.getByRole("button", { name: "expand" }).focus();
+
+		let focusWhenClosed: Element | null = null;
+		const stop = useLayoutStore.subscribe((state, prev) => {
+			if (prev.drawerOpen && !state.drawerOpen) focusWhenClosed = document.activeElement;
+		});
+		act(() => layout().setContextBarOpen(true));
+		stop();
+
+		const rail = screen.getByRole("button", { name: "Collections" });
+		expect(layout().drawerOpen).toBe(false);
+		expect(focusWhenClosed).toBe(rail);
+		expect(rail).toHaveFocus();
+	});
+
+	it("puts focus on the context bar's rail button when the drawer opens over focus in the bar", () => {
+		layout().setContextBarOpen(true);
+		renderPanels("overlay", "overlay");
+		screen.getByRole("button", { name: "alpha body" }).focus();
+
+		act(() => layout().revealDrawerView("collections"));
+
+		expect(layout().contextBarOpen).toBe(false);
+		expect(screen.getByRole("button", { name: "Alpha rail" })).toHaveFocus();
+	});
+
+	it("puts focus on the drawer's rail button when a tab switch brings the bar on screen", () => {
+		useTabsStore.setState({
+			openTabs: [
+				{ id: "w", type: "welcome", entityId: null },
+				{ id: "t1", type: "request", entityId: "r1" },
+			],
+			activeTabId: "w",
+		});
+		layout().setDrawerOpen(true);
+		layout().setContextBarOpen(true);
+		renderPanels("overlay", "overlay");
+		screen.getByRole("button", { name: "expand" }).focus();
+
+		act(() => useTabsStore.setState({ activeTabId: "t1" }));
+
+		expect(layout().drawerOpen).toBe(false);
+		expect(screen.getByRole("button", { name: "Collections" })).toHaveFocus();
+	});
+
+	it("leaves focus alone when it is outside the panel that loses", () => {
+		layout().setDrawerOpen(true);
+		renderPanels("overlay", "overlay");
+		const outside = screen.getByRole("button", { name: "outside" });
+		outside.focus();
+
+		act(() => layout().setContextBarOpen(true));
+
+		expect(layout().drawerOpen).toBe(false);
+		expect(outside).toHaveFocus();
+	});
+});
+
 describe("the drawer closes on a selection", () => {
 	function renderOpenDrawer(mode: SidePanelMode) {
 		layout().setDrawerOpen(true);

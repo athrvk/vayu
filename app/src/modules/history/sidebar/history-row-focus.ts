@@ -18,6 +18,26 @@
  */
 export const HISTORY_ROW_ACTIVATE = "[data-history-activate]";
 
+/** Wraps each row's activator and carries its run's id, so a row can be found again after a re-render. */
+export const HISTORY_ROW = "[data-history-run-id]";
+
+/** The run id of the row `activator` belongs to. */
+export function historyRowRunId(activator: HTMLElement): string | undefined {
+	return activator.closest<HTMLElement>(HISTORY_ROW)?.dataset.historyRunId;
+}
+
+/** The activator of the row for `runId`, or `null` when it is not mounted. */
+export function historyRowFor(
+	container: HTMLElement | null | undefined,
+	runId: string
+): HTMLElement | null {
+	return (
+		container?.querySelector<HTMLElement>(
+			`[data-history-run-id="${CSS.escape(runId)}"] ${HISTORY_ROW_ACTIVATE}`
+		) ?? null
+	);
+}
+
 /** Every row's activator, in the order the list renders them. Day-group
  *  headers carry no such attribute, so they are never in this list. */
 export function historyRows(container: HTMLElement | null | undefined): HTMLElement[] {

@@ -16,7 +16,9 @@
  *   effect, because a reveal can reopen the loser in the very flush that closed it, a round trip a
  *   render never sees. Where nothing opened (the first render, or a resize that made both overlays)
  *   the drawer stays. A pushing panel is never closed here: it takes layout space of its own, and
- *   only an overlaying panel has its persisted open flag written false when it loses.
+ *   only an overlaying panel has its persisted open flag written false when it loses. The loser
+ *   hands focus to its rail button first when focus is inside it, as every other close does
+ *   (`closePanelKeepingFocus`), so a close it did not ask for never leaves focus on `<body>`.
  * - Escape closes it when focus is inside and nothing of its own is open above it, and focus goes
  *   back to the rail button that toggles it.
  * - A pointer press outside closes it, heard in the capture phase and never cancelled, so the
@@ -29,7 +31,7 @@ import { isTextEntryTarget } from "@/lib/keyboard";
 import { useLayoutStore, useTabsStore } from "@/stores";
 import type { SidePanelMode } from "@/constants/layout";
 import { contextBarHasContent } from "./context-bar-content";
-import { railSideSelector, returnFocus, setPanelOpen } from "./panel-focus";
+import { closePanelKeepingFocus, railSideSelector, returnFocus, setPanelOpen } from "./panel-focus";
 
 export type OverlayPanelId = "drawer" | "context";
 
@@ -99,12 +101,12 @@ function useOneOverlayAtATime({ panel, mode, siblingMode }: OverlayPanelOptions)
 		const siblingOverlaying = () => isOverlaying(sibling, siblingMode);
 		let was = overlaying();
 		// Neither panel opened, so there is no "most recent": the drawer stays.
-		if (panel === "drawer" && was && siblingOverlaying()) setPanelOpen(sibling, false);
+		if (panel === "drawer" && was && siblingOverlaying()) closePanelKeepingFocus(sibling);
 
 		const enforce = () => {
 			const justStarted = overlaying() && !was;
 			was = overlaying();
-			if (justStarted && siblingOverlaying()) setPanelOpen(sibling, false);
+			if (justStarted && siblingOverlaying()) closePanelKeepingFocus(sibling);
 		};
 		const stops = [useLayoutStore.subscribe(enforce), useTabsStore.subscribe(enforce)];
 		return () => stops.forEach((stop) => stop());
