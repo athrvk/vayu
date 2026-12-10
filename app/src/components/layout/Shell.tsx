@@ -5,7 +5,7 @@
  * LICENSE file in the "app" directory of this source tree.
  */
 
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useRef } from "react";
 import {
 	useTabsStore,
 	useSaveStore,
@@ -200,7 +200,20 @@ export default function Shell() {
 
 	// Auto-open the matching drawer view when navigating to a tab whose entity
 	// lives in a drawer (collections tree for requests/collections, variables list).
+	const openTabsRef = useRef(openTabs);
+	const previousActiveIdRef = useRef<string | null>(null);
 	useEffect(() => {
+		openTabsRef.current = openTabs;
+	}, [openTabs]);
+	useEffect(() => {
+		/*
+		 * The reveal follows navigation, not a close's replacement: when the tab that was active is
+		 * gone, `closeTabs` picked this one, and the drawer stays on the list the user is working in
+		 * (a list that deletes the open entity would otherwise unmount under its own focus plan).
+		 * Every user activation leaves the previous tab open, so it still reveals.
+		 */
+		const previousId = previousActiveIdRef.current;
+		if (previousId !== null && !openTabsRef.current.some((t) => t.id === previousId)) return;
 		if (activeTab?.type === "variables") {
 			revealDrawerView("variables");
 		} else if (activeTab?.type === "settings") {
@@ -231,6 +244,10 @@ export default function Shell() {
 			 */
 		}
 	}, [activeTab?.type, revealDrawerView]);
+	useEffect(() => {
+		// Declared after the reveal effect: that one reads the id this commit replaces.
+		previousActiveIdRef.current = activeTabId;
+	}, [activeTabId]);
 
 	useEffect(() => {
 		/*

@@ -41,7 +41,7 @@ A removal is modelled by jsdom, so those tests read `document.activeElement`: `D
 A closed panel is not in the DOM, so the element holding focus is removed and Chromium falls to `<body>`: the focus ring is gone, a screen reader is left at the document, and the next F6 restarts at the title bar.
 Every keyboard route that closes the sidebar, the context bar or the bottom panel (the chord, the drawer-view chord pressed for the view already showing, the palette row, the context bar's Close button, Escape on an overlaying panel) moves focus first, to the rail button or the Dock's console button, through `togglePanel` in `panel-focus.ts`.
 An overlay that closes because its sibling opened does the same, through `closePanelKeepingFocus`.
-A route that points at a view never closes the sidebar to do it: deleting the open run from the History sidebar reveals History (`revealDrawerView`) rather than toggling it, and moves focus to the next row, else the list.
+A route that points at a view never closes the sidebar to do it: deleting the open run from the History sidebar reveals History (`revealDrawerView`) rather than toggling it, and moves focus to the next row, else the list. The tab a close then activates does not move the drawer either (the Shell's drawer-view sync follows navigation only).
 Opening leaves focus where it was.
 
 **A list of ticks is a group, and a tick's name is its action.**
