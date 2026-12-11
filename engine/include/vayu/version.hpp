@@ -13,11 +13,11 @@
 // spelling beside it.
 // NOLINTBEGIN(modernize-macro-to-enum)
 #define VAYU_VERSION_MAJOR 0
-#define VAYU_VERSION_MINOR 53
-#define VAYU_VERSION_PATCH 1
+#define VAYU_VERSION_MINOR 54
+#define VAYU_VERSION_PATCH 0
 // NOLINTEND(modernize-macro-to-enum)
 
-#define VAYU_VERSION_STRING "0.53.1"
+#define VAYU_VERSION_STRING "0.54.0"
 
 namespace vayu {
 
