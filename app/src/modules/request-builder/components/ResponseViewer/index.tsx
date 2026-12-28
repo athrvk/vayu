@@ -67,6 +67,7 @@ import {
 	MaskedResponseCookies,
 } from "./MaskedSentRequest";
 import SaveAsExampleDialog from "./SaveAsExampleDialog";
+import { SecretRevealButton, SecretRevealScope, StillHidden } from "./SecretReveal";
 import SendingWave from "./SendingWave";
 import StepUpNotice from "./StepUpNotice";
 import { TabOverflowMenu } from "@/components/layout/TabOverflowMenu";
@@ -225,7 +226,7 @@ function ShownMcpResult({ shown, body }: { shown: ResponseState; body: ResponseB
 	);
 }
 
-export default function ResponseViewer() {
+function ResponseViewer() {
 	const { request, response, isExecuting, setRequest } = useRequestBuilderContext();
 	const requestId = request.id ?? null;
 
@@ -746,6 +747,7 @@ export default function ResponseViewer() {
 					 * this acts on the whole exchange, so it belongs to the response. `h-6`: the
 					 * default h-9 would set the row's height instead of the 24px tab band.
 					 */}
+					<SecretRevealButton />
 					{canSaveExample && (
 						<DisabledHint reason={saveRefusal}>
 							<Button
@@ -974,15 +976,28 @@ export default function ResponseViewer() {
 			{/*
 			 * Mounted only while open, so this pane, which redraws every send, holds no dialog
 			 * state and reaches no query layer until a save is asked; the mount is the reset, so it
-			 * starts from this response.
+			 * starts from this response. `StillHidden`: the example stores the true text, so its
+			 * warning about a secret holds while the pane reveals one.
 			 */}
 			{savingExample && requestId && (
-				<SaveAsExampleDialog
-					requestId={requestId}
-					response={shown}
-					onClose={() => setSavingExample(false)}
-				/>
+				<StillHidden>
+					<SaveAsExampleDialog
+						requestId={requestId}
+						response={shown}
+						onClose={() => setSavingExample(false)}
+					/>
+				</StillHidden>
 			)}
 		</div>
+	);
+}
+
+/** The pane under its own reveal, so the masking hooks it calls read what the eye decides. */
+export default function RevealableResponseViewer() {
+	const { request, response } = useRequestBuilderContext();
+	return (
+		<SecretRevealScope requestId={request.id ?? null} response={response}>
+			<ResponseViewer />
+		</SecretRevealScope>
 	);
 }

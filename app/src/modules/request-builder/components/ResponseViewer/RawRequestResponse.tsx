@@ -115,7 +115,7 @@ function ReceivedExchange({ rawRequest, response }: RawRequestResponseProps) {
 			{bodyLength !== null && (
 				<LargeBodyNotice
 					bodyLength={bodyLength}
-					downloadNote="Download from the Body tab saves the whole body, with any secret values hidden."
+					downloadNote="Download from the Body tab saves the whole body, with secret values as shown."
 				/>
 			)}
 			<div className="flex-1 min-h-0">

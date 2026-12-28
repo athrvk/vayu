@@ -180,7 +180,7 @@ export default function ResponseBody({
 					formattingOff
 					downloadNote={
 						actions
-							? "Download saves the whole body, with any secret values hidden."
+							? "Download saves the whole body, with secret values as shown."
 							: undefined
 					}
 				/>
@@ -259,7 +259,7 @@ function DecodeNoticeCallout({
 	canDownload: boolean;
 }) {
 	const download = canDownload
-		? " Download saves the original bytes, with any secret values hidden."
+		? " Download saves the original bytes, with secret values as shown."
 		: "";
 	const replaced = notice.replaced
 		? ` Bytes that aren't valid ${notice.charset} appear as \uFFFD.`
