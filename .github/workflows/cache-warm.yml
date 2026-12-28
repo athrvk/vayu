@@ -669,6 +669,16 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      # The container carries no npm, and pnpm/action-setup runs `npm ci`. A
+      # runner image may or may not lend a container job its own npm, so Node
+      # comes first here; the Node step after pnpm restores the store.
+      - name: Setup Node.js for pnpm (container)
+        if: matrix.container
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '22'
+          package-manager-cache: false
+
       # pnpm first, then setup-node: setup-node shells out to pnpm to locate the
       # store it is going to cache, so the order is load-bearing. This mirrors
       # release.yml and pr-tests.yml exactly, which is the point - setup-node
