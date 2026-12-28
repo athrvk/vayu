@@ -241,6 +241,10 @@ export function CodeEditor({
 			}}
 		>
 			<Editor
+				// Monaco mounts the context menu in this container, outside its own `.monaco-editor`
+				// root, whenever `fixedOverflowWidgets` is on. Its theme colours are declared on that
+				// root and on this class, so without it the menu has no fill, border or separators.
+				className="monaco-component"
 				height="100%"
 				language={language}
 				path={path}

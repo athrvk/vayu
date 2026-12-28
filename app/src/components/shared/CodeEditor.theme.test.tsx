@@ -34,12 +34,14 @@ const monaco = {
 	KeyCode: { Enter: 3, Digit1: 22, KeyA: 31 },
 } as unknown as typeof Monaco;
 
-/** The theme name the wrapper passed on the last render. */
+/** The theme name, and the container's class, the wrapper passed on the last render. */
 let lastTheme: string | undefined;
+let lastClassName: string | undefined;
 
 vi.mock("@monaco-editor/react", () => ({
-	Editor: ({ theme }: { theme?: string }) => {
+	Editor: ({ theme, className }: { theme?: string; className?: string }) => {
 		lastTheme = theme;
+		lastClassName = className;
 		return <div data-testid="editor" />;
 	},
 }));
@@ -85,6 +87,13 @@ describe("CodeEditor theme", () => {
 		await renderEditor();
 		expect(lastTheme).toBe(theme);
 		expect(defineTheme).toHaveBeenCalledWith(theme, expect.objectContaining({ base }));
+	});
+
+	it("puts the theme's colours on the container Monaco mounts its context menu in", async () => {
+		// Monaco declares them on `.monaco-editor` and on this class; the menu's shadow host sits
+		// beside the first, so with neither above it every colour it reads is undefined.
+		await renderEditor();
+		expect(lastClassName?.split(" ")).toContain("monaco-component");
 	});
 
 	it("follows a mode switch with the definition, then the name", async () => {

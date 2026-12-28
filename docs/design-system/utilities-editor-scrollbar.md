@@ -114,6 +114,11 @@ Monaco ships unlayered CSS that declares both properties on the same two-class s
 Any future rule that has to win against a widget Monaco styles itself needs both halves.
 `monaco-theme.test.ts` reads them back out of the stylesheet and fails if either is dropped.
 
+**The context menu is mounted outside `.monaco-editor`**, in the editor's container, because `fixedOverflowWidgets` is on.
+Monaco declares its colours on `.monaco-editor` and `.monaco-component`, so `CodeEditor` puts `monaco-component` on that container; without it the menu has no fill, border or separators.
+The same block in `index.css` declares the sizes Monaco's widgets read and its package never does (stroke width, corners, shadows, spacing), with corners and shadows from the app's popovers.
+`lib/monaco-widget-vars.test.ts` reads Monaco's stylesheets and fails when a release reads a size that block does not declare.
+
 Guarded by `lib/monaco-theme.test.ts` (the builder, plus a source scan that no file outside the theme module passes `"vs"` / `"vs-dark"`), `components/shared/CodeEditor.theme.test.tsx`, and the sixth concern in `lib/monaco-setup.contributions.test.ts`.
 
 ---
