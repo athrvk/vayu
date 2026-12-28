@@ -2926,6 +2926,51 @@ html .monaco-editor .monaco-hover .monaco-tokenized-source {
 }
 
 /*
+ * The sizes Monaco's widgets read and its package never declares: they come
+ * from VS Code's workbench, and an undefined one voids its whole declaration, so
+ * a widget loses its border, corners or shadow rather than falling back. On the
+ * editor's container (`CodeEditor`), from which they inherit into the editor and
+ * into the context menu's shadow root beside it. The values are VS Code's, with
+ * corners and shadows from the app's own popovers. `monaco-widget-vars.test.ts`
+ * fails when a Monaco release reads a size this block does not declare.
+ */
+.monaco-component {
+	--vscode-strokeThickness: 1px;
+	--vscode-cornerRadius-small: calc(var(--radius) - 4px);
+	--vscode-cornerRadius-medium: calc(var(--radius) - 2px);
+	--vscode-cornerRadius-large: var(--radius);
+	--vscode-cornerRadius-xLarge: calc(var(--radius) + 4px);
+	--vscode-cornerRadius-circle: 9999px;
+	--vscode-shadow-md: var(--shadow-sm);
+	--vscode-shadow-lg: var(--shadow-md);
+	--vscode-shadow-xl: var(--shadow-lg);
+	--vscode-bodyFontSize-xSmall: 11px;
+	--vscode-fontSize-body1: 13px;
+	--vscode-fontSize-body2: 11px;
+	--vscode-fontSize-label2: 11px;
+	--vscode-fontWeight-regular: 400;
+	--vscode-fontWeight-semiBold: 600;
+	--vscode-spacing-sizeNone: 0px;
+	--vscode-spacing-size20: 2px;
+	--vscode-spacing-size40: 4px;
+	--vscode-spacing-size60: 6px;
+	--vscode-spacing-size80: 8px;
+	--vscode-spacing-size100: 10px;
+	--vscode-spacing-size120: 12px;
+	--vscode-spacing-size160: 16px;
+	--vscode-spacing-size200: 20px;
+	--vscode-spacing-size240: 24px;
+	--vscode-spacing-size280: 28px;
+	--vscode-spacing-size320: 32px;
+	--vscode-spacing-size400: 40px;
+}
+
+/* The context menu's shadow host. An outer rule outranks the `:host` font inside. */
+.monaco-component > .shadow-root-host {
+	font-family: var(--font-sans);
+}
+
+/*
  * Reduced motion - user preference toggled from Settings → Appearance. When on,
  * the document carries data-reduced-motion="true" and we collapse transitions
  * and animations app-wide. Kept out of @layer so the !important overrides win.

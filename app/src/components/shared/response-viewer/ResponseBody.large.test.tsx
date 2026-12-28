@@ -118,12 +118,12 @@ describe("above the threshold", () => {
 		// `actions` slot and so has no Download button on screen.
 		renderBody(big);
 		expect(
-			screen.queryByText(/Download saves the whole body, with any secret values hidden/i)
+			screen.queryByText(/Download saves the whole body, with secret values as shown/i)
 		).toBeNull();
 
 		renderBody(big, <button type="button">Download</button>);
 		expect(
-			screen.getByText(/Download saves the whole body, with any secret values hidden/i)
+			screen.getByText(/Download saves the whole body, with secret values as shown/i)
 		).toBeInTheDocument();
 	});
 });
