@@ -688,7 +688,7 @@ jobs:
           version: 11
 
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
           cache: 'pnpm'
@@ -844,7 +844,7 @@ jobs:
           version: 11
 
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
           cache: 'pnpm'
@@ -1041,7 +1041,7 @@ jobs:
             vcpkg-${{ runner.os }}-${{ matrix.os || 'ubuntu-26.04' }}-
 
       - name: Setup vcpkg
-        uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2 # v11
+        uses: lukka/run-vcpkg@c44e6faf1a63061f4191a7cca2814d3873963165 # v11
         with:
           vcpkgDirectory: '${{ github.workspace }}/vcpkg'
           vcpkgGitCommitId: '${{ env.VCPKG_COMMIT }}'
@@ -1099,7 +1099,7 @@ jobs:
           echo "CMAKE_C_COMPILER_LAUNCHER=sccache" >> "$GITHUB_ENV"
 
       - name: Build engine
-        uses: lukka/run-cmake@5d55ea7949e25f69f0ecb516d8d572297e03a956 # v10
+        uses: lukka/run-cmake@76658db15ceac8e3f1de7c7f700a7d824914048a # v10
         with:
           cmakeListsTxtPath: 'engine/CMakeLists.txt'
           configurePreset: ${{ matrix.preset }}

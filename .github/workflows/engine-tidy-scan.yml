@@ -167,7 +167,7 @@ jobs:
             vcpkg-${{ runner.os }}-${{ matrix.os || 'ubuntu-26.04' }}-
 
       - name: Setup vcpkg
-        uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2 # v11
+        uses: lukka/run-vcpkg@c44e6faf1a63061f4191a7cca2814d3873963165 # v11
         with:
           vcpkgDirectory: '${{ github.workspace }}/vcpkg'
           vcpkgGitCommitId: '${{ env.VCPKG_COMMIT }}'
@@ -186,7 +186,7 @@ jobs:
       # and a compilation database whose inputs do not exist yet lints as a wall
       # of missing-include errors rather than as the tree.
       - name: Build engine
-        uses: lukka/run-cmake@5d55ea7949e25f69f0ecb516d8d572297e03a956 # v10
+        uses: lukka/run-cmake@76658db15ceac8e3f1de7c7f700a7d824914048a # v10
         with:
           cmakeListsTxtPath: '${{ github.workspace }}/engine/CMakeLists.txt'
           configurePreset: ${{ runner.os == 'Windows' && 'windows-prod' || 'linux-prod' }}
